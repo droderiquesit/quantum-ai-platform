@@ -5,8 +5,13 @@
 //! cannot host a thread that performs network I/O, and an app cannot depend on
 //! another app. What stays here is the one thing a service crate may not do and
 //! a composition root must: read the process environment. The fast brain hands
-//! the drain a lookup over its four documented variables and nothing else, so
-//! the drain cannot be made to read a variable it does not name.
+//! the drain a lookup over its documented variables and nothing else, so the
+//! drain cannot be made to read a variable it does not name.
+//!
+//! Since R12-OBS-7115 the drain is keyed: `QIP_FASTBRAIN_REGION` and
+//! `QIP_FASTBRAIN_CELL` name the region and cell stamped on every exported
+//! signal, so the collector joins this process's series to the other binaries'
+//! on one deployment key.
 //!
 //! Nothing is pointed at a collector by this module: `QIP_OPENOBSERVE_URL`
 //! stays unset in every deployment until a collector is vendored, attested and
@@ -20,15 +25,39 @@ pub use qip_telemetry_drain::{
 
 use qip_core::error::Result;
 
+/// The service name stamped on every export and in the deployment key.
+pub const SERVICE: &str = "qip-fastbrain";
+/// The region of the deployment key (set by the deployment's catalogue and
+/// manifest).
+pub const REGION_VARIABLE: &str = "QIP_FASTBRAIN_REGION";
+/// The cell of the deployment key.
+pub const CELL_VARIABLE: &str = "QIP_FASTBRAIN_CELL";
+
+/// The keyed drain configuration from `lookup`, or `None` when the collector
+/// URL is unset. Set, the URL requires both the region and the cell: a drain
+/// that exported unkeyed would chart one process per node and leave the join
+/// (R12-OBS-7115) to be done by hand.
+///
+/// Mutation: call `OpenObserveConfig::read` instead of `read_keyed` — the
+/// keyed-export test fails because the body carries no `qip.region`,
+/// `qip.cell` or `qip.deployment` resource attribute.
+pub fn from_lookup(lookup: &dyn Fn(&str) -> Option<String>) -> Result<Option<OpenObserveConfig>> {
+    let file_variable = format!("{CREDENTIAL_VARIABLE}{}", qip_core::secret::FILE_SUFFIX);
+    OpenObserveConfig::read_keyed(SERVICE, REGION_VARIABLE, CELL_VARIABLE, &|name| {
+        ((VARIABLES.contains(&name) || name == file_variable)
+            || name == REGION_VARIABLE
+            || name == CELL_VARIABLE)
+            .then(|| lookup(name))
+            .flatten()
+    })
+}
+
 /// The drain's configuration from the process environment, or `None` when
 /// `{URL_VARIABLE}` is unset and this process exports nothing.
 ///
-/// The lookup answers [`VARIABLES`] and the credential's `_FILE` spelling and
-/// refuses every other name, so a typo in the drain cannot quietly start
-/// reading something else from the environment.
+/// The lookup answers [`VARIABLES`], the credential's `_FILE` spelling and the
+/// two deployment-key variables, and refuses every other name, so a typo in
+/// the drain cannot quietly start reading something else from the environment.
 pub fn from_env() -> Result<Option<OpenObserveConfig>> {
-    let file_variable = format!("{CREDENTIAL_VARIABLE}{}", qip_core::secret::FILE_SUFFIX);
-    OpenObserveConfig::read(&|name| {
-        (VARIABLES.contains(&name) || name == file_variable).then(|| std::env::var(name).ok())?
-    })
+    from_lookup(&|name| std::env::var(name).ok())
 }

@@ -39,6 +39,8 @@ pub mod gateway;
 pub mod halt;
 /// The health and scrape surface, on a thread of its own.
 pub mod health;
+/// The edge node's opt-in listing register (ADR 0220 decision 3).
+pub mod listing_register;
 pub mod market_state;
 /// A measured borrow rate laid over the stated one (ADR 0681).
 pub mod measured_borrow;

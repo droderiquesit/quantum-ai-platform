@@ -1,0 +1,27 @@
+{
+  "posture": "SIMULATED / paper",
+  "authority": "venue",
+  "kind": "simulated venue rulebook entry",
+  "issued_under": "owner decisions 33.111, 33.174 and 33.487, docs/blueprint/owner-decisions-2026-12-10.md",
+  "note": "Entry of the in-tree simulated venue's rulebook admitting one paper market in the named instrument on the dev execution node's venue id. The simulated venue is qip-brokers' in-process simulator reached by qip-edge-node; no exchange, operator or regulator issued this entry, and it permits nothing on any real venue.",
+  "permits": [
+    {
+      "action": "create",
+      "venue": "simulated-1",
+      "product": "obj-SLICE13",
+      "jurisdiction": "paper"
+    },
+    {
+      "action": "list",
+      "venue": "simulated-1",
+      "product": "obj-SLICE13",
+      "jurisdiction": "paper"
+    },
+    {
+      "action": "seed",
+      "venue": "simulated-1",
+      "product": "obj-SLICE13",
+      "jurisdiction": "paper"
+    }
+  ]
+}

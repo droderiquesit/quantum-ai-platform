@@ -99,6 +99,13 @@ past `qip_peer_link::boundary`; and when the port declares a method beyond
 | qip-data-finder | 3 | discovery against a committed candidate list; licence posture before use |
 | qip-entity-resolution | 3 | entity resolution over evidence |
 | qip-evolution | 3 | challenger and promotion; shadow before live |
+| qip-money-engine | 3 | profit-centre books, cost-to-edge accounting, promotion gates, kill rules and close; paper and simulation only, never on the order path |
+| qip-daily-mandate | 3 | daily clock, hunt, exploration quota, miss review and ledger-reconciled report; paper and simulation only |
+| qip-ingest-fabric | 3 | coverage matrix, crawl frontier and lawful fetch decision; egress is policy-controlled and never touches the reflex fabric |
+| qip-web-trust | 3 | corroboration, poisoning quarantine, personal-data minimisation and takedown propagation; pure records, slow lane |
+| qip-quantum-profit | 4 | benchmark-gated quantum workloads and asynchronous costed QPU jobs that never block execution; classical baseline is non-optional |
+| qip-frontier-ai | 3 | model registry, gateway routing, grounded reasoning, agentic controls and evaluation; no order-path caller |
+| qip-release-assurance | 3 | evidence bundles, release gates, owner switches, SLOs, game-day records and restore checks; no execution authority |
 | qip-agency | 3 | goal specs, tool registry and bounded intervention plans as contracts; slow-plane cognition that depends only on lane 0 and is reached only where a composition root wires it |
 | qip-expansion | 3 | gap classification and the ranked, budgeted research queue; records only, above the brains, and held by no crate below a composition root |
 | qip-learning-engine | 3 | calibration from resolved outcomes |

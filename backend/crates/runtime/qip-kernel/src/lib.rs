@@ -31,6 +31,7 @@
 //! capital demand forecaster, and the cost meter that charges every cycle for
 //! having been run. See [`platform`].
 
+pub mod acceptable_builds;
 pub mod adaptive_cadence;
 pub mod adversary_review;
 pub mod agent_journal;
@@ -150,6 +151,7 @@ pub mod training_export;
 pub mod treasury;
 pub mod valuation;
 pub mod venue_admission;
+pub mod venue_credentials;
 pub mod venue_measurement;
 pub mod venue_review;
 pub mod world_snapshot;

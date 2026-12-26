@@ -51,6 +51,7 @@ pub mod backend;
 pub mod config;
 pub mod consumer;
 pub mod cycles;
+pub mod metrics_listener;
 pub mod openobserve;
 pub mod read_api;
 pub mod spanner;
@@ -122,6 +123,9 @@ pub struct Running {
     stop_server: Arc<AtomicBool>,
     stop_workers: Arc<AtomicBool>,
     server_thread: Option<JoinHandle<()>>,
+    /// The metrics-only loopback listener, when [`config::METRICS_LISTEN`]
+    /// named one: its bound address, stop flag and thread.
+    metrics_listener: Option<(String, Arc<AtomicBool>, JoinHandle<()>)>,
     workers: Vec<JoinHandle<()>>,
     /// The fabric link's issued certificate and its renewal loop, under
     /// `cas`; held so the loop lives as long as the ledger does.
@@ -140,6 +144,14 @@ impl Running {
     /// The read API's address, as bound.
     pub fn address(&self) -> &str {
         &self.address
+    }
+
+    /// The metrics-only listener's address, as bound; `None` when the ledger
+    /// serves metrics only behind its mutual-TLS read API.
+    pub fn metrics_address(&self) -> Option<&str> {
+        self.metrics_listener
+            .as_ref()
+            .map(|(address, _, _)| address.as_str())
     }
 
     pub fn store(&self) -> &Arc<LedgerStore> {
@@ -172,6 +184,11 @@ impl Running {
         self.stop_server.store(true, Ordering::SeqCst);
         let _ = TcpStream::connect(&self.address);
         if let Some(thread) = self.server_thread.take() {
+            let _ = thread.join();
+        }
+        if let Some((address, stop, thread)) = self.metrics_listener.take() {
+            stop.store(true, Ordering::SeqCst);
+            let _ = TcpStream::connect(&address);
             let _ = thread.join();
         }
         if let Some(issued) = self.issued.take() {
@@ -303,7 +320,11 @@ pub fn start_with_link(
     // port is admissible only if it carries nothing but readiness, and this
     // one would not: `/health` names every stream and partition with its
     // offset and last error, and nothing probes this process yet that a
-    // separate listener would serve.
+    // separate listener would serve. The one exception is `/metrics`, on a
+    // loopback socket and only when `QIP_LEDGER_METRICS_LISTEN` names it
+    // (R12-OBS-9162): the key of this identity is in memory only, so without
+    // it the Ops Agent on the machine could not scrape the ledger's
+    // objectives. That listener serves no other path; see `metrics_listener`.
     //
     // Under `cas` the listener serves the issued identity — the same slot
     // the renewal loop replaces — so a renewed certificate reaches the next
@@ -371,6 +392,26 @@ pub fn start_with_link(
         )?);
     }
 
+    // After the read API is bound, so a ledger whose read API cannot bind
+    // never opens the second port; before the workers, so the first reading
+    // they record is already scrapable.
+    let metrics_listener = match config.metrics_listen {
+        Some(wanted) => {
+            let listener = Server::bind(
+                &wanted.to_string(),
+                Arc::new(metrics_listener::MetricsOnly::new(metrics.clone())),
+                ServerLimits::default(),
+            )?;
+            let bound = listener.local_address()?;
+            let stop = listener.shutdown_handle();
+            let thread = std::thread::spawn(move || {
+                let _ = listener.serve();
+            });
+            Some((bound, stop, thread))
+        }
+        None => None,
+    };
+
     readiness.set_serving(true);
     let server_thread = std::thread::spawn(move || {
         let _ = server.serve();
@@ -389,6 +430,7 @@ pub fn start_with_link(
         stop_server,
         stop_workers,
         server_thread: Some(server_thread),
+        metrics_listener,
         workers,
         issued,
     })

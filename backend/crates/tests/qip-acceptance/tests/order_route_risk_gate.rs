@@ -1704,10 +1704,14 @@ fn every_kernel_kill_switch_trip_demands_the_deterministic_gate() {
          Use `KillSwitch::trip_scope_under` with a gate from \
          `Platform::determine_book_decision` (R12-RISK-3022)"
     );
+    // `ingest` trips the scope on a reconciliation break; since
+    // R12-LEDGER-5022 `halt_from_custody` trips it for a custody halt the
+    // ledger offered when the centre has no mesh to send it to.
+    gated.sort();
     assert_eq!(
         gated,
-        ["ingest"],
-        "premise: the central plane's ingest is the kernel's one gated trip"
+        ["halt_from_custody", "ingest"],
+        "premise: the central plane's ingest and halt_from_custody are the kernel's gated trips"
     );
     assert!(
         ungated.is_empty(),

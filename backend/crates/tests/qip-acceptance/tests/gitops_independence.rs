@@ -254,8 +254,11 @@ fn kustomization_without_resources(document: &str) -> String {
     let mut out = Vec::new();
     let mut in_resources = false;
     for line in document.lines() {
-        if line.starts_with("resources:") {
-            in_resources = true;
+        if let Some(rest) = line.strip_prefix("resources:") {
+            // Only a block list swallows the lines after the header. A flow
+            // list or scalar is refused by `resources_inline_findings`, and
+            // must not hide the lines below it from the plane-word scan.
+            in_resources = rest.trim().is_empty();
             continue;
         }
         if in_resources && (line.starts_with('-') || line.starts_with(' ')) {
@@ -265,6 +268,26 @@ fn kustomization_without_resources(document: &str) -> String {
         out.push(line);
     }
     out.join("\n")
+}
+
+/// A `resources:` line with an inline value, such as a flow list
+/// (`resources: [a.yaml, b.yaml]`) or a scalar. The scan reads only the block
+/// list form, so any other value is refused rather than parsed by rules that
+/// could disagree with the cluster. A flow list holding a remote or `../`
+/// base is the same refusal: no such document passes as clean.
+fn resources_inline_findings(document: &str) -> Vec<String> {
+    document
+        .lines()
+        .filter_map(|line| {
+            let rest = line.strip_prefix("resources:")?.trim();
+            (!rest.is_empty()).then(|| {
+                format!(
+                    "lists `resources:` with an inline value `{rest}`; only a block list of sibling \
+                     .yaml/.yml files is admitted"
+                )
+            })
+        })
+        .collect()
 }
 
 /// Every file under `gitops/envs/<env>/`, whatever its extension, relative to
@@ -309,7 +332,7 @@ fn unreadable_env_files(files: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// The `resources:` entries of a Kustomization document.
+/// The block-list `resources:` entries of a Kustomization document.
 fn kustomization_resources(document: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut in_resources = false;
@@ -336,18 +359,26 @@ fn kustomization_resources(document: &str) -> Vec<String> {
 /// base, a `../` path or a non-YAML file would pull in documents this suite
 /// never opened.
 fn resource_findings(manifest: &Manifest) -> Vec<String> {
-    kustomization_resources(&manifest.document)
+    let mut findings: Vec<String> = resources_inline_findings(&manifest.document)
         .into_iter()
-        .filter(|r| {
-            r.contains('/') || r.contains(':') || !(r.ends_with(".yaml") || r.ends_with(".yml"))
-        })
-        .map(|r| {
-            format!(
-                "{} lists resource `{r}`, which is not a sibling .yaml/.yml file this suite reads",
-                manifest.path
-            )
-        })
-        .collect()
+        .map(|why| format!("{} {why}", manifest.path))
+        .collect();
+    findings.extend(
+        kustomization_resources(&manifest.document)
+            .into_iter()
+            .filter(|r| {
+                r.contains('/')
+                    || r.contains(':')
+                    || !(r.ends_with(".yaml") || r.ends_with(".yml"))
+            })
+            .map(|r| {
+                format!(
+                    "{} lists resource `{r}`, which is not a sibling .yaml/.yml file this suite reads",
+                    manifest.path
+                )
+            }),
+    );
+    findings
 }
 
 /// The values of annotation `key` under the document's own
@@ -355,47 +386,67 @@ fn resource_findings(manifest: &Manifest) -> Vec<String> {
 /// cannot tell the real annotation from a block scalar, another key or a
 /// second copy that merely contains it; a reader masked a real `delete`
 /// behind a decoy `abandon` that way. More than one value is returned as
-/// more than one, so a duplicated key is not read as its first copy.
+/// more than one, so a duplicated key or a second `annotations:` block is
+/// not read as its first copy, and the caller's exact `["abandon"]` check
+/// refuses it. A nested `metadata:` or a nested `annotations:` belongs to
+/// another object, not to this document's metadata, and is not read: a
+/// service whose only policy sits in such a place reads as having none and
+/// fails closed.
 fn metadata_annotation(document: &str, key: &str) -> Vec<String> {
     let lines: Vec<&str> = document.lines().collect();
     let mut found = Vec::new();
-    let Some(metadata) = lines.iter().position(|l| l.trim_end() == "metadata:") else {
-        return found;
-    };
-    let mut at = metadata + 1;
-    let mut annotations_indent = None;
+    let mut at = 0;
     while at < lines.len() {
-        let line = lines[at];
-        if !line.trim().is_empty() && indent_of(line) == 0 {
-            break;
-        }
-        if annotations_indent.is_none() && line.trim() == "annotations:" {
-            annotations_indent = Some((indent_of(line), at));
-            break;
-        }
-        at += 1;
-    }
-    let Some((parent, start)) = annotations_indent else {
-        return found;
-    };
-    let mut entry_indent = None;
-    for line in &lines[start + 1..] {
-        if line.trim().is_empty() {
+        if lines[at].trim_end() != "metadata:" {
+            at += 1;
             continue;
         }
-        let indent = indent_of(line);
-        if indent <= parent {
-            break;
+        // The block ends at the next non-empty line at column 0.
+        let start = at + 1;
+        let mut end = start;
+        while end < lines.len() {
+            if !lines[end].trim().is_empty() && indent_of(lines[end]) == 0 {
+                break;
+            }
+            end += 1;
         }
-        let entry = *entry_indent.get_or_insert(indent);
-        if indent != entry {
-            continue;
-        }
-        if let Some((name, value)) = line.trim().split_once(':')
-            && unquote(name) == key
+        // A direct child of this metadata block sits at the first non-empty
+        // line's indent. Any `annotations:` at that same indent is the
+        // document's own; one indented deeper is a nested object's and is
+        // deliberately not read.
+        if let Some(child_indent) = lines[start..end]
+            .iter()
+            .find(|line| !line.trim().is_empty())
+            .map(|line| indent_of(line))
         {
-            found.push(unquote(value));
+            let mut index = start;
+            while index < end {
+                let line = lines[index];
+                if indent_of(line) == child_indent && line.trim() == "annotations:" {
+                    let mut entry_indent = None;
+                    for entry in &lines[index + 1..end] {
+                        if entry.trim().is_empty() {
+                            continue;
+                        }
+                        let indent = indent_of(entry);
+                        if indent <= child_indent {
+                            break;
+                        }
+                        let expected = *entry_indent.get_or_insert(indent);
+                        if indent != expected {
+                            continue;
+                        }
+                        if let Some((name, value)) = entry.trim().split_once(':')
+                            && unquote(name) == key
+                        {
+                            found.push(unquote(value));
+                        }
+                    }
+                }
+                index += 1;
+            }
         }
+        at = end;
     }
     found
 }
@@ -1587,6 +1638,17 @@ fn a_file_kustomize_loads_but_no_scan_reads_is_refused_and_a_decoy_policy_is_not
         kustomization_resources(&clean.document)
     );
     assert!(manifest_findings(&clean).is_empty());
+    // Indented, quoted entries with trailing comments are still a block list
+    // of sibling YAML files.
+    let indented = fixture_manifest(
+        "kind: Kustomization\nresources:\n  - \"api.yaml\" # sibling service\n  - 'b.yml'\n",
+    );
+    assert!(
+        kustomization_resources(&indented.document) == ["api.yaml", "b.yml"],
+        "premise: indented quoted resources read as {:?}",
+        kustomization_resources(&indented.document)
+    );
+    assert!(manifest_findings(&indented).is_empty());
     let head = "kind: RunService\nmetadata:\n  name: x\n  annotations:\n    cnrm.cloud.google.com/deletion-policy: abandon\n    other: y\nspec:\n  a: b\n";
     assert!(
         metadata_annotation(&fixture_manifest(head).document, DELETION_POLICY) == ["abandon"],
@@ -1619,6 +1681,25 @@ fn a_file_kustomize_loads_but_no_scan_reads_is_refused_and_a_decoy_policy_is_not
         );
     }
 
+    // A flow-style `resources:` list, or a scalar in its place, is not a block
+    // list this scan can prove names only sibling YAML files: refuse every
+    // inline value, including a flow list holding a remote or `../` base.
+    for (what, line) in [
+        ("flow list with ../ base", "resources: [api.yaml, ../base]"),
+        (
+            "flow list with remote",
+            "resources: [api.yaml, https://example.invalid/x.yaml]",
+        ),
+        ("flow list of siblings", "resources: [api.yaml, b.yml]"),
+        ("quoted scalar", "resources: 'api.yaml'"),
+    ] {
+        let manifest = fixture_manifest(&format!("kind: Kustomization\n{line}\n"));
+        assert!(
+            !manifest_findings(&manifest).is_empty(),
+            "{what} was not refused"
+        );
+    }
+
     // The real policy is `delete`; a decoy says `abandon` elsewhere.
     for (what, body) in [
         (
@@ -1645,14 +1726,24 @@ fn a_file_kustomize_loads_but_no_scan_reads_is_refused_and_a_decoy_policy_is_not
             "no annotation at all",
             "kind: RunService\nmetadata:\n  name: x\nnote: cnrm.cloud.google.com/deletion-policy: abandon\n",
         ),
+        (
+            "second annotations block",
+            "kind: RunService\nmetadata:\n  annotations:\n    cnrm.cloud.google.com/deletion-policy: abandon\n  labels:\n    x: y\n  annotations:\n    cnrm.cloud.google.com/deletion-policy: delete\n",
+        ),
+        (
+            "nested metadata",
+            "kind: RunService\nspec:\n  metadata:\n    annotations:\n      cnrm.cloud.google.com/deletion-policy: abandon\n",
+        ),
+        (
+            "annotations nested under metadata",
+            "kind: RunService\nmetadata:\n  spec:\n    annotations:\n      cnrm.cloud.google.com/deletion-policy: abandon\n",
+        ),
     ] {
         let policy = metadata_annotation(&fixture_manifest(body).document, DELETION_POLICY);
-        let real: &[&str] = if what == "no annotation at all" {
-            &[]
-        } else if what == "duplicated key" {
-            &["abandon", "delete"]
-        } else {
-            &["delete"]
+        let real: &[&str] = match what {
+            "no annotation at all" | "nested metadata" | "annotations nested under metadata" => &[],
+            "duplicated key" | "second annotations block" => &["abandon", "delete"],
+            _ => &["delete"],
         };
         assert!(
             policy == real,

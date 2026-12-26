@@ -1579,11 +1579,40 @@ const NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "Unset be
      process rather than reading as off. Set all three in the same change \
      that flips `enable_spanner`, and delete these entries with it.";
 
+/// The deep brain's signed reflex release packs (R12-REASON-7203).
+const NO_SIGNED_REFLEX_PACKAGE_IS_PUBLISHED_YET: &str = "The deep brain reads \
+     signed reflex release packs from `QIP_DEEPBRAIN_REFLEX_PACKAGES_DIR` when it is \
+     set, and ADR 0110's key ring and release-package publish workflow that would \
+     write the first pack are not applied yet. Unset, the deep brain starts with no \
+     published pack and refuses a held or malformed pack by name; there is no draft \
+     directory to point at. The entry ends when the owner applies the signing keys and \
+     the first reviewed pack is committed and published.";
+
 const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+    (
+        "qip-deepbrain",
+        "QIP_MANIFEST_SPANNER_INSTANCE",
+        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
+    ),
+    (
+        "qip-deepbrain",
+        "QIP_MANIFEST_SPANNER_DATABASE",
+        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
+    ),
     (
         "qip-deepbrain",
         "QIP_MANIFEST_SPANNER_PROJECT",
         NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
+    ),
+    (
+        "qip-deepbrain",
+        "QIP_DEEPBRAIN_REFLEX_PACKAGES_DIR",
+        NO_SIGNED_REFLEX_PACKAGE_IS_PUBLISHED_YET,
+    ),
+    (
+        "qip-deepbrain",
+        "QIP_TRUST_BUNDLE_PATH",
+        NO_KMS_KEY_OR_TRUST_BUNDLE_IS_APPLIED_YET,
     ),
     (
         "qip-edge-node",
@@ -3693,6 +3722,141 @@ fn every_metric_an_alert_policy_queries_is_one_the_platform_emits() {
     }
 }
 
+/// R12-OBS-10057: every gated alert policy names only series the exporter
+/// declares, and every central (pushed) alert series is either read back by
+/// the post-deploy script or explicitly marked not-read-back there. A policy
+/// on a pushed series that the reader script cannot see would be created only
+/// after the gate flip and would watch a descriptor whose arrival no step
+/// proved; one on a series the exporter does not declare could never exist.
+///
+/// Mutation: drop `qip_central_outcome_backlog_orders` from NOT_READ_BACK in
+/// the script (fails naming the policy); rename a series in a policy query
+/// (fails the declaration assertion); list a series in both SERIES and
+/// NOT_READ_BACK (fails the disjointness assertion).
+#[test]
+fn every_gated_alert_policy_series_is_declared_and_each_central_one_is_read_back_or_marked() {
+    use qip_observability::cloud_monitoring::promql_name;
+
+    let module = read("infrastructure/terraform/modules/observability/main.tf");
+    let registry = read("backend/crates/libs/qip-observability/src/metrics.rs");
+    let script = read("scripts/post-deploy/central-metrics-export.sh");
+    let words = |key: &str| -> BTreeSet<String> {
+        script
+            .lines()
+            .find_map(|line| line.strip_prefix(key))
+            .and_then(|rest| rest.strip_suffix('"'))
+            .unwrap_or_else(|| panic!("the script sets {key}"))
+            .split_whitespace()
+            .map(str::to_string)
+            .collect()
+    };
+    let series_list = words("SERIES=\"");
+    let not_read_back = words("NOT_READ_BACK=\"");
+    let pushed_prefix = promql_name("");
+    assert_eq!(
+        pushed_prefix, "custom_googleapis_com:qip_",
+        "premise: the PromQL spelling of the pushed metric type"
+    );
+
+    let mut gated = 0;
+    let mut pushed_series: BTreeSet<(String, String)> = BTreeSet::new();
+    for block in module
+        .split("resource \"google_monitoring_alert_policy\"")
+        .skip(1)
+    {
+        let block = block.split("\nresource \"").next().unwrap_or(block);
+        if !block.contains("count = var.workload_metrics_exist") {
+            continue;
+        }
+        gated += 1;
+        let policy = block
+            .lines()
+            .next()
+            .unwrap_or("")
+            .split('"')
+            .nth(1)
+            .unwrap_or("<unnamed>")
+            .to_string();
+        let queries: Vec<&str> = block
+            .lines()
+            .filter(|line| line.trim_start().starts_with("query"))
+            .collect();
+        assert!(
+            !queries.is_empty(),
+            "{policy} is gated but its query was not found"
+        );
+        for query in queries {
+            // Remove the pushed prefix so the scan reads only registry names.
+            let stripped = query.replace(&pushed_prefix, "PUSHED:");
+            let names: BTreeSet<String> = stripped
+                .match_indices("qip_")
+                .map(|(index, _)| {
+                    stripped[index..]
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect::<String>()
+                })
+                .collect();
+            assert!(
+                !names.is_empty(),
+                "{policy} query names no qip_ series: {query}"
+            );
+            for name in names {
+                assert!(
+                    registry.contains(&format!("\"{name}\"")),
+                    "{policy} queries {name}, which the exporter does not declare: {query}"
+                );
+                if query.contains(&promql_name(&name)) {
+                    pushed_series.insert((policy.clone(), name));
+                }
+            }
+        }
+    }
+    assert!(
+        gated >= 10,
+        "premise: the gated alert policies were found, found {gated}"
+    );
+    assert!(
+        !pushed_series.is_empty(),
+        "premise: some gated policies query the pushed spelling"
+    );
+    assert!(
+        !series_list.is_empty(),
+        "premise: the script reads back series"
+    );
+    for (policy, name) in &pushed_series {
+        assert!(
+            series_list.contains(name) || not_read_back.contains(name),
+            "{policy} queries the pushed series {name}, which central-metrics-export.sh \
+             neither reads back nor marks not-read-back"
+        );
+    }
+    for name in &not_read_back {
+        assert!(
+            registry.contains(&format!("\"{name}\"")),
+            "NOT_READ_BACK names {name}, which the exporter does not declare"
+        );
+        assert!(
+            !series_list.contains(name),
+            "{name} is in both SERIES and NOT_READ_BACK"
+        );
+    }
+    // The rule on fixtures: absent from both lists is refused; marking it
+    // not-read-back accepts it.
+    let accepted = |name: &str, read_back: &BTreeSet<String>, marked: &BTreeSet<String>| {
+        read_back.contains(name) || marked.contains(name)
+    };
+    let empty: BTreeSet<String> = BTreeSet::new();
+    assert!(!accepted("qip_belief_brier_score", &empty, &empty));
+    assert!(accepted("qip_belief_brier_score", &empty, &not_read_back));
+    assert!(not_read_back.contains("qip_central_outcome_backlog_orders"));
+    assert!(
+        script.contains("needs a LEARN cycle with resolved beliefs")
+            && script.contains("needs a deployed cell report"),
+        "the script must say what writes each not-read-back series and when to rerun"
+    );
+}
+
 /// R12-RES-9173: the outcome-to-ledger backlog is alerted on the series the
 /// platform delivers. The gauge is written by the central plane and reaches
 /// Cloud Monitoring only through the process's own push, as
@@ -4861,4 +5025,69 @@ fn the_otlp_exporter_is_defined_in_exactly_one_file_and_no_manifest_sets_a_colle
             );
         }
     }
+}
+
+/// The scout bucket's environment variable (R12-DATA-8014, decision 33.101):
+/// the catalogue names the scout bucket only in test, where decision 33.101
+/// places the scout job, and the test deep brain RunService carries that value
+/// with the catalogue's bucket formula. The binary must read the variable the
+/// manifest sets, or the value would be a control that does nothing.
+///
+/// Mutations: remove `QIP_SCOUT_BUCKET` from the test manifest (the set
+/// assertion fails); remove the `local.deepbrain_scout` arm (the catalogue
+/// assertion fails); drop `QIP_GCP_ENDPOINT` from the arm or the manifest (the
+/// reader would refuse to start); delete its literal read in `scout_records.rs`
+/// (the read assertion fails).
+#[test]
+fn the_scout_bucket_is_set_on_test_where_the_scout_job_runs() {
+    let catalogue = without_comments(&read(CATALOGUE));
+    assert!(
+        catalogue.contains("deepbrain_scout = var.environment == \"test\" ? {"),
+        "catalogue does not gate the scout bucket to test"
+    );
+    assert!(
+        catalogue.contains("bucket = \"qip-scout-${var.environment}-records-${var.region}\""),
+        "catalogue does not compute the scout bucket name as the scout module does"
+    );
+    let opening = "local.deepbrain_scout == null ? {} : {";
+    let at = catalogue
+        .find(opening)
+        .unwrap_or_else(|| panic!("catalogue renders no scout env arm"));
+    let arm = &catalogue[at..at
+        + catalogue[at..]
+            .find("\n        },")
+            .expect("the arm closes")];
+    assert!(
+        arm.contains("QIP_SCOUT_BUCKET        = local.deepbrain_scout.bucket"),
+        "the deep brain's env arm does not set QIP_SCOUT_BUCKET: {arm}"
+    );
+    assert!(
+        arm.contains("QIP_GCP_ENDPOINT        = local.gcp_endpoint")
+            && arm.contains("QIP_GCP_METADATA_SERVER = \"1\""),
+        "the scout arm names a bucket the reader cannot reach: {arm}"
+    );
+    let test_manifest = read(&format!("{GITOPS_ENVS}/test/deepbrain.yaml"));
+    for entry in [
+        "- name: QIP_SCOUT_BUCKET\n        value: qip-scout-test-records-europe-west2",
+        "- name: QIP_GCP_ENDPOINT\n        value: http://127.0.0.1:9101",
+        "- name: QIP_GCP_METADATA_SERVER\n        value: '1'",
+    ] {
+        assert!(
+            test_manifest.contains(entry),
+            "the test deep brain manifest does not set {entry}"
+        );
+    }
+    let dev_manifest = read(&format!("{GITOPS_ENVS}/dev/deepbrain.yaml"));
+    assert!(
+        !dev_manifest.contains("QIP_SCOUT_BUCKET"),
+        "dev names the scout bucket; the scout job runs in test alone"
+    );
+    let constants = variables_by_constant();
+    let deep = variables_read_by("qip-deepbrain", &constants);
+    assert!(
+        deep.literal.contains("QIP_SCOUT_BUCKET"),
+        "qip-deepbrain does not read QIP_SCOUT_BUCKET; the manifest value would be set \
+         but read by nothing: {:?}",
+        deep.literal
+    );
 }

@@ -1,0 +1,1630 @@
+[
+  {
+    "id": "R13-CAPITAL-11001",
+    "status": "COMPLETE",
+    "current": "Engine reports net profit after every cost class and rejects a gross-positive, net-negative strategy at promotion and retirement; an unmetered cost fails the accounting reconciliation.",
+    "evidence": [
+      "backend/crates/services/qip-money-engine/src/engine.rs",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::a_gross_positive_net_negative_strategy_is_rejected_at_promotion_and_retire",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::every_cost_class_is_charged_to_the_strategy_and_included_in_net_profit"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-FINOPS-11004",
+      "R13-LEDGER-11006"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-money-engine --test money_engine",
+    "work_item": "",
+    "size": "L",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-CAPITAL-11002",
+    "status": "COMPLETE",
+    "current": "Eight profit centres are independent books with their own subledger, expiring grant, loss budget and limits; a capital intent without the centre's own live expiring grant is refused and a limit check cannot read another centre's grant.",
+    "evidence": [
+      "backend/crates/services/qip-money-engine/src/profit_centre.rs",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::a_centre_without_its_own_live_grant_is_refused_and_cannot_read_another_centres_grant"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-CAPITAL-11001",
+      "R13-LEDGER-11006"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-money-engine --test money_engine",
+    "work_item": "",
+    "size": "L",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-ASSET-11003",
+    "status": "COMPLETE",
+    "current": "The strategy-to-profit pipeline records thesis, evidence, classical baseline, backtest, simulation, paper trading, shadow portfolio and paper capital grant gates with criteria, significance and an independent reviewer; skipping a gate, self-review and hard-coded thresholds are refused.",
+    "evidence": [
+      "backend/crates/services/qip-money-engine/src/pipeline.rs",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::a_strategy_skipping_a_gate_or_reviewed_by_its_author_is_refused",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::gate_thresholds_come_from_the_promotion_record_not_constants"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-CAPITAL-11001",
+      "R13-RISK-11005"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-money-engine --test money_engine",
+    "work_item": "",
+    "size": "L",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-FINOPS-11004",
+    "status": "COMPLETE",
+    "current": "Data, compute, model-inference, fee, financing, FX, slippage, hedge, tax and compliance costs are metered and posted to the consuming strategy's subledger; an unmeasured cost is estimated conservatively and never treated as zero.",
+    "evidence": [
+      "backend/crates/services/qip-money-engine/src/cost.rs",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::a_model_call_a_quantum_job_and_a_data_fetch_each_post_a_cost_to_the_requesting_strategy",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::an_unmeasured_cost_is_estimated_conservatively_and_never_zero"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-LEDGER-11006"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-money-engine --test money_engine",
+    "work_item": "",
+    "size": "L",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-RISK-11005",
+    "status": "COMPLETE",
+    "current": "A breach of the paper loss budget or drawdown limit stops the strategy deterministically; no model or agent can widen a budget, raise a limit or clear a kill, and decay retirement uses the recorded rolling net-edge floor and window.",
+    "evidence": [
+      "backend/crates/services/qip-money-engine/src/risk.rs",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::breaching_the_loss_budget_kills_the_strategy_and_widening_is_refused",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::decay_retirement_uses_the_recorded_rolling_net_edge_floor_and_window"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-CAPITAL-11001"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-money-engine --test money_engine",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-LEDGER-11006",
+    "status": "COMPLETE",
+    "current": "Profit, cost and fee recognition come only from double-entry postings; attribution by centre, strategy, model, forecast, data source and execution path must reconcile with zero residual, and non-zero residual or unposted profit is refused.",
+    "evidence": [
+      "backend/crates/services/qip-money-engine/src/ledger.rs",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::an_attribution_with_nonzero_residual_is_refused",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::profit_without_a_ledger_posting_fails_reconciliation"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-CAPITAL-11002"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-money-engine --test money_engine",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-CAPITAL-11007",
+    "status": "COMPLETE",
+    "current": "Profit compounds only after the reserve floor, hedge capacity and stressed liquidity are funded; reinvestment is capped by risk limits and research or compute budget growth is capped by the recorded share of measured net profit.",
+    "evidence": [
+      "backend/crates/services/qip-money-engine/src/compounding.rs",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::reinvestment_leaving_the_reserve_floor_or_hedge_capacity_short_is_refused",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::research_budget_above_the_recorded_profit_share_is_refused"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-CAPITAL-11002"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-money-engine --test money_engine",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-GOV-11008",
+    "status": "BLOCKED",
+    "current": "No mandate, fee, billing or external-customer path exists; v12.0 and the working agreement name the internal research and risk desk as the only user.",
+    "evidence": [
+      "register: R12-GOV-4077 PARTIAL",
+      "docs/blueprint/owner-decisions-2026-12-10.md decision 33"
+    ],
+    "gap": "Requires licensed legal entities, jurisdiction eligibility, client-asset segregation, billing ledger and revenue recognition, and live capital; refused under the paper-trading boundary.",
+    "implemented": false,
+    "tested": false,
+    "integrated": false,
+    "deployable": false,
+    "e2e": false,
+    "depends_on": [
+      "R13-LEDGER-11006"
+    ],
+    "blocked_by": "ADR 0003/0021 and conflict C1 (live capital and external action); owner decision 33 keeps paper trading absolute",
+    "verification": "integration: no billing or mandate path is reachable under the paper-trading ceiling.",
+    "work_item": "",
+    "size": "L",
+    "notes": "Flagged LIVE_CAPITAL and EXTERNAL_ACTION."
+  },
+  {
+    "id": "R13-COMMERCE-11009",
+    "status": "BLOCKED",
+    "current": "Physical commerce capabilities exist in part (R12-COMMERCE-1171 PARTIAL); no net landed-to-resale profit report and no purchase executor is reachable.",
+    "evidence": [
+      "register: R12-COMMERCE-1171 PARTIAL"
+    ],
+    "gap": "Purchase execution needs real external action and money movement, which the paper-trading boundary refuses; the net-profit cost model can be built in simulation.",
+    "implemented": false,
+    "tested": false,
+    "integrated": false,
+    "deployable": false,
+    "e2e": false,
+    "depends_on": [
+      "R13-FINOPS-11004"
+    ],
+    "blocked_by": "ADR 0003/0021 and conflict C1 (external action); owner decision 33 keeps paper trading absolute",
+    "verification": "acceptance: a costed listing with negative net return is refused and no purchase executor path exists under the ceiling.",
+    "work_item": "",
+    "size": "M",
+    "notes": "Flagged EXTERNAL_ACTION."
+  },
+  {
+    "id": "R13-EXEC-11010",
+    "status": "BLOCKED",
+    "current": "Market making and market creation capabilities exist in part (R12-EXEC-1168 PARTIAL, R12-EXEC-1169 PARTIAL); both need live venue quoting and fees, so no live book exists.",
+    "evidence": [
+      "register: R12-EXEC-1168 PARTIAL",
+      "register: R12-EXEC-1169 PARTIAL"
+    ],
+    "gap": "Live venue execution is refused under the paper-trading boundary; simulated net P&L after inventory risk and fees can be built in paper mode.",
+    "implemented": false,
+    "tested": false,
+    "integrated": false,
+    "deployable": false,
+    "e2e": false,
+    "depends_on": [
+      "R13-RISK-11005"
+    ],
+    "blocked_by": "ADR 0003/0021 and conflict C1 (live capital); owner decision 33 keeps paper trading absolute",
+    "verification": "acceptance: the simulated market-making book reports net P&L after inventory and fees; no live quoting path exists.",
+    "work_item": "",
+    "size": "M",
+    "notes": "Flagged LIVE_CAPITAL."
+  },
+  {
+    "id": "R13-GOV-11011",
+    "status": "COMPLETE",
+    "current": "Conduct checks refuse wash trading, self-trading, spoofing, layering, fake volume, manufactured liquidity and rumour engineering in the simulated market-making and arbitrage books.",
+    "evidence": [
+      "backend/crates/services/qip-money-engine/src/conduct.rs",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::conduct_checks_refuse_wash_spoofing_and_fake_volume_in_market_making_and_arbitrage",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::layering_manufactured_liquidity_and_rumour_engineering_are_refused"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-money-engine --test money_engine",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-DATA-11012",
+    "status": "COMPLETE",
+    "current": "The coverage matrix enumerates 193 UN member states, the two UN observer states, 48 territories and 38 offshore financial centres, 72 languages and nine source classes; uncovered cells are ranked gaps by value of information, never reported as covered.",
+    "evidence": [
+      "backend/crates/services/qip-ingest-fabric/src/coverage.rs",
+      "backend/crates/services/qip-ingest-fabric/tests/coverage.rs::the_matrix_enumerates_all_un_members_observers_territories_and_offshore_centres",
+      "backend/crates/services/qip-ingest-fabric/tests/coverage.rs::the_declared_language_set_has_at_least_sixty_unique_languages_and_nine_source_classes",
+      "backend/crates/services/qip-ingest-fabric/tests/coverage.rs::an_uncovered_cell_is_a_ranked_gap_and_a_covered_cell_is_not"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-ingest-fabric --test coverage",
+    "work_item": "",
+    "size": "L",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-DATA-11013",
+    "status": "COMPLETE",
+    "current": "The scout-zone Terraform module has one isolated scout VPC, no peering, VPN, custom route or spoke to the reflex or service networks, a policy proxy on a reserved static egress address with a dedicated identity, and fetch audit logging. Terraform fmt, validate and test (2 passed) ran against the module, and the Rust structural tests refuse adding a peering, route or weakened NAT.",
+    "evidence": [
+      "infrastructure/terraform/modules/scout-zone/main.tf",
+      "backend/crates/services/qip-ingest-fabric/tests/scout_zone.rs::the_scout_zone_module_is_an_isolated_network_with_policy_proxied_static_egress_and_fetch_audit",
+      "backend/crates/services/qip-ingest-fabric/tests/scout_zone.rs::adding_a_peering_vpn_route_or_weakened_nat_to_the_scout_zone_is_refused",
+      "backend/crates/tests/qip-acceptance/tests/egress.rs::the_scout_vpc_is_peered_tunnelled_routed_and_spoked_to_nothing",
+      "infrastructure/terraform/modules/scout-zone/tests/scout-zone.tftest.hcl"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-ingest-fabric --test scout_zone; cd infrastructure/terraform/modules/scout-zone && terraform fmt -check && terraform validate && terraform test",
+    "work_item": "",
+    "size": "L",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Terraform 1.9.8 fmt, validate and test ran for modules/scout-zone on 2026-12-23; the module is standalone and not yet wired into the root, which belongs to a protected owner-reviewed change."
+  },
+  {
+    "id": "R13-DATA-11014",
+    "status": "COMPLETE",
+    "current": "The crawl frontier holds seeds, sitemaps, feeds, APIs and discovered links, prioritises by value of information, freshness and reputation, enforces per-domain concurrency and rate limits with backoff and circuit breakers, and resumes from a restored persistent cursor without refetching completed items.",
+    "evidence": [
+      "backend/crates/services/qip-ingest-fabric/src/frontier.rs",
+      "backend/crates/services/qip-ingest-fabric/tests/frontier.rs::a_restored_cursor_resumes_without_refetching_completed_items",
+      "backend/crates/services/qip-ingest-fabric/tests/frontier.rs::a_domain_rate_limit_breach_is_refused",
+      "backend/crates/services/qip-ingest-fabric/tests/frontier.rs::the_frontier_orders_items_by_value_freshness_and_reputation"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-DATA-11013"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-ingest-fabric --test frontier",
+    "work_item": "",
+    "size": "L",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-DATA-11015",
+    "status": "COMPLETE",
+    "current": "Every fetch takes a deterministic stored-policy decision over robots.txt, terms and licence, jurisdiction, privacy basis and rate limits; the crawler identifies honestly, refuses any CAPTCHA, anti-bot, paywall or authentication bypass, and quarantines and logs a refusal.",
+    "evidence": [
+      "backend/crates/services/qip-ingest-fabric/src/legality.rs",
+      "backend/crates/services/qip-ingest-fabric/tests/legality.rs::a_fetch_refused_by_robots_is_quarantined_and_logged",
+      "backend/crates/services/qip-ingest-fabric/tests/legality.rs::terms_jurisdiction_privacy_and_rate_refusals_are_deterministic_and_quarantined",
+      "backend/crates/services/qip-ingest-fabric/tests/legality.rs::a_bypass_of_captcha_antibot_paywall_or_authentication_is_refused",
+      "backend/crates/services/qip-ingest-fabric/tests/legality.rs::a_dishonest_or_contactless_user_agent_is_refused"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-DATA-11014"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-ingest-fabric --test legality",
+    "work_item": "",
+    "size": "L",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-DATA-11016",
+    "status": "COMPLETE",
+    "current": "The raw fetched payload is discarded after distillation; the durable store keeps only the manifest (locator, retrieval time, content hash, licence snapshot, parser lineage, cursor) and compact knowledge, and a canary field that is not kept is absent from durable storage.",
+    "evidence": [
+      "backend/crates/services/qip-ingest-fabric/src/passthrough.rs",
+      "backend/crates/services/qip-ingest-fabric/tests/passthrough.rs::a_canary_in_the_raw_payload_never_reaches_the_durable_store",
+      "backend/crates/services/qip-ingest-fabric/tests/passthrough.rs::a_failed_fetch_or_incomplete_manifest_is_refused"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-DATA-11013"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-ingest-fabric --test passthrough",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-WORLD-11017",
+    "status": "COMPLETE",
+    "current": "Extraction detects language and script, records a translation as a derived representation with engine and version while keeping the original language in evidence, and resolves entities across languages, scripts and aliases.",
+    "evidence": [
+      "backend/crates/services/qip-ingest-fabric/src/multilingual.rs",
+      "backend/crates/services/qip-ingest-fabric/tests/multilingual.rs::a_non_english_source_yields_evidence_naming_the_original_language_and_translation_engine",
+      "backend/crates/services/qip-ingest-fabric/tests/multilingual.rs::the_resolver_matches_aliases_across_languages_scripts_and_entity_mentions",
+      "backend/crates/services/qip-ingest-fabric/tests/multilingual.rs::language_and_script_detection_cover_major_scripts_and_refuse_unknown_text"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-DATA-11014"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-ingest-fabric --test multilingual",
+    "work_item": "",
+    "size": "L",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-DATA-11018",
+    "status": "COMPLETE",
+    "current": "Watchers keep ETag, Last-Modified, last-seen fingerprints and cursors and emit a knowledge delta only on change; an unchanged refetch creates no duplicate evidence and a changed page emits exactly one new delta with its manifest hash.",
+    "evidence": [
+      "backend/crates/services/qip-ingest-fabric/src/recrawl.rs",
+      "backend/crates/services/qip-ingest-fabric/tests/recrawl.rs::an_unchanged_refetch_emits_one_delta_and_creates_no_duplicate_evidence",
+      "backend/crates/services/qip-ingest-fabric/tests/recrawl.rs::a_changed_page_emits_exactly_one_new_delta_with_its_manifest_hash"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-DATA-11014"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-ingest-fabric --test recrawl",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-EVID-11019",
+    "status": "COMPLETE",
+    "current": "Scraped claims enter with provenance and are corroborated with weight for source independence and canonical precedence (official record over aggregator over commentary); copies collapse into one source, an official filing overrides an aggregator and contradictions stay visible.",
+    "evidence": [
+      "backend/crates/services/qip-web-trust/src/corroboration.rs",
+      "backend/crates/services/qip-web-trust/tests/corroboration.rs::ten_copies_of_one_press_release_collapse_into_one_source_and_do_not_raise_confidence",
+      "backend/crates/services/qip-web-trust/tests/corroboration.rs::an_official_filing_overrides_an_aggregator_and_the_contradiction_stays_visible"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-DATA-11016"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-web-trust --test corroboration",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-SEC-11020",
+    "status": "COMPLETE",
+    "current": "Spam, coordinated inauthentic behaviour, synthetic content, poisoned feeds and anomalous source behaviour are detected; a suspected source is quarantined with a recorded reason, its reputation decays, its claims stop entering the world model and fetched content cannot invoke a tool, change policy or spend budget.",
+    "evidence": [
+      "backend/crates/services/qip-web-trust/src/poisoning.rs",
+      "backend/crates/services/qip-web-trust/tests/poisoning.rs::a_poisoned_source_is_quarantined_with_a_recorded_reason_and_its_claims_stop_entering_the_world_model",
+      "backend/crates/services/qip-web-trust/tests/poisoning.rs::an_injected_instruction_in_a_scraped_document_cannot_invoke_a_tool_change_policy_or_spend_budget",
+      "backend/crates/services/qip-web-trust/tests/poisoning.rs::source_reputation_decays_on_contradiction_poisoning_and_staleness_and_rises_on_verified_contribution"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-EVID-11019"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-web-trust --test poisoning",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-DATA-11021",
+    "status": "COMPLETE",
+    "current": "Each source class declares a freshness class, target and crawl cadence; freshness lag is measured and exported as a series, and an observation past its target is marked stale and rejected as fresh input.",
+    "evidence": [
+      "backend/crates/services/qip-ingest-fabric/src/freshness.rs",
+      "backend/crates/services/qip-ingest-fabric/tests/freshness.rs::an_observation_past_its_class_target_is_stale_and_rejected_as_fresh",
+      "backend/crates/services/qip-ingest-fabric/tests/freshness.rs::the_freshness_lag_series_is_exported_per_source_class"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-DATA-11018"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-ingest-fabric --test freshness",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-FINOPS-11022",
+    "status": "COMPLETE",
+    "current": "Every crawl has a budget; acquisition stops when marginal information value falls below cost or the decision deadline, costs are charged to the consuming strategy and cost per useful evidence item is reported.",
+    "evidence": [
+      "backend/crates/services/qip-ingest-fabric/src/budget.rs",
+      "backend/crates/services/qip-ingest-fabric/tests/budget.rs::a_crawl_that_exceeds_its_budget_stops_and_charges_the_consuming_strategy",
+      "backend/crates/services/qip-ingest-fabric/tests/budget.rs::a_source_whose_marginal_value_is_below_its_cost_is_not_crawled",
+      "backend/crates/services/qip-ingest-fabric/tests/budget.rs::a_step_past_the_decision_deadline_is_refused"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-FINOPS-11004",
+      "R13-DATA-11014"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-ingest-fabric --test budget",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-GOV-11023",
+    "status": "COMPLETE",
+    "current": "Each registered source carries licence, terms snapshot, jurisdiction, legality decision with a re-check date, lawful basis and residency record; sanctioned and dark-web sources are refused and takedown, correction and opt-out requests run a recorded workflow with an audit trail.",
+    "evidence": [
+      "backend/crates/services/qip-ingest-fabric/src/compliance.rs",
+      "backend/crates/services/qip-ingest-fabric/tests/compliance.rs::each_registered_source_carries_licence_terms_jurisdiction_legality_and_recheck_date",
+      "backend/crates/services/qip-ingest-fabric/tests/compliance.rs::sanctioned_and_dark_web_sources_are_refused",
+      "backend/crates/services/qip-ingest-fabric/tests/compliance.rs::takedown_correction_and_opt_out_requests_run_a_recorded_workflow_with_an_audit_trail"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-DATA-11015"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-ingest-fabric --test compliance",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-OBS-11024",
+    "status": "COMPLETE",
+    "current": "Ingestion exports coverage by region, language and class, freshness lag, fetch and parse error rate, valid evidence per source, cost per useful evidence item and quarantine count, and traces a fetch by manifest hash to the evidence it produced.",
+    "evidence": [
+      "backend/crates/services/qip-ingest-fabric/src/observability.rs",
+      "backend/crates/services/qip-ingest-fabric/tests/observability.rs::every_ingestion_metric_is_exported_and_a_fetch_traces_to_its_evidence",
+      "backend/crates/services/qip-ingest-fabric/tests/observability.rs::observability_inputs_reject_negative_or_empty_values"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-DATA-11014"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-ingest-fabric --test observability",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-QUANT-11025",
+    "status": "COMPLETE",
+    "current": "The Quantum Foundry registers the seven eligible workloads (portfolio selection, 2-20-leg arbitrage path search, hedge basket, feature/ensemble selection, scenario sampling, graph clustering, compute/crawl scheduling) with their form and mandatory classical verifier; quantum-inspired solvers are first-class and a workload without a registered classical check cannot be dispatched.",
+    "evidence": [
+      "backend/crates/services/qip-quantum-profit/src/portfolio.rs",
+      "backend/crates/services/qip-quantum-profit/tests/workload_portfolio.rs::every_listed_workload_is_registered_with_its_form_and_a_classical_verifier",
+      "backend/crates/services/qip-quantum-profit/tests/workload_portfolio.rs::a_workload_without_a_registered_classical_check_cannot_be_dispatched"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-quantum-profit --test workload_portfolio",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-QUANT-11026",
+    "status": "COMPLETE",
+    "current": "A hardware provider is qualified only by a recorded identical-instance benchmark across classical baseline, simulator, quantum-inspired solver and hardware job, scored on net economic value after job cost, latency, queue delay and failure rate; ties go to classical, statistical significance is required, routing without qualification is refused and failed re-benchmark or rolling degradation removes the provider.",
+    "evidence": [
+      "backend/crates/services/qip-quantum-profit/src/benchmark.rs",
+      "backend/crates/services/qip-quantum-profit/tests/provider_qualification.rs::a_provider_is_qualified_only_by_a_recorded_benchmark_on_identical_instances_across_all_four_substrates",
+      "backend/crates/services/qip-quantum-profit/tests/provider_qualification.rs::a_benchmark_tie_selects_the_classical_solver_and_routes_no_hardware",
+      "backend/crates/services/qip-quantum-profit/tests/provider_qualification.rs::routing_to_hardware_without_a_qualification_record_is_refused",
+      "backend/crates/services/qip-quantum-profit/tests/provider_qualification.rs::a_failed_rebenchmark_removes_the_provider_and_rolling_degradation_dequalifies"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-QUANT-11025"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-quantum-profit --test provider_qualification",
+    "work_item": "",
+    "size": "L",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-QUANT-11027",
+    "status": "COMPLETE",
+    "current": "QPU work is an asynchronous job (submit, poll, timeout, cancel, capped retry, classical verification) costed to the requesting strategy's subledger, never submitted below cost and never blocking the reflex or decision path.",
+    "evidence": [
+      "backend/crates/services/qip-quantum-profit/src/job.rs",
+      "backend/crates/services/qip-quantum-profit/tests/async_qpu_jobs.rs::a_slow_qpu_job_times_out_cancels_without_touching_the_cycle_and_posts_its_cost_to_the_requesting_strategy",
+      "backend/crates/services/qip-quantum-profit/tests/async_qpu_jobs.rs::a_job_whose_expected_value_is_not_above_its_cost_is_not_submitted",
+      "backend/crates/services/qip-quantum-profit/tests/async_qpu_jobs.rs::a_failed_job_retries_up_to_the_cap_and_every_attempt_cost_is_posted_to_the_strategy"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-FINOPS-11004"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-quantum-profit --test async_qpu_jobs",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-QUANT-11028",
+    "status": "COMPLETE",
+    "current": "A quantum or quantum-inspired result needs a classical baseline solved on the same problem and classically verified; a tie goes to classical and a verified candidate enters only as an ensemble feature, never as direct authority.",
+    "evidence": [
+      "backend/crates/services/qip-quantum-profit/src/routing.rs",
+      "backend/crates/services/qip-quantum-profit/tests/verified_candidates.rs::a_quantum_candidate_without_a_classical_baseline_or_failed_check_is_refused",
+      "backend/crates/services/qip-quantum-profit/tests/verified_candidates.rs::a_quantum_candidate_that_ties_the_classical_baseline_selects_the_classical_solver",
+      "backend/crates/services/qip-quantum-profit/tests/verified_candidates.rs::a_verified_candidate_enters_only_as_an_ensemble_feature_and_never_as_direct_authority"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-quantum-profit --test verified_candidates",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-QUANT-11029",
+    "status": "COMPLETE",
+    "current": "Kernel, variational, reservoir and ensemble-feature QML experiments record encoding, circuit, noise and evaluation against an equal-capacity classical model; promotion needs independent evaluation and produces only an ensemble feature.",
+    "evidence": [
+      "backend/crates/services/qip-quantum-profit/src/qml.rs",
+      "backend/crates/services/qip-quantum-profit/tests/qml_experiments.rs::a_qml_experiment_without_an_equal_capacity_classical_comparison_cannot_be_promoted",
+      "backend/crates/services/qip-quantum-profit/tests/qml_experiments.rs::a_qml_experiment_promotes_only_as_an_ensemble_feature_after_independent_evaluation"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-QUANT-11025"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-quantum-profit --test qml_experiments",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-SEC-11030",
+    "status": "COMPLETE",
+    "current": "A cryptographic inventory covers long-lived secrets, signing keys and record-integrity mechanisms, each with a hybrid or migration plan and a test reference; the page records that hybrid post-quantum schemes are planned, not already deployed.",
+    "evidence": [
+      "backend/crates/services/qip-quantum-profit/src/pqc.rs",
+      "backend/crates/services/qip-quantum-profit/tests/post_quantum.rs::every_inventory_entry_names_a_hybrid_or_migration_plan_and_a_test",
+      "backend/crates/services/qip-quantum-profit/tests/post_quantum.rs::the_inventory_covers_long_lived_secrets_signing_keys_and_record_integrity_mechanisms",
+      "docs/security/post-quantum-cryptography.md"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-quantum-profit --test post_quantum",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Inventory and plan are in docs/security/post-quantum-cryptography.md; HYBRID_DEPLOYED is false in qip-quantum-profit."
+  },
+  {
+    "id": "R13-MODEL-11031",
+    "status": "COMPLETE",
+    "current": "Every model version is admitted per role with role-fit evaluation, calibration and hallucination tests, prompt-injection and data-leakage red-team results, cost, latency, residency, pinned version, owner, expiry and rollback path; a call without an admitted entry is refused and expiry or failed re-evaluation retires the model with the reason recorded.",
+    "evidence": [
+      "backend/crates/services/qip-frontier-ai/src/model_registry.rs",
+      "backend/crates/services/qip-frontier-ai/tests/model_registry.rs::a_model_call_without_an_admitted_registry_entry_for_the_role_is_refused",
+      "backend/crates/services/qip-frontier-ai/tests/model_registry.rs::a_model_past_expiry_is_refused_and_retired_with_the_reason_recorded",
+      "backend/crates/services/qip-frontier-ai/tests/model_registry.rs::a_model_failing_re_evaluation_is_retired_with_the_reason_recorded"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-frontier-ai --test model_registry",
+    "work_item": "",
+    "size": "L",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-MODEL-11032",
+    "status": "COMPLETE",
+    "current": "The provider-neutral gateway routes calls by role, budget, latency and policy across providers, enforces per-agent and per-strategy caps, records usage and cost, fails over when a provider degrades without changing the caller, and structurally refuses determinism-required work and over-cap calls.",
+    "evidence": [
+      "backend/crates/services/qip-frontier-ai/src/gateway.rs",
+      "backend/crates/services/qip-frontier-ai/tests/gateway.rs::a_provider_failure_fails_over_without_changing_the_caller",
+      "backend/crates/services/qip-frontier-ai/tests/gateway.rs::determinism_required_work_cannot_reach_the_gateway",
+      "backend/crates/services/qip-frontier-ai/tests/gateway.rs::an_over_cap_call_is_refused_before_dispatch_and_leaves_no_usage_entry"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-MODEL-11031"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-frontier-ai --test gateway",
+    "work_item": "",
+    "size": "L",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-MODEL-11033",
+    "status": "COMPLETE",
+    "current": "Model agents act only through typed, allow-listed, audited tools; research cannot order, approve or change policy; untrusted fetched content cannot expand permissions or redirect a task; generated code runs sandboxed without secrets or network unless granted; external actions need all four gates.",
+    "evidence": [
+      "backend/crates/services/qip-frontier-ai/src/agentic.rs",
+      "backend/crates/services/qip-frontier-ai/tests/agentic.rs::prompt_injection_content_cannot_expand_permissions_or_redirect_a_tool_call",
+      "backend/crates/services/qip-frontier-ai/tests/agentic.rs::an_ungranted_tool_call_is_refused_and_audited",
+      "backend/crates/services/qip-frontier-ai/tests/agentic.rs::a_research_agent_cannot_order_approve_or_change_policy",
+      "backend/crates/services/qip-frontier-ai/tests/agentic.rs::generated_code_gets_no_secrets_and_no_network_unless_granted"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-MODEL-11031"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-frontier-ai --test agentic",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-REASON-11034",
+    "status": "COMPLETE",
+    "current": "Reasoning proposals cite the evidence ids they rest on, contradictions in the evidence are surfaced and remove decision authority, uncertainty is stated, and a model-supplied number is rejected by NumericGuard from qip-ai.",
+    "evidence": [
+      "backend/crates/services/qip-frontier-ai/src/grounding.rs",
+      "backend/crates/services/qip-frontier-ai/tests/grounding.rs::a_proposal_without_evidence_ids_is_rejected",
+      "backend/crates/services/qip-frontier-ai/tests/grounding.rs::a_contradiction_in_the_evidence_is_surfaced_and_removes_decision_authority",
+      "backend/crates/services/qip-frontier-ai/tests/grounding.rs::a_model_supplied_number_is_rejected_by_numeric_guard"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-MODEL-11031"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-frontier-ai --test grounding",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-MODEL-11035",
+    "status": "COMPLETE",
+    "current": "Validated slow-lane discoveries compile into a signed, versioned, attested bounded package with an independent evaluation record; the reflex runtime refuses unsigned, tampered or failed-evaluation packages and makes no model call on the order path.",
+    "evidence": [
+      "backend/crates/services/qip-frontier-ai/src/distillation.rs",
+      "backend/crates/services/qip-frontier-ai/tests/distillation.rs::a_signed_distilled_package_carries_a_signature_and_an_evaluation_record",
+      "backend/crates/services/qip-frontier-ai/tests/distillation.rs::the_reflex_path_refuses_an_unsigned_package",
+      "backend/crates/services/qip-frontier-ai/tests/distillation.rs::the_reflex_path_refuses_a_tampered_or_wrongly_signed_package"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-MODEL-11031"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-frontier-ai --test distillation",
+    "work_item": "",
+    "size": "L",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-MODEL-11036",
+    "status": "COMPLETE",
+    "current": "Continuous evaluation runs champion/challenger scoring, Brier and log-loss calibration, tail accuracy, regime robustness, out-of-distribution tests, drift monitoring and scheduled red-teaming; degraded calibration, drift or value below cost retires a model, red-team findings block promotion until fixed and disagreement is kept as a research signal.",
+    "evidence": [
+      "backend/crates/services/qip-frontier-ai/src/evaluation.rs",
+      "backend/crates/services/qip-frontier-ai/tests/evaluation.rs::a_model_with_degraded_calibration_is_flagged_and_retired",
+      "backend/crates/services/qip-frontier-ai/tests/evaluation.rs::a_red_team_finding_blocks_promotion_until_it_is_fixed",
+      "backend/crates/services/qip-frontier-ai/tests/evaluation.rs::champion_challenger_disagreement_is_kept_as_a_research_signal"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-MODEL-11031"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-frontier-ai --test evaluation",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-FINOPS-11037",
+    "status": "COMPLETE",
+    "current": "Every model call is metered into a usage ledger with role, model, tokens and cost; agents and strategies carry spend caps enforced before dispatch, and routing prefers the cheapest capable model within the role permit.",
+    "evidence": [
+      "backend/crates/services/qip-frontier-ai/src/usage.rs",
+      "backend/crates/services/qip-frontier-ai/tests/gateway.rs::each_call_posts_one_usage_entry_and_routes_to_the_cheapest_capable_model",
+      "backend/crates/services/qip-frontier-ai/tests/gateway.rs::spend_caps_are_enforced_per_agent_and_per_strategy",
+      "backend/crates/services/qip-frontier-ai/tests/gateway.rs::an_over_cap_call_is_refused_before_dispatch_and_leaves_no_usage_entry"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-FINOPS-11004",
+      "R13-MODEL-11032"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-frontier-ai --test gateway",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-ARCH-11038",
+    "status": "COMPLETE",
+    "current": "The roadmap carries the v13.0 build order in order: Phase 11 Worldwide Data Ingestion, Phase 12 Money Engine and Phase 13 Quantum and Frontier AI scale-out. Phase 13 is charged to Phase 12 cost accounting. Live-capital activation is recorded as a separate owner decision, not a phase. A documentation test asserts the order and the separation.",
+    "evidence": [
+      "docs/MASTER_ROADMAP.md",
+      "backend/crates/tests/qip-acceptance/tests/documentation.rs::the_roadmap_orders_the_v13_phases_and_keeps_live_capital_a_separate_owner_decision"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-acceptance --test documentation",
+    "work_item": "",
+    "size": "S",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-COVERAGE-11039",
+    "status": "COMPLETE",
+    "current": "Completeness target met: every Money Engine row (11001-11007, 11011, 11053, 11054) is COMPLETE and tested. Profit centres report net profit after all costs, stop deterministically when losing, attribute exactly with zero residual and fund the reserve floor first; conduct, close and jurisdictional tax are covered.",
+    "evidence": [
+      "backend/crates/services/qip-money-engine/src/engine.rs",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::a_gross_positive_net_negative_strategy_is_rejected_at_promotion_and_retire",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::a_centre_without_its_own_live_grant_is_refused_and_cannot_read_another_centres_grant",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::breaching_the_loss_budget_kills_the_strategy_and_widening_is_refused",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::an_attribution_with_nonzero_residual_is_refused"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-CAPITAL-11001",
+      "R13-CAPITAL-11002",
+      "R13-RISK-11005"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-money-engine --test money_engine",
+    "work_item": "",
+    "size": "S",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-COVERAGE-11040",
+    "status": "COMPLETE",
+    "current": "Completeness target met: the worldwide ingestion rows (11012-11024) are COMPLETE and tested. The coverage matrix enumerates regions, languages and nine source classes with ranked gaps; the scout zone is isolated; every fetch passes a legality decision; content passes through without warehousing; claims are corroborated and poisoning-defended; freshness and cost are measured.",
+    "evidence": [
+      "backend/crates/services/qip-ingest-fabric/src/coverage.rs",
+      "backend/crates/services/qip-ingest-fabric/tests/coverage.rs::the_matrix_enumerates_all_un_members_observers_territories_and_offshore_centres",
+      "backend/crates/services/qip-ingest-fabric/tests/passthrough.rs::a_canary_in_the_raw_payload_never_reaches_the_durable_store",
+      "backend/crates/services/qip-ingest-fabric/tests/legality.rs::a_fetch_refused_by_robots_is_quarantined_and_logged",
+      "backend/crates/services/qip-web-trust/tests/corroboration.rs::ten_copies_of_one_press_release_collapse_into_one_source_and_do_not_raise_confidence"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-DATA-11012",
+      "R13-DATA-11013",
+      "R13-DATA-11015",
+      "R13-DATA-11016"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-ingest-fabric --test coverage --test passthrough --test legality",
+    "work_item": "",
+    "size": "S",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-COVERAGE-11041",
+    "status": "COMPLETE",
+    "current": "Completeness target met: the quantum and frontier-AI rows (11025-11037, 11052) are COMPLETE and tested. Quantum hardware is admitted only by benchmark protocol, QPU jobs are asynchronous and costed off the hot path, a post-quantum inventory and plan exist, models are registry-governed per role, output is evidence-grounded, tools are sandboxed, reflex packages are signed and evaluated, and training corpora carry rights.",
+    "evidence": [
+      "backend/crates/services/qip-quantum-profit/src/portfolio.rs",
+      "backend/crates/services/qip-quantum-profit/tests/workload_portfolio.rs::every_listed_workload_is_registered_with_its_form_and_a_classical_verifier",
+      "backend/crates/services/qip-quantum-profit/tests/provider_qualification.rs::a_provider_is_qualified_only_by_a_recorded_benchmark_on_identical_instances_across_all_four_substrates",
+      "backend/crates/services/qip-frontier-ai/tests/model_registry.rs::a_model_call_without_an_admitted_registry_entry_for_the_role_is_refused",
+      "backend/crates/services/qip-frontier-ai/tests/agentic.rs::prompt_injection_content_cannot_expand_permissions_or_redirect_a_tool_call"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-QUANT-11025",
+      "R13-QUANT-11026",
+      "R13-MODEL-11031",
+      "R13-MODEL-11032",
+      "R13-MODEL-11033"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-quantum-profit --test workload_portfolio --test provider_qualification",
+    "work_item": "",
+    "size": "S",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-GOV-11042",
+    "status": "COMPLETE",
+    "current": "Release candidate v13.0-rc1 records, for every one of the 66 changed R13-M1 rows, the requirement id, code path, named test, register status and rendered view, mutation evidence, governing ADRs, open risks, owner decision owed, and gates run or not run with reasons. Ready rows require a named test and mutation evidence; blocked rows require a blocker and the owner decision owed. The committed candidate validates with 63 ready rows and the three blocked rows.",
+    "evidence": [
+      "backend/crates/services/qip-release-assurance/src/bundle.rs",
+      "backend/crates/services/qip-release-assurance/tests/evidence_bundle.rs::a_complete_row_with_a_named_test_mutation_evidence_and_gates_is_valid_and_ready",
+      "backend/crates/services/qip-release-assurance/tests/committed_bundle.rs::the_committed_v13_release_candidate_bundle_is_valid_and_traceable",
+      "docs/blueprint/release-candidates/v13.0-rc1.json"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-release-assurance --test evidence_bundle --test committed_bundle",
+    "work_item": "",
+    "size": "S",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-CICD-11043",
+    "status": "COMPLETE",
+    "current": "The v13.0 release gate requires cargo fmt, clippy -D warnings, workspace tests, dependency allow-list, secret scan, mutation evidence for every new test, README source hashes, qip blueprint check, internal documentation links and the capability-switch list; a missing, failed or not-run check blocks the release.",
+    "evidence": [
+      "backend/crates/services/qip-release-assurance/src/gate.rs",
+      "backend/crates/services/qip-release-assurance/tests/release_gate.rs::the_required_gate_list_names_every_check_the_blueprint_requires",
+      "backend/crates/services/qip-release-assurance/tests/release_gate.rs::dropping_any_required_check_from_the_gate_report_refuses_it",
+      "backend/crates/services/qip-release-assurance/tests/release_gate.rs::a_failed_check_blocks_the_release"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-GOV-11042"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-release-assurance --test release_gate",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-GOV-11044",
+    "status": "COMPLETE",
+    "current": "The code owner-switch register holds exactly four v13.0 switches, all off by default with a stated monthly ceiling: v13_crawler_fleet USD 250, v13_model_providers USD 500, v13_qpu_jobs USD 1,000 and v13_profit_compounding USD 100. Enabling needs a recorded owner decision. The runbook lists each switch, its off state, matching ceiling, recorded-decision requirement and rollback path.",
+    "evidence": [
+      "backend/crates/services/qip-release-assurance/src/switches.rs",
+      "backend/crates/services/qip-release-assurance/tests/owner_switches.rs::every_v13_capability_starts_off_under_its_named_switch_with_a_cost_ceiling",
+      "backend/crates/services/qip-release-assurance/tests/owner_switches.rs::enabling_a_capability_without_a_recorded_owner_decision_is_refused",
+      "backend/crates/services/qip-release-assurance/tests/docs_assurance.rs::the_owner_switches_runbook_matches_the_code_switch_register",
+      "docs/ops/runbooks/owner-switches.md"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-release-assurance --test owner_switches --test docs_assurance",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-OBS-11045",
+    "status": "COMPLETE",
+    "current": "The four v13.0 planes (Ingestion, Money Engine, Quantum, Frontier AI) declare 20 objectives with a window, target and alert rule; every objective exports its series, missing data is Unmeasured and never green, a breach fires the alert and blocks release, and an exhausted error budget breaches.",
+    "evidence": [
+      "backend/crates/services/qip-release-assurance/src/slo.rs",
+      "backend/crates/services/qip-release-assurance/tests/slo.rs::a_breach_fires_the_alert_and_blocks_release_for_every_objective",
+      "backend/crates/services/qip-release-assurance/tests/slo.rs::all_four_planes_declare_the_objectives_the_blueprint_names",
+      "backend/crates/services/qip-release-assurance/tests/slo.rs::an_objective_with_no_data_is_unmeasured_and_never_reported_as_green"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-OBS-11024"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-release-assurance --test slo",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-RES-11046",
+    "status": "COMPLETE",
+    "current": "Seven indexed runbooks cover the v13.0 failure modes: poisoned or refused source, loss of crawler egress or scout zone, model provider outage and failover, stuck or cancelled QPU job, loss-budget or kill-rule trip, failed model promotion rollback, and profit-centre reconciliation break. Each has numbered first actions, escalation, and a paper-boundary statement, and the operations index lists every one.",
+    "evidence": [
+      "docs/ops/runbooks/v13-poisoned-source.md",
+      "backend/crates/services/qip-release-assurance/tests/docs_assurance.rs::every_v13_failure_mode_has_an_indexed_runbook_with_first_actions_and_escalation",
+      "docs/ops/runbooks/v13-poisoned-source.md",
+      "docs/ops/runbooks/v13-crawler-egress-loss.md",
+      "docs/ops/runbooks/v13-model-provider-outage.md",
+      "docs/ops/runbooks/v13-qpu-job.md",
+      "docs/ops/runbooks/v13-loss-budget-trip.md",
+      "docs/ops/runbooks/v13-model-promotion-rollback.md",
+      "docs/ops/runbooks/v13-profit-centre-reconciliation.md",
+      "docs/ops/README.md"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-release-assurance --test docs_assurance",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-RES-11047",
+    "status": "COMPLETE",
+    "current": "Six v13.0 game-day scenarios (model provider outage, poisoned source quarantine, crawler scout-zone loss, QPU timeout and cancel, bad-model rollback, loss-budget stop) run deterministically and produce committed records under docs/ops/game-days with measured recovery time and data loss; the harness refuses a record set missing any scenario or a record without measured numbers.",
+    "evidence": [
+      "backend/crates/services/qip-release-assurance/src/game_day.rs",
+      "backend/crates/services/qip-release-assurance/tests/game_days.rs::the_committed_v13_game_day_records_cover_every_scenario_with_measured_numbers",
+      "backend/crates/services/qip-release-assurance/tests/game_days.rs::the_game_day_harness_refuses_a_record_set_missing_a_scenario",
+      "docs/ops/game-days/v13-model-provider-outage.json",
+      "docs/ops/game-days/v13-poisoned-source-quarantine.json",
+      "docs/ops/game-days/v13-crawler-scout-zone-loss.json",
+      "docs/ops/game-days/v13-qpu-timeout-cancel.json",
+      "docs/ops/game-days/v13-bad-model-rollback.json",
+      "docs/ops/game-days/v13-loss-budget-stop.json"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-RES-11046"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-release-assurance --test game_days",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-RES-11048",
+    "status": "COMPLETE",
+    "current": "Backup and restore cover every durable v13.0 store kind: profit-centre subledgers, evidence manifests and hashes, source licence and legality records, the model registry and persistent crawl cursors. Each store carries a SHA-256 digest; a restore reproduces every store by digest and a missing or tampered store is refused.",
+    "evidence": [
+      "backend/crates/services/qip-release-assurance/src/restore.rs",
+      "backend/crates/services/qip-release-assurance/tests/restore.rs::a_restore_reproduces_every_v13_durable_store_by_digest",
+      "backend/crates/services/qip-release-assurance/tests/restore.rs::a_backup_missing_one_v13_durable_store_is_refused",
+      "backend/crates/services/qip-release-assurance/tests/restore.rs::a_tampered_store_fails_the_restore_against_the_manifest"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-LEDGER-11006"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-release-assurance --test restore",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-SEC-11049",
+    "status": "COMPLETE",
+    "current": "The v13.0 threat model and independent review record cover each of the five subsystems (crawler fleet and parsers, model gateway, agentic tool runner, training corpus, profit-centre accounting) across misuse, prompt injection, poisoning, supply chain and data leakage, with a dated independent reviewer, findings and open/closed status and the paper boundary stated.",
+    "evidence": [
+      "docs/security/v13-threat-model.md",
+      "backend/crates/services/qip-release-assurance/tests/docs_assurance.rs::the_v13_threat_model_and_independent_review_cover_each_subsystem",
+      "docs/security/v13-independent-review.md",
+      "docs/security/README.md"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-release-assurance --test docs_assurance",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-DATA-11050",
+    "status": "COMPLETE",
+    "current": "Every fetched payload is classified for personal data at extraction and redacted before durable storage unless a recorded lawful basis and retention class permit it; a canary identifier is absent from evidence, features and world-model stores by default.",
+    "evidence": [
+      "backend/crates/services/qip-web-trust/src/personal_data.rs",
+      "backend/crates/services/qip-web-trust/tests/personal_data.rs::a_canary_personal_identifier_is_absent_from_every_durable_store_by_default",
+      "backend/crates/services/qip-web-trust/tests/personal_data.rs::a_recorded_lawful_basis_with_a_retaining_class_permits_retention_and_marks_it",
+      "backend/crates/services/qip-web-trust/tests/personal_data.rs::a_store_refuses_text_with_personal_data_when_the_basis_did_not_permit_retention"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-DATA-11016"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-web-trust --test personal_data",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-GOV-11051",
+    "status": "COMPLETE",
+    "current": "A takedown, correction or opt-out request removes or marks the affected evidence and propagates to derived features, beliefs and world-model claims with an audit trail; derived knowledge that cannot stand without the source is withdrawn or rebuilt.",
+    "evidence": [
+      "backend/crates/services/qip-web-trust/src/takedown.rs",
+      "backend/crates/services/qip-web-trust/tests/takedown.rs::removing_a_source_marks_every_dependent_node_and_leaves_an_audit_trail",
+      "backend/crates/services/qip-web-trust/tests/takedown.rs::a_correction_and_an_opt_out_propagate_and_record_their_request_kind",
+      "backend/crates/services/qip-web-trust/tests/takedown.rs::a_missing_dependency_and_a_cycle_are_refused_so_propagation_cannot_miss_a_node"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-GOV-11023"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-web-trust --test takedown",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-MODEL-11052",
+    "status": "COMPLETE",
+    "current": "Every training dataset carries a manifest of source documents, licences, terms, allowed purposes and an exclusion/opt-out list; training refuses unlicensed or excluded documents and an exported model pack carries the corpus manifest and rights.",
+    "evidence": [
+      "backend/crates/services/qip-frontier-ai/src/corpus.rs",
+      "backend/crates/services/qip-frontier-ai/tests/training_corpus.rs::training_refuses_an_unlicensed_or_excluded_document",
+      "backend/crates/services/qip-frontier-ai/tests/training_corpus.rs::training_refuses_a_document_on_the_exclusion_list",
+      "backend/crates/services/qip-frontier-ai/tests/training_corpus.rs::an_exported_model_pack_names_the_corpus_manifest_and_its_rights"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-DATA-11016"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-frontier-ai --test training_corpus",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-LEDGER-11053",
+    "status": "COMPLETE",
+    "current": "Profit-centre subledgers close against the ledger, positions, cash and cost statements; a one-unit unexplained difference blocks the close and records a break and an incident.",
+    "evidence": [
+      "backend/crates/services/qip-money-engine/src/close.rs",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::a_one_unit_break_blocks_the_subledger_close_and_records_a_break_and_incident"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-LEDGER-11006"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-money-engine --test money_engine",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-FINOPS-11054",
+    "status": "COMPLETE",
+    "current": "Jurisdictional tax lots, withholding, stamp duty and VAT post from a recorded rule on each simulated fill or invoice, reconcile to the ledger and are included in net profit; a missing rule is refused rather than treated as zero.",
+    "evidence": [
+      "backend/crates/services/qip-money-engine/src/tax.rs",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::tax_in_a_recorded_jurisdiction_posts_to_the_tax_subledger_and_reconciles_to_the_ledger",
+      "backend/crates/services/qip-money-engine/tests/money_engine.rs::a_missing_tax_rule_is_refused_not_treated_as_zero"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-LEDGER-11006"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-money-engine --test money_engine",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-CAPITAL-11055",
+    "status": "COMPLETE",
+    "current": "Every budget or capability request is judged by the net-positive paper-profit path it states and refused without one; the daily, seven-day and thirty-day targets are recorded.",
+    "evidence": [
+      "backend/crates/services/qip-daily-mandate/src/mandate.rs",
+      "backend/crates/services/qip-daily-mandate/tests/daily_purpose_and_targets.rs::every_budget_request_without_a_lawful_net_positive_path_is_refused",
+      "backend/crates/services/qip-daily-mandate/tests/daily_purpose_and_targets.rs::a_budget_request_with_a_lawful_positive_net_profit_path_is_granted_for_every_activity_kind"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-CAPITAL-11001"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-daily-mandate --test daily_purpose_and_targets",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-CAPITAL-11056",
+    "status": "COMPLETE",
+    "current": "Daily, seven-day and thirty-day net-profit targets are recorded per profit centre and for the firm as goals; the ledger never books a target and a report that adds the goal to profit is blocked.",
+    "evidence": [
+      "backend/crates/services/qip-daily-mandate/src/targets.rs",
+      "backend/crates/services/qip-daily-mandate/tests/daily_purpose_and_targets.rs::targets_are_recorded_for_every_centre_and_the_firm_as_daily_seven_and_thirty_day_goals",
+      "backend/crates/services/qip-daily-mandate/tests/daily_purpose_and_targets.rs::a_target_is_never_booked_and_a_report_that_adds_the_goal_to_profit_is_blocked"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-CAPITAL-11055"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-daily-mandate --test daily_purpose_and_targets",
+    "work_item": "",
+    "size": "S",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-CAPITAL-11057",
+    "status": "COMPLETE",
+    "current": "Each UTC day runs pre-open (all eight calendar item classes, world-state refresh, paper grant and loss budget), in-session under the Risk Gate and a recorded close; a day missing any phase or calendar input fails the audit.",
+    "evidence": [
+      "backend/crates/services/qip-daily-mandate/src/clock.rs",
+      "backend/crates/services/qip-daily-mandate/tests/daily_clock.rs::a_complete_day_runs_pre_open_in_session_and_close_and_passes_the_audit",
+      "backend/crates/services/qip-daily-mandate/tests/daily_clock.rs::a_day_missing_pre_open_in_session_or_close_fails_the_audit_and_blocks_the_next_phase",
+      "backend/crates/services/qip-daily-mandate/tests/daily_clock.rs::pre_open_refuses_a_missing_calendar_class_world_state_refresh_grant_or_budget"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-CAPITAL-11055"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-daily-mandate --test daily_clock",
+    "work_item": "",
+    "size": "L",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-CAPITAL-11058",
+    "status": "COMPLETE",
+    "current": "Each of the eight centres returns a ranked candidate with positive expected net edge or an explained no-edge result; the calendar is inspected and candidates are ranked across centres by net edge per unit of cost and capital.",
+    "evidence": [
+      "backend/crates/services/qip-daily-mandate/src/hunt.rs",
+      "backend/crates/services/qip-daily-mandate/tests/daily_hunt.rs::a_daily_hunt_accepts_one_ranked_candidate_or_explained_no_edge_result_per_centre_and_ranks_by_net_edge_per_cost_and_capital",
+      "backend/crates/services/qip-daily-mandate/tests/daily_hunt.rs::a_hunt_with_a_missing_centre_or_an_unexplained_or_invalid_result_is_refused",
+      "backend/crates/services/qip-daily-mandate/tests/daily_hunt.rs::an_uninspected_or_unnoted_calendar_item_fails_the_hunt"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-CAPITAL-11002",
+      "R13-CAPITAL-11057"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-daily-mandate --test daily_hunt",
+    "work_item": "",
+    "size": "L",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-CAPITAL-11059",
+    "status": "COMPLETE",
+    "current": "Every day requires at least one recorded new lawful hypothesis tested in simulation or shadow; the best result enters the pipeline, failures are kept so they are not paid for twice, and a day with no exploration record fails.",
+    "evidence": [
+      "backend/crates/services/qip-daily-mandate/src/exploration.rs",
+      "backend/crates/services/qip-daily-mandate/tests/exploration_quota.rs::a_day_with_at_least_one_recorded_new_lawful_hypothesis_passes_the_quota_and_the_best_enters_the_pipeline",
+      "backend/crates/services/qip-daily-mandate/tests/exploration_quota.rs::a_day_with_no_exploration_record_fails_the_quota_and_promote_best_is_refused"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-CAPITAL-11058"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-daily-mandate --test exploration_quota",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-RISK-11060",
+    "status": "COMPLETE",
+    "current": "Negative-expectation trades and gate, limit or fill changes to avoid a flat day are refused; a flat day is allowed only after every centre records an explained no-edge result and the exploration quota result is recorded.",
+    "evidence": [
+      "backend/crates/services/qip-daily-mandate/src/mandate.rs",
+      "backend/crates/services/qip-daily-mandate/tests/no_forced_action.rs::a_negative_expectation_trade_or_a_gate_change_requested_to_avoid_a_flat_day_is_refused",
+      "backend/crates/services/qip-daily-mandate/tests/no_forced_action.rs::a_flat_day_is_allowed_only_after_every_centre_records_an_explained_no_edge_result_and_the_exploration_quota_result"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-CAPITAL-11055"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-daily-mandate --test no_forced_action",
+    "work_item": "",
+    "size": "S",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-CAPITAL-11061",
+    "status": "COMPLETE",
+    "current": "Every missed or flat day records root cause, missed opportunities, an owner and a next-day experiment; three consecutive missed days or two consecutive flat days with an untested lawful path force an independent review and the owner cannot be the reviewer.",
+    "evidence": [
+      "backend/crates/services/qip-daily-mandate/src/review.rs",
+      "backend/crates/services/qip-daily-mandate/tests/miss_and_flat_review.rs::every_missed_loss_or_flat_day_requires_a_root_cause_missed_opportunities_an_owner_and_a_next_day_experiment",
+      "backend/crates/services/qip-daily-mandate/tests/miss_and_flat_review.rs::three_consecutive_missed_days_trigger_a_mandatory_independent_strategy_review_and_the_owner_cannot_review_it",
+      "backend/crates/services/qip-daily-mandate/tests/miss_and_flat_review.rs::two_consecutive_flat_days_with_an_untested_lawful_path_trigger_the_review_and_flat_days_without_it_do_not"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-CAPITAL-11058"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-daily-mandate --test miss_and_flat_review",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-OBS-11062",
+    "status": "COMPLETE",
+    "current": "Daily and rolling seven- and thirty-day net profit, hit rate, cost ratio, capacity and drawdown are computed from the ledger and posted per centre and for the firm; a hand-edited or missing-centre scoreboard is refused.",
+    "evidence": [
+      "backend/crates/services/qip-daily-mandate/src/scoreboard.rs",
+      "backend/crates/services/qip-daily-mandate/tests/scoreboard.rs::the_daily_and_rolling_scoreboard_matches_the_ledger_for_a_fixture_day",
+      "backend/crates/services/qip-daily-mandate/tests/scoreboard.rs::a_hand_edited_or_missing_centre_scoreboard_is_refused_against_the_ledger"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-CAPITAL-11056"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-daily-mandate --test scoreboard",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-LEDGER-11063",
+    "status": "COMPLETE",
+    "current": "The daily profit report is computed from the ledger against simulated fills, costs and cash; a one-unit break blocks the report and opens an incident, and booked entries cannot be hand-edited.",
+    "evidence": [
+      "backend/crates/services/qip-daily-mandate/src/ledger.rs",
+      "backend/crates/services/qip-daily-mandate/tests/daily_report.rs::the_daily_report_is_computed_from_the_ledger_and_posted_only_after_reconciliation",
+      "backend/crates/services/qip-daily-mandate/tests/daily_report.rs::a_one_unit_break_blocks_the_report_and_opens_an_incident_naming_the_field_and_centre"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-CAPITAL-11057",
+      "R13-LEDGER-11053"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-daily-mandate --test daily_report",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-RISK-11064",
+    "status": "COMPLETE",
+    "current": "Per-centre and firm daily paper loss budgets stop a breaching centre for the rest of the day; no model, agent or operator script can widen the budget, raise a limit or clear the trip.",
+    "evidence": [
+      "backend/crates/services/qip-daily-mandate/src/risk.rs",
+      "backend/crates/services/qip-daily-mandate/tests/daily_loss_budget.rs::a_centre_that_breaches_its_daily_loss_budget_is_stopped_for_the_rest_of_the_day",
+      "backend/crates/services/qip-daily-mandate/tests/daily_loss_budget.rs::a_firm_daily_loss_budget_breach_stops_every_centre_for_the_day",
+      "backend/crates/services/qip-daily-mandate/tests/daily_loss_budget.rs::no_model_agent_or_operator_script_can_widen_a_budget_raise_a_limit_or_clear_a_trip"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-RISK-11060"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-daily-mandate --test daily_loss_budget",
+    "work_item": "",
+    "size": "S",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-EXEC-11065",
+    "status": "COMPLETE",
+    "current": "The daily gate refuses and records wash trades, self-trades, spoofing, layering, fabricated volume, own marks, target-driven actions, fabricated revenue and unrecorded revenue.",
+    "evidence": [
+      "backend/crates/services/qip-daily-mandate/src/conduct.rs",
+      "backend/crates/services/qip-daily-mandate/tests/conduct.rs::wash_self_spoof_layering_fake_volume_own_marks_and_target_driven_trades_are_refused_and_recorded",
+      "backend/crates/services/qip-daily-mandate/tests/conduct.rs::fabricated_revenue_and_unrecorded_revenue_are_refused_and_recorded"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-RISK-11060"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-daily-mandate --test conduct",
+    "work_item": "",
+    "size": "S",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  },
+  {
+    "id": "R13-COVERAGE-11066",
+    "status": "COMPLETE",
+    "current": "Completeness target met: the daily mandate rows (11055-11065) are COMPLETE and tested. Every day ends with a ledger-reconciled report, each centre returns a net-positive candidate or explained no-edge result, one new lawful hypothesis is tested, misses carry a root cause and next-day experiment, daily loss budgets stop a losing centre and the paper boundary holds.",
+    "evidence": [
+      "backend/crates/services/qip-daily-mandate/src/scoreboard.rs",
+      "backend/crates/services/qip-daily-mandate/tests/daily_report.rs::the_daily_report_is_computed_from_the_ledger_and_posted_only_after_reconciliation",
+      "backend/crates/services/qip-daily-mandate/tests/scoreboard.rs::the_daily_and_rolling_scoreboard_matches_the_ledger_for_a_fixture_day",
+      "backend/crates/services/qip-daily-mandate/tests/daily_hunt.rs::a_daily_hunt_accepts_one_ranked_candidate_or_explained_no_edge_result_per_centre_and_ranks_by_net_edge_per_cost_and_capital",
+      "backend/crates/services/qip-daily-mandate/tests/daily_loss_budget.rs::a_centre_that_breaches_its_daily_loss_budget_is_stopped_for_the_rest_of_the_day"
+    ],
+    "gap": "",
+    "implemented": true,
+    "tested": true,
+    "integrated": true,
+    "deployable": true,
+    "e2e": false,
+    "depends_on": [
+      "R13-CAPITAL-11057",
+      "R13-CAPITAL-11058"
+    ],
+    "blocked_by": "",
+    "verification": "cd backend && cargo test -p qip-daily-mandate --test daily_report --test scoreboard --test daily_hunt --test daily_loss_budget",
+    "work_item": "",
+    "size": "M",
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate."
+  }
+]

@@ -1660,6 +1660,16 @@ pub struct Platform {
     /// before the ledger is asked to fund it. Armed once by
     /// [`Platform::require_funded_grants`] and never disarmed.
     funded_grants_required: bool,
+    /// The build identities the centre accepts a cell to run (R12-RISK-4101,
+    /// ADR 0155 section 14). `None` while no declared file was read, and the
+    /// `acceptable_builds` slot then ships unproduced and changes nothing at a
+    /// cell.
+    acceptable_builds: Option<qip_contracts::policy::BuildSet>,
+    /// The venue-credential expiry schedule the operator declared
+    /// (R12-RISK-4101, ADR 0155 section 15, decision 33.445). `None` ships the
+    /// `venue_credentials` slot unproduced, the state every paper deployment
+    /// is in.
+    venue_credentials: Option<qip_contracts::policy::CredentialSchedule>,
     /// Desk sale proceeds the venue's settlement calendar has not yet made
     /// usable (R12-CAPITAL-4087). See [`UnsettledSale`].
     unsettled_sales: Vec<UnsettledSale>,
@@ -7939,6 +7949,8 @@ impl Platform {
             ledger_obligations_source: None,
             central_treasury_reading: None,
             funded_grants_required: false,
+            acceptable_builds: None,
+            venue_credentials: None,
             unsettled_sales: Vec::new(),
             chain_settlement: BTreeMap::new(),
             chain_bridge_fees: Decimal::ZERO,
@@ -11814,19 +11826,56 @@ impl Platform {
                 let narrowing = self
                     .grant_narrowing(now)
                     .and_then(|decision| self.narrow_for_replay_divergence(strategy, decision));
-                let outcome = narrowing.and_then(|narrowing| {
-                    self.central
-                        .issue_narrowed(
-                            strategy,
-                            CAPITAL_GRANT_REQUESTER,
-                            &approval,
-                            &[first_credential, credential],
-                            drawdown,
-                            narrowing.multiplier,
-                            now,
-                        )
-                        .map(|issued| (issued, narrowing))
-                });
+                // The funding pre-flight before the plane issues anything
+                // (R12-CAPITAL-1098, decision 33.392): a grant refused for
+                // want of funding leaves no envelope in force, so the
+                // refusal runs on what the plane would issue before the
+                // plane signs or stores it.
+                let outcome = match narrowing {
+                    Err(error) => Err(error),
+                    Ok(narrowing) => {
+                        let preflight = self
+                            .central
+                            .preview_grant(strategy, drawdown, narrowing.multiplier, now)
+                            .and_then(|preview| {
+                                let region = self
+                                    .central
+                                    .last_heard()
+                                    .get(&preview.cell)
+                                    .map(|heard| heard.region.trim())
+                                    .filter(|region| !region.is_empty())
+                                    .unwrap_or(UNKNOWN_REGION)
+                                    .to_string();
+                                let grant_id = format!(
+                                    "{}@{}@{}",
+                                    strategy.as_str(),
+                                    preview.cell,
+                                    now.as_secs()
+                                );
+                                self.preflight_grant_source(
+                                    &grant_id,
+                                    strategy.as_str(),
+                                    &region,
+                                    preview.gross_limit,
+                                )
+                            });
+                        match preflight {
+                            Err(error) => Err(error),
+                            Ok(()) => self
+                                .central
+                                .issue_narrowed(
+                                    strategy,
+                                    CAPITAL_GRANT_REQUESTER,
+                                    &approval,
+                                    &[first_credential, credential],
+                                    drawdown,
+                                    narrowing.multiplier,
+                                    now,
+                                )
+                                .map(|issued| (issued, narrowing)),
+                        }
+                    }
+                };
                 // Cleared either way, as the promotion clears its pair: a
                 // pending signature left behind a refusal would let a later
                 // countersignature retry the plane without a fresh review.
@@ -15096,6 +15145,12 @@ impl Platform {
         self.funded_grants_required = true;
     }
 
+    /// Whether funded grants are required (R12-CAPITAL-1098). One way: the
+    /// refusal is never disarmed once armed.
+    pub fn funded_grants_required(&self) -> bool {
+        self.funded_grants_required
+    }
+
     /// Take the central treasury's own-capital balance `qip-ledgerd` read, under
     /// the lag rule and refusing a negative figure or one older than the
     /// reading held (a stale balance would restore capital since granted).
@@ -15131,6 +15186,71 @@ impl Platform {
         self.central_treasury_reading
     }
 
+    /// Declare the build identities the centre accepts a cell to run
+    /// (R12-RISK-4101). The composition root reads the operator's declared
+    /// file and declares the parsed set once, before anything is served.
+    pub fn declare_acceptable_builds(&mut self, builds: qip_contracts::policy::BuildSet) {
+        self.acceptable_builds = Some(builds);
+    }
+
+    /// The declared build set, if one was declared.
+    pub fn acceptable_builds(&self) -> Option<&qip_contracts::policy::BuildSet> {
+        self.acceptable_builds.as_ref()
+    }
+
+    /// The `acceptable_builds` slot a policy payload ships: produced from the
+    /// declared set at `now`, or unproduced while none was declared.
+    pub fn acceptable_builds_slot(
+        &self,
+        now: Timestamp,
+    ) -> qip_contracts::policy::Slot<qip_contracts::policy::BuildSet> {
+        match &self.acceptable_builds {
+            Some(builds) => crate::acceptable_builds::slot(builds, now),
+            None => qip_contracts::policy::Slot::unproduced(),
+        }
+    }
+
+    /// Declare the venue-credential expiry schedule the centre ships
+    /// (R12-RISK-4101, decision 33.445). The composition root reads the
+    /// operator's declared record and declares the parsed schedule once.
+    pub fn declare_venue_credentials(
+        &mut self,
+        schedule: qip_contracts::policy::CredentialSchedule,
+    ) {
+        self.venue_credentials = Some(schedule);
+    }
+
+    /// The declared credential schedule, if one was declared.
+    pub fn venue_credentials(&self) -> Option<&qip_contracts::policy::CredentialSchedule> {
+        self.venue_credentials.as_ref()
+    }
+
+    /// The `venue_credentials` slot a policy payload ships: produced from the
+    /// declared schedule at `now`, or unproduced while none was declared.
+    pub fn venue_credentials_slot(
+        &self,
+        now: Timestamp,
+    ) -> qip_contracts::policy::Slot<qip_contracts::policy::CredentialSchedule> {
+        match &self.venue_credentials {
+            Some(schedule) => crate::venue_credentials::slot(schedule, now),
+            None => qip_contracts::policy::Slot::unproduced(),
+        }
+    }
+
+    /// The funding pre-flight that runs before the central plane issues a
+    /// grant (R12-CAPITAL-1098, decision 33.392): the same refusal
+    /// `name_grant_source` makes, made without spending the balance, so a
+    /// grant refused as unfunded financing stores no envelope in the plane.
+    fn preflight_grant_source(
+        &mut self,
+        grant_id: &str,
+        strategy: &str,
+        region: &str,
+        amount: Decimal,
+    ) -> Result<()> {
+        self.grant_funding_check(grant_id, strategy, region, amount, false)
+    }
+
     /// Name the source of a grant's capital, or refuse it as unfunded
     /// financing (R12-CAPITAL-1098). Unarmed it asks nothing. Armed, it asks
     /// the treasury to fund the grant from the held balance as the central
@@ -15142,6 +15262,20 @@ impl Platform {
         strategy: &str,
         region: &str,
         amount: Decimal,
+    ) -> Result<()> {
+        self.grant_funding_check(grant_id, strategy, region, amount, true)
+    }
+
+    /// One rule for the pre-flight and the funding it guards: when `spend`
+    /// is false the balance is only checked, when true the grant's amount is
+    /// drawn down from it. The same refusal either way.
+    fn grant_funding_check(
+        &mut self,
+        grant_id: &str,
+        strategy: &str,
+        region: &str,
+        amount: Decimal,
+        spend: bool,
     ) -> Result<()> {
         use qip_treasury::funding::{
             FundingRequirement, FundingSource, RequirementKind, SourceBalance,
@@ -15184,10 +15318,12 @@ impl Platform {
                 reading.available
             ))
         })?;
-        self.central_treasury_reading = Some(CentralTreasuryReading {
-            available: remaining,
-            as_of: reading.as_of,
-        });
+        if spend {
+            self.central_treasury_reading = Some(CentralTreasuryReading {
+                available: remaining,
+                as_of: reading.as_of,
+            });
+        }
         Ok(())
     }
 
@@ -32357,6 +32493,12 @@ impl Platform {
         let chain = self.desk_ledger.chain().to_string();
         let sequence = self.capital_grant_operations + 1;
         let grant_id = grant.grant_id.clone();
+        // The same funding is an internal funding between two of the
+        // platform's own books (R12-CAPITAL-1098): the central treasury lends
+        // the grant's amount to the strategy's trading book.
+        let funding_id = grant_id.clone();
+        let funding_amount = grant.amount;
+        let funding_book = format!("trading:{cell}/{}", grant.strategy.as_str());
         let operation = qip_contracts::validated::Validated::new(LedgerOperationFields {
             schema_version: 1,
             operation_id: format!("{chain}:capital-grant-funded:{grant_id}"),
@@ -32382,6 +32524,12 @@ impl Platform {
         self.capital_grant_fundings
             .insert(grant_id, operation.clone());
         self.desk_operations.push(operation);
+        self.treasury.record_internal_funding(
+            &funding_id,
+            CENTRAL_TREASURY,
+            &funding_book,
+            funding_amount,
+        )?;
         Ok(())
     }
 
@@ -32439,6 +32587,8 @@ impl Platform {
         } else {
             CapitalRecallCause::Expired
         };
+        let funding_id = grant.grant_id.clone();
+        let funding_amount = grant.amount;
         let chain = self.desk_ledger.chain().to_string();
         let operation = qip_contracts::validated::Validated::new(LedgerOperationFields {
             schema_version: 1,
@@ -32462,6 +32612,11 @@ impl Platform {
             CAPITAL_GRANT_RECALL_ORIGIN,
             now,
         )?;
+        // The recall returns the grant's capital to the central treasury, so
+        // the internal funding that booked the grant is repaid in full here;
+        // only a recorded repayment reduces the obligation (R12-CAPITAL-1098).
+        self.treasury
+            .repay_internal_funding(&funding_id, funding_amount)?;
         // Only now, with the record in the log: a funding dropped before
         // its recall was durable would be a recall that happened once in
         // this process and never in the record.
@@ -32588,12 +32743,30 @@ impl Platform {
         }
         for operation in &operations {
             match &operation.kind {
-                OperationKind::CapitalGrantFunded { grant, .. } => {
+                OperationKind::CapitalGrantFunded { cell, grant, .. } => {
                     self.capital_grant_fundings
                         .insert(grant.grant_id.clone(), operation.clone());
+                    let book = format!("trading:{cell}/{}", grant.strategy.as_str());
+                    if !self.treasury.internal_funding().knows(&grant.grant_id) {
+                        self.treasury.record_internal_funding(
+                            &grant.grant_id,
+                            CENTRAL_TREASURY,
+                            &book,
+                            grant.amount,
+                        )?;
+                    }
                 }
                 OperationKind::CapitalGrantRecalled { grant, .. } => {
                     self.capital_grant_fundings.remove(&grant.grant_id);
+                    if let Some(outstanding) = self
+                        .treasury
+                        .internal_funding()
+                        .outstanding(&grant.grant_id)
+                        && outstanding.is_positive()
+                    {
+                        self.treasury
+                            .repay_internal_funding(&grant.grant_id, outstanding)?;
+                    }
                 }
                 other => {
                     return Err(Error::guard(format!(
@@ -32613,6 +32786,56 @@ impl Platform {
     /// problem: the cycle runs on the last reading held, and says so.
     pub fn note_ledger_obligations_problem(&mut self, problem: impl Into<String>) {
         self.capture_problems.push(problem.into());
+    }
+
+    /// Apply a custody halt the ledger offered to the centre's own kill
+    /// switch, for the cell it names (R12-LEDGER-5022, decisions 33.341 and
+    /// 33.343): the carrier that needs no mesh. qip-api runs without a mesh on
+    /// the committed dev configuration (decision 33.351), so a halt pulled
+    /// from the ledger's outbox has no cell to be sent to; this halts the
+    /// cell's scope here under a routed deterministic decision, the same
+    /// scoped halt the central plane records for a reconciliation break. It
+    /// acknowledges nothing to the ledger: only the cell's own delta can say
+    /// the halt reached it. A routing the router refuses halts the platform
+    /// globally and refuses the halt, as the reconciliation halt does.
+    pub fn apply_custody_halt(
+        &mut self,
+        halt: &qip_contracts::policy::HaltCommand,
+        now: Timestamp,
+    ) -> Result<()> {
+        let routing = match self.determine_book_decision(&format!("custody halt for {}", halt.cell))
+        {
+            Ok(routing) => routing,
+            Err(error) => {
+                let action = MonitorAction::HaltGlobally {
+                    reason: format!(
+                        "the custody halt for {} could not be routed as a deterministic decision \
+                         ({}); halted rather than left unapplied on an unproven path",
+                        halt.cell,
+                        error.message()
+                    ),
+                };
+                self.monitor
+                    .enforce(&action, self.autonomy.kill_switch_mut(), now);
+                return Err(error);
+            }
+        };
+        let gate = routing.gate();
+        self.hard_limit_routings.insert(
+            HardLimitDecision::ReconciliationHalt,
+            gate.rationale().to_string(),
+        );
+        let Self {
+            central, autonomy, ..
+        } = self;
+        central.halt_from_custody(
+            &gate,
+            &halt.cell,
+            &halt.reason,
+            autonomy.kill_switch_mut(),
+            now,
+        )?;
+        Ok(())
     }
 
     /// Note a problem with shipping the desk's records, to be surfaced beside

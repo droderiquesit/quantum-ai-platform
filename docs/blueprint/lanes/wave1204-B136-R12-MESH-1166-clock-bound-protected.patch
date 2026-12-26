@@ -1,0 +1,41 @@
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 478944f..4e77764 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -340,16 +340,18 @@ execution_nodes = {
+     # 10.67.0.10 and 10.68.0.10 are the fronting addresses this patch fixes
+     # for the two nodes, each inside its own node's subnet; the module's
+     # fronting resources reserve exactly these. Port 7441 both ways.
+-    # clock_bound_ms is left to the binary's default (5 ms) on purpose: no
+-    # record states a cross-region figure, and the default only refuses, so
+-    # the pair joins no epoch until the owner writes the bound measured on
+-    # the deployed pair (decisions_proposed, lane B85).
++    # R12-MESH-1166: clock_bound_ms is the p99 of |offset newyork-1| +
++    # |offset chicago-1| + half the round trip over the committed samples
++    # data/clock-bound/dev-peer-mesh-samples.jsonl, rounded up to a whole
++    # millisecond by scripts/post-deploy/clock-bound.py (decisions 33.336,
++    # 33.353): 3 ms. The binary refuses a bound outside 1..=1000.
+     # R12-MESH-1073: the stable address newyork-1 is named by, reserved in its
+     # own subnet and forwarding the listen port to whichever machine its group
+     # holds; chicago-1 below names exactly this address.
+     peer_mesh = {
+-      listen_port   = 7441
+-      front_address = "10.67.0.10"
++      listen_port    = 7441
++      clock_bound_ms = 3
++      front_address  = "10.67.0.10"
+       peers = {
+         "chicago-1" = { address = "10.68.0.10", port = 7441 }
+       }
+@@ -391,8 +393,9 @@ execution_nodes = {
+     cross_region_mirror_path = ""
+     venue_quote_limits       = "simulated-1=2048:1024:256:1024:32:256:60000"
+     peer_mesh = {
+-      listen_port   = 7441
+-      front_address = "10.68.0.10"
++      listen_port    = 7441
++      clock_bound_ms = 3
++      front_address  = "10.68.0.10"
+       peers = {
+         "newyork-1" = { address = "10.67.0.10", port = 7441 }
+       }

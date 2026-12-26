@@ -1,5 +1,5 @@
 diff --git a/backend/crates/tests/qip-acceptance/tests/api_boundary.rs b/backend/crates/tests/qip-acceptance/tests/api_boundary.rs
-index 924b51308..0baa1d608 100644
+index 1027658..cb62204 100644
 --- a/backend/crates/tests/qip-acceptance/tests/api_boundary.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/api_boundary.rs
 @@ -1099,6 +1099,15 @@ fn every_mutating_route_is_reviewed_here_and_each_raises_a_typed_intent() {
@@ -18,10 +18,10 @@ index 924b51308..0baa1d608 100644
      ]
      .into_iter()
      .map(|(method, pattern)| (method.to_string(), pattern.to_string()))
-@@ -1548,6 +1557,34 @@ fn the_api_calls_no_platform_mutator_it_has_not_been_allowed() {
-         // a cycle-record line saying the reading was not taken. It changes
-         // nothing the cycle decides on.
-         "note_ledger_obligations_problem",
+@@ -1557,6 +1566,34 @@ fn the_api_calls_no_platform_mutator_it_has_not_been_allowed() {
+         // names. It can only stop trading; it acknowledges nothing to the
+         // ledger, and cannot release a halt.
+         "apply_custody_halt",
 +        // `fund_user_as` — R12-LEDGER-5010, reached from `POST
 +        // /ledger/users/:user/funding` on an operator's authority: the
 +        // operator is built from the authenticated session, never the body;
@@ -53,10 +53,10 @@ index 924b51308..0baa1d608 100644
      ]
      .into_iter()
      .collect();
-@@ -1670,6 +1707,17 @@ fn every_function_the_api_hands_a_mutable_platform_to_is_named_here() {
-     //   environment. One function split in two, not a second door: it reaches
-     //   only `Platform::set_survival_policy`, with what
-     //   `SurvivalPolicy::from_settings` admitted, and nothing a request sends.
+@@ -1685,6 +1722,17 @@ fn every_function_the_api_hands_a_mutable_platform_to_is_named_here() {
+     //   halt `halt_intake::accept` rejects, and reaches only
+     //   `Platform::apply_custody_halt` (on the allowlist above), with no
+     //   request body. It can only halt a cell's scope, never release one.
 +    // * `apply_treasury_declaration`, `apply_treasury_declaration_from` — the
 +    //   root's own start-up step (R12-CAPITAL-9047), the second over an
 +    //   injected lookup for the root's tests. It reaches only
@@ -71,10 +71,10 @@ index 924b51308..0baa1d608 100644
      //
      // A new entry is a reviewed change: name it with its reason, and say
      // which platform mutator it reaches.
-@@ -1685,6 +1733,9 @@ fn every_function_the_api_hands_a_mutable_platform_to_is_named_here() {
-         "hold_models_to_release",
+@@ -1701,6 +1749,9 @@ fn every_function_the_api_hands_a_mutable_platform_to_is_named_here() {
          "apply_survival_policy",
          "apply_survival_policy_from",
+         "carry_to_centre",
 +        "apply_treasury_declaration",
 +        "apply_treasury_declaration_from",
 +        "attest",

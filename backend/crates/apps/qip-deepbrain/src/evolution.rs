@@ -501,6 +501,14 @@ pub struct EvolutionEngine {
     /// The latest version-2 manifests of accepted connector fetches
     /// (R12-DATA-8013), oldest first, bounded.
     document_manifests: std::collections::VecDeque<qip_financial::manifest::SourceManifest>,
+    /// Where accepted manifests are kept beyond the bounded queue above
+    /// (R12-DATA-8014). `None` — the default and every environment without a
+    /// Spanner database — keeps only the queue.
+    manifest_sink: Option<std::sync::Arc<dyn crate::manifest_registry::ManifestSink>>,
+    /// Manifests the registry held a different version of: the bytes at
+    /// that address changed. Counted, not fatal; the revision is journaled
+    /// elsewhere and the registry keeps what was first read.
+    manifest_revisions: u64,
 }
 
 impl std::fmt::Debug for EvolutionEngine {
@@ -573,6 +581,8 @@ impl EvolutionEngine {
             refetch_every: 0,
             source_alpha: None,
             document_manifests: std::collections::VecDeque::new(),
+            manifest_sink: None,
+            manifest_revisions: 0,
             risk_card: Some((source, provenance)),
         })
     }
@@ -676,6 +686,40 @@ impl EvolutionEngine {
         &self,
     ) -> impl Iterator<Item = &qip_financial::manifest::SourceManifest> {
         self.document_manifests.iter()
+    }
+
+    /// Read the scout bucket's immutable connector records and keep each valid
+    /// record's manifest through [`Self::keep_manifest`] (R12-DATA-8014,
+    /// decision 33.101, ADR 0144 decision 4). Objects that fail validation are
+    /// absent and counted, never registered.
+    pub fn absorb_scout_bucket(
+        &mut self,
+        store: &dyn qip_storage::BlobStore,
+    ) -> Result<crate::scout_records::ScoutBucketRound> {
+        let read = crate::scout_records::read_scout_bucket(store)?;
+        self.keep_scout_bucket(read)
+    }
+
+    /// Keep the manifests of an already read scout bucket pass through
+    /// [`Self::keep_manifest`]: the registry sink is written first and the
+    /// bounded queue second, so a bucket record never reaches the queue
+    /// without the registry taking it (the Knowledge Persistence Invariant).
+    pub fn keep_scout_bucket(
+        &mut self,
+        read: crate::scout_records::ScoutBucketRead,
+    ) -> Result<crate::scout_records::ScoutBucketRound> {
+        let rejected = read.rejected.len();
+        let mut kept = 0;
+        for record in &read.valid {
+            Self::keep_manifest(
+                &mut self.document_manifests,
+                self.manifest_sink.as_deref(),
+                &mut self.manifest_revisions,
+                record.manifest().clone(),
+            )?;
+            kept += 1;
+        }
+        Ok(crate::scout_records::ScoutBucketRound { kept, rejected })
     }
 
     pub fn source_alpha(&self) -> Option<&crate::source_alpha::SourceAlphaDesk> {
@@ -1153,10 +1197,12 @@ impl EvolutionEngine {
         for arm in &mut self.connectors {
             let records = arm.poll(platform, until)?;
             for manifest in arm.drain_document_manifests() {
-                if self.document_manifests.len() == DOCUMENT_MANIFESTS_KEPT {
-                    self.document_manifests.pop_front();
-                }
-                self.document_manifests.push_back(manifest);
+                Self::keep_manifest(
+                    &mut self.document_manifests,
+                    self.manifest_sink.as_deref(),
+                    &mut self.manifest_revisions,
+                    manifest,
+                )?;
             }
             if let Some(desk) = self.source_alpha.as_mut() {
                 desk.observe_source(arm.source_id(), &records);
@@ -1172,6 +1218,45 @@ impl EvolutionEngine {
             desk.end_sense();
         }
         Ok(absorbed)
+    }
+
+    /// Keep one accepted manifest: in the registry first, then in the bounded
+    /// queue. A registry that cannot take it is an error and the manifest is
+    /// not queued, so the queue never holds a manifest the platform failed to
+    /// persist (the Knowledge Persistence Invariant); a revision is counted
+    /// and does not stop ingestion. An associated function over the fields it
+    /// needs, as `absorb` is, for the same borrow reason.
+    pub(crate) fn keep_manifest(
+        queue: &mut std::collections::VecDeque<qip_financial::manifest::SourceManifest>,
+        sink: Option<&dyn crate::manifest_registry::ManifestSink>,
+        revisions: &mut u64,
+        manifest: qip_financial::manifest::SourceManifest,
+    ) -> Result<()> {
+        if let Some(sink) = sink
+            && let crate::manifest_registry::Registration::Revised(_) = sink.register(&manifest)?
+        {
+            *revisions += 1;
+        }
+        if queue.len() == DOCUMENT_MANIFESTS_KEPT {
+            queue.pop_front();
+        }
+        queue.push_back(manifest);
+        Ok(())
+    }
+
+    /// Keep accepted manifests in `sink` as well (R12-DATA-8014).
+    pub fn with_manifest_sink(
+        mut self,
+        sink: std::sync::Arc<dyn crate::manifest_registry::ManifestSink>,
+    ) -> Self {
+        self.manifest_sink = Some(sink);
+        self
+    }
+
+    /// How many accepted manifests the registry already held a different
+    /// version of.
+    pub fn manifest_revisions(&self) -> u64 {
+        self.manifest_revisions
     }
 
     /// Tee one source's bars into the per-subject history and hand the

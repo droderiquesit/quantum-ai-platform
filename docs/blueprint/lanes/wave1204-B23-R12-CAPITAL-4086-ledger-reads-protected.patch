@@ -30,11 +30,11 @@ index 2a7133e..4f6ef36 100644
  public_ingress  = {}
  
 diff --git a/infrastructure/gitops/envs/dev/api.yaml b/infrastructure/gitops/envs/dev/api.yaml
-index 3306e57..99ee4d9 100644
+index 0000000..0000000 100644
 --- a/infrastructure/gitops/envs/dev/api.yaml
 +++ b/infrastructure/gitops/envs/dev/api.yaml
-@@ -68,14 +68,31 @@ spec:
-         value: 0.0.0.0:8080
+@@ -72,14 +72,31 @@ spec:
+         value: us-east4
        - name: QIP_AUTONOMY_CEILING
          value: paper_trading
 +      # Decision 33.342: qip-api reads qip-ledgerd over mutual TLS on a
@@ -65,7 +65,7 @@ index 3306e57..99ee4d9 100644
        - name: QIP_TOKEN_ANALYST_FILE
          value: /var/run/secrets/qip/token-analyst/token-analyst
        - name: QIP_TOKEN_MONITOR_FILE
-@@ -103,6 +120,8 @@ spec:
+@@ -107,6 +124,8 @@ spec:
          mountPath: /var/run/secrets/qip/token-viewer
        - name: config-files
          mountPath: /etc/qip/931c5fe44d20d1d9
@@ -74,7 +74,7 @@ index 3306e57..99ee4d9 100644
        startupProbe:
          initialDelaySeconds: 2
          periodSeconds: 3
-@@ -248,6 +267,21 @@ spec:
+@@ -252,6 +271,21 @@ spec:
            mode: 292
            versionRef:
              external: latest

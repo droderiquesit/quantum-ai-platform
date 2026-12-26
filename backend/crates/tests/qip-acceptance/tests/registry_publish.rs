@@ -336,3 +336,157 @@ fn a_package_prefix_names_the_package_and_leaves_the_version_alone() {
         "the prefixed run also wrote the unprefixed package"
     );
 }
+
+fn resource_section<'a>(tf: &'a str, name: &str) -> &'a str {
+    let marker = format!("resource \"google_artifact_registry_repository\" \"{name}\"");
+    let start = tf
+        .find(&marker)
+        .unwrap_or_else(|| panic!("main.tf has no repository resource {name}"));
+    let rest = &tf[start + marker.len()..];
+    let end = rest.find("\nresource ").unwrap_or(rest.len());
+    &rest[..end]
+}
+
+fn variable_section<'a>(tf: &'a str, name: &str) -> &'a str {
+    let marker = format!("variable \"{name}\"");
+    let start = tf
+        .find(&marker)
+        .unwrap_or_else(|| panic!("variables.tf has no variable {name}"));
+    let rest = &tf[start + marker.len()..];
+    let end = rest.find("\nvariable ").unwrap_or(rest.len());
+    &rest[..end]
+}
+
+/// The deployed release's mark and the registry's retention rule agree on
+/// `released-` and on 90 days (R12-CICD-9107, decision 33.484).
+///
+/// The deploy workflow is protected, so the publish step and the marking step
+/// are read from the protected patch, while the module's cleanup policies are
+/// in the tree. This test holds the two sides together before the patch is
+/// applied: the marking step publishes the same files again under
+/// `released-<package>` after the rollout, the patch adds the
+/// `registry_publish_step.rs` test that runs the steps against stubs and
+/// asserts the released copies, and both repositories keep `released-`
+/// packages, delete unmarked versions at 90 days and are out of dry-run (the
+/// images repository stays in dry-run). The deploy brief states the bound.
+///
+/// Mutation: delete the marking step from the patch (the released-package
+/// assertion fails), change `PACKAGE_PREFIX=released-` (fails), change the
+/// default `released_package_prefix`, `cleanup_after_days` or
+/// `cleanup_policies_active` in variables.tf (fails), or remove the KEEP
+/// policy from either repository (fails).
+#[test]
+fn the_release_marking_step_and_the_cleanup_policies_share_the_released_package_name() {
+    let root = repository_root();
+    let patch =
+        fs::read_to_string(root.join("docs/blueprint/lanes/cicd-9107-protected.patch")).unwrap();
+    let added: String = patch
+        .lines()
+        .filter_map(|line| line.strip_prefix('+'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let publish = added
+        .find("- name: publish the crates and the deployment bundle by digest")
+        .expect("the protected patch adds the publish step");
+    let mark = added
+        .find("- name: mark the published versions as released")
+        .expect("the protected patch adds the marking step");
+    assert!(
+        publish < mark,
+        "the marking step is not after the publish step"
+    );
+    let mark_body = &added[mark..];
+    assert!(
+        mark_body.contains("export PACKAGE_PREFIX=released-"),
+        "the marking step no longer publishes under the released- prefix"
+    );
+    assert!(
+        mark_body.contains(
+            "publish-to-registry.sh \"qip-deployments-${TARGET_ENVIRONMENT}\" deployment-bundle"
+        ),
+        "the marking step does not mark the deployment bundle"
+    );
+    assert!(
+        mark_body.contains("publish-to-registry.sh --crates \"qip-rust-${TARGET_ENVIRONMENT}\""),
+        "the marking step does not mark the crates"
+    );
+    // The patch adds the test that runs the steps against stubs and names the
+    // released copies; without the marking step that test cannot find its step.
+    assert!(
+        added.contains("registry_publish_step.rs")
+            && added.contains("const MARK: &str = \"mark the published versions as released\";")
+            && added.contains("the bundle was not marked released")
+            && added.contains("the crate was not marked released"),
+        "the protected patch no longer adds the marking-step test"
+    );
+
+    let tf =
+        fs::read_to_string(root.join("infrastructure/terraform/modules/registry/main.tf")).unwrap();
+    for name in ["rust_packages", "deployment_bundles"] {
+        let section = resource_section(&tf, name);
+        assert!(
+            section.contains("cleanup_policy_dry_run = !var.cleanup_policies_active"),
+            "{name} no longer ties dry-run to the active cleanup switch"
+        );
+        assert!(
+            section.contains("id     = \"keep-released\"")
+                && section.contains("action = \"KEEP\"")
+                && section.contains("package_name_prefixes = [var.released_package_prefix]"),
+            "{name} has no KEEP policy for the released- packages"
+        );
+        assert!(
+            section.contains("action = \"DELETE\"")
+                && section.contains("older_than = \"${var.cleanup_after_days * 86400}s\""),
+            "{name} has no 90-day DELETE policy"
+        );
+    }
+    let bundle = resource_section(&tf, "deployment_bundles");
+    assert!(
+        bundle.contains("package_name_prefixes = [\"deployment-bundle\"]"),
+        "the bundle delete no longer spares the model-pack package"
+    );
+    assert!(
+        resource_section(&tf, "images").contains("cleanup_policy_dry_run = true"),
+        "the images repository left dry-run; it is not this row's"
+    );
+
+    let variables =
+        fs::read_to_string(root.join("infrastructure/terraform/modules/registry/variables.tf"))
+            .unwrap();
+    assert!(
+        variable_section(&variables, "cleanup_policies_active").contains("default     = true"),
+        "cleanup_policies_active no longer defaults to true"
+    );
+    assert!(
+        variable_section(&variables, "cleanup_after_days").contains("default     = 90"),
+        "cleanup_after_days no longer defaults to 90"
+    );
+    assert!(
+        variable_section(&variables, "released_package_prefix")
+            .contains("default     = \"released-\""),
+        "released_package_prefix no longer defaults to released-"
+    );
+
+    let brief = fs::read_to_string(root.join("docs/blueprint/deploy-brief-2026-11-29.md")).unwrap();
+    assert!(
+        brief.contains("## Crate and bundle retention (decision 33.484")
+            && brief.contains("deleted once it is 90 days old")
+            && brief.contains("released-<package>"),
+        "the deploy brief does not state the 90-day bound and the released- mark"
+    );
+
+    let tftest = fs::read_to_string(
+        root.join("infrastructure/terraform/modules/registry/tests/cleanup.tftest.hcl"),
+    )
+    .unwrap();
+    for run in [
+        "cleanup_is_active_and_deletes_after_ninety_days_by_default",
+        "the_bundle_delete_spares_every_package_but_the_bundles",
+        "a_released_package_is_kept_in_both_repositories_and_the_keep_is_never_absent",
+    ] {
+        assert!(
+            tftest.contains(&format!("run \"{run}\"")),
+            "the planned cleanup test lost its run {run}"
+        );
+    }
+}

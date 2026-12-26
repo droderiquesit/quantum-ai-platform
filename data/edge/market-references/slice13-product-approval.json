@@ -1,0 +1,27 @@
+{
+  "posture": "SIMULATED / paper",
+  "authority": "product",
+  "kind": "simulated product approval",
+  "issued_under": "owner decisions 33.111, 33.174 and 33.487, docs/blueprint/owner-decisions-2026-12-10.md",
+  "note": "Approval, on paper only, of one product: the slice fixture instrument the dev node's committed strategy plan names, on the in-process simulated venue. It is not a product approval from any real product committee.",
+  "permits": [
+    {
+      "action": "create",
+      "venue": "simulated-1",
+      "product": "obj-SLICE13",
+      "jurisdiction": "paper"
+    },
+    {
+      "action": "list",
+      "venue": "simulated-1",
+      "product": "obj-SLICE13",
+      "jurisdiction": "paper"
+    },
+    {
+      "action": "seed",
+      "venue": "simulated-1",
+      "product": "obj-SLICE13",
+      "jurisdiction": "paper"
+    }
+  ]
+}

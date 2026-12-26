@@ -7,8 +7,12 @@ use qip_contracts::policy::DistilledModelContract;
 use qip_contracts::reflex_package::{
     Condition, ReflexPackage, ReflexPackageDraft, ReflexPackageFields, ReflexRule,
 };
-use qip_contracts::trust::{ArtefactClass, ArtefactSigner, TrustBundle, TrustedKey};
+use qip_contracts::trust::{
+    ArtefactClass, ArtefactSigner, Publication, TrustBundle, TrustedKey, sign_artefact,
+};
 use qip_core::Timestamp;
+use qip_storage::StorageSettings;
+use qip_storage::settings::{ROOT_VARIABLE, TARGET_VARIABLE};
 use qip_transport::trust::LocalSigner;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -143,4 +147,137 @@ fn a_reflex_package_verifies_only_under_the_two_person_publication_its_signature
     let mut alone = args(&["signing-message", &draft_arg]);
     alone.extend(who("Author-Login"));
     assert!(reflex_package::run(&alone, NOW).is_err());
+}
+
+/// The draft export step (R12-REASON-7203 (b)): a held draft in
+/// `REFLEX_PACKAGE_DRAFTS_NAMESPACE` becomes the unsigned file at
+/// `data/reflex-packages/<name>.json` the two-person publish reads, and a
+/// person commits it. The verb refuses a path outside the reviewed folder, a
+/// name the workflow would not accept, an existing file and an object that
+/// is not a draft.
+///
+/// Mutation: open the out file without `create_new(true)` — the overwrite
+/// refusal fails; skip `ReflexPackageDraft::decode` — the published package
+/// stored under the draft key is exported and its refusal fails.
+#[test]
+fn export_draft_moves_a_held_draft_to_the_reviewed_path_and_refuses_to_overwrite() {
+    let dir = scratch("export");
+    let store_root = dir.join("store");
+    std::fs::create_dir_all(&store_root).unwrap();
+    let settings =
+        StorageSettings::from_values(Some("file"), Some(&store_root.display().to_string()))
+            .unwrap();
+    let drafts = settings
+        .blobs(qip_storage::classes::REFLEX_PACKAGE_DRAFTS_NAMESPACE)
+        .unwrap();
+    drafts
+        .put("fill-bias-XSIM.json", draft().encode().unwrap())
+        .unwrap();
+    let lookup = |name: &str| match name {
+        TARGET_VARIABLE => Some("file".to_string()),
+        ROOT_VARIABLE => Some(store_root.display().to_string()),
+        _ => None,
+    };
+    let out = dir.join("data/reflex-packages/gap-fill.json");
+    let out_arg = out.to_string_lossy().to_string();
+    let (lines, code) = reflex_package::run_with_lookup(
+        &args(&["export-draft", "fill-bias-XSIM", "--out", &out_arg]),
+        NOW,
+        &lookup,
+    )
+    .unwrap();
+    assert_eq!(code, 0, "{lines:?}");
+    assert!(
+        lines[0].contains("gap-fill.json") && lines[0].contains("unsigned draft"),
+        "{lines:?}"
+    );
+    let written = std::fs::read_to_string(&out).unwrap();
+    let exported = ReflexPackageDraft::decode(written.as_bytes()).unwrap();
+    assert_eq!(exported.package.package_id, "fill-bias-XSIM");
+    assert_eq!(exported, draft());
+
+    // Existing reviewed file: refused, and left byte-for-byte as it was.
+    let error = reflex_package::run_with_lookup(
+        &args(&["export-draft", "fill-bias-XSIM", "--out", &out_arg]),
+        NOW,
+        &lookup,
+    )
+    .expect_err("a second export must not replace a reviewed file");
+    assert!(
+        error.message().contains("already exists"),
+        "{}",
+        error.message()
+    );
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), written);
+
+    // A path outside data/reflex-packages and a name the workflow refuses.
+    for bad in [
+        dir.join("data/model-packs/gap-fill.json"),
+        dir.join("data/reflex-packages/Gap_Fill.json"),
+    ] {
+        let bad_arg = bad.to_string_lossy().to_string();
+        assert!(
+            reflex_package::run_with_lookup(
+                &args(&["export-draft", "fill-bias-XSIM", "--out", &bad_arg]),
+                NOW,
+                &lookup,
+            )
+            .is_err(),
+            "{bad_arg} must be refused"
+        );
+        assert!(!bad.exists(), "{bad_arg} was written after a refusal");
+    }
+
+    // A published package under a draft key is not a draft and is refused.
+    let signer = LocalSigner::generate(ArtefactClass::ModelPack, KEY_VERSION).unwrap();
+    let publication = Publication {
+        author: "author-login".to_string(),
+        approver: "approver-login".to_string(),
+        approved_at: Timestamp::from_secs(1_799_000_000),
+    };
+    let signature = sign_artefact(
+        &signer,
+        ArtefactClass::ModelPack,
+        &draft().signing_canonical(&publication),
+    )
+    .unwrap();
+    let published = draft()
+        .publish(publication, signature)
+        .unwrap()
+        .encode()
+        .unwrap();
+    drafts
+        .put("published-under-draft-key.json", published)
+        .unwrap();
+    let wrong_out = dir.join("data/reflex-packages/wrong.json");
+    let wrong_arg = wrong_out.to_string_lossy().to_string();
+    assert!(
+        reflex_package::run_with_lookup(
+            &args(&[
+                "export-draft",
+                "published-under-draft-key",
+                "--out",
+                &wrong_arg
+            ]),
+            NOW,
+            &lookup,
+        )
+        .is_err(),
+        "a published package was exported as a draft"
+    );
+    assert!(!wrong_out.exists());
+
+    // A key that is a path, and a draft that does not exist.
+    for (id, msg) in [
+        ("../../escape", "letters, digits"),
+        ("absent", "no draft absent.json"),
+    ] {
+        let error = reflex_package::run_with_lookup(
+            &args(&["export-draft", id, "--out", &out_arg]),
+            NOW,
+            &lookup,
+        )
+        .expect_err("a bad key or missing draft must be refused");
+        assert!(error.message().contains(msg), "{id}: {}", error.message());
+    }
 }

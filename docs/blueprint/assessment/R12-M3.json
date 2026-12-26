@@ -734,7 +734,7 @@
     "current": "No post-publication monitoring in code.",
     "evidence": [
       "backend/crates/services/qip-agency/src/conduct_brain.rs pre-release gate only",
-      "backend/crates/services/qip-agency/src/guard.rs::Voice.content, MAX_RELEASED_CONTENT_BYTES, ActionGuard::recheck_released (288e5887)",
+      "backend/crates/services/qip-agency/src/guard.rs::Voice.content MAX_RELEASED_CONTENT_BYTES, ActionGuard::recheck_released (288e5887)",
       "backend/crates/services/qip-agency/tests/agency.rs::the_post_release_check_reports_a_later_breach_an_unreadable_release_and_an_altered_one",
       "backend/crates/apps/qip-cli/tests/agency.rs::a_released_message_that_a_later_policy_prohibits_is_filed_as_a_finding_once",
       "backend/crates/apps/qip-cli/tests/agency.rs::a_draft_too_long_to_keep_whole_is_not_released_and_one_at_the_bound_is"
@@ -829,7 +829,7 @@
     "status": "PARTIAL",
     "current": "qip_agents::memory::ResearchMemory holds versioned procedures. record_procedure stores the next version of a named procedure only on at least MINIMUM_PROCEDURE_SUPPORT (3) distinct held episodes resolved correct by then; record_method stores it as rules (on subject, lean positive|negative, support) an agent can execute, refusing no rule, a blank or repeated subject, another lean or zero support. Platform::distil_procedure keys the rules on each analyst research episode's subject: evidence. procedure_as_of retrieves the latest version known at a date. The brief delivers it; every analyst builds through FindingBuilder::build_against, which runs AgentBrief::check_procedure against the brief's first object and records a ProcedureCheck on the finding, stating a departure as a caveat without moving direction or conviction (ADR 0444); Platform::procedures_followed reads the checks off the panel's findings.",
     "evidence": [
-      "backend/crates/libs/qip-agents/src/memory.rs::ResearchMemory::record_procedure, procedure_as_of",
+      "backend/crates/libs/qip-agents/src/memory.rs::ResearchMemory::record_procedure procedure_as_of",
       "backend/crates/libs/qip-agents/tests/memory.rs::a_procedure_is_recorded_only_after_enough_correct_episodes_and_each_record_raises_its_version",
       "backend/crates/runtime/qip-kernel/src/platform.rs distil_procedure, procedure_name, Platform::procedures_briefed",
       "backend/crates/libs/qip-agents/src/finding.rs AgentBrief.procedures",
@@ -1184,7 +1184,7 @@
     "status": "COMPLETE",
     "current": "Federation member network.counterparty.global (domain counterparty/network, in REQUIRED_FAMILIES) forecasts counterparty:<venue>:refuses-next-pass for every node of a counterparty dependency graph (ADR 0470). Nodes carry a role (broker, exchange, custodian, bridge, settlement_agent) and edges a kind (execution, custody, settlement, bridge). Platform::counterparty_views derives them from held facts: the desk broker; a custodian, with a broker custody edge, for every positive holdings statement; settlement:<venue> and bridge:<venue> from chain settlement terms (ADR 0396). Operators add named roles and edges through declare_counterparty and declare_counterparty_dependency, which refuse empty names, self-edges and out-of-bound counts. contagion_paths walks dependencies breadth-first, at most 3 hops with a visited set, and carries share x 0.5^hops. The forecast is 0.05 + 0.85(1-(1-share)(1-pressure)). The review journals the paths (contagion) and names each role no counterparty held (counterparty_unmodelled). Resolution reads a per-cycle tally of Evidence refusals that record_feasibility_refusal keeps beside the window: a cycle-N forecast resolves at N+2 on cycle N+1's records. This excludes the forecasting cycle's own DECIDE, counts late-ingested reports in the cycle that recorded them, and cannot be falsified by eviction. Nothing that withdraws a venue reads the tally.",
     "evidence": [
-      "backend/crates/runtime/qip-kernel/src/federation_stage.rs::CounterpartyRole, DependencyKind, contagion_paths, contagion_pressure, counterparty_roles_unmodelled, Pending::Counterparty",
+      "backend/crates/runtime/qip-kernel/src/federation_stage.rs::CounterpartyRole DependencyKind, contagion_paths, contagion_pressure, counterparty_roles_unmodelled, Pending::Counterparty",
       "backend/crates/runtime/qip-kernel/src/federation_stage.rs::a_custodian_refusing_carries_contagion_to_the_broker_that_depends_on_it (mutants: pressure dropped, no path recorded, hop-independent transmission, visited set removed, every role reported modelled; all killed)",
       "backend/crates/runtime/qip-kernel/src/federation_stage.rs::a_venue_whose_refusals_rose_gives_the_counterparty_member_a_view_resolved_next_pass (mutants: share dropped, forecasting cycle's own records resolve, resolve while next cycle current; all killed)",
       "backend/crates/runtime/qip-kernel/src/platform.rs::the_counterparty_graph_names_custodians_bridges_and_settlement_dependencies (mutants: no custody edge, no bridge node, no settlement edge, declared edges ignored, self edge accepted; all killed)",
@@ -1905,7 +1905,7 @@
       "backend/crates/runtime/qip-kernel/src/platform.rs Platform::now_causal_parents",
       "backend/crates/services/qip-world-model/tests/now_brain.rs::a_causal_estimator_contributes_beside_the_kalman_and_their_disagreement_is_recorded",
       "backend/crates/services/qip-world-model/src/now.rs::NeuralFilter and NowBrain::standard",
-      "backend/crates/services/qip-world-model/src/now.rs::SymbolicFilter, EstimatorKind::Symbolic and Evidence::constraint",
+      "backend/crates/services/qip-world-model/src/now.rs::SymbolicFilter EstimatorKind::Symbolic and Evidence::constraint",
       "backend/crates/services/qip-world-model/tests/now_brain.rs::the_neural_estimator_learns_a_trend_and_its_disagreement_with_the_kalman_filter_is_recorded",
       "backend/crates/services/qip-world-model/tests/now_brain.rs::the_neural_estimator_learns_the_transition_and_then_trusts_its_prediction",
       "backend/crates/services/qip-world-model/tests/now_brain.rs::the_symbolic_estimator_proposes_from_its_constraint_and_its_disagreement_with_the_kalman_is_recorded",
@@ -1915,7 +1915,7 @@
       "docs/adr/0498 (neural and symbolic estimators in the standard ensemble)",
       "backend/crates/services/qip-world-model/src/causal.rs::CausalEdge::slope and CausalEdge::with_slope",
       "backend/crates/services/qip-world-model/src/granger.rs::establish_temporal_precedence_controlling_for (records test.coefficient as the slope)",
-      "backend/crates/services/qip-world-model/src/now.rs::CausalParent::lag, CAUSAL_VARIABLE, NowBrain::causal_beliefs (lagged read) and NowBrain::standard (seven workers)",
+      "backend/crates/services/qip-world-model/src/now.rs::CausalParent::lag CAUSAL_VARIABLE, NowBrain::causal_beliefs (lagged read) and NowBrain::standard (seven workers)",
       "backend/crates/runtime/qip-kernel/src/platform.rs::Platform::now_causal_parents (fitted slope and lag only)",
       "backend/crates/services/qip-world-model/tests/granger.rs::a_granger_edge_carries_its_fitted_slope_and_a_claimed_edge_carries_none",
       "backend/crates/services/qip-world-model/tests/now_brain.rs::the_causal_estimator_reads_its_parent_as_of_the_fitted_lag_and_never_a_newer_belief",
@@ -2055,8 +2055,8 @@
       "runtime/qip-kernel/tests/now_lattice.rs::a_forecast_outside_its_longer_neighbours_interval_is_flagged_in_the_review_and_on_the_counter"
     ],
     "gap": "",
-    "implemented": false,
-    "tested": false,
+    "implemented": true,
+    "tested": true,
     "integrated": false,
     "deployable": false,
     "e2e": false,
@@ -2159,7 +2159,7 @@
     "evidence": [
       "backend/crates/services/qip-world-model/src/lattice.rs::ModelFamily::RegimePath",
       "backend/crates/services/qip-world-model/src/lattice.rs::project (RegimePath arm)",
-      "backend/crates/runtime/qip-kernel/src/lattice_stage.rs::LatticeStage::learn_regime_return, regime_drifts, context_for",
+      "backend/crates/runtime/qip-kernel/src/lattice_stage.rs::LatticeStage::learn_regime_return regime_drifts, context_for",
       "backend/crates/runtime/qip-kernel/src/platform.rs::understand_now (calls LatticeStage::run every cycle)",
       "backend/crates/services/qip-world-model/tests/forecast_lattice.rs::a_regime_change_moves_the_weeks_rows_median_through_the_regime_path_member",
       "backend/crates/runtime/qip-kernel/tests/lattice_specialists.rs::the_weeks_row_learns_each_regimes_drift_from_the_passes_closes_and_a_regime_change_moves_its_median"
@@ -2559,9 +2559,9 @@
     "status": "COMPLETE",
     "current": "SIMULATE now applies one composed event beside the library: tail::composed_scenario joins the two library scenarios whose union of shocked factors is widest and equals no single entry's factor set, keeping the worse reading (larger magnitude, shorter window, higher liquidity multiplier and correlation) where both shock a factor. Platform::stress_the_book runs it through the same StressTester as the library, so it lands in StressReport.scenarios and a breach of the loss tolerance is a stage problem that narrows capital like any library scenario. The two generated worlds still amplify each position's own history; the composed event is the combination the library lacks.",
     "evidence": [
-      "backend/crates/runtime/qip-kernel/src/tail.rs::composed_scenario",
+      "backend/crates/services/qip-survival/src/tail.rs::composed_scenario",
       "backend/crates/runtime/qip-kernel/src/platform.rs (applied.extend(composed_scenario) in stress_the_book)",
-      "backend/crates/runtime/qip-kernel/src/tail.rs::tests::the_composed_scenario_shocks_a_factor_set_no_library_entry_holds",
+      "backend/crates/services/qip-survival/src/tail.rs::tests::the_composed_scenario_shocks_a_factor_set_no_library_entry_holds",
       "backend/crates/runtime/qip-kernel/tests/stress.rs::the_composed_scenario_reaches_the_stress_report_a_cycle_produces"
     ],
     "gap": "",
@@ -2656,7 +2656,7 @@
     "current": "InfoRequest::record_acquisition shrinks the criteria's remaining uncertainty reduction by the acquisition cost proxy and records the reduction on offer at the first purchase; InfoRequest::record_realised_gain feeds back the window's measured fall in the uncertainty reading (basis points of the reading the window opened on), shrinking what is left to min(proxy remaining, launch reduction - realised) and halting a request whose purchase measurably bought nothing as no_gain. In qip-deepbrain, measure_last_round passes each granted question's measured reduction (Uncertainty::measured_reduction, None where a side could not be formed) to ResearchLoop::feed_back_realised_gain, which re-acquires a still-viable request once per sweep against what the sweep's acquisition budget had left after launch_ranked and scouts it again; a request launched or re-acquired in a sweep waits for the next sweep's reading, and one with no measurement completes as before.",
     "evidence": [
       "backend/crates/libs/qip-contracts/src/ambient.rs InfoRequest::record_realised_gain, record_acquisition, halted_for_no_gain",
-      "backend/crates/apps/qip-deepbrain/src/research.rs::ResearchLoop::feed_back_realised_gain, measure_last_round, Uncertainty::measured_reduction",
+      "backend/crates/apps/qip-deepbrain/src/research.rs::ResearchLoop::feed_back_realised_gain measure_last_round, Uncertainty::measured_reduction",
       "backend/crates/libs/qip-contracts/tests/ambient.rs::realised_gain_can_only_shrink_the_value_left_below_the_cost_proxy",
       "backend/crates/apps/qip-deepbrain/src/research.rs::tests::a_purchase_that_measurably_bought_nothing_is_halted_and_not_repeated"
     ],
@@ -2846,7 +2846,7 @@
     "status": "PARTIAL",
     "current": "StrategyCompiler type-checks and bounds grammar-generated strategies; StrategyFoundry in the deep brain registers them. No path from hypotheses/discoveries via symbolic forms.",
     "evidence": [
-      "backend/crates/edge/qip-strategy/src/compile.rs:1-22, 210 StrategyCompiler",
+      "backend/crates/edge/qip-strategy/src/compile.rs:1-22 210 StrategyCompiler",
       "backend/crates/runtime/qip-kernel/src/central/foundry.rs:102",
       "backend/crates/apps/qip-deepbrain/src/evolution.rs:821 StrategyFoundry::new"
     ],
@@ -2918,16 +2918,16 @@
   },
   {
     "id": "R12-OBS-3118",
-    "status": "PARTIAL",
+    "status": "DEPLOY-READY",
     "current": "google_monitoring_alert_policy.belief_calibration (gated on workload_metrics_exist) queries qip_belief_brier_score > 0.25; SERIES_THAT_MUST_PAGE lists the series, so removing the policy fails the acceptance test. SLO belief-calibration-within-tolerance declared.",
     "evidence": [
       "backend/crates/tests/qip-acceptance/tests/slo.rs:46 belief-calibration-within-tolerance objective",
-      "backend/crates/runtime/qip-kernel/src/confidence.rs:391 HorizonBucket label",
+      "backend/crates/services/qip-survival/src/confidence.rs:391 HorizonBucket label",
       "infrastructure/terraform/modules/observability/main.tf: grep brier|calibration -> no match",
       "infrastructure/terraform/modules/observability/main.tf::google_monitoring_alert_policy.belief_calibration",
       "backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs::SERIES_THAT_MUST_PAGE"
     ],
-    "gap": "2026-12-19 (reader pass on lane B25, B133, B131, B135 and the orchestrator's rounds 139 to 148): the row was read as a DEPLOY-READY candidate after lane B25, B133, B131, B135 and the orchestrator's rounds 139 to 148 and the callers lens refuted it. Build work: Write protected patch docs/blueprint/lanes/wave1204-B133-R12-OBS-3118-gate-flip-protected.patch (applies after the metrics-export patch): infrastructure/environments/dev/terraform.tfvars set workload_metrics_exist = true and rewrite the comment at :398-404 to name custom.googleapis.com/qip/* read-back by central-metrics-export.sh; verify with sequential git apply --cached after the 3118 patch | Add qip_belief_brier_score (custom.googleapis.com/qip/qip_belief_brier_score) to SERIES in scripts/post-deploy/central-metrics-export.sh, only if deepbrain records it on dev with no further input; else state in the script which series needs a LEARN cycle with resolved beliefs and when | Add acceptance test in post_deploy_scripts.rs asserting the SLO policy's queried series is in the script SERIES list, and mutate by dropping it from the list | Add release_step_patches.rs test applying the flip patch after the chain and asserting dev tfvars sets the flag and stage/prod do not | Document in wave1210-release-step.md the order: apply chain, apply, run script, then flip patch and re-apply (flip is a distinct act after read-back) Earlier gap text, which may be stale: 2026-12-19 (reader pass on lane B133's round 4): the row was read as a DEPLOY-READY candidate after lane B133's round 4 and the callers lens refuted it. Build work: Add a root Terraform variable (e.g. metrics_export_project/endpoint/location in infrastructure/terraform/variables.tf, default null=off) and wire QIP_METRICS_EXPORT_PROJECT/_ENDPOINT/_LOCATION into modules/cloudrun env for qip-api and qip-deepbrain (or into gitops env manifests), set in dev tfvars; protected files, so ship as a patch under docs/blueprint/lanes/ that passes git apply --check | Ship the roles/monitoring.metricWriter grant check (cloudrun/main.tf:323) as proven for the services the push runs in; add a test that fails if the variable is set without the egress route | Update manifest_wiring.rs NO_CLOUD_MONITORING_ROUTE_GRANT_OR_POLICY_EXISTS_YET allow-list entries accordingly (end them) in the same patch | Write a read-back runbook or acceptance test that names the exact Monitoring query on the committed deployed configuration, so a post-deploy check can run | Mutate adjacent behaviour in the terraform test (spelling of metric type, monitored_resource label, gate) to prove each fails the module test Earlier gap text, which may be stale: None for the requirement; not deployed (workload_metrics_exist false, so no policy is created).",
+    "gap": "2026-12-24 (build and reader pass, callers and tests lenses upheld DEPLOY-READY). Ready to release, release acts only: apply the B133 metrics-export protected patch and wave1204-B133-R12-OBS-3118-gate-flip-protected.patch (after the chain and the read-back), run scripts/post-deploy/central-metrics-export.sh, then apply the flip and re-apply; dev sets workload_metrics_exist = true and stage/prod do not. Build closed: central-metrics-export.sh declares qip_belief_brier_score in NOT_READ_BACK with the LEARN-cycle reason; post_deploy_scripts::the_belief_calibration_slo_policy_series_is_declared_by_the_read_back_script holds the policy query and the declaration (mutations fired: drop it from NOT_READ_BACK; drop the LEARN-cycle note); release_step_patches.rs gate-flip test applies the patch after the chain and checks the dev-only flag; wave1210-release-step.md states the order (apply chain, run script, flip patch, re-apply). Tests: post_deploy_scripts 41 passed, release_step_patches 139 passed.",
     "implemented": true,
     "tested": true,
     "integrated": false,

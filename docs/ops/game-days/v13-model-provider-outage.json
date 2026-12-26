@@ -1,0 +1,31 @@
+{
+  "schema": "qip.game-day.v13/v1",
+  "scenario": "model-provider-outage",
+  "failure_mode": "Model provider outage and failover",
+  "verdict": "met",
+  "objective_rto_ms": 5000,
+  "recovery_ms": 450,
+  "data_loss_records": 0,
+  "steps": [
+    {
+      "at_ms": 200,
+      "step": "provider health notices the primary is degraded",
+      "measured": "quorum confirms outage; in-flight call held for retry"
+    },
+    {
+      "at_ms": 250,
+      "step": "gateway fails over to the secondary provider",
+      "measured": "caller request shape unchanged"
+    },
+    {
+      "at_ms": 350,
+      "step": "secondary provider answers the retried call",
+      "measured": "one retry sent; no request dropped"
+    },
+    {
+      "at_ms": 450,
+      "step": "provider health holds across a full check window",
+      "measured": "gateway stable on secondary"
+    }
+  ]
+}

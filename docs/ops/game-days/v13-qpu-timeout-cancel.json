@@ -1,0 +1,31 @@
+{
+  "schema": "qip.game-day.v13/v1",
+  "scenario": "qpu-timeout-cancel",
+  "failure_mode": "QPU timeout and cancel",
+  "verdict": "met",
+  "objective_rto_ms": 5000,
+  "recovery_ms": 700,
+  "data_loss_records": 0,
+  "steps": [
+    {
+      "at_ms": 600,
+      "step": "QPU job reaches its deadline without a poll result",
+      "measured": "job deadline elapsed while queued"
+    },
+    {
+      "at_ms": 620,
+      "step": "job timeout recorded and cancel issued",
+      "measured": "capped retry not attempted"
+    },
+    {
+      "at_ms": 650,
+      "step": "cycle uses the classical baseline answer",
+      "measured": "decision path never waited on the QPU"
+    },
+    {
+      "at_ms": 700,
+      "step": "cancellation acknowledged and cost posted",
+      "measured": "job cost charged to the requesting strategy"
+    }
+  ]
+}

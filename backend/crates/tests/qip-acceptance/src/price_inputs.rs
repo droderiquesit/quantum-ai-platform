@@ -538,27 +538,133 @@ fn functions_of(source: &str) -> Vec<(String, bool, String)> {
     functions
 }
 
+/// Whether the text before a `price_history` mention is a `&mut` borrow of
+/// that field, with any receiver (`&mut self.price_history`,
+/// `&mut p.price_history`, `&mut self\n    .price_history`, or a grouped
+/// receiver such as `&mut (p.price_history)`). A `&mut` elsewhere in the body
+/// is not a borrow of the field: the place expression between the token and
+/// the field may hold only identifiers, paths, `*`, whitespace and, when the
+/// borrow starts with one, parentheses.
+fn mut_borrow_before(before: &str) -> bool {
+    let trimmed = before.trim_end();
+    let receiver = trimmed.strip_suffix('.').map_or(trimmed, str::trim_end);
+    let Some(at) = receiver.rfind("&mut") else {
+        return false;
+    };
+    if receiver[..at]
+        .chars()
+        .next_back()
+        .is_some_and(|c| c.is_alphanumeric() || c == '_')
+    {
+        return false;
+    }
+    let after = receiver[at + 4..].trim_start();
+    if after.is_empty() {
+        return true;
+    }
+    let place = after.strip_prefix('(').unwrap_or(after);
+    place.chars().all(|c| {
+        c.is_alphanumeric()
+            || matches!(c, '_' | '.' | '*')
+            || c.is_whitespace()
+            || (after.starts_with('(') && c == ')')
+    })
+}
+
+/// The `{` that encloses the byte `at`, scanning back over balanced braces.
+fn enclosing_open_brace(body: &str, at: usize) -> Option<usize> {
+    let bytes = body.as_bytes();
+    let mut depth = 0_i32;
+    let mut index = at;
+    while index > 0 {
+        index -= 1;
+        match bytes[index] {
+            b'}' => depth += 1,
+            b'{' => {
+                if depth == 0 {
+                    return Some(index);
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The `}` matching the `{` at `open`.
+fn matching_close_brace(body: &str, open: usize) -> Option<usize> {
+    let bytes = body.as_bytes();
+    let mut depth = 0_i32;
+    for (offset, byte) in bytes[open..].iter().enumerate() {
+        match byte {
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(open + offset);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Whether the `price_history` field at `start..end` is destructured by a
+/// pattern, which binds a mutable or owned view of the field: an explicit
+/// `price_history:` field name inside a pattern, or a `ref mut price_history`
+/// binding. A struct literal in expression position also names the field, so
+/// the explicit form counts only when the enclosing `{ .. }` is followed by
+/// something that follows a pattern (`=`, `=>`, `:` or `in`).
+fn destructured(body: &str, start: usize, end: usize) -> bool {
+    let before = body[..start].trim_end();
+    let mut words = before.rsplit(|c: char| !(c.is_alphanumeric() || c == '_'));
+    if words.next() == Some("mut") && words.next() == Some("ref") {
+        return true;
+    }
+    if !body[end..].trim_start().starts_with(':') {
+        return false;
+    }
+    let Some(open) = enclosing_open_brace(body, start) else {
+        return false;
+    };
+    let Some(close) = matching_close_brace(body, open) else {
+        return false;
+    };
+    let after = body[close + 1..].trim_start();
+    (after.starts_with('=') && !after.starts_with("=="))
+        || after.starts_with("=>")
+        || after.starts_with(':')
+        || after == "in"
+        || after
+            .strip_prefix("in")
+            .is_some_and(|rest| rest.chars().next().is_some_and(char::is_whitespace))
+}
+
 /// The functions in `source`'s non-test code whose body writes the price
-/// history: `price_history` followed by a mutating call (`.insert(`, `.entry(`,
-/// `.get_mut(`, `.remove(`, `.clear(`, `.retain(`, `.extend(`, `.push(`,
-/// `.drain(`, `.truncate(`, `.append(`, `.iter_mut(`, `.values_mut(`), an
-/// assignment, or a `&mut` borrow handed on. Decision 33.508: the set the
-/// reach scan and the qip-api call scan start from is read off the source, not
-/// named by hand.
+/// history. The methods a body may call on `price_history` are an allow-list
+/// of read-only `BTreeMap` methods (`len`, `get`, `keys`, `values`, `iter`,
+/// `contains_key`, `range`, `first_key_value`, `last_key_value`, `is_empty`):
+/// every other method (`.insert(`, `.entry(`, `.range_mut(`, `.first_entry(`,
+/// `.iter_mut(` and the rest) is a write, as are an assignment, an indexed
+/// assignment (`price_history[k] = ..`), a `&mut` borrow with any receiver or
+/// split across a line, and a destructuring pattern binding the field
+/// (`price_history: ..`, `ref mut price_history`). Decision 33.508: the set
+/// the reach scan and the qip-api call scan start from is read off the source,
+/// not named by hand.
 pub fn price_history_writers(source: &str) -> std::collections::BTreeSet<String> {
-    const MUTATING: [&str; 12] = [
-        ".insert(",
-        ".entry(",
-        ".get_mut(",
-        ".remove(",
-        ".clear(",
-        ".retain(",
-        ".extend(",
-        ".push(",
-        ".drain(",
-        ".truncate(",
-        ".append(",
-        ".iter_mut(",
+    const READ_ONLY: [&str; 10] = [
+        "len",
+        "get",
+        "keys",
+        "values",
+        "iter",
+        "contains_key",
+        "range",
+        "first_key_value",
+        "last_key_value",
+        "is_empty",
     ];
     let writes = |body: &str| {
         let mut from = 0;
@@ -567,20 +673,42 @@ pub fn price_history_writers(source: &str) -> std::collections::BTreeSet<String>
             let end = start + "price_history".len();
             from = end;
             let after = body[end..].trim_start();
-            let compact: String = after
-                .chars()
-                .filter(|c| !c.is_whitespace())
-                .take(14)
-                .collect();
             let assigns = after.starts_with('=') && !after.starts_with("==");
-            let borrowed = body[..start].trim_end().ends_with("&mut self.")
-                || body[..start].trim_end().ends_with("&mut");
-            if assigns
-                || borrowed
-                || MUTATING.iter().any(|m| compact.starts_with(m))
-                || compact.starts_with(".values_mut(")
-            {
+            if assigns || mut_borrow_before(&body[..start]) || destructured(body, start, end) {
                 return true;
+            }
+            if let Some(rest) = after.strip_prefix('.') {
+                let method: String = rest
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                if !READ_ONLY.contains(&method.as_str()) {
+                    return true;
+                }
+            } else if after.starts_with('[') {
+                // `self.price_history[key] = ..` writes through `IndexMut`; a
+                // plain `self.price_history[key]` reads.
+                let mut depth = 0_i32;
+                let mut index_end = None;
+                for (offset, c) in after.char_indices() {
+                    match c {
+                        '[' => depth += 1,
+                        ']' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                index_end = Some(offset + 1);
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                if index_end.is_some_and(|at| {
+                    let next = after[at..].trim_start();
+                    next.starts_with('=') && !next.starts_with("==")
+                }) {
+                    return true;
+                }
             }
         }
         false
@@ -593,10 +721,12 @@ pub fn price_history_writers(source: &str) -> std::collections::BTreeSet<String>
 }
 
 /// The public functions in `source`'s non-test code that reach `root` through
-/// calls, transitively, by name. A function is a line that opens at four
-/// spaces with `fn`, `pub fn` or `pub(crate) fn`; a call is `.name(` or
-/// `Self::name(`; its body runs to the next such function. Comments and
-/// strings are blanked first, so prose naming a function is not a call.
+/// calls or path references, transitively, by name. Functions are read at any
+/// indent with brace-matched bodies ([`functions_of`]). A call is `.name(`, a
+/// `<Type>::name(` with any path prefix (`Self::`, `Platform::`), or a bare
+/// path reference `::name` not followed by `(` or `::` (a function value
+/// handed to a combinator, which somebody else calls). Comments and strings
+/// are blanked first, so prose naming a function is not a call.
 ///
 /// Used to enumerate every public way into a private writer, so a method that
 /// feeds the platform a price without carrying `observe` in its name is found
@@ -608,7 +738,29 @@ pub fn price_history_writers(source: &str) -> std::collections::BTreeSet<String>
 pub fn public_functions_reaching(source: &str, root: &str) -> std::collections::BTreeSet<String> {
     let functions = functions_of(source);
     let calls = |body: &str, name: &str| {
-        body.contains(&format!(".{name}(")) || body.contains(&format!("Self::{name}("))
+        if body.contains(&format!(".{name}(")) {
+            return true;
+        }
+        let needle = format!("::{name}");
+        let mut from = 0;
+        while let Some(found) = body[from..].find(&needle) {
+            let at = from + found;
+            let end = at + needle.len();
+            from = end;
+            let after = &body[end..];
+            if after
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_alphanumeric() || c == '_')
+            {
+                continue; // a longer name
+            }
+            if after.trim_start().starts_with("::") {
+                continue; // a module segment, not this function
+            }
+            return true;
+        }
+        false
     };
     // Only the root and private helpers carry the reach onward: a public
     // function that reaches it is itself the finding, and letting it carry the

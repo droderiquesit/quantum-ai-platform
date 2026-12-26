@@ -156,19 +156,19 @@ index 8c76af2..4566ce3 100644
              key_version: KEY_VERSION.to_string(),
              public_key: signer.public_key_hex(),
 diff --git a/backend/crates/apps/qip-cli/tests/reflex_package.rs b/backend/crates/apps/qip-cli/tests/reflex_package.rs
-index 3871d7d..4e5d3a1 100644
+index 0000000..0000000 100644
 --- a/backend/crates/apps/qip-cli/tests/reflex_package.rs
 +++ b/backend/crates/apps/qip-cli/tests/reflex_package.rs
-@@ -7,7 +7,7 @@ use qip_contracts::policy::DistilledModelContract;
- use qip_contracts::reflex_package::{
+@@ -8,7 +8,7 @@ use qip_contracts::reflex_package::{
      Condition, ReflexPackage, ReflexPackageDraft, ReflexPackageFields, ReflexRule,
  };
--use qip_contracts::trust::{ArtefactClass, ArtefactSigner, TrustBundle, TrustedKey};
-+use qip_contracts::trust::{ArtefactClass, ArtefactSigner, BundleKey, TrustBundle};
+ use qip_contracts::trust::{
+-    ArtefactClass, ArtefactSigner, Publication, TrustBundle, TrustedKey, sign_artefact,
++    ArtefactClass, ArtefactSigner, BundleKey, Publication, TrustBundle, sign_artefact,
+ };
  use qip_core::Timestamp;
- use qip_transport::trust::LocalSigner;
- use std::collections::BTreeSet;
-@@ -70,7 +70,7 @@ fn a_reflex_package_verifies_only_under_the_two_person_publication_its_signature
+ use qip_storage::StorageSettings;
+@@ -74,7 +74,7 @@ fn a_reflex_package_verifies_only_under_the_two_person_publication_its_signature
      let dir = scratch("two-person");
      let signer = LocalSigner::generate(ArtefactClass::ModelPack, KEY_VERSION).unwrap();
      let bundle = TrustBundle::new(

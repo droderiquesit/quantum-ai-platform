@@ -164,3 +164,80 @@ repository, or — dispatched — one with no successful push-started ci run
 workload identity provider admits only `refs/heads/` tokens from this
 repository. Those keep an unreviewed pull request off a deployed
 environment; only branch protection keeps one off `main`.
+
+## v13.0 capability switches
+
+Four v13.0 capabilities each have their own owner switch. Every switch is
+**off** by default and is recorded in `qip-release-assurance`'s owner-switch
+register. The release gate refuses a candidate that does not list each switch
+as off with its cost ceiling and rollback path. An agent may prepare a switch
+but may not flip one. Enabling any switch needs a recorded owner decision in
+the dated owner-decisions record, naming the switch, the cost ceiling, the
+period and the rollback path. Flipping a switch never relaxes the
+paper-trading boundary: no switch opens a live order, moves real money or
+calls an external service without a separate recorded decision and the
+recorded amendment of the three paper-trading enforcement layers.
+
+### `v13_crawler_fleet` — worldwide crawler fleet (R13-DATA-11013)
+
+**State: off.** Off means no crawler fleet runs and no egress proxy serves
+one. On, the fleet runs in the isolated scout zone with policy-controlled
+egress through the proxy, a static egress identity and an audit record of
+every fetch. It has no peering, VPN or route to the reflex fabric or the
+service networks, and it obeys the stored legality decision before every
+fetch. Enabling it needs a recorded owner decision.
+
+**Cost ceiling:** USD 250 per month for crawl compute, egress proxy and
+storage for manifests only, and zero while off. Crossing the ceiling stops the
+fleet.
+
+**Rollback:** set the switch off in a reviewed diff, redeploy and confirm the
+fleet and its proxy are stopped; the crawl cursors and manifests stay as
+durable records.
+
+### `v13_model_providers` — frontier model providers (R13-MODEL-11032)
+
+**State: off.** Off means the model gateway dispatches to no external
+provider. On, the provider-neutral gateway routes admitted models per role
+with spend caps, a usage ledger and failover. A model without an admitted
+registry entry for the role is refused, and determinism-required work never
+reaches the gateway. Enabling it needs a recorded owner decision.
+
+**Cost ceiling:** USD 500 per month for model inference and evaluation calls
+across all roles, plus the per-agent and per-strategy caps in the usage
+ledger, and zero while off. An over-cap call is refused before dispatch.
+
+**Rollback:** set the switch off in a reviewed diff and redeploy; the gateway
+refuses external calls while the usage ledger and admitted registry entries
+remain as records.
+
+### `v13_qpu_jobs` — asynchronous QPU jobs (R13-QUANT-11027)
+
+**State: off.** Off means no QPU job is submitted and only the simulated
+provider and in-tree classical baselines run. On, QPU work is an asynchronous
+job with submit, poll, timeout, cancel and capped retry; every job cost is
+posted to the requesting strategy's subledger, and no result is used without
+classical verification on the same problem. Enabling it needs a recorded owner decision.
+
+**Cost ceiling:** USD 1,000 per month for QPU job time, queue and benchmark
+runs, charged to requesting strategies, and zero while off. A job whose
+expected value is below its cost is not submitted.
+
+**Rollback:** set the switch off in a reviewed diff and redeploy; pending jobs
+are cancelled and the classical baseline remains the path.
+
+### `v13_profit_compounding` — profit compounding and reinvestment (R13-CAPITAL-11007)
+
+**State: off.** Off means paper profit is not compounded or reinvested. On,
+compounding happens only after the reserve floor, hedge capacity and stressed
+liquidity are funded, and research or compute budget growth is proportional
+to measured net paper profit. Enabling it needs a recorded owner decision.
+
+**Cost ceiling:** USD 100 per month ceiling on research and compute budget
+growth, capped by measured net paper profit (at most 10% of measured net
+paper profit per period) and never external spend, and zero while off.
+Reinvestment past a risk limit or leaving the reserve floor short is refused.
+
+**Rollback:** set the switch off in a reviewed diff and redeploy; no booked
+profit or ledger posting is edited, and the reserve floor check stays in
+force.

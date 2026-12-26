@@ -123,7 +123,7 @@ index 895f81e..edeb2f1 100644
  pub mod reflex_package;
  pub mod registrations;
 diff --git a/backend/crates/apps/qip-cli/src/main.rs b/backend/crates/apps/qip-cli/src/main.rs
-index bce1880..cdf39c9 100644
+index e09d43d9f..cb6d9a1e3 100644
 --- a/backend/crates/apps/qip-cli/src/main.rs
 +++ b/backend/crates/apps/qip-cli/src/main.rs
 @@ -49,6 +49,15 @@ const OK: u8 = 0;
@@ -143,17 +143,17 @@ index bce1880..cdf39c9 100644
      let arguments: Vec<String> = std::env::args().skip(1).collect();
      let command = arguments.first().map(String::as_str).unwrap_or("help");
 @@ -77,6 +86,9 @@ fn main() {
-                     println!("{line}");
-                     OK
-                 }),
-+            // R12-LEDGER-5014: from a balance change to the intent behind it,
-+            // and from a signal to the balance changes it caused.
-+            "ledger-lineage" => ledger_lineage_command(&arguments[1..]),
-             "change-window" => qip_cli::change_window::run(&arguments[1..], SystemClock.now()),
-             // The agency's policy and journal may come from the environment;
-             // read here, the composition root, and nowhere below it.
-@@ -163,6 +175,9 @@ fn print_help() {
-     println!("  reflex-package verify <published.json> --trust-bundle <path> [--now <rfc3339>]");
+                 OK
+             })
+         }
++        // R12-LEDGER-5014: from a balance change to the intent behind it,
++        // and from a signal to the balance changes it caused.
++        "ledger-lineage" => ledger_lineage_command(&arguments[1..]),
+         "change-window" => qip_cli::change_window::run(&arguments[1..], SystemClock.now()),
+         // The agency's policy and journal may come from the environment;
+         // read here, the composition root, and nowhere below it.
+@@ -181,6 +193,9 @@ fn print_help() {
+     println!("                    move a held draft to the reviewed path a person commits");
      println!("                    sign a draft release pack through KMS and check it loads");
      println!("  cost-anomalies --export <rows.json> --thresholds <t.json> --log <log>");
 +    println!(

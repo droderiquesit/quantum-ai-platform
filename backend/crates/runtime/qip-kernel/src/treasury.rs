@@ -71,7 +71,8 @@ use qip_treasury::funding::{
     plan_funding,
 };
 use qip_treasury::treasury::{
-    CapitalBook, FinancingFunction, FinancingPermissions, LeverageBook, LeverageDecision, Use,
+    CapitalBook, FinancingFunction, FinancingPermissions, InternalFunding, LeverageBook,
+    LeverageDecision, Use,
 };
 
 /// The name a pre-positioning placement is requested under.
@@ -105,6 +106,12 @@ pub struct Treasury {
     reserve_floor: Option<Decimal>,
     leverage: LeverageBook,
     permissions: FinancingPermissions,
+    /// Internal fundings between the platform's own books (R12-CAPITAL-1098).
+    /// The central treasury's grants into a strategy's trading book are the
+    /// production caller: each funding records a receivable on the treasury
+    /// and a payable on the trading book, and a recall repays it. Rebuilt
+    /// from the journal by [`crate::Platform::requeue_capital_grant_operations`].
+    internal_funding: InternalFunding,
 }
 
 /// Every requirement funded or refused, and why no financing was counted.
@@ -140,7 +147,31 @@ impl Treasury {
             reserve_floor: None,
             leverage: LeverageBook::new(),
             permissions: FinancingPermissions::new(),
+            internal_funding: InternalFunding::new(),
         }
+    }
+
+    /// The internal fundings between the platform's own books.
+    pub fn internal_funding(&self) -> &InternalFunding {
+        &self.internal_funding
+    }
+
+    /// Record a funding from one platform book to another: a receivable on
+    /// the funder and a payable of the same amount on the funded book.
+    pub fn record_internal_funding(
+        &mut self,
+        id: &str,
+        funder: &str,
+        funded: &str,
+        amount: Decimal,
+    ) -> Result<()> {
+        self.internal_funding.fund(id, funder, funded, amount)
+    }
+
+    /// Record a repayment on an internal funding; the only way its
+    /// obligation shrinks.
+    pub fn repay_internal_funding(&mut self, id: &str, amount: Decimal) -> Result<Decimal> {
+        self.internal_funding.repay(id, amount)
     }
 
     /// A treasury holding what a person declared.

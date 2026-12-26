@@ -1,31 +1,28 @@
 diff --git a/backend/crates/tests/qip-acceptance/tests/ledger_arms.rs b/backend/crates/tests/qip-acceptance/tests/ledger_arms.rs
-index 39a1a89c6..04edd41d2 100644
+index 39a1a89..04edd41 100644
 --- a/backend/crates/tests/qip-acceptance/tests/ledger_arms.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/ledger_arms.rs
-@@ -51,12 +51,20 @@ const UNARMED: [(&str, &str); 3] = [
- /// Arms a patch adds. Unarmed on the committed configuration by decision
- /// 33.442 and 33.438: a person provisions the bucket and key, or the listener's
- /// port is chosen, before anything sets them.
--const UNARMED_AFTER_PATCHES: [(&str, &str); 3] = [
-+const UNARMED_AFTER_PATCHES: [(&str, &str); 4] = [
-     (
-         "QIP_LEDGER_EXPORT_BUCKET",
-         "decision 33.442: the signed export loop (R12-LEDGER-8141) stays unarmed until a person \
-          provisions its locked bucket and signing key; nothing here writes either",
-     ),
+@@ -53,8 +53,16 @@
+ /// export interval is optional, with a default no deployment has reason to
+ /// change (R12-LEDGER-8141: the module now writes the export bucket and
+ /// key-file path, so those two are read-after-patch below instead).
+-const UNARMED_AFTER_PATCHES: [(&str, &str); 1] = [(
+-    "QIP_LEDGER_EXPORT_INTERVAL_SECS",
++const UNARMED_AFTER_PATCHES: [(&str, &str); 2] = [
 +    (
 +        "QIP_LEDGER_EXPORT_KEY",
 +        "the direct form of the export signing key, which the binary refuses to read: a key in the \
 +         environment is in /proc/<pid>/environ and every crash dump, so it arrives only as \
-+         QIP_LEDGER_EXPORT_KEY_FILE, which a person provisions (decision 33.442). Added with the \
-+         operations-pair patch because the chain it follows left this constant unexplained, and a \
-+         landed release would have failed this test on it",
++         QIP_LEDGER_EXPORT_KEY_FILE, which the module now names as the fetched file. Listed here \
++         because a landed release would otherwise find the direct constant unexplained",
 +    ),
-     (
-         "QIP_LEDGER_EXPORT_KEY_FILE",
-         "decision 33.442: the export signing key is a secret a person provisions; the module writes no \
++    (
++        "QIP_LEDGER_EXPORT_INTERVAL_SECS",
+     "optional: the signed export loop's interval (R12-LEDGER-8141) has a default of one hour \
+      that no deployment has reason to change; unarmed in the sense that nothing sets it, \
+      harmless in effect",
 diff --git a/backend/crates/tests/qip-acceptance/tests/ledger_start.rs b/backend/crates/tests/qip-acceptance/tests/ledger_start.rs
-index 659effbcb..4f2cfde4f 100644
+index 659effb..4f2cfde 100644
 --- a/backend/crates/tests/qip-acceptance/tests/ledger_start.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/ledger_start.rs
 @@ -51,6 +51,8 @@ fn sample(name: &str) -> &'static str {
@@ -137,10 +134,10 @@ index 659effbcb..4f2cfde4f 100644
 +    }
 +}
 diff --git a/infrastructure/terraform/fabric.tf b/infrastructure/terraform/fabric.tf
-index 4b87e5362..2594fbfe8 100644
+index 1f7f8f1..a1e57cd 100644
 --- a/infrastructure/terraform/fabric.tf
 +++ b/infrastructure/terraform/fabric.tf
-@@ -373,6 +373,20 @@ locals {
+@@ -376,6 +376,20 @@ locals {
    )
    ledger_fabric_partitions        = local.fabric_partitions
    ledger_fabric_token_secret_name = var.ledgerd == null ? null : "qip-fabric-token-ledgerd"
@@ -159,9 +156,9 @@ index 4b87e5362..2594fbfe8 100644
 +  ledger_fabric_operations_stream     = local.ledger_reads_desk_operations ? local.desk_operations_entry.name : null
 +  ledger_fabric_operations_partitions = local.ledger_reads_desk_operations ? local.desk_operations_entry.partitions : null
  }
- 
+
  module "ledgerd" {
-@@ -401,6 +415,11 @@ module "ledgerd" {
+@@ -404,6 +418,11 @@ module "ledgerd" {
    fabric_stream          = local.ledger_fabric_stream
    fabric_partitions      = local.ledger_fabric_partitions
    fabric_token_secret_id = module.secrets.secret_ids[local.ledger_fabric_token_secret_name]
@@ -174,10 +171,10 @@ index 4b87e5362..2594fbfe8 100644
    # Spanner is this machine's alone (decision 33.130's shape).
    egress_bootstrap = file("${path.module}/../egress/envoy-ledgerd.yaml")
 diff --git a/infrastructure/terraform/modules/ledgerd/main.tf b/infrastructure/terraform/modules/ledgerd/main.tf
-index 2a38bac69..703bcb4f4 100644
+index afc914d..f6f9a49 100644
 --- a/infrastructure/terraform/modules/ledgerd/main.tf
 +++ b/infrastructure/terraform/modules/ledgerd/main.tf
-@@ -160,6 +160,11 @@ resource "google_compute_instance" "ledgerd" {
+@@ -182,6 +182,11 @@ resource "google_compute_instance" "ledgerd" {
        project_id               = var.project_id
        egress_bootstrap         = var.egress_bootstrap
        egress_port              = var.egress_port
@@ -187,10 +184,10 @@ index 2a38bac69..703bcb4f4 100644
 +      fabric_operations_stream     = var.fabric_operations_stream == null ? "" : var.fabric_operations_stream
 +      fabric_operations_partitions = var.fabric_operations_partitions == null ? 0 : var.fabric_operations_partitions
      })
+     enable-oslogin         = "TRUE"
      block-project-ssh-keys = "true"
-   }
 diff --git a/infrastructure/terraform/modules/ledgerd/outputs.tf b/infrastructure/terraform/modules/ledgerd/outputs.tf
-index 871947f65..1f48ba4ec 100644
+index 871947f..1f48ba4 100644
 --- a/infrastructure/terraform/modules/ledgerd/outputs.tf
 +++ b/infrastructure/terraform/modules/ledgerd/outputs.tf
 @@ -22,3 +22,11 @@ output "instance_self_link" {
@@ -206,7 +203,7 @@ index 871947f65..1f48ba4ec 100644
 +  }
 +}
 diff --git a/infrastructure/terraform/modules/ledgerd/startup.sh.tftpl b/infrastructure/terraform/modules/ledgerd/startup.sh.tftpl
-index 7820ee57f..a22c791fe 100644
+index 7820ee5..a22c791 100644
 --- a/infrastructure/terraform/modules/ledgerd/startup.sh.tftpl
 +++ b/infrastructure/terraform/modules/ledgerd/startup.sh.tftpl
 @@ -131,6 +131,10 @@ QIP_LEDGER_FABRIC_CONSUMER_GROUP=${fabric_consumer_group}
@@ -220,6 +217,58 @@ index 7820ee57f..a22c791fe 100644
  QIP_LEDGER_FABRIC_TOKEN_FILE=/etc/qip/fabric-token
  QIP_LEDGER_SETTLEMENT_CYCLE_VENUES=${settlement_cycle_venues}
  QIP_DEPLOYMENT=${deployment}
+diff --git a/infrastructure/terraform/modules/ledgerd/variables.tf b/infrastructure/terraform/modules/ledgerd/variables.tf
+index 550bc32..666ab0e 100644
+--- a/infrastructure/terraform/modules/ledgerd/variables.tf
++++ b/infrastructure/terraform/modules/ledgerd/variables.tf
+@@ -295,6 +295,47 @@ variable "fabric_partitions" {
+   }
+ }
+
++# The desk-operations stream the ledger also books from (R12-LEDGER-5018,
++# decisions 33.473 and 33.515). Until this pair existed the module never wrote
++# QIP_LEDGER_FABRIC_OPERATIONS_STREAM or _PARTITIONS, so a deployed ledger
++# read the P1 outcomes stream alone and the desk's operations, which ride a
++# stream of their own, never reached its books: no `inventory:<location>`
++# account ever took a debit. The binary reads the two as a pair or not at all
++# (`LedgerConfig::parse` refuses a stream with no count, a count with no
++# stream, and the outcomes stream named twice), so this module refuses the same
++# three at plan time instead of leaving a refusal to the machine's first boot.
++variable "fabric_operations_stream" {
++  description = "The desk-operations stream the ledger also books from (QIP_LEDGER_FABRIC_OPERATIONS_STREAM), or null to read the outcomes stream alone. Set it together with fabric_operations_partitions or not at all, and never to fabric_stream: two workers would read one partition under one consumer group."
++  type        = string
++  default     = null
++
++  validation {
++    condition     = var.fabric_operations_stream == null ? true : can(regex("^[a-z][a-z0-9.-]{0,62}$", var.fabric_operations_stream))
++    error_message = "fabric_operations_stream is null or a stream name of lower-case letters, digits, dots and hyphens; it is substituted into a root-run script."
++  }
++
++  validation {
++    condition     = var.fabric_operations_stream == null ? true : var.fabric_operations_stream != var.fabric_stream
++    error_message = "fabric_operations_stream names the outcomes stream, fabric_stream. Two workers would read one partition under one consumer group; name the desk-operations stream or leave this null."
++  }
++
++  validation {
++    condition     = (var.fabric_operations_stream == null) == (var.fabric_operations_partitions == null)
++    error_message = "fabric_operations_stream and fabric_operations_partitions are set together or not at all: a stream with no count is not guessed at, and a count with no stream reads as a stream."
++  }
++}
++
++variable "fabric_operations_partitions" {
++  description = "How many partitions the desk-operations stream is declared with (QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS), or null with the stream. Must equal the broker's own count for that stream."
++  type        = number
++  default     = null
++
++  validation {
++    condition     = var.fabric_operations_partitions == null ? true : (var.fabric_operations_partitions == floor(var.fabric_operations_partitions) && var.fabric_operations_partitions >= 1 && var.fabric_operations_partitions <= 1024)
++    error_message = "fabric_operations_partitions is null or a whole number from 1 to 1024, the range qip-ledgerd accepts."
++  }
++}
++
+ variable "fabric_token_secret_id" {
+   description = "The ledger's own broker-token secret, `qip-fabric-token-<name>`, created by modules/secrets. This module grants secretAccessor on it to the ledger's account and on nothing else, and the startup script fetches it to a 0400 file named to the binary as QIP_LEDGER_FABRIC_TOKEN_FILE. Its first version is a release act, never Terraform's."
+   type        = string
 diff --git a/infrastructure/terraform/modules/ledgerd/tests/operations-stream.tftest.hcl b/infrastructure/terraform/modules/ledgerd/tests/operations-stream.tftest.hcl
 new file mode 100644
 index 000000000..1bf8be96f
@@ -390,58 +439,6 @@ index 000000000..1bf8be96f
 +
 +  expect_failures = [var.fabric_operations_partitions]
 +}
-diff --git a/infrastructure/terraform/modules/ledgerd/variables.tf b/infrastructure/terraform/modules/ledgerd/variables.tf
-index 550bc3283..666ab0e67 100644
---- a/infrastructure/terraform/modules/ledgerd/variables.tf
-+++ b/infrastructure/terraform/modules/ledgerd/variables.tf
-@@ -295,6 +295,47 @@ variable "fabric_partitions" {
-   }
- }
- 
-+# The desk-operations stream the ledger also books from (R12-LEDGER-5018,
-+# decisions 33.473 and 33.515). Until this pair existed the module never wrote
-+# QIP_LEDGER_FABRIC_OPERATIONS_STREAM or _PARTITIONS, so a deployed ledger
-+# read the P1 outcomes stream alone and the desk's operations, which ride a
-+# stream of their own, never reached its books: no `inventory:<location>`
-+# account ever took a debit. The binary reads the two as a pair or not at all
-+# (`LedgerConfig::parse` refuses a stream with no count, a count with no
-+# stream, and the outcomes stream named twice), so this module refuses the same
-+# three at plan time instead of leaving a refusal to the machine's first boot.
-+variable "fabric_operations_stream" {
-+  description = "The desk-operations stream the ledger also books from (QIP_LEDGER_FABRIC_OPERATIONS_STREAM), or null to read the outcomes stream alone. Set it together with fabric_operations_partitions or not at all, and never to fabric_stream: two workers would read one partition under one consumer group."
-+  type        = string
-+  default     = null
-+
-+  validation {
-+    condition     = var.fabric_operations_stream == null ? true : can(regex("^[a-z][a-z0-9.-]{0,62}$", var.fabric_operations_stream))
-+    error_message = "fabric_operations_stream is null or a stream name of lower-case letters, digits, dots and hyphens; it is substituted into a root-run script."
-+  }
-+
-+  validation {
-+    condition     = var.fabric_operations_stream == null ? true : var.fabric_operations_stream != var.fabric_stream
-+    error_message = "fabric_operations_stream names the outcomes stream, fabric_stream. Two workers would read one partition under one consumer group; name the desk-operations stream or leave this null."
-+  }
-+
-+  validation {
-+    condition     = (var.fabric_operations_stream == null) == (var.fabric_operations_partitions == null)
-+    error_message = "fabric_operations_stream and fabric_operations_partitions are set together or not at all: a stream with no count is not guessed at, and a count with no stream reads as a stream."
-+  }
-+}
-+
-+variable "fabric_operations_partitions" {
-+  description = "How many partitions the desk-operations stream is declared with (QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS), or null with the stream. Must equal the broker's own count for that stream."
-+  type        = number
-+  default     = null
-+
-+  validation {
-+    condition     = var.fabric_operations_partitions == null ? true : (var.fabric_operations_partitions == floor(var.fabric_operations_partitions) && var.fabric_operations_partitions >= 1 && var.fabric_operations_partitions <= 1024)
-+    error_message = "fabric_operations_partitions is null or a whole number from 1 to 1024, the range qip-ledgerd accepts."
-+  }
-+}
-+
- variable "fabric_token_secret_id" {
-   description = "The ledger's own broker-token secret, `qip-fabric-token-<name>`, created by modules/secrets. This module grants secretAccessor on it to the ledger's account and on nothing else, and the startup script fetches it to a 0400 file named to the binary as QIP_LEDGER_FABRIC_TOKEN_FILE. Its first version is a release act, never Terraform's."
-   type        = string
 diff --git a/infrastructure/terraform/tests/ledger-operations-stream.tftest.hcl b/infrastructure/terraform/tests/ledger-operations-stream.tftest.hcl
 new file mode 100644
 index 000000000..437400d1a

@@ -94,19 +94,26 @@ impl MeshSettings {
     /// from the cell id makes the spread automatic and still reproducible: the
     /// same cell replays the same schedule.
     pub fn from_env(cell: &str, region: &str) -> Result<Option<Self>> {
-        let Some(peer) = std::env::var(PEER_VARIABLE)
-            .ok()
-            .filter(|value| !value.trim().is_empty())
-        else {
+        Self::read(&|name| std::env::var(name).ok(), cell, region)
+    }
+
+    /// The same, against any lookup, so the composition root's reader can be
+    /// tested without mutating the process environment.
+    pub fn read(
+        lookup: &dyn Fn(&str) -> Option<String>,
+        cell: &str,
+        region: &str,
+    ) -> Result<Option<Self>> {
+        let Some(peer) = lookup(PEER_VARIABLE).filter(|value| !value.trim().is_empty()) else {
             return Ok(None);
         };
-        let seed = match std::env::var(SEED_VARIABLE) {
-            Ok(value) => value.trim().parse::<u64>().map_err(|_| {
+        let seed = match lookup(SEED_VARIABLE) {
+            Some(value) => value.trim().parse::<u64>().map_err(|_| {
                 Error::invalid(format!(
                     "configuration: {SEED_VARIABLE} is not a number: {value}"
                 ))
             })?,
-            Err(_) => seed_from(cell),
+            None => seed_from(cell),
         };
         Ok(Some(Self {
             cell: cell.to_string(),

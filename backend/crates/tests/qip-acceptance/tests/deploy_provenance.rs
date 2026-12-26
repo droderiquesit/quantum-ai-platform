@@ -478,9 +478,17 @@ fn an_infrastructure_apply_of_a_commit_ci_has_not_passed_is_refused() {
 /// R12-CICD-7116 and R12-CICD-7119: a deploy is not promoted unless the
 /// simulation gate and the performance gate succeeded in the ci run it
 /// trusts. ci.yml must define both jobs under the names the deploy step reads,
-/// and the step is executed against a stub `gh` answering each job's
-/// conclusion, because a step that exits 0 on every answer is what a text
-/// check misses.
+/// and the step is executed against a stub `gh` that runs the step's own
+/// `--jq` filter with real jq over fixture JSON, because a step that exits 0
+/// on every answer, or a filter reading the wrong field or picking the wrong
+/// jobs, is what a text check misses. Mutation-verified 2026-12-23, each
+/// restored byte-for-byte with `cmp`: the runs filter `.workflow_runs[0].id`
+/// changed to `.run_number` failed at the dispatched case (the fixture's
+/// run_number is 12345 and the stub refuses that run, exit 2 against the
+/// expected 0); `select(.name == ...)` changed to `!=` failed at the both-gates
+/// case (the unrelated successful job makes the conclusion more than
+/// `success`, exit 1 against 0); and ` // empty` dropped from the runs filter
+/// failed the recorded query assertion.
 #[test]
 fn a_deployment_whose_simulation_or_performance_gate_did_not_succeed_is_refused() {
     let ci = read(".github/workflows/ci.yml");
@@ -527,23 +535,58 @@ fn a_deployment_whose_simulation_or_performance_gate_did_not_succeed_is_refused(
         );
     }
 
+    // The step is run, and the stub `gh` runs the `--jq` filter it is
+    // handed with real jq over fixture JSON. A stub that echoes an answer
+    // cannot tell a filter that reads the run id from one that reads the run
+    // number, or a `select(.name == ...)` that picks the named gate from one
+    // that picks every other job.
+    if Command::new("jq").arg("--version").output().is_err() {
+        eprintln!(
+            "premise: jq is not installed, so the step's --jq filters cannot be run on \
+             fixtures; this test skips"
+        );
+        return;
+    }
     let workflow = read(DEPLOY);
     let script = step_script(
         &workflow,
         "the simulation and performance gates passed in that ci run",
     );
     let dir = std::env::temp_dir().join(format!("qip-gates-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("scratch dir: {e}"));
     let gh = dir.join("gh");
     std::fs::write(
         &gh,
         r#"#!/bin/bash
-echo "$*" >> "$GH_LOG"
+printf '%s\n' "$*" >> "$GH_LOG"
+jq_expr=""
+previous=""
+for argument in "$@"; do
+  if [ "$previous" = "--jq" ]; then jq_expr="$argument"; fi
+  previous="$argument"
+done
+if [ -z "$jq_expr" ]; then
+  echo "gh stub: call without --jq: $*" >&2
+  exit 2
+fi
 case "$*" in
-  *'actions/workflows/ci.yml/runs'*) echo "$RUN_ID" ;;
-  *'simulation gate'*) echo "$SIM" ;;
-  *'performance gate'*) echo "$PERF" ;;
-  *) echo "unexpected gh call: $*" >&2; exit 2 ;;
+  *'actions/workflows/ci.yml/runs'*)
+    printf '%s' "$RUNS_JSON" > "$GH_TMP/runs.json"
+    exec jq -r "$jq_expr" "$GH_TMP/runs.json"
+    ;;
+  *'actions/runs/'*'/jobs'*)
+    case "$*" in
+      *"/actions/runs/${EXPECTED_RUN}/jobs"*) ;;
+      *) echo "gh stub: unexpected run id: $*" >&2; exit 2 ;;
+    esac
+    printf '%s' "$JOBS_JSON" > "$GH_TMP/jobs.json"
+    exec jq -r "$jq_expr" "$GH_TMP/jobs.json"
+    ;;
+  *)
+    echo "unexpected gh call: $*" >&2
+    exit 2
+    ;;
 esac
 "#,
     )
@@ -556,78 +599,134 @@ esac
     assert!(status.success());
     let path = format!("{}:/usr/bin:/bin", dir.display());
     let log = dir.join("gh.log");
-    let code = |sim: &str, perf: &str| {
-        let mut command = Command::new("bash");
-        command.arg("-c").arg(&script).env_clear();
-        command.env("PATH", &path);
-        command.env("THIS_REPOSITORY", "owner/repo");
-        command.env("TRIGGER_RUN_ID", "42");
-        command.env("DEPLOY_SHA", "abc123");
-        command.env("SIM", sim);
-        command.env("PERF", perf);
-        command.env("GH_LOG", &log);
-        command
-            .output()
-            .map_or(-1, |o| o.status.code().unwrap_or(-1))
-    };
-    // The workflow_dispatch path: no TRIGGER_RUN_ID, so the step asks gh
-    // for the last successful push-started ci run of the commit, and reads
-    // that run's gates (reader 2026-12-11).
-    let dispatched = |run_id: &str| {
+
+    // Run the step with `trigger_run_id` as the triggering run (empty for
+    // the workflow_dispatch path), `expected_run` as the only run whose jobs
+    // the stub answers, and the two fixtures as the API answers.
+    let run = |trigger_run_id: &str,
+               expected_run: &str,
+               runs_json: &str,
+               jobs_json: &str|
+     -> (i32, String) {
         let _ = std::fs::remove_file(&log);
         let mut command = Command::new("bash");
         command.arg("-c").arg(&script).env_clear();
         command.env("PATH", &path);
         command.env("THIS_REPOSITORY", "owner/repo");
         command.env("DEPLOY_SHA", "abc123");
-        command.env("RUN_ID", run_id);
-        command.env("SIM", "success");
-        command.env("PERF", "success");
+        command.env("TRIGGER_RUN_ID", trigger_run_id);
+        command.env("RUNS_JSON", runs_json);
+        command.env("JOBS_JSON", jobs_json);
+        command.env("EXPECTED_RUN", expected_run);
         command.env("GH_LOG", &log);
-        let status = command
+        command.env("GH_TMP", &dir);
+        let code = command
             .output()
             .map_or(-1, |o| o.status.code().unwrap_or(-1));
-        (status, std::fs::read_to_string(&log).unwrap_or_default())
+        (code, std::fs::read_to_string(&log).unwrap_or_default())
     };
-    let (status, calls) = dispatched("77");
+
+    // A jobs list with an unrelated successful job beside the gates, so a
+    // select that took every *other* job would read more than one conclusion.
+    const BOTH_GATES: &str = r#"{"total_count":3,"jobs":[
+        {"name":"format","conclusion":"success"},
+        {"name":"simulation gate","conclusion":"success"},
+        {"name":"performance gate","conclusion":"success"}]}"#;
+    let jobs = |simulation: &str, performance: &str| -> String {
+        let mut entries = vec![r#"{"name":"format","conclusion":"success"}"#.to_string()];
+        if !simulation.is_empty() {
+            entries.push(format!(
+                r#"{{"name":"simulation gate","conclusion":"{}"}}"#,
+                simulation
+            ));
+        }
+        if !performance.is_empty() {
+            entries.push(format!(
+                r#"{{"name":"performance gate","conclusion":"{}"}}"#,
+                performance
+            ));
+        }
+        format!(
+            r#"{{"total_count":{},"jobs":[{}]}}"#,
+            entries.len(),
+            entries.join(",")
+        )
+    };
+
+    // The workflow_run path: the triggering run is known, so only the jobs
+    // list is read, through the step's own --jq filter.
+    let direct = |simulation: &str, performance: &str| -> (i32, String) {
+        let fixture = jobs(simulation, performance);
+        run("42", "42", r#"{"workflow_runs":[]}"#, &fixture)
+    };
+    let (status, calls) = direct("success", "success");
+    assert_eq!(
+        status, 0,
+        "both gates passed and the deploy was refused: {calls}"
+    );
+    for (case, simulation, performance) in [
+        ("no simulation gate", "", "success"),
+        ("no performance gate", "success", ""),
+        ("a failed simulation gate", "failure", "success"),
+        ("a cancelled performance gate", "success", "cancelled"),
+    ] {
+        let (status, calls) = direct(simulation, performance);
+        assert_eq!(status, 1, "a deploy with {case} was admitted: {calls}");
+    }
+    // A job whose name only contains the gate's name is not the gate.
+    let others = r#"{"total_count":2,"jobs":[
+        {"name":"simulation gate shadow","conclusion":"success"},
+        {"name":"performance gate","conclusion":"success"}]}"#;
+    let (status, calls) = run("42", "42", r#"{"workflow_runs":[]}"#, others);
+    assert_eq!(
+        status, 1,
+        "a differently named job was read as the simulation gate: {calls}"
+    );
+
+    // The workflow_dispatch path: no triggering run id, so the step asks gh
+    // for the commit's last successful push-started ci run and reads that
+    // run's gates (reader 2026-12-11). The fixture's run_number differs from
+    // its id, so a filter reading `.run_number` asks for another run and the
+    // stub refuses it.
+    let runs_one = r#"{"total_count":1,"workflow_runs":[{"id":77,"run_number":12345}]}"#;
+    let (status, calls) = run("", "77", runs_one, BOTH_GATES);
     assert_eq!(
         status, 0,
         "a dispatched deploy with a ci run id was refused: {calls}"
     );
     assert!(
         calls.contains("actions/workflows/ci.yml/runs?head_sha=abc123&status=success&event=push")
-            && calls.contains("actions/runs/77/jobs"),
-        "the dispatched path did not look the run up and read its gates: {calls}"
+            && calls.contains("--jq .workflow_runs[0].id // empty")
+            && calls.contains("actions/runs/77/jobs")
+            && calls.contains("--jq .jobs[] | select(.name == \"simulation gate\") | .conclusion")
+            && calls.contains("--jq .jobs[] | select(.name == \"performance gate\") | .conclusion"),
+        "the dispatched path did not look the run up and read its gates through their own \
+         filters: {calls}"
     );
-    let (status, calls) = dispatched("");
+    let (status, calls) = run(
+        "",
+        "77",
+        r#"{"total_count":0,"workflow_runs":[]}"#,
+        BOTH_GATES,
+    );
     assert_eq!(
         status, 1,
-        "a dispatched deploy with no ci run was admitted: {calls}"
+        "a dispatched deploy with an empty runs list was admitted: {calls}"
+    );
+    let (status, calls) = run(
+        "",
+        "77",
+        r#"{"total_count":1,"workflow_runs":[{}]}"#,
+        BOTH_GATES,
     );
     assert_eq!(
-        code("success", "success"),
-        0,
-        "both gates passed and the deploy was refused"
+        status, 1,
+        "a run with no id was admitted as a ci run to read: {calls}"
     );
+    let (status, calls) = run("", "77", runs_one, &jobs("failure", "success"));
     assert_eq!(
-        code("", "success"),
-        1,
-        "a ci run with no simulation gate was admitted"
-    );
-    assert_eq!(
-        code("success", ""),
-        1,
-        "a ci run with no performance gate was admitted"
-    );
-    assert_eq!(
-        code("failure", "success"),
-        1,
-        "a failed simulation gate was admitted"
-    );
-    assert_eq!(
-        code("success", "cancelled"),
-        1,
-        "a cancelled performance gate was admitted"
+        status, 1,
+        "a dispatched deploy trusted a ci run whose simulation gate failed: {calls}"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1398,7 +1497,11 @@ fn guarded_files_with_patch() -> Vec<(String, String)> {
         std::fs::copy(root.join(file), &to).unwrap_or_else(|error| panic!("copy {file}: {error}"));
     }
     let patch_arg = patch.to_string_lossy().into_owned();
-    if git(&scratch, &["apply", "--check", "-R", &patch_arg]) {
+    let patch_text = std::fs::read_to_string(&patch).expect("read the protected patch");
+    let landed = qip_acceptance::patch_added_lines_hold(&patch_text, None, |file| {
+        std::fs::read_to_string(scratch.join(file)).ok()
+    });
+    if landed || git(&scratch, &["apply", "--check", "-R", &patch_arg]) {
         // Already applied: the scratch copy is the committed text.
     } else {
         assert!(

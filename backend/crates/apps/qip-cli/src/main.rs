@@ -53,70 +53,86 @@ fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let command = arguments.first().map(String::as_str).unwrap_or("help");
 
-    let result =
-        match command {
-            "help" | "--help" | "-h" => {
-                print_help();
-                Ok(OK)
-            }
-            "status" => status().map(|()| OK),
-            "demo" => demo(&arguments[1..]).map(|()| OK),
-            "cycle" => cycle_count(arguments.get(1)).and_then(cycle).map(|()| OK),
-            "agents" => agents().map(|()| OK),
-            "governance" => governance().map(|()| OK),
-            "limits" => limits_command().map(|()| OK),
-            "storage" => storage_command().map(|()| OK),
-            "registrations" => registrations_command(&arguments[1..]),
-            "replay" => replay_command(&arguments[1..]),
-            "simulate" => simulate_command(&arguments[1..]).map(|()| OK),
-            "blueprint" => blueprint_command(&arguments[1..]),
-            // R12-GCP-9120: infra.yml runs this on the saved plan before `up`.
-            // R12-FINOPS-10141: the billing export read that feeds the detector.
-            "cost-anomalies" => qip_cli::cost_anomalies::run(&arguments[1..], SystemClock.now())
-                .map(|line| {
+    let result = match command {
+        "help" | "--help" | "-h" => {
+            print_help();
+            Ok(OK)
+        }
+        "status" => status().map(|()| OK),
+        "demo" => demo(&arguments[1..]).map(|()| OK),
+        "cycle" => cycle_count(arguments.get(1)).and_then(cycle).map(|()| OK),
+        "agents" => agents().map(|()| OK),
+        "governance" => governance().map(|()| OK),
+        "limits" => limits_command().map(|()| OK),
+        "storage" => storage_command().map(|()| OK),
+        "registrations" => registrations_command(&arguments[1..]),
+        "replay" => replay_command(&arguments[1..]),
+        "simulate" => simulate_command(&arguments[1..]).map(|()| OK),
+        "blueprint" => blueprint_command(&arguments[1..]),
+        // R12-GCP-9120: infra.yml runs this on the saved plan before `up`.
+        // R12-FINOPS-10141: the billing export read that feeds the detector.
+        "cost-anomalies" => {
+            qip_cli::cost_anomalies::run(&arguments[1..], SystemClock.now()).map(|line| {
+                println!("{line}");
+                OK
+            })
+        }
+        "change-window" => qip_cli::change_window::run(&arguments[1..], SystemClock.now()),
+        // The agency's policy and journal may come from the environment;
+        // read here, the composition root, and nowhere below it.
+        "agency" => qip_cli::agency::run(&arguments[1..], &|name| std::env::var(name).ok()),
+        // The whole family, once: a subcommand added to
+        // `qip_cli::event_fabric` is reachable without this file changing,
+        // and an unknown one is refused by the family naming its list.
+        "event-fabric" => qip_cli::event_fabric::run(&arguments[1..]),
+        // R12-CONTRACT-7064: the publish workflow's three steps from an
+        // unsigned draft to a release pack, and the check that decides
+        // whether one loads. The verdict is the exit code.
+        // R12-CONTRACT-7091: a signed pack's rollout record, and whether one
+        // stands for a node. The verdict is the exit code.
+        "control-pack" => {
+            qip_cli::control_pack::run(&arguments[1..], SystemClock.now()).map(|(lines, code)| {
+                for line in lines {
                     println!("{line}");
-                    OK
-                }),
-            "change-window" => qip_cli::change_window::run(&arguments[1..], SystemClock.now()),
-            // The agency's policy and journal may come from the environment;
-            // read here, the composition root, and nowhere below it.
-            "agency" => qip_cli::agency::run(&arguments[1..], &|name| std::env::var(name).ok()),
-            // The whole family, once: a subcommand added to
-            // `qip_cli::event_fabric` is reachable without this file changing,
-            // and an unknown one is refused by the family naming its list.
-            "event-fabric" => qip_cli::event_fabric::run(&arguments[1..]),
-            // R12-CONTRACT-7064: the publish workflow's three steps from an
-            // unsigned draft to a release pack, and the check that decides
-            // whether one loads. The verdict is the exit code.
-            // R12-CONTRACT-7091: a signed pack's rollout record, and whether one
-            // stands for a node. The verdict is the exit code.
-            "control-pack" => qip_cli::control_pack::run(&arguments[1..], SystemClock.now()).map(
-                |(lines, code)| {
-                    for line in lines {
-                        println!("{line}");
-                    }
-                    code
-                },
-            ),
-            "model-pack" => {
-                qip_cli::model_pack::run(&arguments[1..], SystemClock.now()).map(|(lines, code)| {
-                    for line in lines {
-                        println!("{line}");
-                    }
-                    code
-                })
+                }
+                code
+            })
+        }
+        "model-pack" => {
+            qip_cli::model_pack::run(&arguments[1..], SystemClock.now()).map(|(lines, code)| {
+                for line in lines {
+                    println!("{line}");
+                }
+                code
+            })
+        }
+        "reflex-package" => {
+            qip_cli::reflex_package::run_with_lookup(&arguments[1..], SystemClock.now(), &|name| {
+                std::env::var(name).ok()
+            })
+            .map(|(lines, code)| {
+                for line in lines {
+                    println!("{line}");
+                }
+                code
+            })
+        }
+        "source-manifest" => qip_cli::source_manifest::run(
+            &arguments[1..],
+            SystemClock.now(),
+            &|name| std::env::var(name).ok(),
+            std::sync::Arc::new(SystemClock),
+        )
+        .map(|(lines, code)| {
+            for line in lines {
+                println!("{line}");
             }
-            "reflex-package" => qip_cli::reflex_package::run(&arguments[1..], SystemClock.now())
-                .map(|(lines, code)| {
-                    for line in lines {
-                        println!("{line}");
-                    }
-                    code
-                }),
-            other => Err(Error::invalid(format!(
-                "unknown command: {other}. Run `qip help` for the list."
-            ))),
-        };
+            code
+        }),
+        other => Err(Error::invalid(format!(
+            "unknown command: {other}. Run `qip help` for the list."
+        ))),
+    };
 
     match result {
         Err(error) => {
@@ -161,6 +177,8 @@ fn print_help() {
          --approver <b> --approved-at <rfc3339> --der <hex>"
     );
     println!("  reflex-package verify <published.json> --trust-bundle <path> [--now <rfc3339>]");
+    println!("  reflex-package export-draft <package-id> --out <data/reflex-packages/name.json>");
+    println!("                    move a held draft to the reviewed path a person commits");
     println!("                    sign a draft release pack through KMS and check it loads");
     println!("  cost-anomalies --export <rows.json> --thresholds <t.json> --log <log>");
     println!("  change-window --plan <plan.json> --policy <policy.json> [--now <rfc3339>]");
@@ -185,6 +203,7 @@ fn print_help() {
     println!("                    journaling approvals and decisions on the hash-chained");
     println!("                    log (or QIP_AGENCY_JOURNAL). Refuses without either.");
     println!("                    No adapter is wired; exits 3 when any pass is declined");
+    println!("  source-manifest round-trip");
     println!("  event-fabric grant --fixture <path> --peer <loopback-address:port>");
     println!(
         "  event-fabric isolate --peer <loopback-address:port> --stream <name> --partition <n> --operator <identity> --reason <why>"

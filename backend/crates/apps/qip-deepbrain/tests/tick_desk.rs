@@ -479,6 +479,7 @@ fn the_run_loop_runs_the_tick_desk_on_its_cadence() -> Result<()> {
             agency: None,
             warehouse: None,
             backlog: None,
+            scout_records: None,
         },
         |outcome| {
             assert!(
@@ -582,6 +583,7 @@ fn a_recorded_reactions_belief_reaches_the_platform_and_the_engine_through_the_r
             agency: None,
             warehouse: None,
             backlog: None,
+            scout_records: None,
         },
         |outcome| {
             assert!(
@@ -1109,6 +1111,7 @@ fn the_run_loop_hands_the_platforms_own_orders_to_the_tick_desk() -> Result<()> 
             agency: None,
             warehouse: None,
             backlog: None,
+            scout_records: None,
         },
         |outcome| {
             assert!(

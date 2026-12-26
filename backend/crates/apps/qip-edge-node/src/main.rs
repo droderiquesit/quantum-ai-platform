@@ -48,7 +48,7 @@ use qip_contracts::signal::StrategyId;
 use qip_contracts::venue::VenueId;
 use qip_core::deployment::{COMPUTE_ENGINE_PRODUCT_FILE, Deployment, DeploymentMarkers};
 use qip_core::error::{Error, Result};
-use qip_core::{Clock, Decimal, Duration, SystemClock};
+use qip_core::{Clock, Decimal, Duration, SystemClock, Timestamp};
 use qip_edge::cell::{CellConfig, Placer, PricingPolicy};
 use qip_edge::fencing::Fence;
 use qip_edge::settlement::SettlementTerms;
@@ -76,6 +76,7 @@ use qip_edge_node::feed::{FEED_VARIABLE, FeedChoice, SIMULATED_FEED, SimulatedFe
 use qip_edge_node::gateway::{NodeGateway, SETTLEMENT_VARIABLE, parse_settlement};
 use qip_edge_node::halt::{FLAG_VARIABLE, HaltFlag};
 use qip_edge_node::health::{self, HealthSnapshot};
+use qip_edge_node::listing_register::{LISTING_REGISTER_VARIABLE, ListingRegister};
 use qip_edge_node::mesh::MeshWorker;
 use qip_edge_node::mesh::{MeshLink, MeshSettings, PEER_VARIABLE};
 use qip_edge_node::mirror::StoreMirror;
@@ -98,6 +99,7 @@ use qip_edge_node::strategies::{
     MARKETABLE, PLAN_VARIABLE, PRICING_VARIABLE, REST_AT_MID_PREFIX, StrategyInstaller,
     parse_pricing,
 };
+use qip_edge_node::tape::{TAPE_VARIABLE, seed_venue_from_path};
 use qip_edge_node::telemetry::PeerSeries;
 use qip_edge_node::trust::{TRUST_BUNDLE_VARIABLE, choose_root};
 use qip_edge_node::venue::{ACKNOWLEDGEMENT_VARIABLE, ADAPTER_VARIABLE, VenueChoice};
@@ -317,6 +319,13 @@ struct NodeConfig {
     /// The core the spool writer is pinned to, when the deployment names
     /// one — see `qip_edge_node::event_fabric::placement`.
     writer_cpu: Option<usize>,
+    /// The committed tape that seeds the simulated venue (R12-MESH-1166,
+    /// decision 33.101). `None` is a node with no market source.
+    venue_tape: Option<PathBuf>,
+    /// The listing register the tape's instruments are admitted under
+    /// (ADR 0220 decision 3, decision 33.111). `None` is the fail-closed
+    /// gateway that lists nothing; required whenever `venue_tape` is set.
+    listing_register: Option<PathBuf>,
 }
 
 impl NodeConfig {
@@ -325,22 +334,31 @@ impl NodeConfig {
     /// Reporting the first missing variable and exiting makes deploying a new
     /// cell a sequence of restarts. Reporting all of them makes it one.
     fn from_env() -> Result<Self> {
+        Self::read(&|name| std::env::var(name).ok())
+    }
+
+    /// The same, against any lookup: the composition root's reader, made pure
+    /// so a test boots it from a map without mutating the process environment
+    /// (which the 2024 edition makes unsafe).
+    fn read(lookup: &dyn Fn(&str) -> Option<String>) -> Result<Self> {
         let mut missing = Vec::new();
-        let cell_id = required("QIP_CELL_ID", &mut missing);
-        let region = required("QIP_CELL_REGION", &mut missing);
+        let cell_id = required("QIP_CELL_ID", &mut missing, lookup);
+        let region = required("QIP_CELL_REGION", &mut missing, lookup);
         // The shared key is optional now: a node verifying under the trust
         // bundle must not hold it, and `choose_root` refuses a node with
         // neither. Read here, through the `_FILE` indirection, so the refusal
         // names the variable rather than a path.
-        let shared_key = qip_core::secret::from_environment("QIP_CAPITAL_ENVELOPE_KEY")
-            .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?
-            .filter(|value| !value.trim().is_empty())
-            .map(String::into_bytes);
-        let trust_bundle = std::env::var(TRUST_BUNDLE_VARIABLE)
-            .ok()
-            .filter(|value| !value.trim().is_empty());
-        let deployment_name = required("QIP_DEPLOYMENT", &mut missing);
-        let venues = required("QIP_VENUES", &mut missing);
+        let shared_key = qip_core::secret::resolve_from(
+            "QIP_CAPITAL_ENVELOPE_KEY",
+            lookup("QIP_CAPITAL_ENVELOPE_KEY"),
+            lookup(concat!("QIP_CAPITAL_ENVELOPE_KEY", "_FILE")),
+        )
+        .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?
+        .filter(|value| !value.trim().is_empty())
+        .map(String::into_bytes);
+        let trust_bundle = lookup(TRUST_BUNDLE_VARIABLE).filter(|value| !value.trim().is_empty());
+        let deployment_name = required("QIP_DEPLOYMENT", &mut missing, lookup);
+        let venues = required("QIP_VENUES", &mut missing, lookup);
         // Spelled as a literal beside the other four rather than through
         // `allocation::ALLOCATION_VARIABLE`: the acceptance walk in
         // `manifest_wiring.rs` learns what this binary refuses to start
@@ -348,7 +366,7 @@ impl NodeConfig {
         // name it could not see there is a crash loop it could not warn a
         // deployment about. (That walk reads comments too, so this one must
         // not spell the call with a placeholder name inside the quotes.)
-        let region_allocation = required("QIP_REGION_ALLOCATION", &mut missing);
+        let region_allocation = required("QIP_REGION_ALLOCATION", &mut missing, lookup);
 
         if !missing.is_empty() {
             return Err(Error::invalid(format!(
@@ -368,7 +386,7 @@ impl NodeConfig {
         let deployment = Deployment::parse_observed(
             Some(&deployment_name),
             &DeploymentMarkers::observe(
-                &|name| std::env::var(name).ok(),
+                lookup,
                 std::fs::read_to_string(COMPUTE_ENGINE_PRODUCT_FILE)
                     .ok()
                     .as_deref(),
@@ -388,13 +406,13 @@ impl NodeConfig {
             ));
         }
 
-        let health_port = match std::env::var("QIP_HEALTH_PORT") {
-            Ok(value) => value.parse::<u16>().map_err(|_| {
+        let health_port = match lookup("QIP_HEALTH_PORT") {
+            Some(value) => value.parse::<u16>().map_err(|_| {
                 Error::invalid(format!(
                     "configuration: QIP_HEALTH_PORT is not a port: {value}"
                 ))
             })?,
-            Err(_) => 8080,
+            None => 8080,
         };
 
         // `QIP_MIRROR_PATH` used to select the journal's destination on its
@@ -402,7 +420,7 @@ impl NodeConfig {
         // would leave a cell that was deployed with it writing its journal
         // nowhere while its configuration still claimed a path, so it is
         // refused with the replacement named rather than quietly dropped.
-        if std::env::var("QIP_MIRROR_PATH").is_ok_and(|value| !value.trim().is_empty()) {
+        if lookup("QIP_MIRROR_PATH").is_some_and(|value| !value.trim().is_empty()) {
             return Err(Error::invalid(format!(
                 "configuration: QIP_MIRROR_PATH is no longer read. The journal goes to the \
                  store named by {TARGET_VARIABLE} and {ROOT_VARIABLE}, the same two variables \
@@ -411,14 +429,14 @@ impl NodeConfig {
             )));
         }
 
-        let storage = StorageSettings::from_env(&|name| std::env::var(name).ok())
+        let storage = StorageSettings::from_env(&|name| lookup(name))
             .and_then(StorageSettings::require_authoritative)
             .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
-        let mesh = MeshSettings::from_env(&cell_id, &region)?;
+        let mesh = MeshSettings::read(lookup, &cell_id, &region)?;
         // Set but unusable is refused; unset is a node without the second
         // wire, which is allowed and announced.
-        let halt_flag = match std::env::var(FLAG_VARIABLE) {
-            Ok(value) if !value.trim().is_empty() => Some(HaltFlag::at(value.trim())?),
+        let halt_flag = match lookup(FLAG_VARIABLE) {
+            Some(value) if !value.trim().is_empty() => Some(HaltFlag::at(value.trim())?),
             _ => None,
         };
         // Derived from the flag rather than read on its own: one mount, one
@@ -432,9 +450,9 @@ impl NodeConfig {
             .and_then(|flag| CustodySilenceFlag::beside(flag.path()));
         // Set but unusable is refused, as the halt flag is; unset is a node
         // with no rollback control, which is how every node ran before it.
-        let rollback = match std::env::var(ROLLBACK_VARIABLE) {
-            Ok(value) if !value.trim().is_empty() => Some(RollbackRequest::at(value.trim())?),
-            Ok(value) if !value.is_empty() => {
+        let rollback = match lookup(ROLLBACK_VARIABLE) {
+            Some(value) if !value.trim().is_empty() => Some(RollbackRequest::at(value.trim())?),
+            Some(value) if !value.is_empty() => {
                 return Err(Error::invalid(format!(
                     "configuration: {ROLLBACK_VARIABLE} is whitespace; name an absolute path, \
                      or unset it to run with no rollback control"
@@ -443,11 +461,11 @@ impl NodeConfig {
             _ => None,
         };
 
-        let arbitrage_strategy = match std::env::var(STRATEGY_VARIABLE) {
-            Ok(value) if !value.trim().is_empty() => Some(StrategyId::new(value.trim())),
+        let arbitrage_strategy = match lookup(STRATEGY_VARIABLE) {
+            Some(value) if !value.trim().is_empty() => Some(StrategyId::new(value.trim())),
             _ => None,
         };
-        let max_legs = std::env::var(MAX_LEGS_VARIABLE).ok();
+        let max_legs = lookup(MAX_LEGS_VARIABLE);
         let arbitrage_search = parse_max_legs(max_legs.as_deref())?;
         if max_legs.is_some_and(|value| !value.trim().is_empty()) && arbitrage_strategy.is_none() {
             return Err(Error::invalid(format!(
@@ -456,14 +474,45 @@ impl NodeConfig {
                  control. Set {STRATEGY_VARIABLE} or unset {MAX_LEGS_VARIABLE}"
             )));
         }
-        let feed = FeedChoice::from_env()?;
-        let pricing = parse_pricing(std::env::var(PRICING_VARIABLE).ok().as_deref())?;
-        let plan_path = match std::env::var(PLAN_VARIABLE) {
-            Ok(value) if !value.trim().is_empty() => Some(PathBuf::from(value.trim())),
+        let feed = FeedChoice::read(lookup(FEED_VARIABLE).as_deref())?;
+        let pricing = parse_pricing(lookup(PRICING_VARIABLE).as_deref())?;
+        let plan_path = match lookup(PLAN_VARIABLE) {
+            Some(value) if !value.trim().is_empty() => Some(PathBuf::from(value.trim())),
             _ => None,
         };
-        let reprice = parse_reprice(std::env::var(REPRICE_VARIABLE).ok().as_deref())?;
-        let settlement = parse_settlement(std::env::var(SETTLEMENT_VARIABLE).ok().as_deref())?;
+        // R12-MESH-1166: the production market source and the listing register
+        // it needs (ADR 0220 decision 3). Unset is a node with no market source
+        // and the fail-closed gateway that admits no listing; named but
+        // unreadable is refused at start, never lowered to an empty source.
+        let venue_tape = match lookup(TAPE_VARIABLE) {
+            Some(value) if !value.trim().is_empty() => Some(PathBuf::from(value.trim())),
+            Some(value) if !value.is_empty() => {
+                return Err(Error::invalid(format!(
+                    "configuration: {TAPE_VARIABLE} is whitespace; name the committed tape file \
+                     path, or unset it to run with no market source"
+                )));
+            }
+            _ => None,
+        };
+        let listing_register = match lookup(LISTING_REGISTER_VARIABLE) {
+            Some(value) if !value.trim().is_empty() => Some(PathBuf::from(value.trim())),
+            Some(value) if !value.is_empty() => {
+                return Err(Error::invalid(format!(
+                    "configuration: {LISTING_REGISTER_VARIABLE} is whitespace; name the listing \
+                     register file, or unset it to keep the fail-closed gateway"
+                )));
+            }
+            _ => None,
+        };
+        if venue_tape.is_some() && listing_register.is_none() {
+            return Err(Error::invalid(format!(
+                "configuration: {TAPE_VARIABLE} names a market source and \
+                 {LISTING_REGISTER_VARIABLE} is unset; seeding the simulated venue needs the \
+                 register that admits the tape's instruments (ADR 0220 decision 3)"
+            )));
+        }
+        let reprice = parse_reprice(lookup(REPRICE_VARIABLE).as_deref())?;
+        let settlement = parse_settlement(lookup(SETTLEMENT_VARIABLE).as_deref())?;
         if !settlement.is_instant() && feed.is_none() {
             return Err(Error::invalid(format!(
                 "configuration: {SETTLEMENT_VARIABLE} states a settlement cycle and \
@@ -477,17 +526,11 @@ impl NodeConfig {
         // may not trade, and a region that is the cell's own. Read here rather
         // than after the store is opened, so a declaration nobody can satisfy
         // stops the process before anything is bound.
-        let mirror = CrossRegionMirror::read(
-            std::env::var(MIRROR_VARIABLE).ok().as_deref(),
-            &region,
-            &venues,
-        )?;
+        let mirror = CrossRegionMirror::read(lookup(MIRROR_VARIABLE).as_deref(), &region, &venues)?;
         // Read against the venue list for the same reason the mirror is: a
         // limit stated for a venue this cell may not trade binds nothing.
-        let quote_limits = VenueQuoteLimits::read(
-            std::env::var(QUOTE_LIMITS_VARIABLE).ok().as_deref(),
-            &venues,
-        )?;
+        let quote_limits =
+            VenueQuoteLimits::read(lookup(QUOTE_LIMITS_VARIABLE).as_deref(), &venues)?;
         if reprice.is_some() && feed.is_none() {
             return Err(Error::invalid(format!(
                 "configuration: {REPRICE_VARIABLE} is set and {FEED_VARIABLE} is not; a node \
@@ -497,8 +540,8 @@ impl NodeConfig {
             )));
         }
 
-        let fabric = read_fabric(&|name| std::env::var(name).ok())?;
-        let writer_cpu = parse_writer_cpu(std::env::var(WRITER_CPU_VARIABLE).ok().as_deref())?;
+        let fabric = read_fabric(lookup)?;
+        let writer_cpu = parse_writer_cpu(lookup(WRITER_CPU_VARIABLE).as_deref())?;
         // ADR 0112: the peer mesh is mutual TLS with this node's workload
         // certificate, and plaintext only where the deployment is `local`
         // and says `plaintext` — and then on loopback alone. The certificate
@@ -508,22 +551,21 @@ impl NodeConfig {
         // (`qip_peer_link::PeerMesh`, lane B108).
         let peers = PeerMesh::read(
             &cell_id,
-            std::env::var(LISTEN_VARIABLE).ok().as_deref(),
-            std::env::var(PEERS_VARIABLE).ok().as_deref(),
-            std::env::var(CLOCK_BOUND_VARIABLE).ok().as_deref(),
+            lookup(LISTEN_VARIABLE).as_deref(),
+            lookup(PEERS_VARIABLE).as_deref(),
+            lookup(CLOCK_BOUND_VARIABLE).as_deref(),
             deployment,
-            &|name| std::env::var(name).ok(),
+            lookup,
         )?;
         let standby = StandbySettings::read(
-            std::env::var(LEASE_VARIABLE).ok().as_deref(),
-            std::env::var(ROLE_VARIABLE).ok().as_deref(),
-            std::env::var(NAME_VARIABLE).ok().as_deref(),
+            lookup(LEASE_VARIABLE).as_deref(),
+            lookup(ROLE_VARIABLE).as_deref(),
+            lookup(NAME_VARIABLE).as_deref(),
             deployment,
         )?;
-        let risk_limits = CellRiskLimits::read(
-            std::env::var(RISK_LIMITS_VARIABLE).ok().as_deref(),
-            |path| std::fs::read_to_string(path),
-        )?;
+        let risk_limits = CellRiskLimits::read(lookup(RISK_LIMITS_VARIABLE).as_deref(), |path| {
+            std::fs::read_to_string(path)
+        })?;
 
         Ok(Self {
             cell_id,
@@ -554,13 +596,19 @@ impl NodeConfig {
             standby,
             peers,
             writer_cpu,
+            venue_tape,
+            listing_register,
         })
     }
 }
 
-fn required(name: &str, missing: &mut Vec<String>) -> String {
-    match std::env::var(name) {
-        Ok(value) if !value.trim().is_empty() => value,
+fn required(
+    name: &str,
+    missing: &mut Vec<String>,
+    lookup: &dyn Fn(&str) -> Option<String>,
+) -> String {
+    match lookup(name) {
+        Some(value) if !value.trim().is_empty() => value,
         _ => {
             missing.push(name.to_string());
             String::new()
@@ -877,6 +925,64 @@ fn assembled(
     )
 }
 
+/// Open the gateway the venue choice names and, before anything is served,
+/// hand it the listing register and let the committed market source seed
+/// the simulated venue (R12-MESH-1166, ADR 0220 decision 3). One function
+/// for `run` and its test, so a mutation dropping either wire fails the
+/// test that asserts the node offers a quote.
+fn open_venue(
+    config: &NodeConfig,
+    choice: &VenueChoice,
+    venue: VenueId,
+    started: Timestamp,
+) -> Result<NodeGateway> {
+    let mut gateway = NodeGateway::open(choice, venue, started)?;
+    if let Some(path) = &config.listing_register {
+        let register = ListingRegister::read_file(path)?;
+        let simulated = gateway.simulated_mut().ok_or_else(|| {
+            Error::invalid(format!(
+                "configuration: {LISTING_REGISTER_VARIABLE} names a simulated-venue listing \
+                 register and this node's venue adapter is not the simulator; the register \
+                 admits nothing on a live gateway"
+            ))
+        })?;
+        register.apply(simulated)?;
+        println!(
+            "qip-edge-node: listing register {}: {} permission(s) in jurisdiction {}",
+            path.display(),
+            register.rows(),
+            register.jurisdiction()
+        );
+    }
+    if let Some(path) = &config.venue_tape {
+        let simulated = gateway.simulated_for_feed()?;
+        let seeded = seed_venue_from_path(simulated, path, config.feed, started)?;
+        if seeded.applied == 0 {
+            return Err(Error::invalid(format!(
+                "configuration: {TAPE_VARIABLE} names {} and no line is receivable by {}; \
+                 the simulated venue would rest no book",
+                path.display(),
+                started.to_rfc3339()
+            )));
+        }
+        println!(
+            "qip-edge-node: venue tape {} applied {} event(s), receivable {}..={}; the \
+             simulated venue now rests the book the committed tape states",
+            path.display(),
+            seeded.applied,
+            seeded
+                .first_receive
+                .map(|at| at.to_rfc3339())
+                .unwrap_or_else(|| "none".to_string()),
+            seeded
+                .last_receive
+                .map(|at| at.to_rfc3339())
+                .unwrap_or_else(|| "none".to_string())
+        );
+    }
+    Ok(gateway)
+}
+
 fn run() -> Result<()> {
     let mut config = NodeConfig::from_env()?;
 
@@ -971,7 +1077,7 @@ fn run() -> Result<()> {
         ),
         VenueChoice::Live(_) => config_digest,
     };
-    let mut gateway = NodeGateway::open(&choice, gateway_venue.clone(), started)?;
+    let mut gateway = open_venue(&config, &choice, gateway_venue.clone(), started)?;
 
     // The fencing lease, before the feed and before anything is served: a
     // standby that reported healthy before its fence was installed would be
@@ -1810,4 +1916,147 @@ fn missing_production_requirements(
 fn fraction(literal: &str) -> Result<Decimal> {
     Decimal::parse(literal)
         .ok_or_else(|| Error::invalid(format!("the fraction {literal} does not parse")))
+}
+
+#[cfg(test)]
+mod tests {
+    //! R12-MESH-1166: the node boots from `NodeConfig` with the committed
+    //! market source and listing register, seeds the simulated venue and
+    //! offers the book the tape states.
+
+    #![allow(clippy::panic_in_result_fn, clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+    use qip_core::{ManualClock, Timestamp, dec};
+    use qip_edge_node::edge_quotes::cell_offer;
+    use qip_edge_node::feed::SimulatedFeed;
+    use qip_edge_node::pass::{PassStats, run_pass};
+    use std::collections::BTreeMap;
+
+    fn repo(relative: &str) -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../..")
+            .join(relative)
+    }
+
+    /// Mutations: drop the `seed_venue_from_path` call from `open_venue` and
+    /// `cell_offer` holds no quote; drop `register.apply` and the seeding is
+    /// refused with no listing permissions; drop the `TAPE_VARIABLE` read in
+    /// `NodeConfig::read` and `venue_tape` is `None`, so the venue is unseeded.
+    #[test]
+    fn a_node_configured_from_the_environment_with_a_venue_tape_offers_a_two_sided_quote()
+    -> Result<()> {
+        let scratch =
+            std::env::temp_dir().join(format!("qip-edge-node-venue-tape-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&scratch);
+        std::fs::create_dir_all(&scratch)?;
+        let key = scratch.join("capital-envelope-key");
+        std::fs::write(&key, "a-cell-envelope-key-for-tests")?;
+        let journal = scratch.join("journal");
+        std::fs::create_dir_all(&journal)?;
+        let tape = repo("backend/crates/apps/qip-edge-node/fixtures/dev-venue-tape.jsonl");
+        let register = repo("data/edge/listing-register.json");
+        let env = BTreeMap::from([
+            ("QIP_CELL_ID".to_string(), "test-cell".to_string()),
+            ("QIP_CELL_REGION".to_string(), "us-east4".to_string()),
+            ("QIP_DEPLOYMENT".to_string(), "local".to_string()),
+            ("QIP_VENUES".to_string(), "simulated-1".to_string()),
+            ("QIP_REGION_ALLOCATION".to_string(), "1000000".to_string()),
+            (
+                concat!("QIP_CAPITAL_ENVELOPE_KEY", "_FILE").to_string(),
+                key.display().to_string(),
+            ),
+            ("QIP_STORAGE_TARGET".to_string(), "engine".to_string()),
+            (
+                "QIP_STORAGE_ROOT".to_string(),
+                journal.display().to_string(),
+            ),
+            ("QIP_HEALTH_PORT".to_string(), "0".to_string()),
+            ("QIP_VENUE_FEED".to_string(), "simulated".to_string()),
+            (TAPE_VARIABLE.to_string(), tape.display().to_string()),
+            (
+                LISTING_REGISTER_VARIABLE.to_string(),
+                register.display().to_string(),
+            ),
+        ]);
+        let lookup = |name: &str| env.get(name).cloned();
+        let config = NodeConfig::read(&lookup).expect("the committed configuration is admitted");
+        assert_eq!(
+            config.venue_tape.as_deref(),
+            Some(tape.as_path()),
+            "the market source variable was not read"
+        );
+        assert_eq!(
+            config.listing_register.as_deref(),
+            Some(register.as_path()),
+            "the listing register variable was not read"
+        );
+        assert_eq!(config.feed, Some(FeedChoice::Simulated));
+
+        let venue = config.venues.first().cloned().expect("one venue");
+        let choice = VenueChoice::read(&lookup, &venue, false)?;
+        let opened = Timestamp::from_secs(1_760_000_000);
+        let now = Timestamp::from_secs(1_760_000_010);
+        let clock: Arc<dyn Clock> = Arc::new(ManualClock::new(opened));
+        let cell_config = qip_edge_node::cell_configuration(
+            &config.cell_id,
+            &config.region,
+            &config.venues,
+            &config.quote_limits,
+        )?;
+        let NodeAssembly { mut cell, .. } = assembled(&config, cell_config, clock)?;
+        let mut gateway = open_venue(&config, &choice, venue.clone(), opened)?;
+        let simulated = gateway.simulated_for_feed()?;
+        simulated.install_settlement_terms(config.settlement.clone())?;
+        let mut feed = SimulatedFeed::new(venue);
+        feed.attach_settling(&mut cell, simulated.settlement_terms())?;
+        let mut stats = PassStats::default();
+        run_pass(&mut cell, simulated, &mut feed, None, &mut stats, now)?;
+        let offer = cell_offer(&cell, now);
+        assert!(
+            !offer.quotes.is_empty(),
+            "the seeded venue's book reached no offered quote; the tape was not applied"
+        );
+        let quote = &offer.quotes[0];
+        assert_eq!(
+            (quote.venue.as_str(), quote.instrument.as_str()),
+            ("simulated-1", "obj-SLICE13"),
+            "the offered quote is not for the tape's venue and instrument"
+        );
+        assert_eq!(
+            (quote.bid, quote.ask),
+            (dec!("99"), dec!("101")),
+            "the offered quote is not the two-sided touch the committed tape seeds"
+        );
+        let _ = std::fs::remove_dir_all(&scratch);
+        Ok(())
+    }
+
+    /// The tape source without the register that admits its instruments is
+    /// refused at start, naming both variables, never run as an empty source.
+    #[test]
+    fn a_tape_with_no_listing_register_is_refused_by_name() {
+        let env = BTreeMap::from([
+            ("QIP_CELL_ID".to_string(), "test-cell".to_string()),
+            ("QIP_CELL_REGION".to_string(), "us-east4".to_string()),
+            ("QIP_DEPLOYMENT".to_string(), "local".to_string()),
+            ("QIP_VENUES".to_string(), "simulated-1".to_string()),
+            ("QIP_REGION_ALLOCATION".to_string(), "1000000".to_string()),
+            ("QIP_STORAGE_TARGET".to_string(), "engine".to_string()),
+            ("QIP_STORAGE_ROOT".to_string(), "/tmp".to_string()),
+            (
+                TAPE_VARIABLE.to_string(),
+                "/etc/qip/venue-tape.jsonl".to_string(),
+            ),
+        ]);
+        let lookup = |name: &str| env.get(name).cloned();
+        let refused =
+            NodeConfig::read(&lookup).expect_err("a tape with no listing register was admitted");
+        assert!(
+            refused.message().contains(TAPE_VARIABLE)
+                && refused.message().contains(LISTING_REGISTER_VARIABLE),
+            "the refusal does not name both variables: {}",
+            refused.message()
+        );
+    }
 }

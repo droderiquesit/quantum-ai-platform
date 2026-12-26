@@ -100,6 +100,17 @@ locals {
     location       = var.region
   } : null
 
+  # The deep brain's scout bucket (R12-DATA-8014, decision 33.101): the scout
+  # job polls research connectors and writes immutable records there, and the
+  # deep brain only reads that bucket (ADR 0144 d4). Decision 33.101 places the
+  # job in test alone; the bucket name is the scout module's formula
+  # (`docs/blueprint/lanes/b52-14-scout-terraform/scout/main.tf`, local.name).
+  # The `enable_scout` switch lands with the scout module patch (33.94); until
+  # then the environment that runs the job is the one this names.
+  deepbrain_scout = var.environment == "test" ? {
+    bucket = "qip-scout-${var.environment}-records-${var.region}"
+  } : null
+
   # The instrument universe the three central roots assemble the desk from,
   # read at start-up from `QIP_UNIVERSE_PATH`. Configuration, not a secret,
   # and committed: it is read here with `file()` so the bytes a revision
@@ -384,7 +395,12 @@ locals {
         # states one. Absent, the binary runs the operator's limits exactly.
         local.desk_risk_tolerance_env,
         {
-          QIP_API_ADDRESS    = "0.0.0.0:8080"
+          QIP_API_ADDRESS = "0.0.0.0:8080"
+          # R12-OBS-7115: the region and cell of the drain's deployment key, the
+          # same shared keys every binary stamps on its exported signals so the
+          # collector joins this process to the others (ADR 0156 5.6).
+          QIP_API_REGION     = var.region
+          QIP_API_CELL       = "central"
           QIP_STORAGE_TARGET = var.storage_target
           # ADR 0110 decision 5: the deployment, named, so the binary can
           # refuse the seed-derived signing key everywhere but a developer's
@@ -568,8 +584,12 @@ locals {
         local.desk_risk_tolerance_env,
         {
           QIP_FASTBRAIN_HEALTH_ADDRESS = "0.0.0.0:8080"
-          QIP_STORAGE_TARGET           = var.storage_target
-          QIP_AUTONOMY_CEILING         = var.autonomy_ceiling
+          # R12-OBS-7115: the region and cell of the drain's deployment key,
+          # shared keys on every exported signal (ADR 0156 5.6).
+          QIP_FASTBRAIN_REGION = var.region
+          QIP_FASTBRAIN_CELL   = "central"
+          QIP_STORAGE_TARGET   = var.storage_target
+          QIP_AUTONOMY_CEILING = var.autonomy_ceiling
           # ADR 0110 decision 5: the deployment, named, so the binary can
           # refuse the seed-derived signing key everywhere but a developer's
           # machine. The binary refuses to start without it.
@@ -735,6 +755,14 @@ locals {
           QIP_BIGQUERY_LOCATION       = local.deepbrain_warehouse.location
           QIP_GCP_ENDPOINT            = local.gcp_endpoint
           QIP_GCP_METADATA_SERVER     = "1"
+        },
+        # The scout bucket's immutable connector records (R12-DATA-8014,
+        # decision 33.101, ADR 0144 d4): read and re-validated by the deep
+        # brain, whose service account holds objectViewer on it alone.
+        local.deepbrain_scout == null ? {} : {
+          QIP_SCOUT_BUCKET        = local.deepbrain_scout.bucket
+          QIP_GCP_ENDPOINT        = local.gcp_endpoint
+          QIP_GCP_METADATA_SERVER = "1"
         },
         # Decision 33.475: the desk shipper's fabric link, only while
         # desk_ships_to_fabric (desk-fabric-shipping.tf). Empty everywhere today.

@@ -1,0 +1,18 @@
+[package]
+name = "qip-web-trust"
+description = "v13.0 web trust: canonical-source corroboration, poisoning defence, extraction-time personal-data minimisation and takedown propagation."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+qip-core.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

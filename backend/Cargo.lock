@@ -386,6 +386,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "qip-daily-mandate"
+version = "0.1.0"
+dependencies = [
+ "qip-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "qip-data-finder"
 version = "0.1.0"
 dependencies = [
@@ -653,6 +662,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "qip-frontier-ai"
+version = "0.1.0"
+dependencies = [
+ "qip-ai",
+ "qip-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "qip-ingest-fabric"
+version = "0.1.0"
+dependencies = [
+ "qip-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "qip-investment-agents"
 version = "0.1.0"
 dependencies = [
@@ -819,6 +847,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "qip-money-engine"
+version = "0.1.0"
+dependencies = [
+ "qip-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "qip-numerics"
 version = "0.1.0"
 dependencies = [
@@ -956,6 +993,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "qip-quantum-profit"
+version = "0.1.0"
+dependencies = [
+ "qip-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "qip-reasoning-engine"
 version = "0.1.0"
 dependencies = [
@@ -964,6 +1010,15 @@ dependencies = [
  "qip-core",
  "qip-numerics",
  "qip-world-model",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "qip-release-assurance"
+version = "0.1.0"
+dependencies = [
+ "qip-core",
  "serde",
  "serde_json",
 ]
@@ -1157,6 +1212,15 @@ name = "qip-web"
 version = "0.1.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "qip-web-trust"
+version = "0.1.0"
+dependencies = [
+ "qip-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

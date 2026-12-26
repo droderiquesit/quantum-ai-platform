@@ -1,0 +1,36 @@
+{
+  "schema": "qip.game-day.v13/v1",
+  "scenario": "crawler-scout-zone-loss",
+  "failure_mode": "Crawler scout-zone loss",
+  "verdict": "met",
+  "objective_rto_ms": 5000,
+  "recovery_ms": 1000,
+  "data_loss_records": 0,
+  "steps": [
+    {
+      "at_ms": 150,
+      "step": "scout-zone egress probe fails",
+      "measured": "static egress identity unreachable"
+    },
+    {
+      "at_ms": 250,
+      "step": "crawler fleet stops issuing fetches and persists cursors",
+      "measured": "cursor checkpoint flushed before shutdown"
+    },
+    {
+      "at_ms": 750,
+      "step": "scout zone restored and egress identity verified",
+      "measured": "no route added to the reflex or service networks"
+    },
+    {
+      "at_ms": 900,
+      "step": "fleet resumes from the persisted cursor",
+      "measured": "completed items not refetched"
+    },
+    {
+      "at_ms": 1000,
+      "step": "coverage probe sees post-recovery fetches",
+      "measured": "crawl frontier advancing"
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "jurisdiction": "paper",
+  "permissions": [
+    {
+      "authority": "venue",
+      "action": "create",
+      "venue": "simulated-1",
+      "product": "obj-SLICE13",
+      "jurisdiction": "paper",
+      "reference": "data/edge/market-references/simulated-1-rulebook.json#sha256=f04ff8d5206ace5a1b99a01180ab9040c933b33482543b292164140dada2a3cd"
+    },
+    {
+      "authority": "product",
+      "action": "create",
+      "venue": "simulated-1",
+      "product": "obj-SLICE13",
+      "jurisdiction": "paper",
+      "reference": "data/edge/market-references/slice13-product-approval.json#sha256=15e5814b597e92236dea7dae3a8acc8cf729abc5cab59af33f2bc69e1df478e7"
+    },
+    {
+      "authority": "jurisdiction",
+      "action": "create",
+      "venue": "simulated-1",
+      "product": "obj-SLICE13",
+      "jurisdiction": "paper",
+      "reference": "data/edge/market-references/paper-jurisdiction-record.json#sha256=ff792cd3bb05f9e3c82fc34a6b6a436f8f3b83f43039c2747546631d3e575feb"
+    },
+    {
+      "authority": "venue",
+      "action": "list",
+      "venue": "simulated-1",
+      "product": "obj-SLICE13",
+      "jurisdiction": "paper",
+      "reference": "data/edge/market-references/simulated-1-rulebook.json#sha256=f04ff8d5206ace5a1b99a01180ab9040c933b33482543b292164140dada2a3cd"
+    },
+    {
+      "authority": "product",
+      "action": "list",
+      "venue": "simulated-1",
+      "product": "obj-SLICE13",
+      "jurisdiction": "paper",
+      "reference": "data/edge/market-references/slice13-product-approval.json#sha256=15e5814b597e92236dea7dae3a8acc8cf729abc5cab59af33f2bc69e1df478e7"
+    },
+    {
+      "authority": "jurisdiction",
+      "action": "list",
+      "venue": "simulated-1",
+      "product": "obj-SLICE13",
+      "jurisdiction": "paper",
+      "reference": "data/edge/market-references/paper-jurisdiction-record.json#sha256=ff792cd3bb05f9e3c82fc34a6b6a436f8f3b83f43039c2747546631d3e575feb"
+    },
+    {
+      "authority": "venue",
+      "action": "seed",
+      "venue": "simulated-1",
+      "product": "obj-SLICE13",
+      "jurisdiction": "paper",
+      "reference": "data/edge/market-references/simulated-1-rulebook.json#sha256=f04ff8d5206ace5a1b99a01180ab9040c933b33482543b292164140dada2a3cd"
+    },
+    {
+      "authority": "product",
+      "action": "seed",
+      "venue": "simulated-1",
+      "product": "obj-SLICE13",
+      "jurisdiction": "paper",
+      "reference": "data/edge/market-references/slice13-product-approval.json#sha256=15e5814b597e92236dea7dae3a8acc8cf729abc5cab59af33f2bc69e1df478e7"
+    },
+    {
+      "authority": "jurisdiction",
+      "action": "seed",
+      "venue": "simulated-1",
+      "product": "obj-SLICE13",
+      "jurisdiction": "paper",
+      "reference": "data/edge/market-references/paper-jurisdiction-record.json#sha256=ff792cd3bb05f9e3c82fc34a6b6a436f8f3b83f43039c2747546631d3e575feb"
+    }
+  ]
+}

@@ -1,0 +1,419 @@
+diff --git a/backend/crates/apps/qip-api/src/ledger_obligations.rs b/backend/crates/apps/qip-api/src/ledger_obligations.rs
+index a7b4d773e..0bb0999b3 100644
+--- a/backend/crates/apps/qip-api/src/ledger_obligations.rs
++++ b/backend/crates/apps/qip-api/src/ledger_obligations.rs
+@@ -10,12 +10,16 @@
+ //! waterfall that reserved nothing the ledger held.
+ //!
+ //! Each `POST /cycle` reads the route at the cycle's instant in the
+-//! settlement currency and installs the reading before the cycle runs. A
+-//! timeout, a non-200 answer or a body that does not decode installs no
+-//! reading and is recorded as a cycle problem: the cycle runs on the last
+-//! reading the platform holds, said aloud, rather than on a figure nobody
+-//! read. Unset [`URL_VARIABLE`] reads nothing and says so at start-up, as
+-//! the desk shipper does.
++//! settlement currency and installs the reading before the cycle runs. The
++//! read names this desk's chain (`?desk_chain=<DESK_CHAIN>`), and the ledger
++//! answers the position that chain's tail has applied beside the obligations;
++//! the cycle hands both to `Platform::observe_ledger_reading`, which refuses
++//! a reading behind the last acknowledged ship (R12-LEDGER-8138). A timeout,
++//! a non-200 answer or a body that does not decode installs no reading and is
++//! recorded as a cycle problem: the cycle runs on the last reading the
++//! platform holds, said aloud, rather than on a figure nobody read. Unset
++//! [`URL_VARIABLE`] reads nothing and says so at start-up, as the desk
++//! shipper does.
+ //!
+ //! The read happens under the platform lock, because the instant it is
+ //! taken at is the cycle's, which only exists once the feed has sensed under
+@@ -89,6 +93,22 @@ impl std::fmt::Debug for Transport {
+ /// syscall inside it.
+ pub const TOTAL_DEADLINE: StdDuration = StdDuration::from_secs(2);
+ 
++/// The query parameter naming the desk chain whose applied position the
++/// ledger reports beside the obligations (R12-LEDGER-8138).
++pub const DESK_CHAIN_QUERY: &str = "desk_chain";
++
++/// One reading from the ledger: its obligations fold and the position its
++/// chain tail had applied when it answered, when the ledger reports one. An
++/// older ledger's body carries no position, which decodes as `None` and is
++/// refused by the kernel once a desk ship is acknowledged.
++#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
++pub struct LedgerReading {
++    #[serde(flatten)]
++    pub obligations: LedgerObligations,
++    #[serde(default)]
++    pub applied_desk_position: Option<u64>,
++}
++
+ /// Reads `qip-ledgerd`'s obligations, or nothing when no URL is set.
+ #[derive(Clone, Debug)]
+ pub struct LedgerObligationsReader {
+@@ -225,17 +245,24 @@ impl LedgerObligationsReader {
+         }
+     }
+ 
+-    /// The ledger's obligations as of `at`, `Ok(None)` when no URL is set,
+-    /// or the reason no reading was taken. The whole read is bounded by
+-    /// [`TOTAL_DEADLINE`]; a read still running when it passes is abandoned
+-    /// and reported, and no second read starts until it ends.
+-    pub fn read(&self, at: Timestamp) -> std::result::Result<Option<LedgerObligations>, String> {
++    /// The ledger's obligations and applied desk-chain position as of `at`,
++    /// `Ok(None)` when no URL is set, or the reason no reading was taken.
++    /// The request names [`crate::DESK_CHAIN`] so the ledger answers the
++    /// position its tail for that chain has applied in the same body. The
++    /// whole read is bounded by [`TOTAL_DEADLINE`]; a read still running when
++    /// it passes is abandoned and reported, and no second read starts until
++    /// it ends.
++    pub fn read_with_position(
++        &self,
++        at: Timestamp,
++    ) -> std::result::Result<Option<LedgerReading>, String> {
+         let Some(base) = &self.base else {
+             return Ok(None);
+         };
+         let url = format!(
+-            "{base}/api/v1/ledger/obligations?unit={UNIT}&as_of={}",
+-            at.as_secs()
++            "{base}/api/v1/ledger/obligations?unit={UNIT}&as_of={}&{DESK_CHAIN_QUERY}={}",
++            at.as_secs(),
++            crate::DESK_CHAIN
+         );
+         self.bounded("obligations", url, |transport, url| {
+             let response = exchange(&transport, Verb::Get, &url, None)?;
+@@ -252,6 +279,16 @@ impl LedgerObligationsReader {
+         .map(Some)
+     }
+ 
++    /// The ledger's obligations alone, as of `at`, `Ok(None)` when no URL is
++    /// set, or the reason no reading was taken. Kept for callers that do not
++    /// carry the applied desk-chain position; the cycle reads through
++    /// [`Self::read_with_position`].
++    pub fn read(&self, at: Timestamp) -> std::result::Result<Option<LedgerObligations>, String> {
++        Ok(self
++            .read_with_position(at)?
++            .map(|reading| reading.obligations))
++    }
++
+     /// The custody halts the ledger holds that the centre has not
+     /// acknowledged (R12-LEDGER-10185, decision 33.341), `Ok(None)` when no
+     /// URL is set, or the reason no reading was taken. Read over the same
+diff --git a/backend/crates/apps/qip-api/src/routes.rs b/backend/crates/apps/qip-api/src/routes.rs
+index 4a4b6eb1d..e9b4f79c7 100644
+--- a/backend/crates/apps/qip-api/src/routes.rs
++++ b/backend/crates/apps/qip-api/src/routes.rs
+@@ -2577,10 +2577,13 @@ impl Api {
+                 // cannot be taken or installed is a cycle problem, and the
+                 // cycle runs on the last reading held.
+                 if let Some(reader) = &self.ledger_obligations {
+-                    match reader.read(now) {
++                    match reader.read_with_position(now) {
+                         Ok(None) => {}
+-                        Ok(Some(obligations)) => {
+-                            if let Err(error) = platform.observe_ledger_obligations(obligations) {
++                        Ok(Some(reading)) => {
++                            if let Err(error) = platform.observe_ledger_reading(
++                                reading.obligations,
++                                reading.applied_desk_position,
++                            ) {
+                                 platform.note_ledger_obligations_problem(format!(
+                                     "the ledger's obligations were read and not installed: {}",
+                                     error.message()
+diff --git a/backend/crates/apps/qip-api/tests/ledger_obligations.rs b/backend/crates/apps/qip-api/tests/ledger_obligations.rs
+index bde135551..84891fa3c 100644
+--- a/backend/crates/apps/qip-api/tests/ledger_obligations.rs
++++ b/backend/crates/apps/qip-api/tests/ledger_obligations.rs
+@@ -155,7 +155,7 @@ fn qip_apis_cycle_reads_qip_ledgerds_obligations_at_the_cycle_instant_and_a_ledg
+     assert_eq!(
+         requested,
+         vec![format!(
+-            "GET /api/v1/ledger/obligations?unit=USD&as_of={} HTTP/1.1",
++            "GET /api/v1/ledger/obligations?unit=USD&as_of={}&desk_chain=desk-api HTTP/1.1",
+             start().as_secs()
+         )],
+         "the route was not asked once, at the cycle's instant, in the settlement currency"
+@@ -179,6 +179,60 @@ fn qip_apis_cycle_reads_qip_ledgerds_obligations_at_the_cycle_instant_and_a_ledg
+     Ok(())
+ }
+ 
++/// R12-LEDGER-8138: the cycle route installs the ledger reading through
++/// `Platform::observe_ledger_reading`, tagged with its source, and asks the
++/// ledger for the applied position of this desk's chain in the same read.
++///
++/// Mutation: restore `observe_ledger_obligations(obligations)` in the route
++/// and the source is Untagged; drop the `desk_chain` query from the reader
++/// and the request-line assertion fails.
++#[test]
++fn qip_api_installs_the_ledger_reading_through_observe_ledger_reading_with_the_applied_desk_chain_position()
++-> Result<()> {
++    let reading = pledged_reading(start())?;
++    let mut answer = serde_json::to_value(&reading).unwrap();
++    answer["applied_desk_position"] = serde_json::json!(0);
++    let (url, asked) = stub_ledger(answer.to_string());
++    let (with, read) = api(Some(LedgerObligationsReader::new(Some(url))))?;
++    assert_eq!(cycle(&with), 202, "the cycle ran");
++    let requested = asked.lock().unwrap().clone();
++    assert_eq!(
++        requested,
++        vec![format!(
++            "GET /api/v1/ledger/obligations?unit=USD&as_of={}&desk_chain=desk-api HTTP/1.1",
++            start().as_secs()
++        )],
++        "the cycle did not ask for this desk's applied position in the same read"
++    );
++    let platform = read.lock().unwrap();
++    assert_eq!(
++        platform.ledger_obligations(),
++        Some(&reading),
++        "the reading was not installed"
++    );
++    assert_eq!(
++        platform.ledger_obligations_source(),
++        Some(qip_kernel::platform::LedgerReadingSource::QipLedgerd),
++        "the cycle did not install the reading through observe_ledger_reading"
++    );
++    drop(platform);
++    let (parse_url, _) = stub_ledger(answer.to_string());
++    let parsed = LedgerObligationsReader::new(Some(parse_url))
++        .read_with_position(start())
++        .expect("the reading was read")
++        .expect("the URL is set");
++    assert_eq!(
++        parsed.obligations, reading,
++        "the obligations came back changed"
++    );
++    assert_eq!(
++        parsed.applied_desk_position,
++        Some(0),
++        "the applied desk-chain position was not decoded from the ledger's answer"
++    );
++    Ok(())
++}
++
+ /// A ledger that cannot be reached installs no reading, and the cycle still
+ /// runs and says why: a reading nobody took is not a reading of zero.
+ #[test]
+diff --git a/backend/crates/apps/qip-ledgerd/src/read_api.rs b/backend/crates/apps/qip-ledgerd/src/read_api.rs
+index 365f36dee..f60861261 100644
+--- a/backend/crates/apps/qip-ledgerd/src/read_api.rs
++++ b/backend/crates/apps/qip-ledgerd/src/read_api.rs
+@@ -273,7 +273,21 @@ impl ReadApi {
+                 let obligations = self
+                     .store
+                     .obligations(unit, qip_core::Timestamp::from_secs(as_of))?;
+-                Ok(Response::json(200, serde_json::to_string(&obligations)?))
++                let applied_desk_position = match request.query_param("desk_chain") {
++                    Some(chain) if !chain.trim().is_empty() => {
++                        self.store.tail(chain)?.map(|tail| tail.sequence)
++                    }
++                    _ => None,
++                };
++                // Flat with the obligations fields: a caller naming no chain
++                // gets the body it always got (R12-CAPITAL-4086), and one
++                // naming `?desk_chain=` gets the applied position beside them
++                // (R12-LEDGER-8138) from this same read at this instant.
++                let mut answer = serde_json::to_value(&obligations)?;
++                if let Some(position) = applied_desk_position {
++                    answer["applied_desk_position"] = serde_json::json!(position);
++                }
++                Ok(Response::json(200, serde_json::to_string(&answer)?))
+             }
+             // R12-LEDGER-10185, decision 33.341: the custody halts the
+             // centre has not acknowledged, for qip-api to sign and send to
+@@ -461,6 +475,126 @@ mod tests {
+         }
+     }
+ 
++    /// R12-LEDGER-8138: with the caller naming its desk chain, the
++    /// obligations route answers the position that chain's tail has applied,
++    /// in the same body; a caller naming no chain gets the old flat body with
++    /// no position, and an unknown chain reports none rather than guessing.
++    ///
++    /// Mutation: drop the `tail(chain)` lookup and the named chain's position
++    /// stays absent; report the position regardless of the query and the
++    /// no-chain assertion fails.
++    #[test]
++    fn the_obligations_route_reports_the_applied_desk_chain_position_when_the_caller_names_the_chain()
++     {
++        let unique = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++        let temp_dir = std::env::temp_dir().join(format!(
++            "qip-ledger-api-desk-tail-{}-{}",
++            std::process::id(),
++            unique
++        ));
++        let _ = std::fs::remove_dir_all(&temp_dir);
++        std::fs::create_dir_all(&temp_dir).expect("create test dir");
++        let clock: Arc<dyn Clock> = Arc::new(ManualClock::new(Timestamp::from_secs(1_790_000_000)));
++        let config = EngineConfig::new(clock);
++        let metrics = Arc::new(Metrics::new("qip-ledgerd"));
++        let store = Arc::new(
++            LedgerStore::open(&temp_dir, config, LedgerTelemetry::new(metrics.clone()))
++                .expect("open store"),
++        );
++        let at = Timestamp::from_secs(1_790_000_000);
++        let decision = qip_contracts::reflex::Decision::Filled {
++            order_id: "o-1".to_string(),
++            venue: "sim-xnys".to_string(),
++            object: "OBJ".to_string(),
++            quantity: "1".to_string(),
++            price: "10.00".to_string(),
++            simulated: true,
++            shares: vec![("alpha".to_string(), "1".to_string())],
++            side: Some(qip_contracts::message::BookSide::Ask),
++            quote_unit: Some("USD".to_string()),
++            fee: None,
++            decision_sequence: None,
++        };
++        let (decision, digest) =
++            qip_contracts::reflex::seal_v2(crate::store::GENESIS, 0, at, decision);
++        let entry = qip_contracts::reflex::JournalEntry {
++            sequence: 0,
++            at,
++            decision,
++            digest: digest.clone(),
++            version: qip_contracts::reflex::ChainVersion::V2,
++        };
++        let record =
++            crate::store::P1Record::Outcome(Box::new(qip_contracts::reflex::OutcomeRecord {
++                cell: "desk-api".to_string(),
++                session: 0,
++                journal_sequence: 0,
++                journal_digest: digest,
++                entry,
++            }));
++        let record_hash = qip_core::sha256_hex(&serde_json::to_vec(&record).expect("serialises"));
++        store
++            .apply(&crate::store::Delivery {
++                partition: "p0".to_string(),
++                offset: 0,
++                record_hash,
++                record,
++            })
++            .expect("apply");
++        assert_eq!(
++            store
++                .tail("desk-api")
++                .expect("tail")
++                .expect("the desk chain has a tail")
++                .sequence,
++            0,
++            "premise: the desk chain applied its first record"
++        );
++        let api = ReadApi::new(
++            store,
++            Arc::new(Readiness::default()),
++            metrics,
++            Arc::new(Mutex::new(BTreeMap::new())),
++        );
++        let answer = |query: &[(&str, &str)]| -> serde_json::Value {
++            let answered = api.handle(&get("/api/v1/ledger/obligations", query));
++            assert_eq!(
++                answered.status,
++                200,
++                "{}",
++                String::from_utf8_lossy(&answered.body)
++            );
++            serde_json::from_slice(&answered.body).expect("json")
++        };
++        let without = answer(&[("unit", "USD"), ("as_of", "1790000100")]);
++        assert!(
++            without.get("applied_desk_position").is_none(),
++            "a request naming no chain got a position: {without}"
++        );
++        let with = answer(&[
++            ("unit", "USD"),
++            ("as_of", "1790000100"),
++            ("desk_chain", "desk-api"),
++        ]);
++        assert_eq!(
++            with["applied_desk_position"],
++            serde_json::json!(0),
++            "the applied desk-chain position was not reported: {with}"
++        );
++        let decoded: qip_contracts::ledger::LedgerObligations =
++            serde_json::from_value(with).expect("the old shape still decodes the body");
++        assert_eq!(decoded.unit(), "USD");
++        let unknown = answer(&[
++            ("unit", "USD"),
++            ("as_of", "1790000100"),
++            ("desk_chain", "desk-other"),
++        ]);
++        assert!(
++            unknown.get("applied_desk_position").is_none(),
++            "an unknown chain reported a position: {unknown}"
++        );
++    }
++
+     #[test]
+     fn the_cycles_route_answers_the_ledgers_cycle_replay() {
+         // R12-LEDGER-10114: the replay is reached from the shipped binary's
+diff --git a/backend/crates/tests/qip-acceptance/tests/api_boundary.rs b/backend/crates/tests/qip-acceptance/tests/api_boundary.rs
+index 1027658ce..e683b6bd5 100644
+--- a/backend/crates/tests/qip-acceptance/tests/api_boundary.rs
++++ b/backend/crates/tests/qip-acceptance/tests/api_boundary.rs
+@@ -1535,15 +1535,19 @@ fn the_api_calls_no_platform_mutator_it_has_not_been_allowed() {
+         // an empty release outside `local` when none are configured. It can
+         // only remove a distillate from what a cell is told to run.
+         "admit_model_packs",
+-        // `observe_ledger_obligations` — R12-CAPITAL-4086, reached from the
+-        // cycle route through `ledger_obligations::LedgerObligationsReader`:
++        // `observe_ledger_reading` — R12-CAPITAL-4086 and R12-LEDGER-8138,
++        // reached from the cycle route through
++        // `ledger_obligations::LedgerObligationsReader::read_with_position`:
+         // installs the reading `qip-ledgerd` itself served at the cycle's
+-        // instant, in the class of `admit_source` — the platform's record
+-        // of a fact its source of record stated. Nothing a caller sends
+-        // reaches it: the route takes no body and the figures are the
+-        // ledger's fold, which the platform refuses if older than the one it
+-        // holds or in another unit.
+-        "observe_ledger_obligations",
++        // instant, with the applied desk-chain position checked against the
++        // last acknowledged ship, in the class of `admit_source` — the
++        // platform's record of a fact its source of record stated. It only
++        // narrows (a reading behind an acknowledged ship is refused) and then
++        // calls `observe_ledger_obligations`. Nothing a caller sends reaches
++        // it: the route takes no body and the figures are the ledger's fold,
++        // which the platform refuses if older than the one it holds or in
++        // another unit.
++        "observe_ledger_reading",
+         // `note_ledger_obligations_problem` — the same seam's failure path:
+         // a cycle-record line saying the reading was not taken. It changes
+         // nothing the cycle decides on.
+diff --git a/backend/crates/tests/qip-acceptance/tests/pledge_source.rs b/backend/crates/tests/qip-acceptance/tests/pledge_source.rs
+index ef7ebeef8..91462f11b 100644
+--- a/backend/crates/tests/qip-acceptance/tests/pledge_source.rs
++++ b/backend/crates/tests/qip-acceptance/tests/pledge_source.rs
+@@ -86,7 +86,7 @@ fn no_production_source_outside_the_bank_module_names_the_posting_book() {
+ /// test above could pass on a tree where nothing reads a pledge at all.
+ ///
+ /// Mutation, fails this test: in `qip-api/src/routes.rs`, replace the
+-/// `platform.observe_ledger_obligations(obligations)` call with a `drop`.
++/// `platform.observe_ledger_reading(...)` call with a `drop`.
+ #[test]
+ fn the_ledgers_obligations_are_still_the_reading_the_kernel_and_the_api_cycle_take() {
+     let platform = qip_acceptance::production_text(&qip_acceptance::read(
+@@ -101,7 +101,7 @@ fn the_ledgers_obligations_are_still_the_reading_the_kernel_and_the_api_cycle_ta
+         "backend/crates/apps/qip-api/src/routes.rs",
+     ));
+     assert!(
+-        names(&routes, "observe_ledger_obligations"),
++        names(&routes, "observe_ledger_reading"),
+         "qip-api's cycle no longer hands the ledger's obligations to the platform"
+     );
+ }
+diff --git a/backend/crates/tests/qip-acceptance/tests/terraform_contract.rs b/backend/crates/tests/qip-acceptance/tests/terraform_contract.rs
+index b92563bb0..b1d2c4095 100644
+--- a/backend/crates/tests/qip-acceptance/tests/terraform_contract.rs
++++ b/backend/crates/tests/qip-acceptance/tests/terraform_contract.rs
+@@ -1612,9 +1612,10 @@ const ALLOWED_OBSERVATIONS: [(&str, &str, &str, &str, &str); 7] = [
+     (
+         "routes.rs",
+         "dispatch",
+-        "observe_ledger_obligations",
++        "observe_ledger_reading",
+         "platform",
+-        "the ledger's own fold of obligations, not a price",
++        "the ledger's own fold of obligations with the applied desk-chain position held to the \
++         last acknowledged ship, not a price",
+     ),
+     (
+         "statement.rs",

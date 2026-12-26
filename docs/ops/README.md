@@ -23,6 +23,13 @@ exist at the moment it is needed.
 * [Dev redeploy readiness](runbooks/dev-redeploy-readiness.md) — the free agent work, the protected patches and the owner's ordered steps to bring dev back to serving, with the image and CVE status and a cost estimate (2026-10-24 draft)
 * [Proving ingestion before flipping `workload_metrics_exist`](runbooks/workload-metrics-ingestion-proof.md)
 * [Creating the `qip-release-standing` Secret for the release-standing check](runbooks/release-standing-secret.md)
+* [v13: a poisoned or refused source](runbooks/v13-poisoned-source.md) — quarantine, reputation decay and stopping its claims at the world model
+* [v13: loss of crawler egress or the scout zone](runbooks/v13-crawler-egress-loss.md) — stop the fleet and hold the isolated boundary
+* [v13: model provider outage and failover](runbooks/v13-model-provider-outage.md) — gateway failover, caps and the usage ledger
+* [v13: a stuck or cancelled QPU job](runbooks/v13-qpu-job.md) — timeout, cancel, capped retry and cost posting
+* [v13: a loss-budget or kill-rule trip](runbooks/v13-loss-budget-trip.md) — deterministic stop and the review route
+* [v13: a failed model promotion rollback](runbooks/v13-model-promotion-rollback.md) — registry version, rollback path and red-team block
+* [v13: a profit-centre reconciliation break](runbooks/v13-profit-centre-reconciliation.md) — zero difference, blocked close and incident
 * [Operator runbook](RUNBOOK.md)
 * [M5 deployment guide](M5_DEPLOYMENT.md) and [M5 operational runbook](M5_RUNBOOK.md) — the first vertical slice
 * [Provenance notes](provenance-notes.md) — creating the three Container Analysis notes the deploy attaches build provenance, an SBOM reference and the scan result to (R12-CICD-10088, R12-CICD-9108), once, by a person

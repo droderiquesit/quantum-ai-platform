@@ -75,6 +75,10 @@ use crate::status::{CycleRecord, NodeStatus};
 /// is not measurably awake.
 const QUIESCE_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 
+/// How often the desk's open orders are aged between cycles: the kernel's own
+/// tick, half the shortest time to live an order carries.
+pub const AGEING_TICK: Duration = qip_kernel::platform::OPEN_ORDER_AGEING_TICK;
+
 /// Why the loop ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
@@ -127,6 +131,10 @@ pub struct StepOutcome {
     /// What scoring the connector sources found, on the cycles where a pass
     /// ran (R12-DATA-2022, 2025, 1105).
     pub source_alpha: Option<crate::source_alpha::SourceAlphaRound>,
+    /// What reading the scout bucket kept this cycle (R12-DATA-8014): valid
+    /// records whose manifest went through the registry keep step, and
+    /// objects that did not validate and were absent.
+    pub scout_records: Option<crate::scout_records::ScoutBucketRound>,
     /// What the research loop's sweep did, on the cycles where one ran
     /// (`research.rs`). A fourth cadence beside the three above.
     pub research: Option<crate::research::ResearchRound>,
@@ -228,6 +236,7 @@ pub fn step(platform: &mut Platform, now: Timestamp, interval: Duration) -> Step
         discovery: None,
         refetch: None,
         source_alpha: None,
+        scout_records: None,
         research: None,
         agency: None,
         warehouse: None,
@@ -471,6 +480,19 @@ pub fn appended_since(records: &[LogRecord], through: u64) -> &[LogRecord] {
     &records[start..]
 }
 
+/// `remaining` cut into slices of at most `tick`, in order; empty when nothing
+/// remains. Their sum is `remaining`, so slicing never changes the cadence.
+fn sleep_slices(remaining: Duration, tick: Duration) -> Vec<Duration> {
+    let mut slices = Vec::new();
+    let mut left = remaining;
+    while left > Duration::ZERO {
+        let slice = if left > tick { tick } else { left };
+        slices.push(slice);
+        left = left - slice;
+    }
+    slices
+}
+
 /// Wait out the rest of the cadence, returning early if asked to stop.
 ///
 /// Returns how long it actually waited, so a test can assert the early return
@@ -586,6 +608,10 @@ pub struct Loops<'a> {
     /// put them — and each held cycle is a side failure saying nothing was
     /// queued.
     pub backlog: Option<&'a mut crate::cognition::ResearchBacklog>,
+    /// The scout bucket's records (R12-DATA-8014, decision 33.101): read and
+    /// re-validated each cycle, and each valid record's manifest kept through
+    /// the registry sink. Absent where no scout bucket is named.
+    pub scout_records: Option<&'a crate::scout_records::ScoutBucketReader>,
 }
 
 /// The ledger chain the deep brain's desk books its fills on, and the producer
@@ -684,6 +710,15 @@ pub fn run_with(
             Some(engine) => engine.sense(platform, now)?,
             None => 0,
         };
+        // Scout records written by the scout job cross into the deep brain
+        // here (R12-DATA-8014, ADR 0144 d4): re-validated on read and kept as
+        // manifests through the registry sink. A bucket that cannot be read is
+        // a side failure on this cycle line; a manifest the sink refuses is
+        // the Knowledge Persistence breach `sense` also propagates.
+        let scout_read = match (evolution.is_some(), loops.scout_records) {
+            (true, Some(reader)) => Some(reader.read()),
+            _ => None,
+        };
 
         // One reading of the node's readiness for both outage gates, so the
         // strategic service and the cognitive loops cannot disagree about
@@ -733,6 +768,18 @@ pub fn run_with(
 
         let mut outcome = step(platform, now, config.cycle_interval);
         outcome.observed = observed;
+        if let Some(scout) = scout_read {
+            match scout {
+                Ok(read) => {
+                    if let Some(engine) = evolution.as_deref_mut() {
+                        outcome.scout_records = Some(engine.keep_scout_bucket(read)?);
+                    }
+                }
+                Err(error) => outcome
+                    .side_failures
+                    .push(format!("scout records: {}", error.message())),
+            }
+        }
         if let Some(shipper) = loops.desk.as_deref_mut()
             && let Err(error) = shipper.ship(platform)
         {
@@ -1049,8 +1096,23 @@ pub fn run_with(
         // a tape's periods are its own, and waiting five wall-clock minutes
         // between two tape hours would make a thirteen-day tape a day's run
         // for no reason a reader of the log could reconstruct.
+        //
+        // Sliced so the desk's open orders are aged inside it (R12-GOV-6126
+        // item 4, decision 33.522): an order unfilled past its time to live is
+        // cancelled by `Platform::age_open_orders`, which the cycle's own
+        // `work_sales` also does, but a cycle interval longer than half the
+        // time to live would leave an order resting past it for as long as
+        // the sleep lasts. Each slice is at most [`AGEING_TICK`], half the
+        // shortest time to live, so no order outlives it by more than one tick.
         if !owns_time {
-            wait(config.cycle_interval - outcome.elapsed, stop, QUIESCE_POLL);
+            let remaining = config.cycle_interval - outcome.elapsed;
+            for slice in sleep_slices(remaining, AGEING_TICK) {
+                wait(slice, stop, QUIESCE_POLL);
+                if stop.load(Ordering::Relaxed) {
+                    break;
+                }
+                platform.age_open_orders(clock.now());
+            }
         }
     };
 
@@ -1221,6 +1283,36 @@ pub fn hand_posteriors(
 
 #[cfg(test)]
 mod tests {
+    /// The ageing tick is half the shortest time to live, and a sleep is cut
+    /// so no slice is longer than it and the slices sum to the whole.
+    ///
+    /// Mutations: make the tick the whole time to live (the first assertion
+    /// fails); return the remaining time as one slice (the 100 s case has one
+    /// slice, not four).
+    #[test]
+    fn the_ageing_tick_is_half_the_time_to_live_and_the_deep_brains_sleep_is_cut_to_it() {
+        assert_eq!(
+            AGEING_TICK.as_nanos() * 2,
+            qip_execution_engine::conduct::DESK_ORDER_TTL.as_nanos()
+        );
+        assert_eq!(AGEING_TICK, Duration::from_secs(30));
+        let slices = sleep_slices(Duration::from_secs(100), AGEING_TICK);
+        assert_eq!(slices.len(), 4, "{slices:?}");
+        assert!(slices.iter().all(|slice| *slice <= AGEING_TICK));
+        assert_eq!(
+            slices
+                .iter()
+                .fold(Duration::ZERO, |sum, slice| sum + *slice),
+            Duration::from_secs(100)
+        );
+        assert!(sleep_slices(Duration::ZERO, AGEING_TICK).is_empty());
+        assert_eq!(
+            sleep_slices(Duration::from_millis(70), AGEING_TICK),
+            vec![Duration::from_millis(70)],
+            "a short sleep stays one slice"
+        );
+    }
+
     use super::*;
     use qip_core::{Clock, ManualClock};
     use qip_financial::universe::Universe;
@@ -1729,6 +1821,7 @@ mod tests {
                 research: Some(&mut research),
                 tick: Some(&mut tick),
                 backlog: Some(&mut backlog),
+                scout_records: None,
                 ..Loops::default()
             },
             |outcome| {
@@ -1901,6 +1994,7 @@ mod tests {
                 Loops {
                     research,
                     backlog: Some(backlog),
+                    scout_records: None,
                     ..Loops::default()
                 },
                 |outcome| drained.extend(outcome.cognition.drained.iter().copied()),

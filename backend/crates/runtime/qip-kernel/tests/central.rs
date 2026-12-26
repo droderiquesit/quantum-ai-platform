@@ -7267,6 +7267,16 @@ fn issuing_a_grant_queues_its_funding_for_the_ledger_and_a_restart_requeues_the_
         "the restart rebuilt the funding instead of replaying it"
     );
     assert_eq!(requeued[0].digest()?, funding.digest()?);
+    let OperationKind::CapitalGrantFunded { grant, .. } = &requeued[0].kind else {
+        panic!("the requeued operation is not a funding: {requeued:?}");
+    };
+    let internal = restarted.treasury().internal_funding();
+    assert_eq!(
+        internal.receivable(qip_kernel::platform::CENTRAL_TREASURY),
+        grant.amount,
+        "the restart did not rebuild the internal funding from the log"
+    );
+    assert!(internal.is_balanced());
     Ok(())
 }
 
@@ -7478,6 +7488,13 @@ fn a_grant_whose_window_has_ended_is_recalled_at_the_ledger_once_by_the_cycle_th
     assert_eq!(
         *recalled, grant,
         "the recall carries the grant the funding stated, not one restated"
+    );
+    assert!(
+        platform
+            .treasury()
+            .internal_funding()
+            .is_extinguished(&grant.grant_id),
+        "a recall did not repay the internal funding the grant created"
     );
     let postings = recall.to_event()?.postings().to_vec();
     assert_eq!(postings.len(), 2, "{postings:?}");
@@ -12087,6 +12104,10 @@ fn a_required_grant_with_no_balance_read_is_refused_and_one_that_fits_draws_the_
         before,
         "a refused grant queued a funding for the ledger"
     );
+    assert!(
+        platform.central().envelope(CELL, &id).is_none(),
+        "a grant refused for want of a balance read left an envelope in force"
+    );
 
     // A balance too small for the envelope is refused by the treasury.
     let mut small = platform_ready_for_a_grant(&id)?;
@@ -12095,6 +12116,17 @@ fn a_required_grant_with_no_balance_read_is_refused_and_one_that_fits_draws_the_
     let short = sign_the_grant(&mut small, &id).expect_err("a grant larger than the balance");
     assert!(short.message().contains("unfunded"), "{}", short.message());
     assert_eq!(small.pending_desk_operations().len(), before);
+    assert!(
+        small.central().envelope(CELL, &id).is_none(),
+        "a grant refused at the funding pre-flight left an envelope in force"
+    );
+    assert_eq!(
+        small
+            .central_treasury_balance()
+            .map(|reading| reading.available),
+        Some(Decimal::from_int(1)),
+        "a refused grant spent the balance it could not fund"
+    );
 
     // A balance that covers it funds it and is drawn down by exactly it.
     let mut funded = platform_ready_for_a_grant(&id)?;
@@ -12116,6 +12148,22 @@ fn a_required_grant_with_no_balance_read_is_refused_and_one_that_fits_draws_the_
         Some(held - envelope.gross_limit()),
         "the grant did not draw the balance down by its amount"
     );
+    // The funding between the platform's own books is recorded as an internal
+    // funding: a receivable on the central treasury and a payable on the
+    // strategy's trading book, of the grant's own amount (R12-CAPITAL-1098).
+    let trading_book = format!("trading:{CELL}/{}", id.as_str());
+    let internal = funded.treasury().internal_funding();
+    assert_eq!(
+        internal.receivable(qip_kernel::platform::CENTRAL_TREASURY),
+        envelope.gross_limit(),
+        "the funded grant recorded no receivable on the central treasury"
+    );
+    assert_eq!(
+        internal.payable(&trading_book),
+        envelope.gross_limit(),
+        "the funded grant recorded no payable on the strategy's trading book"
+    );
+    assert!(internal.is_balanced());
     Ok(())
 }
 
@@ -12130,5 +12178,41 @@ fn a_grant_on_a_platform_that_never_required_funded_grants_is_funded_as_before()
     assert_eq!(issued.outcome, "issued", "{issued:?}");
     assert_eq!(platform.pending_desk_operations().len(), before + 1);
     assert!(platform.central_treasury_balance().is_none());
+    Ok(())
+}
+
+/// R12-RISK-4101: a declared build set and credential schedule become produced
+/// policy slots at the issue instant; before either is declared the slots ship
+/// unproduced, which changes nothing at a cell.
+///
+/// Mutation: make `Platform::acceptable_builds_slot` return
+/// `Slot::unproduced()` — the produced assertion fails; make
+/// `Platform::venue_credentials_slot` return `Slot::unproduced()` — the
+/// credential assertion fails.
+#[test]
+fn declared_build_and_credential_schedules_produce_the_slots_and_undeclared_ones_ship_unproduced()
+-> Result<()> {
+    let mut platform = platform()?;
+    let at = start();
+    assert!(platform.acceptable_builds_slot(at).is_unproduced());
+    assert!(platform.venue_credentials_slot(at).is_unproduced());
+    assert!(platform.acceptable_builds().is_none());
+    assert!(platform.venue_credentials().is_none());
+
+    let digest = "a".repeat(64);
+    let builds = qip_kernel::acceptable_builds::parse(&format!("{digest}\n"))?;
+    let schedule = qip_kernel::venue_credentials::parse(
+        r#"{"lead_secs": 3600, "not_after": {"XNYS": 1767225600}}"#,
+    )?;
+    platform.declare_acceptable_builds(builds.clone());
+    platform.declare_venue_credentials(schedule.clone());
+    assert_eq!(platform.acceptable_builds(), Some(&builds));
+    assert_eq!(platform.venue_credentials(), Some(&schedule));
+    let builds_slot = platform.acceptable_builds_slot(at);
+    assert_eq!(builds_slot.value(), Some(&builds));
+    assert_eq!(builds_slot.produced_at(), Some(at));
+    let credentials_slot = platform.venue_credentials_slot(at);
+    assert_eq!(credentials_slot.value(), Some(&schedule));
+    assert_eq!(credentials_slot.produced_at(), Some(at));
     Ok(())
 }

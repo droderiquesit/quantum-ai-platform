@@ -97,6 +97,17 @@ fn run() -> Result<()> {
         .storage
         .preflight()
         .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
+    // R12-REASON-7203 (a): the one binary-side consumer of a published reflex
+    // package. Before anything is opened or served, every package at the
+    // configured path is verified against the trust bundle's model-pack key;
+    // an unsigned draft, an altered or one-person package and an expired one
+    // each stop the process here. The verified packages are held by this root
+    // and handed to no cell (ARCH-001), so the consumer verifies the publish
+    // path without widening the reflex lane.
+    let reflex_packages = qip_deepbrain::reflex_consumer::verify_from_lookup(
+        &|name| std::env::var(name).ok(),
+        started,
+    )?;
     // The same hand-over that archives the log seals the platform's own
     // orders, fills and verdicts into the Tick/Internal Lake (TICK-065).
     // Opened here, so a lake that cannot be opened stops the process rather
@@ -478,6 +489,9 @@ fn run() -> Result<()> {
         &archive,
         inherited,
         &limits_banner,
+        reflex_packages
+            .as_ref()
+            .map(|(dir, loaded)| (dir.as_path(), loaded.len())),
     );
     // Which model is active, by name, and never the credential: the adapter's
     // token redacts in Debug and `describe` prints only what was configured.
@@ -735,6 +749,18 @@ fn run() -> Result<()> {
     let refetch_every = qip_deepbrain::connectors::refetch_every(&|name| std::env::var(name).ok())
         .map_err(configuration)?;
     evolution = evolution.with_refetch(refetch_every);
+    // The Source Manifest Registry (R12-DATA-8014): every manifest a
+    // connector arm accepts is also written to Spanner when a database is
+    // named; none named is off, and half a name stops the process here.
+    if let Some(sink) = qip_deepbrain::manifest_registry::from_lookup(
+        &|name| std::env::var(name).ok(),
+        clock.clone(),
+    )
+    .map_err(configuration)?
+    {
+        println!("  manifest registry: accepted source manifests are kept in Spanner");
+        evolution = evolution.with_manifest_sink(sink);
+    }
     // How often each connector is scored on incremental information gain
     // and realised contribution against the own stream (R12-DATA-2022,
     // 2025, 1105); on by default (R12-EXPAND-6027, R12-EVID-8108), and an explicit 0
@@ -1115,6 +1141,23 @@ fn run() -> Result<()> {
         println!("    {reference}: {why}");
     }
 
+    // The scout bucket's records (R12-DATA-8014, decision 33.101): the scout
+    // job writes each research fetch there, and the deep brain may only read
+    // that bucket. Named only where the vendor job runs; off where no
+    // deployment names one. A named bucket must be reachable through the same
+    // Google endpoint and credential the manifest registry uses.
+    let scout_records =
+        qip_deepbrain::scout_records::from_lookup(&|name| std::env::var(name).ok(), clock.clone())
+            .map_err(configuration)?;
+    if let Some(reader) = &scout_records {
+        println!(
+            "  scout records:   reading bucket {} ({}); every valid record's manifest is kept \
+             through the manifest registry",
+            reader.bucket(),
+            qip_deepbrain::scout_records::BUCKET_VARIABLE
+        );
+    }
+
     // The research backlog (ADR 0214): while the AI platform is lost —
     // this node's own readiness reporting stalled, persistently failing,
     // halted or stopping — the search, learning, research and tick rounds
@@ -1151,6 +1194,7 @@ fn run() -> Result<()> {
             warehouse: warehouse.as_mut(),
             desk: Some(&mut desk_shipper),
             backlog: Some(&mut backlog),
+            scout_records: scout_records.as_ref(),
         },
         |outcome| {
             println!();
@@ -1735,6 +1779,7 @@ fn banner(
     archive: &ChainArchive,
     inherited: u64,
     limits: &str,
+    reflex_packages: Option<(&std::path::Path, usize)>,
 ) {
     println!("qip-deepbrain health on {bound}");
     println!("  autonomy ceiling: {ceiling}");
@@ -1789,6 +1834,17 @@ fn banner(
         println!("{line}");
     }
     println!("  event chain:      {}", archive.describe());
+    match reflex_packages {
+        Some((dir, count)) => println!(
+            "  reflex packages:  {count} verified at {} against the trust bundle's model-pack key; \
+             none is handed to a cell",
+            dir.display()
+        ),
+        None => println!(
+            "  reflex packages:  none configured ({} unset); no published package is loaded",
+            qip_deepbrain::reflex_consumer::PACKAGES_DIR_VARIABLE
+        ),
+    }
     if let Some(note) = config.durability_note() {
         println!("  note:             {note}");
     }

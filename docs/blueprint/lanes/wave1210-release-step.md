@@ -136,7 +136,7 @@ and its reader have run.
 - **33.163** Choose how asset_changes sink becomes readable (with 33.303 and 33.304): apply docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch. It carries the topic retention and the one subscription in audit-logs.tf, blueprint_arch's ALLOWED_PUBSUB_RESOURCES admitting that subscription, the asset-change-sink harness, dev's `pam_entitlements["asset-change-reader"]`, and (decision 33.312) a `pam_entitlements` validation in variables.tf refusing a requester or approver at a `gserviceaccount.com` address with its two refusals planned in tests/pam.tftest.hcl. Then make one mechanical copy, the same kind as 33.298's access-policy number. Apply `infrastructure/foundation` first (it creates qip-security-readers and qip-security-approvers) and copy its outputs `security_readers_group` and `security_approvers_group` into dev's entry in place of `group:QIP_SECURITY_READERS` and `group:QIP_SECURITY_APPROVERS`. Dev's plan refuses the placeholders until then. qip-acceptance `the_dev_asset_change_reader_entitlement_is_the_one_this_harness_plans` holds the entry to the harness. Decision 33.312: enable `privilegedaccessmanager.googleapis.com` by hand beside `cloudasset` and `bigquery` (deploy brief step 3), and run `scripts/require-enabled-apis.sh <dev project> cloudasset.googleapis.com bigquery.googleapis.com privilegedaccessmanager.googleapis.com` before `infra.yml up`; it refuses while any is off. The infra identity's role `qipInfraEntitlements_dev` (modules/cicd, `infra_entitlements`) lands through the root's `module "cicd"`. Who applies it and when: the infra identity can create and bind it itself, because it holds `roles/iam.roleAdmin` and `roles/resourcemanager.projectIamAdmin`, so the same `up` that creates the entitlement creates the role. That races IAM propagation the way `qipInfraWarehouseFeeds` did: a 403 on the entitlement create can stop that `up` once, and a re-dispatch passes. To avoid the race, the owner applies once with `scripts/bootstrap-deploy.sh dev`, whose identity holds owner, before the first `infra.yml up` that carries this patch. Cost (decision 33.163, priced in the deploy brief): the 7-day retention of qip-dev-asset-changes and qip-dev-asset-changes-security has a ceiling of USD 4/month, expected under USD 0.05. PAM service agent (decision 33.323): the foundation apply above also grants service-org-<organisation number>@gcp-sa-pam.iam.gserviceaccount.com roles/privilegedaccessmanager.serviceAgent on the dev project (`pam_service_agent`); if that binding is refused naming a member that does not exist, run "Set up PAM" for the dev project in the console once and apply the foundation again. Post-deploy checks: (1) `gcloud pam entitlements describe asset-change-reader --location=global --project=<dev>` shows roles/pubsub.subscriber, requesters exactly security_readers_group and approvers exactly security_approvers_group (a SERVICE_DISABLED error: enable the API and re-dispatch up; a 403 on privilegedaccessmanager.entitlements.*: the infra identity lacks qipInfraEntitlements_dev, re-dispatch up once for propagation or apply with scripts/bootstrap-deploy.sh dev; never grant an admin role to clear either). (2) `gcloud asset feeds list --project=<dev>` shows qip-dev-resources and qip-dev-iam-policies publishing to qip-dev-asset-changes. (3) After one planned change, `gcloud pubsub subscriptions pull qip-dev-asset-changes-security --project=<dev> --limit=1`, as the infra identity, receives an asset-change message; quote its asset name. (4) Decision 33.322: `scripts/security-group-members.sh qip-security-readers@<domain> qip-security-approvers@<domain>` exits 0, listing only people; it exits 1 naming any gserviceaccount.com member, case-folded, any service-account member, and any nested group it cannot expand. Re-run it whenever either group's membership changes. Rows: R12-GOV-10005.
 - **33.166** Narrow decision 35 so planner roles lose merge rights: scripts/agent-policy.json integrator role; .github/rulesets/main-integrity.json and main-review.json POSTed by the owner. Rows: R12-GOV-9067.
 - **33.168** Apply patch l5-edge-GOV-9075: l5-edge-GOV-9075.patch Rows: R12-GOV-9075.
-- **33.169** Decide store for deployed qip-ledgerd: docs/adr/0720 status Proposed to Accepted; dev tfvars ledgerd, trust_zones["ledger"], enable_spanner, spanner units, QIP_LEDGERD_URL; deploy.yml and image.yml entries. Rows: R12-ARCH-7135, R12-CAPITAL-1099, R12-CAPITAL-4087, R12-CONTRACT-7089, R12-COVERAGE-7184, R12-GCP-8105, R12-LEDGER-10179, R12-LEDGER-5011, R12-LEDGER-5006, R12-LEDGER-5013, R12-LEDGER-5018, R12-MESH-5066, R12-OBS-9162, R12-REFLEX-5047.
+- **33.169** Decide store for deployed qip-ledgerd: docs/adr/0720 status Proposed to Accepted; dev tfvars ledgerd, trust_zones["ledger"], enable_spanner, spanner units, QIP_LEDGERD_URL; deploy.yml and image.yml entries. At release the owner accepts ADR 0758 (Status Proposed to Accepted); it amends ADR 0530 decision 6, ADR 0010's qip-ledgerd row and ADR 0720 decisions 2 and 3 (decision 33.358). Rows: R12-ARCH-7135, R12-CAPITAL-1099, R12-CAPITAL-4087, R12-CONTRACT-7089, R12-COVERAGE-7184, R12-GCP-8105, R12-LEDGER-10179, R12-LEDGER-5011, R12-LEDGER-5006, R12-LEDGER-5013, R12-LEDGER-5018, R12-MESH-5066, R12-OBS-9162, R12-REFLEX-5047.
 - **33.170** Apply enable_spanner tfvars patch: infrastructure/environments/dev/terraform.tfvars. Release order for dev's tfvars: (1) docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch, then (2) docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch, which sets the 33.173 backup schedule true. The module refuses that without step 1. qip-acceptance `the_spanner_patches_apply_in_release_order_and_leave_spanner_and_its_backup_on` applies them in this order. Rows: R12-LEDGER-10041, R12-LEDGER-10163, R12-LEDGER-7009, R12-LEDGER-8007, R12-LEDGER-8132, R12-LEDGER-8137, R12-LEDGER-8140.
 - **33.171** Amend ADR 0130 decision 5: docs/adr/0130 decision 5 amendment line. Rows: R12-LEDGER-1197.
 - **33.173** Approve Spanner backup retention and cost: docs/adr/0684 amendment line, root variables.tf `spanner_backup_schedule`, root main.tf wiring and dev's backup flip, all in docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch, which sets dev's `spanner_backup_schedule = true` and is step 2 of the 33.170 order. The owner approves the USD 210/month ceiling inside the deploy decision (33.300). Rows: R12-LEDGER-8140.
@@ -400,7 +400,11 @@ another decision already holds. In order:
       the trust files out of the same image, and prints the self-link step 3
       waits on. It is refused to agents like `image.yml` and pinned the same
       way. Dispatch it after `deploy.yml` has built and attested
-      `qip-fabricd` at the commit to bake.
+      `qip-fabricd` at the commit to bake. It applies on the workflow-sequence
+      tree, after `wave1204-B20-R12-CICD-9103-protected.patch` and
+      `wave1204-B20-R12-MODEL-10084-protected.patch` add `plan.yml` and
+      `model-pack-publish.yml` to the policy's refused list; it is not part of
+      the dev tfvars chain and need not be applied with it (decision 33.14).
    5. `docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-fabric-token-protected.patch`
       (decision 33.331), after patch 3: root `variables.tf` admits
       `event_fabric_broker.identities`, and dev's broker carries an
@@ -956,6 +960,21 @@ Run these by a person, in this order.
    step 5's promotion ships must be built from a tree with this patch in
    it, or step 6 finds neither series.
 
+   Also apply
+   `docs/blueprint/lanes/wave1204-B136-R12-LEDGER-5022-custody-halt-no-mesh-apps.patch`
+   after the ORCH `-keyed-mesh`, `-custody-halt-ack` and B23 custody-halt
+   patches. R12-LEDGER-5022 adds the no-mesh carrier: `halt_intake::carry_to_centre`
+   and `Platform::apply_custody_halt` pull qip-ledgerd's custody-halt outbox
+   on a `/cycle` that serves no mesh (decision 33.351), apply an accepted halt
+   to the centre's own kill-switch scope for the one cell it names, record
+   both `qip_api_custody_halts_pulled_total` and
+   `qip_api_custody_halts_acknowledged_total`, and acknowledge nothing to the
+   ledger (decision 33.343). The patch applies alone to the current tree and
+   after the ORCH patches; its qip-api test passes on the patched tree, the
+   `api_boundary` reviews name both `apply_custody_halt` and `carry_to_centre`,
+   and `release_step_series` admits the two series on dev. The qip-api image
+   step 5 ships must be built from a tree with this patch in it too.
+
    No acceptance file changes with it. The catalogue sets the six variables
    under the switch, so manifest_wiring needs no exception for them in any
    environment, before or after the flip.
@@ -990,27 +1009,35 @@ Run these by a person, in this order.
    `ledger obligations` problem in the cycle's record. That problem is
    where a failed read of the ledger's obligations is reported.
 
-   **Not checked at this release: the custody-halt pull.**
-   `halt_intake::carry` runs only on a `/cycle` whose API holds a mesh.
-   qip-api builds a mesh only when `QIP_MESH_CELLS` is set, and dev's
-   `api.yaml` does not set it (decision 33.351). So on dev, at this
-   release:
-   - qip-api reads the ledger's obligations;
-   - it does not pull the ledger's custody halts at all;
-   - qip-api's two custody-halt counters never appear. They are
-     `CUSTODY_HALTS_PULLED` and `CUSTODY_HALTS_ACKNOWLEDGED` in
-     `halt_intake.rs`, from
-     `wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch`.
+   **The custody-halt pull runs without a mesh (R12-LEDGER-5022).** The
+   qip-api image step 5's promotion ships must be built from a tree with
+   `wave1204-B136-R12-LEDGER-5022-custody-halt-no-mesh-apps.patch` in it.
+   On dev, `api.yaml` sets no `QIP_MESH_CELLS` (decision 33.351), so each
+   `/cycle` calls `halt_intake::carry_to_centre`: it reads qip-ledgerd's
+   custody-halt outbox over the ledger link, applies each accepted halt to
+   the centre's own kill-switch scope for the one cell it names, and
+   acknowledges nothing, because only a cell's own delta can say it halted
+   (decision 33.343). On every pull that read the outbox it records
+   `qip_api_custody_halts_pulled_total`, and it records
+   `qip_api_custody_halts_acknowledged_total` only for a halt a cell's own
+   delta confirmed.
 
-   Check them at the first release that sets `QIP_MESH_CELLS` for dev's
-   qip-api. After that release's first cycle, read
-   `/api/v1/metrics` with the Monitor token, as `docs/ops/RUNBOOK.md`
-   reads health:
-   - the pulled counter is present and equals the acknowledged one;
-   - a custody halt raised at the ledger moves both by one within a
-     cycle;
-   - a halt pulled and not acknowledged moves only the pulled counter,
-     every cycle, and the cycle's `ledger obligations` problem names it.
+   Run, from a machine that can reach the service's internal ingress, as a
+   person holding `roles/run.invoker` on the service:
+
+   ```
+   API_URL=https://qip-dev-api-101249892564.us-east4.run.app \
+   PROJECT=algorik-qip-dev ENVIRONMENT=dev REQUIRE=1 \
+   scripts/post-deploy/custody-halt.sh
+   ```
+
+   The script reads `/api/v1/metrics` with a Monitor token and never prints a
+   token. It proves: a request with no bearer token is refused (401); a
+   Monitor token is answered 200; both `qip_api_custody_halts_pulled_total`
+   and `qip_api_custody_halts_acknowledged_total` are on the scrape after the
+   first cycle; and the acknowledged count does not exceed the pulled one.
+   Either series absent is reported UNMEASURED, exit 0, and exit 1 under
+   `REQUIRE=1`.
 
    Do not read the ledger's own custody-halt age gauge, at this release
    or later. Nothing on the committed deployment can scrape it:
@@ -1018,6 +1045,9 @@ Run these by a person, in this order.
    - `fabric.tf` admits qip-api's certificate name alone;
    - `modules/ledgerd` runs no Ops Agent receiver;
    - `workload_metrics_exist` is false.
+
+   The two qip-api series above are the custody-halt check on the committed
+   configuration.
 
 ### Cost
 
@@ -1118,13 +1148,18 @@ lane left; each is proven by the tests the lane JSON names):
 - `wave1204-B133-R12-DATA-8014-manifest-registry-caller-apps.patch`: the deep
   brain keeps accepted manifests in the Spanner registry when
   `QIP_MANIFEST_SPANNER_{PROJECT,INSTANCE,DATABASE}` are named, and
-  `qip source-manifest round-trip` is the post-deploy proof. Apply with the
-  dev `enable_spanner` hunk; then set the three variables on the deep brain.
-  Delete the four `READ_BUT_NOT_SET` entries for them in `manifest_wiring.rs`
-  in the same change that sets them.
+  `qip source-manifest round-trip` is the post-deploy proof (register one
+  `qip-post-deploy-probe` manifest and read it back through the deployed
+  table and identity; it covers the adapter path, not an ingested manifest).
+  Now in the tree (2026-12-23) together with the scout-bucket reader and its
+  `qip source-manifest round-trip` command; no apply step. Apply the registry
+  environment patch with the dev `enable_spanner` hunk; then set the three
+  variables on the deep brain. Delete the three `READ_BUT_NOT_SET` entries
+  for them in `manifest_wiring.rs` in the same change that sets them.
 - `wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch`: the
   ledger's loopback `/metrics` listener the startup template's Ops Agent
-  receiver scrapes. Apply before the ledgerd image is baked.
+  receiver scrapes. Now in the tree (2026-12-23); no apply step. Bake the
+  ledgerd image with it.
 - `wave1204-B133-R12-REASON-7203-reflex-path-protected.patch`: on the workflow
   sequence above, after the MODEL-10084 patch (it edits the workflow and its
   pin). A reflex package is reviewed at `data/reflex-packages/<name>.json`,
@@ -1246,21 +1281,36 @@ consumers, and its tests in `tests/store.rs` and `config.rs`. Proven in a
 scratch worktree: `git apply --check` exits 0 on this branch, and
 `cargo test -p qip-ledgerd --no-fail-fast` passes with it applied.
 
+Updated 2026-12-26: the export job walks the sharded watermark index
+(`LedgerStore::watermark_chain`), refuses a broken chain or a replaced
+watermark history, holds the export's watermark to the chain head, and records
+the head watermark's signature in the manifest; the mutation-verified tests are
+in the patch and `ledger_export_patch`.
+
 Order: it is independent of every protected patch and applies on any tree that
 holds `apps/qip-ledgerd`. It does nothing until the deployment sets the three
 variables, so it is safe to apply before the ledgerd deploy (33.17/33.169).
 
+In the tree since 2026-12-26 (no step): `infrastructure/terraform/ledger_exports.tf`
+declares the retention-locked export bucket (seven years, locked, owned by the
+ledger, not a prefix of the evidence bucket), the `ledger_exports` key and the
+ledger account's `objectCreator` on that bucket and no more;
+`modules/ledgerd` writes `QIP_LEDGER_EXPORT_BUCKET` and
+`QIP_LEDGER_EXPORT_KEY_FILE` and fetches the key to `/etc/qip/export-key`
+(mode 0400, refusing to start without it); the secret
+`qip-ledger-export-key-<environment>` exists only while `var.ledgerd` declares
+a ledger. Terraform harnesses pass (fmt/validate 0; `modules/ledgerd` 28;
+`tests/ledgerd-start.tftest.hcl` 3).
+
 Acts that remain for the release step, none of them in this patch:
 
-1. A `retention-locked` bucket for exports, owned by the ledger and not a
-   prefix of the evidence bucket (decision 33.362). Its lock matches the
-   evidence bucket's seven years. This is an infrastructure change still to
-   be built.
-2. A Secret Manager secret for the signing key, mounted as a file and named in
-   `QIP_LEDGER_EXPORT_KEY_FILE` by `modules/ledgerd`'s startup script, and the
-   bucket name in `QIP_LEDGER_EXPORT_BUCKET`.
-3. The ledger service account's `objectCreator` on that bucket and no more:
-   the job writes with create-if-absent and never deletes.
+1. Apply the updated `wave1204-B27-R12-LEDGER-8141-export-job.patch`
+   (decision 33.333).
+2. Write the first version of Secret Manager secret
+   `qip-ledger-export-key-dev` (a person; the startup script refuses to start
+   without it).
+3. Deploy qip-ledgerd with a declared ledger, which creates the bucket and key
+   in Terraform; the module's startup writes the three variables.
 
 Post-deploy check (read-only, runs only against the deployment): list
 `ledger-exports/manifest-` in the bucket, fetch the newest manifest and its
@@ -1331,12 +1381,16 @@ at least one deep-brain sweep (`QIP_CYCLE_INTERVAL_SECONDS`, 300 in dev).
   `image.yml` change the test reads. Alone on the current tree the test would
   fail, which is why it is a patch and not a commit.
 - `wave1204-B132-R12-GCP-8035-prod-regions-protected.patch`: prod tfvars and
-  the ADR 0035 status line; applies alone.
+  the ADR 0035 status line; apply **after**
+  `wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch`, whose
+  superseded-in-part lines sit beside the status line it amends; it does not
+  apply to the tree before it.
 - `wave1204-B132-R12-GCP-8035-prod-guard-protected.patch` (the `infrastructure.rs`
   guard and its `release_step_patches.rs` assertion): apply **after**
   `wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch`, whose guard hunk it
   extends; it does not apply to the tree before it. Apply both GCP-8035 patches
-  in one release: between them the guard and the tfvars disagree.
+  in one release, after the MESH patch: between them the guard and the tfvars
+  disagree.
 - `wave1204-B132-adr-specialist-brain-decomposition.md` and
   `wave1204-B132-adr-prod-execution-regions.md`: ADR drafts; the orchestrator
   claims the numbers, then the `docs/adr/README.md` index rows and the status
@@ -1595,13 +1649,18 @@ is released after these.
 - `wave1204-B133-R12-DATA-8014-manifest-registry-caller-apps.patch`: the deep
   brain keeps accepted manifests in the Spanner registry when
   `QIP_MANIFEST_SPANNER_{PROJECT,INSTANCE,DATABASE}` are named, and
-  `qip source-manifest round-trip` is the post-deploy proof. Apply with the
-  dev `enable_spanner` hunk; then set the three variables on the deep brain.
-  Delete the four `READ_BUT_NOT_SET` entries for them in `manifest_wiring.rs`
-  in the same change that sets them.
+  `qip source-manifest round-trip` is the post-deploy proof (register one
+  `qip-post-deploy-probe` manifest and read it back through the deployed
+  table and identity; it covers the adapter path, not an ingested manifest).
+  Now in the tree (2026-12-23) together with the scout-bucket reader and its
+  `qip source-manifest round-trip` command; no apply step. Apply the registry
+  environment patch with the dev `enable_spanner` hunk; then set the three
+  variables on the deep brain. Delete the three `READ_BUT_NOT_SET` entries
+  for them in `manifest_wiring.rs` in the same change that sets them.
 - `wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch`: the
   ledger's loopback `/metrics` listener the startup template's Ops Agent
-  receiver scrapes. Apply before the ledgerd image is baked.
+  receiver scrapes. Now in the tree (2026-12-23); no apply step. Bake the
+  ledgerd image with it.
 - `wave1204-B133-R12-REASON-7203-reflex-path-protected.patch`: on the workflow
   sequence above, after the MODEL-10084 patch (it edits the workflow and its
   pin). A reflex package is reviewed at `data/reflex-packages/<name>.json`,
@@ -1643,7 +1702,10 @@ until step 2 and an apply.
    Manager secret `qip-fabric-token-ledgerd`, and add its sha256 line to the
    broker's `identities` under the ledger's identity (decision 33.331's
    pattern). State the broker's `QIP_EVENT_FABRIC_PARTITIONS` as 1
-   (proposed; R12-FABRIC-9182).
+   (proposed; R12-FABRIC-9182). Write the first version of Secret Manager
+   secret `qip-ledger-export-key-dev` (the export signing key,
+   R12-LEDGER-8141); the ledger startup script fetches it to
+   `/etc/qip/export-key` and refuses to start without it.
 4. `git apply docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch`
    (decision 33.333: `qip-cli/src`). Independent of every protected patch; it
    adds `qip ledger-lineage` and extends
@@ -1654,6 +1716,11 @@ until step 2 and an apply.
 
 Post-deploy check (existing, read-only): `node scripts/game-day/ledger-spanner-check.mjs
 --project <dev> --environment dev --since <instant>` (docs/ops/game-days/ledger-spanner.md).
+
+Terraform harnesses for the ledger machine pass on this tree (2026-12-26):
+`terraform fmt -check` and `validate` exit 0; `modules/ledgerd` tests 28
+passed; `tests/ledgerd-start.tftest.hcl` 3 passed;
+`tests/ledger-spanner.tftest.hcl` 4 passed.
 
 ### Lane B135, round 2 (2026-12-19): the lineage producers, the desk-operations stream, the partition count
 
@@ -1686,6 +1753,13 @@ order, after the lineage patch.
    independent of the others. Setting the flag, minting the shipper's token and
    pointing the shipper at the stream (its producer is still hard-wired to
    `reflex-outcomes.local`, `qip-desk-ship`) are separate acts, not built here.
+6. `wave1204-B135-R12-LEDGER-5011-ledgerd-account-id-protected.patch`
+   (round 7, 33.448 leftover): drops the unused `account_id` attribute from
+   the root `ledgerd` object and rewrites the one sentence that named it.
+   Applies after B80's enable-spanner patch and the 5018 desk-operations
+   patch, whose hunk is at the end of the file; no environment tfvars sets
+   the attribute. Proof:
+   `release_step_patches::the_ledgerd_account_id_patch_applies_after_the_ledger_patches_and_removes_only_that_attribute`.
 
 Not a patch: the broker now writes `QIP_EVENT_FABRIC_PARTITIONS`, taken with the
 ledger's count from the catalogue's per-stream `partitions` (all four streams
@@ -1769,6 +1843,16 @@ What a person does, and in what order. Nothing here is applied by a lane.
    rollout order consumer, producer, writer. The writer lands before the
    producer. Until a produced `acceptable_builds` set exists nothing narrows,
    and a node reports its `deployment` halt series (present, not absent).
+
+Batch 2026-12-26: apply
+`docs/blueprint/lanes/wave1226-R12-RISK-4101-policy-sources-apps.patch` to
+qip-api (before or after the other qip-api patches; it edits policy_sources.rs,
+lib.rs, main.rs, mesh.rs, manifest_wiring.rs). Write the declared build-set
+file from the attested bake's `build_identity` output (one digest per line),
+set `QIP_ACCEPTABLE_BUILDS_PATH` on qip-api, and set
+`QIP_VENUE_CREDENTIALS_PATH` only when an operator record of venue credential
+expiries exists; unset leaves both slots unproduced. Post-deploy check: the
+`qip-edge-node` deployment halt series and credential gauge as above.
 
 ## Lane B83: the node-side patches for R12-GOV-6127 and R12-RES-10127
 
@@ -2063,7 +2147,10 @@ fails if one is missing here.
     the deploy brief's "Crate and bundle retention" section.
 17. The canary-revert drill (R12-CICD-9115, decision 33.486, ADR 0763), a
     release act on dev once the control plane is resumed and a promotion of new
-    freight into dev has a canary to refuse: add
+    freight into dev has a canary to refuse. Decision 33.486 accepts ADR 0763
+    and, as decision 33.287 sets out for drafts, its `Status` line changes to
+    Accepted in the release patch; `docs/adr/` is protected, so a person makes
+    that one-line change (there is no lane patch for it). Then add
     `- path: drills/refuse-canary.yaml` under `patches:` in
     `infrastructure/gitops/envs/dev/kustomization.yaml`, commit, promote new
     freight into dev, and read the result from a checkout of the default branch
@@ -2140,8 +2227,13 @@ deployed environment needs a root Terraform variable and the per-environment
 tfvars line. Both are protected paths and a release act, so this lane writes
 neither: until a person declares the floor, `declare_treasury` is never called
 with one and the coordinator's liquidity claim on the shipped shares is zero.
-The funding-requirement stage test is not built yet (see the lane record,
-round 5).
+The funding-requirement stage test is in the tree
+(`qip-kernel/tests/platform_outcomes.rs::the_funding_a_cycles_pre_positioning_could_not_source_is_what_the_platform_hands_the_plane`),
+with mutations recorded in commit 1e3817375 and lane B25 round 5; the
+collateral stage test in `collateral.rs` passes (lane B29 round 2). The
+coordinator still needs `QIP_MESH_REGIONS` declared, or a tableless one-cell
+path in qip-api's policy producer, before `issue_region_shares` calls it on
+the deployed configuration.
 
 ## Lane B133, round 3 addendum: the deep brain's manifest, the registry grant and the ledger chain
 
@@ -2513,6 +2605,15 @@ The other round-4 patches, applied with the rest of the B133 chain:
    give both halves and not the sentence joining them), and whether OpenObserve's
    `user` role is ingest-only in the version deployed (step 3 checks it at run
    time).
+   **Companion patch (batch 2026-12-26):**
+   `docs/blueprint/lanes/wave1226-R12-OBS-7115-node-drain-keyed-apps.patch`
+   applies AFTER item 1 above (`wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch`):
+   it changes only `metrics_push.rs` to `PushConfig::read_keyed("qip-edge-node",
+   QIP_CELL_REGION, QIP_CELL_ID)` and adds `tests/metrics_push_keyed.rs`. It
+   adds no package, touches no guard and writes no setting; the node then
+   exports keyed series under the same region and cell as qip-api,
+   qip-fastbrain and qip-deepbrain. `QIP_OPENOBSERVE_URL` stays unset until the
+   33.193 wiring.
 7. **R12-FABRIC-10016, decision 33.125 (the edge node's SRV discovery).**
    `wave1204-B130-R12-FABRIC-10016-srv-discovery-guard.patch`, after the
    node-enable patch (and beside the collector-URL patch above, which it was
@@ -2594,7 +2695,18 @@ The other round-4 patches, applied with the rest of the B133 chain:
    `qip-fabric-token-desk-deepbrain` (Terraform creates the secrets and never their
    values), and replace the two `OWNER-FILLS-sha256-of-the-...-fabric-token` values in the
    broker's `identities` map with the sha256 of each seeded token; the broker module
-   refuses the plan until it does. **The check after the apply (decision 33.520).** It reads
+   refuses the plan until it does. **Owner and operator acts for the IAP read.** The broker
+   template metadata sets `enable-oslogin = "TRUE"` beside `block-project-ssh-keys`
+   (`tests/iap-ssh.tftest.hcl` asserts both), so IAP SSH authenticates a person by OS
+   Login. The operator who runs the check needs `roles/iap.tunnelResourceAccessor` on the
+   broker, `roles/compute.osLogin` or `roles/compute.osAdminLogin` for their account, and
+   `roles/iam.serviceAccountUser` where they act as a service account. The template
+   metadata is an instance-template change, so the broker machine is replaced (its
+   template changes under `create_before_destroy`) before the check: run it only after the
+   replacement broker serves. The broker boot image already has `curl`: the startup
+   template runs `curl` for the metadata server, and
+   `post_deploy_scripts.rs::every_iap_ssh_post_deploy_script_targets_a_module_with_the_door_and_os_login`
+   holds that. **The check after the apply (decision 33.520).** It reads
    the broker, not the brains: both brains are internal-ingress with no run.invoker an
    operator holds, and this grants none and opens no ingress, so a request to their run.app
    address is refused whether or not they ship. Run, from a machine that can reach IAP,
@@ -2785,7 +2897,8 @@ The other round-4 patches, applied with the rest of the B133 chain:
   so an idle ledger writes `qip_ledger_lag_checks_total` and
   `scripts/post-deploy/ledger-slo.sh` can report the commit series UNMEASURED
   instead of failing on a ledger it cannot tell from an unscraped one. Before
-  this patch the counter moved only when a batch arrived.
+  this patch the counter moved only when a batch arrived. Now in the tree
+  (2026-12-23); no apply step.
 
 - `docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch`
   (R12-OBS-9146, on the workflow sequence right after the broker bake it edits):
@@ -2920,6 +3033,24 @@ map merged into the api entry now fails; before, it passed.
   from Cloud Monitoring (`custom.googleapis.com/qip/<series>` on `generic_task`)
   and fails if the exporter's failure counter has points. It is the only evidence
   that a point arrived; nothing in the tree can show that without an apply.
+  Two stateful central alert series (`qip_central_outcome_backlog_orders` and
+  `qip_belief_brier_score`) are marked not-read-back in the script with the
+  event each needs.
+- `docs/blueprint/lanes/wave1204-B133-R12-OBS-3118-gate-flip-protected.patch`
+  (R12-OBS-3118, R12-OBS-10057) is the gate flip, a distinct release act after
+  the read-back. Order: apply the B133 chain including the metrics-export
+  patch; `infra.yml up` for dev and let the services serve; run
+  `scripts/post-deploy/central-metrics-export.sh`; then apply the gate-flip
+  patch (dev sets `workload_metrics_exist = true` and its comment names the
+  pushed type and the read-back script) and re-apply dev. Dev is the only
+  environment it changes; test, stage and prod stay off.
+- `scripts/post-deploy/fabric-quorum.sh` (R12-OBS-9146) follows decision
+  33.467: with zero committed acknowledgements it reports UNMEASURED and exits
+  0; the release step runs it with `REQUIRE_ACKS=1` after
+  `node-enable-newyork-1-protected.patch` and the node's first passes. The
+  broker's bake installs the attested Envoy into the boot image
+  (`wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch`), so the
+  managed-log broker applies only after the re-bake.
 
 
 ## Lane B135 round 11 (decisions 33.473, 33.475, 33.476): the operations stream
@@ -3087,8 +3218,22 @@ unit test `the_ageing_tick_is_half_the_time_to_live_and_a_long_sleep_is_cut_to_i
 scan `order_ageing_tick_root.rs`. Mutations fired: the call deleted; the tick set to the
 whole time to live. Held in the chain by
 `release_step_patches::the_fast_brain_ageing_tick_patch_cuts_the_sleep_and_ages_the_open_orders`.
-Items 2 (a venue with a close) and 3 (per-venue schedules) are not built: no committed
-venue declares a close and no per-venue figure exists.
+The **qip-deepbrain** root holds a desk `Platform` too: `run_with` takes `&mut Platform`,
+`step` calls `platform.run_cycle(now)`, it ships desk fills to qip-ledgerd under
+`DESK_CHAIN`, and its committed cadence is 300 s, longer than the 60 s order time to
+live. The tree holds the same tick there: `qip-deepbrain/src/node.rs` reads
+`AGEING_TICK`, cuts its sleep into slices with `sleep_slices`, and calls
+`platform.age_open_orders(clock.now())` after each. The unit test
+`the_ageing_tick_is_half_the_time_to_live_and_the_deep_brains_sleep_is_cut_to_it` and the root
+scan `order_ageing_tick_deepbrain_root.rs` hold it; mutations fired: the call deleted
+(the scan fails); the call moved above the wait (the scan fails); the tick set to the
+whole time to live (the unit test fails). The patch
+`wave1204-B135-R12-GOV-6126-deepbrain-ageing-tick-apps.patch` mirrors the change and
+needs no apply step where the tree already holds its added lines; held by
+`release_step_patches::the_deep_brain_ageing_tick_is_in_the_tree_and_its_patch_holds_there`.
+qip-api's `/cycle` path is request-driven and holds no timer, so the tick is out of
+scope there. Items 2 (a venue with a close) and 3 (per-venue schedules) are not built:
+no committed venue declares a close and no per-venue figure exists.
 
 ### R12-CAPITAL-7204: the Hedge Brain's two data seams (tree, no patch)
 
@@ -3100,3 +3245,188 @@ worlds, and the adversarial scenario's `qip_contracts::scenario` shocks), built 
 `hedge_independence::shared_cause_names_no_alpha_path` replaces the pinned residual. Still kernel
 types the Hedge Brain reads: `cycle::ExposureFinding` and `AssetClassRegistry`; the placement is the
 orchestrator's ruling on `wave1204-B30-adr-hedge-brain-placement.md`.
+
+### R12-COVERAGE-5104 (decisions 33.345, 33.333): event-contract pricing and the outcome route
+
+In the tree (kernel half): ADR 0658 decision 3 refuses an event-contract order at any
+price other than the simulated venue's last print, or the universe record's reference
+mark before the first print, and refuses a quote, trade, tick or book on an event
+contract from any other venue at absorption. `asset_classes` test
+`an_event_contract_is_priced_only_from_the_simulated_print_and_its_settlement_survives_a_restart`
+covers it; mutations re-fired: drop the admitted-price check (the off-mark order is
+admitted) and drop the foreign-venue refusal (the foreign quote is absorbed).
+
+Release step: a person applies `docs/blueprint/lanes/wave1204-B28-R12-COVERAGE-5104-api-route.patch`
+after qip-api is deployed (decision 33.333: qip-api source is person-only). It adds
+`POST /api/v1/event-contracts/:contract/outcomes` at the operator role, with the body
+`{occurred, outcome_at}` and no other field, and applies cleanly to the current tree;
+its route tests pass on the patched tree, and deleting `deny_unknown_fields` fails the
+declared_by refusal. Cost ceiling: none; the patch adds no infrastructure and no spend.
+Row: R12-COVERAGE-5104.
+
+The committed universe stays equities (ADR 0155 decision 19; the 2026-10-31 ruling), so
+no event contract is in `data/datasets/universe.json`: the event-contract arm is
+fixture-only, and no committed contract can settle until a catalogue record carries a
+printed price and a sensitivity. Operator presence is unattested (ADR 0065), so the
+route answers 403 for a well-formed operator body before the kernel is asked; the
+kernel's repeat-declaration conflict maps to 409 through the route's status mapping,
+pinned on the patched tree by
+`a_repeat_outcome_declaration_is_the_kernels_conflict_and_the_route_maps_it_to_409`.
+
+Post-deploy check: `API_URL=<qip-api URL> PROJECT=<project> ENVIRONMENT=dev scripts/post-deploy/event-contract-outcome.sh`
+posts to the deployed route and proves the refusals a standing operator reaches: viewer
+403, a declared_by body 400, an undated body 400, and a well-formed operator body 403
+naming the attested-person requirement. It reports the journaled EventContractSettled
+check UNMEASURED until an attested operator and a committed event contract exist (exit 1
+under REQUIRE=1), and never prints a token.
+
+### R12-DATA-8127: when the warehouse load can be checked (decision 33.95)
+
+`backend/crates/apps/qip-deepbrain/tests/warehouse_dev_resolution.rs` runs the deep
+brain over the committed dev environment lookup with its in-process synthetic
+exchange and finds the first resolved claim at 492 h of feed time: the first claim
+opens at cycle 2, 12 h in, and its anomaly horizon is 480 h. Dev's 300 s cycle
+advances feed time and wall clock together, so the bound is 492 h of wall clock.
+
+`scripts/post-deploy/warehouse-load.sh` takes that bound as `WINDOW_HOURS=492`. With
+`DEPLOYED_AT` named as Unix seconds and at least `WINDOW_HOURS` before now,
+`REQUIRE_ROWS` defaults to 1, so an empty `resolved_outcomes` fails even with
+`EVALUATIONS=0`; before the window, or with `DEPLOYED_AT` unset, `REQUIRE_ROWS`
+defaults to 0 and the EVALUATIONS rule stands. An explicit `REQUIRE_ROWS=0` or
+`REQUIRE_ROWS=1` overrides the default. `qip-acceptance/tests/warehouse_load_window.rs`
+holds the computed figure and both arms on a stubbed `bq`/`gcloud`; mutations fired:
+skip `ship()` in `qip-deepbrain/src/node.rs` (the resolution test finds no pending
+outcome); break the staging prefix (the warehouse tests fail). Cost ceiling: the
+billed dev apply and load of `resolved_outcomes` is the owner's decision 33.95.
+Row: R12-DATA-8127.
+
+### R12-MESH-1166 (decisions 33.336 and 33.353): the venue tape, the clock bound and the judged epoch figures
+
+In the tree: `qip-edge-node` reads `QIP_VENUE_TAPE_PATH` and `QIP_LISTING_REGISTER_PATH`
+(`listing_register.rs`, `tape.rs`) and refuses a tape with no listing register; the
+register is `data/edge/listing-register.json`, whose nine permissions (three actions
+by three authorities) each cite a committed SIMULATED / paper record by
+`path#sha256=<hex>`, and the tape is
+`backend/crates/apps/qip-edge-node/fixtures/dev-venue-tape.jsonl`. A node that boots
+from the committed dev lookup seeds the simulated venue and offers a non-empty cell
+offer (`qip-edge-node` tests). `scope_inspections.rs::every_reflex_mesh_scope_item_maps_to_a_seam_a_composition_root_reaches_and_a_named_test`
+now maps each Reflex-mesh scope item to a caller on the committed deployed
+configuration (`REFLEX_MESH_CALLERS`) and holds the startup template's two `QIP_*`
+lines and both committed files.
+
+`scripts/post-deploy/clock-bound.py` computes the bound from
+`data/clock-bound/dev-peer-mesh-samples.jsonl` (5760 samples, 24 h at 15 s): the p99
+of `|offset newyork-1| + |offset chicago-1| + half the round trip`, rounded up to a
+whole millisecond, printed as `clock_bound_ms=<n>`. The committed samples give 3 ms. The committed samples are fixture evidence only: the deployed pair's p99 is
+measured by the owner after `chicago-1` is up (decisions 33.336 and 33.353);
+the bound is not widened from unmeasured samples.
+
+Release step: two protected patches apply on the dev tfvars chain, after
+`node-enable-newyork-1-protected.patch`, `wave1204-B82-R12-EXEC-5075-protected.patch`,
+`wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch`,
+`wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch` and
+`wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch`, in this order:
+1. `wave1204-B136-R12-MESH-1166-venue-tape-protected.patch`: puts the four tape and
+   listing-register fields (paths under `/etc/qip` and the committed sources) on both
+   dev nodes and declares them optional in the root `variables.tf`.
+2. `wave1204-B136-R12-MESH-1166-clock-bound-protected.patch`: writes
+   `clock_bound_ms = 3` into both nodes' `peer_mesh` maps, after the tape patch.
+
+`mesh_1166_venue_and_clock` applies the whole chain and holds the computed bound
+equals the value written in both node blocks, the tape patch's fields and files, and
+every register reference's SHA-256. `peer-mesh.sh` now judges the epoch figures
+rather than printing them: each of `cycles_originated`, `reservations`, `fires`,
+`fills` and `unwinds` must be at least 1 on every node, with a named refusal, and
+`post_deploy_scripts::the_peer_mesh_post_deploy_check_judges_the_epoch_figures` holds
+that. The patches are protected and unapplied (decision 23); the two stable
+addresses and the hold release wait on R12-MESH-1073 and ADR 0035.
+Rows: R12-MESH-1166.
+
+### R12-MESH-1018, R12-MESH-1072, R12-MESH-1075, R12-MESH-1190: helpers accept a tree that already holds the chain
+
+`qip-acceptance::patch_added_lines_hold` is the landed check: a patch whose added
+lines are present in the scratch tree is skipped. It is called by
+`release_step_patches::Scratch::applying_in`, `infrastructure.rs::B82Scratch::apply`,
+`deploy_provenance.rs`, `identity_separation.rs`, `tenant_foundation.rs` and
+`release_step_series.rs`. New tests: `the_whole_suite_helpers_accept_a_tree_that_already_holds_the_chain`
+and `the_broker_bake_applies_on_the_workflow_sequence_and_not_in_the_dev_chain`.
+On a clean HEAD plus the six-patch chain, `release_step_patches` passes 139 of 139;
+the chain-compiled `infrastructure` run passes 203 and fails 2, both the pre-existing
+`modules/scout-zone` failures that also fail at HEAD. Closing the gap's 0-failed run
+waits on those scout-zone fixes.
+Rows: R12-MESH-1018, R12-MESH-1072, R12-MESH-1075, R12-MESH-1190.
+
+## R12-LEDGER-8138 and R12-CAPITAL-1098: obligations and central-treasury reads (batch 2026-12-26)
+
+After the ledger apps chain (positions 1 to 10 listed above) apply, in this
+order:
+
+1. `docs/blueprint/lanes/wave1226-R12-LEDGER-8138-obligations-reader-apps.patch`
+   (R12-LEDGER-8138): it changes
+   `qip-api/src/{ledger_obligations,routes}.rs`, `qip-ledgerd/src/read_api.rs`,
+   the qip-api obligations test and the api_boundary/terraform_contract/
+   pledge_source guard rows; it also applies after the B27 export patch. With
+   it applied the cycle reads
+   `/api/v1/ledger/obligations?unit=USD&as_of=...&desk_chain=desk-api` and
+   calls `Platform::observe_ledger_reading`; an older ledger body without
+   `applied_desk_position` decodes with no position and the kernel refuses it
+   once a desk ship is acknowledged.
+2. `docs/blueprint/lanes/wave1226-R12-CAPITAL-1098-central-treasury-read-apps.patch`
+   (decision 33.393, R12-CAPITAL-1098): qip-api reads the ledger's
+   central-treasury balance beside the obligations under the same applied
+   desk-chain position and arms `Platform::require_funded_grants` only when
+   `QIP_LEDGERD_URL` is set. With qip-ledgerd and qip-api deployed and
+   `QIP_LEDGERD_URL` set, the qip-api banner shows `funded grants: required`;
+   `POST /cycle` installs the reading; a grant with no reading or above the
+   reading is refused as unfunded financing and no envelope is stored.
+
+## R12-RISK-4101: policy sources on qip-api (batch 2026-12-26)
+
+`docs/blueprint/lanes/wave1226-R12-RISK-4101-policy-sources-apps.patch` reads
+the policy source declarations and venue credential expiries on qip-api; the
+release acts for the build-set file and `QIP_ACCEPTABLE_BUILDS_PATH` /
+`QIP_VENUE_CREDENTIALS_PATH` are in the R12-RISK-4101 section above.
+
+## R12-OBS-7115: keyed OpenObserve drains (batch 2026-12-26)
+
+In the tree since 2026-12-26: qip-deepbrain, qip-api and qip-fastbrain read
+their OpenObserve drain through `OpenObserveConfig::read_keyed` with their
+own region and cell (`QIP_DEEPBRAIN_REGION`/`QIP_DEEPBRAIN_CELL`,
+`QIP_API_REGION`/`QIP_API_CELL`, `QIP_FASTBRAIN_REGION`/`QIP_FASTBRAIN_CELL`);
+`catalogue.tf` and the four gitops manifests set the API's and fast brain's
+pairs (deep brain's are already set), and `docs/ops/runbooks/binaries.md`
+documents them. Every export carries `service.name`, `qip.region`, `qip.cell`,
+`qip.deployment` and the `qip_entity_signal_series` census. The execution
+node's keyed push is the held companion patch
+`wave1226-R12-OBS-7115-node-drain-keyed-apps.patch`, registered after the
+node metrics-push patch above. Still open: R12-OBS-10089's collector module,
+the 33.193 protected patch and a deployed ingestion run.
+
+## R12-REASON-7203: the deep brain's start-up consumer, draft export and post-deploy check (batch 2026-12-26)
+
+In the tree: `qip-deepbrain`'s `reflex_consumer::verify_from_lookup` runs
+before `health::bind` in `main.rs` and verifies every `*.json` under
+`QIP_DEEPBRAIN_REFLEX_PACKAGES_DIR` against `QIP_TRUST_BUNDLE_PATH` with
+`PublishedReflexPackage::load`; an unsigned draft, a re-attributed or altered
+package, a key the bundle does not trust, a one-person publication and an
+expired package each refuse the process (exit 78), a set path without the
+bundle is refused, an unset path loads nothing, and no package is handed to a
+cell (ARCH-001). `qip reflex-package export-draft <package-id> --out
+data/reflex-packages/<name>.json` reads the held draft from
+`REFLEX_PACKAGE_DRAFTS_NAMESPACE` through the configured store and writes the
+unsigned reviewed file create-new for a person to commit.
+`scripts/post-deploy/reflex-packages.sh` verifies every published package
+against the bundle, read-only, UNMEASURED when none is published (REQUIRE=1
+fails).
+
+Release acts (unchanged): apply `t5-04-R12-REASON-7203.patch` then
+`wave1204-B133-R12-REASON-7203-reflex-path-protected.patch` on the workflow
+sequence; apply artefact_signing KMS in dev (33.259); render and commit
+`infrastructure/trust/dev.json` and apply the trust-bundle post-apply patch
+(33.259, 33.330); then one protected/dev change sets
+`QIP_DEEPBRAIN_REFLEX_PACKAGES_DIR` and `QIP_TRUST_BUNDLE_PATH` on dev's deep
+brain; a person commits the first exported draft at
+`data/reflex-packages/<name>.json` and dispatches `model-pack-publish.yml`
+with `kind=reflex-package`; run `PACKAGES_DIR=... TRUST_BUNDLE=...
+scripts/post-deploy/reflex-packages.sh` after the deploy. Add the two
+`READ_BUT_NOT_SET` entries for qip-deepbrain in the same change.

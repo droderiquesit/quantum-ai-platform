@@ -518,6 +518,7 @@ fn the_deep_brains_run_loop_routes_every_scheduled_models_signal_without_a_promp
             agency: None,
             warehouse: None,
             backlog: None,
+            scout_records: None,
         },
         |outcome| {
             let round = outcome

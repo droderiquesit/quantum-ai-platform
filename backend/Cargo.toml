@@ -69,6 +69,13 @@ members = [
     "crates/services/qip-training",
     "crates/services/qip-brokers",
     "crates/services/qip-evolution",
+    "crates/services/qip-money-engine",
+    "crates/services/qip-daily-mandate",
+    "crates/services/qip-ingest-fabric",
+    "crates/services/qip-web-trust",
+    "crates/services/qip-quantum-profit",
+    "crates/services/qip-frontier-ai",
+    "crates/services/qip-release-assurance",
 
     # --- investment agent organization ---
     "crates/agents/qip-investment-agents",
@@ -175,6 +182,13 @@ qip-streaming = { path = "crates/services/qip-streaming", version = "0.1.0" }
 qip-training = { path = "crates/services/qip-training", version = "0.1.0" }
 qip-brokers = { path = "crates/services/qip-brokers", version = "0.1.0" }
 qip-evolution = { path = "crates/services/qip-evolution", version = "0.1.0" }
+qip-money-engine = { path = "crates/services/qip-money-engine", version = "0.1.0" }
+qip-daily-mandate = { path = "crates/services/qip-daily-mandate", version = "0.1.0" }
+qip-ingest-fabric = { path = "crates/services/qip-ingest-fabric", version = "0.1.0" }
+qip-web-trust = { path = "crates/services/qip-web-trust", version = "0.1.0" }
+qip-quantum-profit = { path = "crates/services/qip-quantum-profit", version = "0.1.0" }
+qip-frontier-ai = { path = "crates/services/qip-frontier-ai", version = "0.1.0" }
+qip-release-assurance = { path = "crates/services/qip-release-assurance", version = "0.1.0" }
 
 qip-investment-agents = { path = "crates/agents/qip-investment-agents", version = "0.1.0" }
 qip-quant = { path = "crates/quant/qip-quant", version = "0.1.0" }

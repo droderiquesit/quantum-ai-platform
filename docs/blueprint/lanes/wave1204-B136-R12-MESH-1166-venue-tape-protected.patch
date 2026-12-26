@@ -1,0 +1,53 @@
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index ff35cfe..478944f 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -308,6 +308,15 @@ execution_nodes = {
+     default_pricing      = "marketable"
+     strategy_plan_path   = "/etc/qip/strategy-plan.json"
+     strategy_plan_source = "backend/crates/apps/qip-edge-node/fixtures/slice-strategy-plan.json"
++    # R12-MESH-1166: the committed market source and the listing register the
++    # simulated venue's instruments are admitted under (ADR 0220 decision 3,
++    # decision 33.111). Both written to the paths below at boot; the tape
++    # rests a two-sided book for the plan's instrument so the node offers a
++    # quote and the peer mesh can originate an epoch.
++    venue_tape_path         = "/etc/qip/venue-tape.jsonl"
++    venue_tape_source       = "backend/crates/apps/qip-edge-node/fixtures/dev-venue-tape.jsonl"
++    listing_register_path   = "/etc/qip/listing-register.json"
++    listing_register_source = "data/edge/listing-register.json"
+     # §31.1. Empty is every venue in the node's own region, which is the only
+     # state any node has run in. A path here declares which venues are abroad
+     # and the band this region mirrors each instrument under; it cannot widen
+@@ -373,6 +382,12 @@ execution_nodes = {
+     region_allocation        = "1"
+     default_pricing          = ""
+     strategy_plan_path       = ""
++    # R12-MESH-1166: the same committed market source and listing register as
++    # newyork-1; both nodes rest a two-sided book for the peer mesh.
++    venue_tape_path          = "/etc/qip/venue-tape.jsonl"
++    venue_tape_source        = "backend/crates/apps/qip-edge-node/fixtures/dev-venue-tape.jsonl"
++    listing_register_path    = "/etc/qip/listing-register.json"
++    listing_register_source  = "data/edge/listing-register.json"
+     cross_region_mirror_path = ""
+     venue_quote_limits       = "simulated-1=2048:1024:256:1024:32:256:60000"
+     peer_mesh = {
+diff --git a/infrastructure/terraform/variables.tf b/infrastructure/terraform/variables.tf
+index 303bc2e..632491b 100644
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -351,6 +351,15 @@ variable "execution_nodes" {
+     # A file in this repository whose bytes are written to `strategy_plan_path`
+     # on the node at boot (decisions 33.203, 33.487). Empty writes nothing.
+     strategy_plan_source = optional(string, "")
++    # R12-MESH-1166: the committed tape that seeds the simulated venue and the
++    # listing register that admits the tape's instruments (ADR 0220 decision
++    # 3). Each source is a repository-relative file whose bytes are written to
++    # the path on the node at boot; empty writes nothing, which is a node with
++    # no market source and the fail-closed gateway that admits no listing.
++    venue_tape_path          = optional(string, "")
++    venue_tape_source        = optional(string, "")
++    listing_register_path    = optional(string, "")
++    listing_register_source  = optional(string, "")
+     # How the node prices the intents of every strategy it deploys, and where
+     # it reads the compiled plan from. Empty is "deploy nothing", which is
+     # what the node does with them unset; they are written into `node.env`

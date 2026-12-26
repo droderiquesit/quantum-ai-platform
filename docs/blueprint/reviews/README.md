@@ -1,0 +1,18 @@
+# Reviews and measurements
+
+- [Blueprint build batch (2026-12-26)](batch-2026-12-26.md) —
+  twenty-one near-complete PARTIAL rows built or verified, read by two
+  independent lenses, and the register moved to 81 DEPLOY-READY rows.
+- [Blueprint build batch (2026-12-24)](batch-2026-12-24.md) —
+  sixteen near-complete PARTIAL rows built, read by two independent lenses,
+  and the register moved to 80 DEPLOY-READY rows.
+- [Full blueprint review (2026-12-23)](full-blueprint-review-2026-12-23.md) —
+  every register row read against the code, with the exact counts of complete,
+  deploy-ready and open rows.
+- [ADR 0101 review A](0101-review-a.md) and
+  [ADR 0101 review B](0101-review-b.md) — the two reviews of the blueprint
+  adoption decision.
+- [Event fabric measurement (2026-11-14)](event-fabric-measurement-2026-11-14.md)
+  — recorded measurement of the event fabric.
+- [Quantum problem sizes (2026-11-14)](quantum-problem-sizes-2026-11-14.md) —
+  recorded problem sizes used in the quantum cost comparison.

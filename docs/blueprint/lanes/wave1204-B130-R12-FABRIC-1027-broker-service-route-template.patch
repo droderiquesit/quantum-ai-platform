@@ -14,10 +14,10 @@
 # line, the index, the table and priority, the timer, and nothing at all when the
 # interface is not declared.
 diff --git a/infrastructure/terraform/modules/event-fabric-broker/main.tf b/infrastructure/terraform/modules/event-fabric-broker/main.tf
-index 10cda01d2..b76a45108 100644
+index 005736a..321368c 100644
 --- a/infrastructure/terraform/modules/event-fabric-broker/main.tf
 +++ b/infrastructure/terraform/modules/event-fabric-broker/main.tf
-@@ -165,6 +165,13 @@ resource "google_compute_instance_template" "event_fabric_broker" {
+@@ -166,6 +166,13 @@ resource "google_compute_instance_template" "event_fabric_broker" {
        # Decision 33.338: whether the broker has a Reflex interface, and so a
        # second protocol listener on that interface's address.
        reflex_access = var.reflex_access != null
@@ -29,10 +29,10 @@ index 10cda01d2..b76a45108 100644
 +      service_access          = var.service_access != null
 +      service_interface_index = var.reflex_access == null ? 1 : 2
      })
+     enable-oslogin         = "TRUE"
      block-project-ssh-keys = "true"
-   }
 diff --git a/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl b/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl
-index 909246d07..af42e069b 100644
+index 12d530e..60e0888 100644
 --- a/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl
 +++ b/infrastructure/terraform/modules/event-fabric-broker/startup.sh.tftpl
 @@ -190,6 +190,117 @@ EOF
@@ -153,7 +153,7 @@ index 909246d07..af42e069b 100644
  
  # The journal disk. Waited for, because udev may not have linked it yet.
  for _ in $(seq 1 30); do
-@@ -292,6 +403,9 @@ QIP_EVENT_FABRIC_HEALTH_LISTEN=127.0.0.1:${health_port}
+@@ -298,6 +409,9 @@ QIP_EVENT_FABRIC_HEALTH_LISTEN=127.0.0.1:${health_port}
  %{ if reflex_access ~}
  QIP_EVENT_FABRIC_LISTEN_REFLEX=$reflex_ip:${broker_port}
  %{ endif ~}
@@ -165,7 +165,7 @@ index 909246d07..af42e069b 100644
  QIP_CAS_CA_POOL=${cas_ca_pool}
 diff --git a/infrastructure/terraform/modules/event-fabric-broker/tests/service-route.tftest.hcl b/infrastructure/terraform/modules/event-fabric-broker/tests/service-route.tftest.hcl
 new file mode 100644
-index 000000000..e90546092
+index 0000000..e905460
 --- /dev/null
 +++ b/infrastructure/terraform/modules/event-fabric-broker/tests/service-route.tftest.hcl
 @@ -0,0 +1,145 @@

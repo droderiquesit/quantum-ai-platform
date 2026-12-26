@@ -841,7 +841,13 @@ fn the_protected_patch_makes_the_root_access_list_group_only() {
             .status
             .success()
     };
-    if !git(&["apply", "--check", "-R"]) {
+    let patch_text = std::fs::read_to_string(&patch).expect("read the protected patch");
+    let landed = qip_acceptance::patch_added_lines_hold(
+        &patch_text,
+        Some(&["infrastructure/terraform/variables.tf"]),
+        |file| std::fs::read_to_string(scratch.join(file)).ok(),
+    );
+    if !landed && !git(&["apply", "--check", "-R"]) {
         assert!(
             git(&["apply", "--check"]),
             "the patch applies neither way: stale"
