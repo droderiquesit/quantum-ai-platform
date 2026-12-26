@@ -209,6 +209,9 @@ fn when_an_envelopes_expiry_is_reached_its_strategy_is_refused_new_intents() -> 
         before.refusals
     );
 
+    // A fresh policy payload keeps the cell inside its own validity window
+    // (R12-REFLEX-7061), so the envelope's expiry is the gate under test here.
+    cell.apply_policy(fresh_policy(2, t(3690))?, t(3690))?;
     let after = cell.work(t(3700), &mut gateway)?;
     assert!(
         after.orders.is_empty(),
@@ -270,7 +273,10 @@ fn an_expired_envelope_keeps_refusing_on_every_later_pass() -> Result<()> {
         "premise: a live envelope sent nothing"
     );
 
-    for at in [t(150), t(200), t(7200)] {
+    for (sequence, at) in [(2, t(150)), (3, t(200)), (4, t(7200))] {
+        // Each later pass gets a fresh payload so the policy's own window
+        // (R12-REFLEX-7061) is open and the envelope is the gate under test.
+        cell.apply_policy(fresh_policy(sequence, at)?, at)?;
         let pass = cell.work(at, &mut gateway)?;
         assert!(
             pass.orders.is_empty(),

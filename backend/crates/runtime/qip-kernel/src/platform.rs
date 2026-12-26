@@ -9286,6 +9286,10 @@ impl Platform {
             .map(|(index, refusal)| (index, refusal.clone()))
             .collect();
         let reporting_cell = report.cell.clone();
+        // R12-MODEL-1198: the concluded microstructure deltas ride the report
+        // into the centre and are admitted after the centre has absorbed it,
+        // so the next LEARN folds them into the tick/microstructure model.
+        let carried_deltas = report.microstructure_deltas.clone();
         // ADR 0079: a region that went dark by the passage of time since the
         // last cycle is recorded *before* this report can clear it, so a
         // region that went dark and spoke again between two cycles leaves
@@ -9505,6 +9509,22 @@ impl Platform {
                     ("constraint", constraint.as_str()),
                 ]),
             );
+        }
+        // R12-MODEL-1198: admit every concluded microstructure delta the
+        // cell carried. A refusal — a venue neither the desk nor a
+        // registered strategy trades at, or a delta no newer than the one
+        // held — is a capture problem on the record rather than a refusal of
+        // the report, which the centre has already absorbed.
+        for delta in &carried_deltas {
+            if let Err(error) = self.admit_microstructure_delta((**delta).clone()) {
+                self.capture_problems.push(format!(
+                    "the microstructure delta {} from {} was carried by the report and not \
+                     admitted: {}",
+                    delta.delta_id,
+                    reporting_cell,
+                    error.message()
+                ));
+            }
         }
         // And the other direction: if this report was the first from a dark
         // region, the `region.lit` record is written at the report rather
@@ -14356,6 +14376,24 @@ impl Platform {
             .iter()
             .map(|(object, lot)| (object.clone(), (lot.quantity, lot.average_price)))
             .collect()
+    }
+
+    /// Every desk fill booked into the event log, in log order
+    /// (R12-TICK-10121). Reads the same `FillBooked` records `resume_book`
+    /// folds, so a venue split stated from these comes from the fills that
+    /// actually built the book and not from a second account of them.
+    pub fn booked_desk_fills(&self) -> Result<Vec<FillBooked>> {
+        let mut fills = Vec::new();
+        for record in self.event_log.records() {
+            if record.event.lineage.producer != BOOK_ORIGIN
+                || record.event.topic != FillBooked::TOPIC
+            {
+                continue;
+            }
+            let frame = StreamEnvelope::from_frame(&record.event)?;
+            fills.push(frame.decode::<FillBooked>()?.body);
+        }
+        Ok(fills)
     }
 
     /// Score resolved theses and recompute the calibration over the window.
@@ -33789,27 +33827,32 @@ impl Platform {
     /// Re-admitted through [`qip_contracts::microstructure_delta::MicrostructureDelta`]'s
     /// contract, because the fields arrive from another process's journal
     /// and a delta that does not validate is not evidence. Refused for a
-    /// venue no registered strategy trades at, so a venue string nobody
-    /// configured cannot take a slot. Kept per venue and cell, and only if it
-    /// is that pair's latest by window end, so one cell's campaign cannot
-    /// displace another's and an older one read late cannot overwrite a
-    /// newer one. Refused past [`crate::replay_divergence::MAX_DELTA_VENUES`]
-    /// pairs. Returns whether it became the pair's latest.
+    /// venue neither the desk's own broker nor any registered strategy names,
+    /// so a venue string nobody configured cannot take a slot; the desk's
+    /// venue is configured, and the desk's scored fills are where the deep
+    /// brain's campaigns conclude, so a delta for it is admitted.
+    /// Kept per venue and cell, and only if it is that pair's latest by
+    /// window end, so one cell's campaign cannot displace another's and an
+    /// older one read late cannot overwrite a newer one. Refused past
+    /// [`crate::replay_divergence::MAX_DELTA_VENUES`] pairs. Returns whether
+    /// it became the pair's latest.
     pub fn admit_microstructure_delta(
         &mut self,
         fields: qip_contracts::microstructure_delta::MicrostructureDeltaFields,
     ) -> Result<bool> {
         let delta = qip_contracts::microstructure_delta::MicrostructureDelta::new(fields)?;
         let venue = delta.venue.as_str().to_string();
-        if !self
-            .central
-            .factory()
-            .candidates()
-            .any(|candidate| candidate.venue().as_str() == venue)
+        let desk_venue = self.desk_venue() == venue;
+        if !desk_venue
+            && !self
+                .central
+                .factory()
+                .candidates()
+                .any(|candidate| candidate.venue().as_str() == venue)
         {
             return Err(Error::denied(format!(
-                "no registered strategy trades at {venue}; a delta for it holds nothing and is \
-                 refused rather than taking a slot"
+                "no registered strategy trades at {venue}, and it is not the desk's own venue; \
+                 a delta for it holds nothing and is refused rather than taking a slot"
             )));
         }
         let key = (venue, delta.cell.clone());

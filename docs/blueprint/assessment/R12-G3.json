@@ -1385,8 +1385,8 @@
   },
   {
     "id": "R12-ARCH-10061",
-    "status": "PARTIAL",
-    "current": "catalogue.tf holds one entry per Cloud Run workload (binary, plane, trust zone, traffic, variables, secrets) with acceptance tests on parity; no degraded-mode or scaling-model field, and VMs/managed stores are outside it.",
+    "status": "COMPLETE",
+    "current": "Terraform catalogue.tf declares every cloud service workload: Cloud Run entries carry state_owner, scaling, degraded_mode and connections, and local.outside_catalogue_service_contracts now carries the same four fields for the 13 services outside the Run catalogue (portal, openobserve, execution_nodes, event_fabric_broker, ledgerd, gitops_control_plane, vertex_ai, spanner, bigquery, cloud_storage, alloydb, bigtable, memorystore).",
     "evidence": [
       "infrastructure/terraform/catalogue.tf:1-30 workload catalogue",
       "backend/crates/tests/qip-acceptance/tests/infrastructure.rs every_deployable_binary_in_the_workspace_has_a_workload",
@@ -1394,9 +1394,12 @@
       "infrastructure/terraform/catalogue.tf state_owner/scaling/degraded_mode on api, fastbrain, deepbrain",
       "backend/crates/tests/qip-acceptance/tests/infrastructure.rs::every_catalogue_workload_states_its_state_owner_its_scaling_and_its_degraded_mode",
       "infrastructure/terraform/catalogue.tf connections on api, fastbrain, deepbrain",
-      "backend/crates/tests/qip-acceptance/tests/infrastructure.rs SERVICE_CONTRACT_FIELDS (4 fields) via every_catalogue_workload_states_its_state_owner_its_scaling_and_its_degraded_mode and a_blanked_contract_field_is_found_by_the_scan"
+      "backend/crates/tests/qip-acceptance/tests/infrastructure.rs SERVICE_CONTRACT_FIELDS (4 fields) via every_catalogue_workload_states_its_state_owner_its_scaling_and_its_degraded_mode and a_blanked_contract_field_is_found_by_the_scan",
+      "infrastructure/terraform/catalogue.tf local.outside_catalogue_service_contracts (13 services, state_owner/scaling/degraded_mode/connections)",
+      "backend/crates/tests/qip-acceptance/tests/infrastructure.rs::every_service_outside_the_cloud_run_catalogue_states_its_contract",
+      "backend/crates/tests/qip-acceptance/tests/infrastructure.rs::a_blanked_non_catalogue_contract_field_is_found_by_the_scan"
     ],
-    "gap": "2026-11-14 (after the drafted change landed; what its author said remains): Cloud Run catalogue entries (api, fastbrain, deepbrain) now carry a required connections field, refused when blank by the existing contract scan. Not covered: the portal, OpenObserve, VMs and managed stores sit outside the catalogue and carry no such field.",
+    "gap": "",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -1404,10 +1407,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cd backend && cargo test -p qip-acceptance --test infrastructure -- state_owner pinned_to_one blanked_contract; cd infrastructure/terraform && terraform init -backend=false && terraform validate",
+    "verification": "cargo test -p qip-acceptance --test infrastructure every_service_outside_the_cloud_run_catalogue_states_its_contract; cargo test -p qip-acceptance --test infrastructure a_blanked_non_catalogue_contract_field_is_found_by_the_scan",
     "work_item": "",
     "size": "M",
-    "notes": "2026-10-18: the three fields are written on every Cloud Run catalogue entry, a second test refuses prose that contradicts max_instances (capped at one yet described as horizontal, or the reverse), and a third runs the scan on mutated copies. `terraform validate` on the root: `Success! The configuration is valid.` Mutation, restored: fastbrain's degraded_mode blanked failed the first test naming the workload. OpenObserve is instantiated outside the catalogue and is not covered. Regraded COMPLETE to PARTIAL on 2026-11-14 by the full-register audit (owner decision 37): two independent read-only readers found the part named in the gap unmet. 2026-11-14: a change for this row was drafted without compiling and kept because a batched local build (clippy -D warnings, the crate tests) passed with it. Its new tests have NOT been mutation-verified, so they are evidence the code runs, not yet proof they can fail; status unchanged."
+    "notes": "2026-10-18: the three fields are written on every Cloud Run catalogue entry, a second test refuses prose that contradicts max_instances (capped at one yet described as horizontal, or the reverse), and a third runs the scan on mutated copies. `terraform validate` on the root: `Success! The configuration is valid.` Mutation, restored: fastbrain's degraded_mode blanked failed the first test naming the workload. OpenObserve is instantiated outside the catalogue and is not covered. Regraded COMPLETE to PARTIAL on 2026-11-14 by the full-register audit (owner decision 37): two independent read-only readers found the part named in the gap unmet. 2026-11-14: a change for this row was drafted without compiling and kept because a batched local build (clippy -D warnings, the crate tests) passed with it. Its new tests have NOT been mutation-verified, so they are evidence the code runs, not yet proof they can fail; status unchanged. 2026-12-26 build batch 3: added the 13 outside-catalogue service contracts and acceptance test parser; mutations fired and restored (remove expected service, blank/remove each field). Terraform CLI unavailable here: fmt/validate not run; the test parses the HCL text and checks all four fields. Both readers: see review batch-2026-12-26-3."
   },
   {
     "id": "R12-FABRIC-10062",
@@ -2857,13 +2860,20 @@
   {
     "id": "R12-TICK-10121",
     "status": "PARTIAL",
-    "current": "qip-twin FutureTree::portfolio_outcomes(&positions) (futures.rs) weights each live branch impact_bps by signed position and renormalised probability into a PortfolioOutcome distribution; counterfactual/regret and qip-simulation-engine as before. Tested by tests/futures.rs::a_scenario_world_yields_a_portfolio_outcome_distribution_whose_weights_sum_to_one (mutations: drop the /mass renormalisation, drop the position weight - both fail). No caller feeds it positions yet.",
+    "current": "qip-twin FutureTree::portfolio_outcomes weights each live branch impact_bps by signed position and renormalised probability into PortfolioOutcome. In the off-by-default tick-desk path, node::tick_pass feeds it the platform's signed weights at cost (tick_book::book_weights) and each open position's venue split from journaled desk fills (Platform::booked_desk_fills -> tick_book::counterparty_splits, pro rata by filled quantity on the position's side; no fill = unattributed), and tick_desk journals PortfolioOutcomeRecord with weights, counterparties and outcomes under portfolio-outcomes/. Platform::tend_futures (the production cycle in qip-kernel) does not yet compute or journal portfolio outcomes.",
     "evidence": [
       "backend/crates/services/qip-twin/src/futures.rs",
       "backend/crates/services/qip-twin/tests/futures.rs",
-      "backend/crates/services/qip-simulation-engine"
+      "backend/crates/services/qip-simulation-engine",
+      "backend/crates/apps/qip-deepbrain/src/tick_book.rs::book_weights and counterparty_splits",
+      "backend/crates/apps/qip-deepbrain/src/node.rs tick_pass (set_portfolio_weights, set_counterparty_splits)",
+      "backend/crates/apps/qip-deepbrain/src/tick_desk.rs::TickDesk::set_portfolio_weights, set_counterparty_splits, PortfolioOutcomeRecord",
+      "backend/crates/runtime/qip-kernel/src/platform.rs::booked_desk_fills",
+      "backend/crates/apps/qip-deepbrain/tests/tick_desk.rs::a_book_offered_to_the_desk_is_priced_against_every_live_branch_and_journaled",
+      "backend/crates/apps/qip-deepbrain/tests/tick_desk.rs::an_open_paper_position_with_a_venue_fill_carries_a_non_empty_venue_split",
+      "backend/crates/apps/qip-deepbrain/tests/tick_desk.rs::the_run_loop_hands_the_platforms_own_orders_to_the_tick_desk"
     ],
-    "gap": "qip-deepbrain tick_desk.rs grows the tree but has no portfolio-position input, so portfolio_outcomes runs only in test; counterparty propagation absent. Feed the desk the platform book and journal the distribution to close.",
+    "gap": "2026-10-18 L22: method + test added; kept PARTIAL because no binary calls it. 2026-12-26 (batch 3): added counterparty_splits from journaled FillBooked fills, PortfolioOutcomeRecord.counterparties, TickDesk::set_counterparty_splits and node::tick_pass wiring; test premise is an open paper position with a journaled venue fill. Remaining owner-ruled BUILD (decision of 2026-11-29, wave1130): (1) move tick_book::book_weights into qip-twin; (2) call portfolio_outcomes from Platform::tend_futures (currently only the off-by-default tick desk calls it); (3) attribute each open position to venues pro rata from its journaled fills and journal the distribution and venue split in the platform cycle; (4) test on a cycle with an open paper position that has a venue fill, asserting the premise first; mutation-verify. Tick desk enablement follows decisions 33.274/33.281 (no vendor ADR 0157 licence).",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -2871,10 +2881,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-twin --test futures",
+    "verification": "cargo test -p qip-deepbrain --test tick_desk a_book_offered_to_the_desk; cargo test -p qip-deepbrain --test tick_desk an_open_paper_position_with_a_venue_fill; cargo test -p qip-deepbrain --test tick_desk the_run_loop_hands_the_platforms_own_orders",
     "work_item": "",
     "size": "L",
-    "notes": "2026-10-18 L22: method + test added; kept PARTIAL because no binary calls it."
+    "notes": "2026-10-18 L22: method + test added; kept PARTIAL because no binary calls it. 2026-12-26 build batch 3: added counterparty_splits from journaled FillBooked fills, PortfolioOutcomeRecord.counterparties, TickDesk::set_counterparty_splits and node::tick_pass wiring; test premise is an open paper position with a journaled venue fill. Mutations fired and restored: portfolio_outcomes call disabled (book test fails), fill-side filter dropped (split test fails), node wiring replaced with empty map (run-loop test fails), weight sign dropped (worker). Readers: callers refuted caller placement — the owner decision requires book_weights moved into qip-twin and portfolio_outcomes called from Platform::tend_futures, not only the off-by-default tick desk; gap corrected. See review batch-2026-12-26-3."
   },
   {
     "id": "R12-CAPITAL-10122",

@@ -45,9 +45,10 @@ const FEED: &str = "feed-a";
 const INSTRUMENT: &str = "obj-ACME";
 const ENVELOPE_KEY: &[u8] = b"a-cell-envelope-key-for-reflex-forecast-tests";
 const POLICY_KEY: &[u8] = b"a-cell-policy-key-for-reflex-forecast-tests";
-/// The policy's own lifetime: past this, nothing the centre signed is
-/// current, which is what an unreachable centre looks like to a cell.
-const POLICY_LIFE: Duration = Duration::from_secs(300);
+/// The policy's stated validity window. The pass below runs long after the
+/// centre last spoke but inside this window; R12-REFLEX-7061 refuses a pass
+/// formed past it.
+const POLICY_LIFE: Duration = Duration::from_secs(3_600);
 
 fn t(secs: i64) -> Timestamp {
     Timestamp::from_secs(1_760_000_000 + secs)
@@ -287,15 +288,17 @@ fn net_edge_refusals(report: &WorkReport) -> Vec<&str> {
 /// R12-WORLD-9023's integration acceptance. The cell evaluates a promoted,
 /// calibrated model in its own pass, with no network call (this cell has no
 /// link to anything; the gateway is paper), and the model's forecast is the
-/// signal's edge. The pass runs after the policy's lifetime has elapsed,
-/// which is what an unreachable centre looks like to a cell, and the
-/// forecast still runs. Its one effect is the net-edge gate: the forecast
-/// below cost plus margin is refused, and the one above it is not.
+/// signal's edge. The pass runs long after the centre last spoke, while the
+/// payload's own window is still open and the §6.2 table is narrowed by its
+/// unproduced knowledge slots, and the forecast still runs. Its one effect
+/// is the net-edge gate: the forecast below cost plus margin is refused,
+/// and the one above it is not.
 ///
 /// Mutations: drop the calibration from the model's evaluation; take the
 /// expected edge from anything but the rule's model; disarm the net-edge
-/// gate. That the cell was deciding alone is a premise the test asserts (a
-/// policy past its life narrows the order of eight to three), not a mutant.
+/// gate. That the cell was deciding alone is a premise the test asserts (the
+/// unproduced knowledge slots narrow the order of eight to three), not a
+/// mutant.
 #[test]
 fn a_cell_evaluates_its_promoted_calibrated_forecast_in_the_pass_and_keeps_it_when_the_centre_is_gone()
 -> Result<()> {
@@ -312,10 +315,9 @@ fn a_cell_evaluates_its_promoted_calibrated_forecast_in_the_pass_and_keeps_it_wh
     );
     let mut cell = forecasting_cell(&[("rich", rich), ("thin", thin)])?;
 
-    // Well past the policy's lifetime: nothing the centre signed is current.
-    let alone = t(5)
-        .saturating_add(POLICY_LIFE)
-        .saturating_add(Duration::from_secs(600));
+    // Long after the centre last spoke, while the payload's own window is
+    // still open.
+    let alone = t(5).saturating_add(Duration::from_secs(900));
     feed_book(&mut cell, 1, alone)?;
     let report = cell.work(alone, &mut PaperGateway)?;
     let pressure = (500.0 - 400.0) / 900.0;
@@ -358,13 +360,33 @@ fn a_cell_evaluates_its_promoted_calibrated_forecast_in_the_pass_and_keeps_it_wh
         1,
         "the forecast above cost did not trade: {report:?}"
     );
-    // Premise: the cell really was deciding alone. A policy past its life
-    // narrows sizing, so the order of eight went out as three.
+    // Premise: the cell really was deciding alone. The unproduced knowledge
+    // slots narrow sizing to 0.375, so the order of eight went out as three.
     assert_eq!(
         rich_orders[0].quantity,
         d("3"),
-        "the cell did not treat the policy as stale, so this proved nothing about the centre \
-         being gone: {report:?}"
+        "the cell did not narrow sizing under the missing knowledge slots, so this proved \
+         nothing about the centre being gone: {report:?}"
+    );
+
+    // Past the payload's window the cell refuses rather than trading under an
+    // expired package (R12-REFLEX-7061); the local forecast is not reached.
+    let past = t(5)
+        .saturating_add(POLICY_LIFE)
+        .saturating_add(Duration::from_secs(1));
+    feed_book(&mut cell, 2, past)?;
+    let refused = cell.work(past, &mut PaperGateway)?;
+    assert!(
+        refused.orders.is_empty(),
+        "an order was formed past the policy's validity window: {refused:?}"
+    );
+    assert!(
+        refused
+            .refusals
+            .iter()
+            .any(|(gate, _)| gate == "policy_expired"),
+        "the expired policy did not refuse the pass: {:?}",
+        refused.refusals
     );
     Ok(())
 }

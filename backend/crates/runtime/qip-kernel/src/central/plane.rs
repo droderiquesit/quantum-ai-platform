@@ -437,6 +437,14 @@ pub struct CellReport {
     /// replays as having carried no refusal, which is what it did.
     #[serde(default)]
     pub refusals: Vec<DeltaRefusal>,
+    /// Concluded microstructure deltas the cell sends to the centre
+    /// (R12-MODEL-1198, ADR 0226): what the cell observed the venue do
+    /// against its model, for LEARN to fold into the tick/microstructure
+    /// model. Each must name the reporting cell; a delta for another cell is
+    /// refused with the whole report. Defaulted so a report written before
+    /// the field replays as carrying none, which is what it did.
+    #[serde(default)]
+    pub microstructure_deltas: Vec<qip_contracts::microstructure_delta::MicrostructureDelta>,
 }
 
 impl CellReport {
@@ -455,11 +463,20 @@ impl CellReport {
             advisory_positions: Vec::new(),
             positions_as_of: 0,
             refusals: Vec::new(),
+            microstructure_deltas: Vec::new(),
         }
     }
 
     pub fn with_refusals(mut self, refusals: Vec<DeltaRefusal>) -> Self {
         self.refusals = refusals;
+        self
+    }
+
+    pub fn with_microstructure_deltas(
+        mut self,
+        deltas: Vec<qip_contracts::microstructure_delta::MicrostructureDelta>,
+    ) -> Self {
+        self.microstructure_deltas = deltas;
         self
     }
 
@@ -3127,6 +3144,25 @@ impl CentralPlane {
         // before anything below is written, so a malformed report is refused
         // whole rather than leaving positions or utilisation changed.
         self.store_episodes(&report.cell, &report.episodes)?;
+        // R12-MODEL-1198: every microstructure delta a report carries names
+        // the cell that sent it, and the list is bounded; a malformed report
+        // is refused whole before any delta reaches the platform.
+        if report.microstructure_deltas.len() > MAX_MICROSTRUCTURE_DELTAS_PER_REPORT {
+            return Err(Error::invalid(format!(
+                "the report from {} carries {} microstructure deltas and a report carries at most {}; a report past the bound did not come off the wire",
+                report.cell,
+                report.microstructure_deltas.len(),
+                MAX_MICROSTRUCTURE_DELTAS_PER_REPORT
+            )));
+        }
+        for delta in &report.microstructure_deltas {
+            if delta.cell != report.cell {
+                return Err(Error::invalid(format!(
+                    "the report from {} carries a microstructure delta naming cell {}; a delta must name the cell that sent it",
+                    report.cell, delta.cell
+                )));
+            }
+        }
 
         // The centre heard from this cell, now, in the region it says it is
         // in — written before anything below can halt or refuse the report,
@@ -4165,6 +4201,11 @@ pub struct AdvisoryBook {
 /// the centre remembers what a cell has already let go of; a reader who
 /// wants more than this reads the journal, which has all of them.
 pub const MAX_EPISODES_PER_CELL: usize = 256;
+
+/// The most concluded microstructure deltas one cell report may carry.
+/// Bounded like the report's other bounded lists so a malformed report cannot
+/// grow the centre's admission work without limit.
+pub const MAX_MICROSTRUCTURE_DELTAS_PER_REPORT: usize = 64;
 
 /// The reports one cell has had settled, by instant and content digest,
 /// bounded, oldest evicted first.

@@ -2552,11 +2552,14 @@
   {
     "id": "R12-DATA-1102",
     "status": "PARTIAL",
-    "current": "SourceScores in data-finder scoring.",
+    "current": "SourceScores uniqueness/expertise scoring in data-finder; Platform::assess_sources_scouted journals each pass's per-candidate ScoutVerdict in SourceScouted (kernel/scout): first-pass flag, novelty Option<f64> from SourceScores uniqueness (None when disabled), and access verdicts; ScoutChecks switches make a disabled check absent in the record.",
     "evidence": [
-      "backend/crates/services/qip-data-finder/src/scoring.rs:22"
+      "backend/crates/services/qip-data-finder/src/scoring.rs:22",
+      "backend/crates/runtime/qip-kernel/src/scout_record.rs::ScoutVerdict, SourceScouted, ScoutChecks",
+      "backend/crates/runtime/qip-kernel/src/platform.rs::Platform::assess_sources_scouted (journal_scout_verdicts)",
+      "backend/crates/runtime/qip-kernel/tests/scout_record.rs::a_first_pass_robots_refusal_and_a_novelty_score_are_in_the_event_log and ::disabling_a_scout_check_removes_its_finding_from_the_record"
     ],
-    "gap": "2026-10-24 (re-read against the tree): Novelty exists only as the uniqueness term of SourceScores (scoring.rs; finder.rs coverage overlap) and no score is journaled: SourceLifecycleChanged records only a class change for an already-registered source (lifecycle.rs policy), not the novelty value. No scout run on a default path records novelty: the DiscoveryDesk is off everywhere and no ADR 0144 scout job exists. Needs an owner decision and tfvar flip (deepbrain_discover_every, source_candidates_file, cognition-zone egress) and code to journal per-candidate scores.",
+    "gap": "2026-12-26 (batch 3): integration half closed — assess_sources_scouted journals per-candidate novelty in SourceScouted with first-pass flag and disabled-novelty=None semantics; tests qip-kernel/tests/scout_record.rs drive it through the event log (mutations fired). Remaining (owner decisions 33.79, 33.81 and 33.85 BUILD items, then release): recorded-only candidate catalogue and a test refusing entries without a committed licence record (data/datasets/source-candidates.json still has 8 entries); bucket-backed SourceProbe not found; then the protected test tfvars release patch; the discovery desk is off in every committed environment (deepbrain_discover_every unset; decision 33.8).",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -2564,22 +2567,25 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-data-finder; cargo test -p qip-deepbrain",
+    "verification": "cargo test -p qip-kernel --test scout_record; cargo test -p qip-data-finder",
     "work_item": "",
     "size": "M",
-    "notes": "2026-10-24 lane L3-DATA: gap rewritten from a read-only re-read of the tree against the requirement text; status unchanged."
+    "notes": "2026-10-24 lane L3-DATA: gap rewritten from a read-only re-read of the tree against the requirement text; status unchanged. 2026-12-26 build batch 3: scout record built in tree and verified; mutations fired and restored (journal_scout_verdicts call deleted, novelty set to None). Both readers: see review batch-2026-12-26-3."
   },
   {
     "id": "R12-DATA-1103",
     "status": "PARTIAL",
-    "current": "Legality/SourceLicense and robots rules applied in admission; licensing posture before use.",
+    "current": "Legality/SourceLicense and robots rules applied in admission; Platform::assess_sources_scouted journals each candidate's access-rights verdict in SourceScouted (kernel/scout): host, robots, licensing, overall and permitted, with first-pass flag; a disabled access-rights check is recorded as None, never a default verdict.",
     "evidence": [
       "backend/crates/services/qip-data-finder/src/legal.rs:28",
       "backend/crates/services/qip-data-finder/src/robots.rs:26",
       "backend/crates/tests/qip-acceptance/tests/truth_loop.rs:784",
-      "docs/adr/0180-connector-health-is-scored-world-documents-are-re-fetched-never-copied-and-the-scout-records-every-first-pass-verdict.md"
+      "docs/adr/0180-connector-health-is-scored-world-documents-are-re-fetched-never-copied-and-the-scout-records-every-first-pass-verdict.md",
+      "backend/crates/runtime/qip-kernel/src/scout_record.rs::AccessRights, ScoutVerdict.access, SourceScouted",
+      "backend/crates/runtime/qip-kernel/src/platform.rs::Platform::assess_sources_scouted (journal_scout_verdicts)",
+      "backend/crates/runtime/qip-kernel/tests/scout_record.rs::a_first_pass_robots_refusal_and_a_novelty_score_are_in_the_event_log and ::disabling_a_scout_check_removes_its_finding_from_the_record"
     ],
-    "gap": "Decided 2026-10-25 by ADR 0180 d2 (see notes for the decision and the code it leaves). 2026-10-24 (re-read against the tree): No scout run on a default path records anything in the event log: the only scout run is DiscoveryDesk::maybe_run (qip-deepbrain src/discovery.rs) and DiscoveryConfig::default sets every_cycles = 0; all four tfvars leave deepbrain_discover_every and source_candidates_file null; ADR 0144's scout entry point and Cloud Run job do not exist. Even with the desk on, Platform::assess_sources journals only SourceLifecycleChanged for already-registered sources (source_lifecycle.rs journal_source_transitions), so a first-pass legal or robots refusal never reaches the log; the quarantine path is proven only in a lib test. Needs an owner decision plus tfvar flip (ADR 0157 leaves the discovery cadence to the owner; the cognition zone has no external egress) or the ADR 0144 scout job deployed, plus code to journal first-pass access-rights verdicts.",
+    "gap": "2026-12-26 (batch 3): initial journaling closed — assess_sources_scouted journals first-pass and later access-rights verdicts (host, robots, licensing, overall, permitted) in SourceScouted, with a disabled access-rights check recorded as None; scout_record tests cover a barred source's robots refusal and access-record presence (mutations fired). Remaining: decisions 33.79, 33.81 and 33.85 BUILD items — recorded-only candidate catalogue and a test refusing entries without a committed licence record (data/datasets/source-candidates.json still has 8 entries), and a bucket-backed SourceProbe not found; then the protected test tfvars release patch; discovery desk off in every committed environment (deepbrain_discover_every unset, decision 33.8; ADR 0157 leaves cadence/egress to owner).",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -2587,10 +2593,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-data-finder; cargo test -p qip-deepbrain",
+    "verification": "cargo test -p qip-kernel --test scout_record; cargo test -p qip-data-finder",
     "work_item": "",
     "size": "M",
-    "notes": "2026-10-24 lane L3-DATA: gap rewritten from a read-only re-read of the tree against the requirement text; status unchanged. 2026-10-25 lane L3-DATA (wave580), decided under the owner's 2026-10-24 delegation (docs/blueprint/owner-decisions-2026-10-24.md): ADR 0180 decision 2: every first-pass access-rights verdict is journaled on the source topic; the discovery cadence stays off in committed environments (scout egress is unbuilt and billed). Code left: the journal write in Platform::assess_sources and a test that a first-pass robots refusal is in the event log. Status unchanged."
+    "notes": "2026-10-24 lane L3-DATA: gap rewritten from a read-only re-read of the tree against the requirement text; status unchanged. 2026-10-25 lane L3-DATA (wave580), decided under the owner's 2026-10-24 delegation (docs/blueprint/owner-decisions-2026-10-24.md): ADR 0180 decision 2: every first-pass access-rights verdict is journaled on the source topic; the discovery cadence stays off in committed environments (scout egress is unbuilt and billed). Code left: the journal write in Platform::assess_sources and a test that a first-pass robots refusal is in the event log. Status unchanged. 2026-12-26 build batch 3: scout record built in tree and verified; mutations fired and restored (journal_scout_verdicts call deleted, permitted forced true). Both readers: see review batch-2026-12-26-3."
   },
   {
     "id": "R12-DATA-1104",
@@ -3216,12 +3222,12 @@
     "status": "PARTIAL",
     "current": "CausalGraph::intervene runs per hypothesis subject in symbolic_stage::derive and is journaled; symbolic_stage::verify (called by replay) re-runs intervene on the recorded subject at the record's instant — point in time, so later edges are not walked — and refuses a record whose affected set, path count or kept paths' edge identities differ, or whose cited evidence is not a prefix of what the edge holds.",
     "evidence": [
-      "backend/crates/runtime/qip-kernel/src/symbolic_stage.rs:1073 derive",
-      "backend/crates/runtime/qip-kernel/src/symbolic_stage.rs:1283 verify; :1373 re-runs CausalGraph::intervene at the record's instant",
-      "backend/crates/runtime/qip-kernel/tests/symbolic_federation.rs:886 a_journaled_intervention_the_causal_graph_does_not_reach_at_its_instant_is_refused_on_replay",
+      "backend/crates/runtime/qip-kernel/src/symbolic_stage.rs:1503 derive",
+      "backend/crates/runtime/qip-kernel/src/symbolic_stage.rs:1716 verify; :1842 re-runs CausalGraph::intervene at the record's instant",
+      "backend/crates/runtime/qip-kernel/tests/symbolic_federation.rs:1052 a_journaled_intervention_the_causal_graph_does_not_reach_at_its_instant_is_refused_on_replay",
       "backend/crates/apps/qip-cli/src/replay.rs:434 symbolic -> symbolic_stage::replay_recorded (:1227), REFUSED printed and DIFFERS exit on a mismatch"
     ],
-    "gap": "2026-10-31 owner ruling (REGRADE_TEXT): closed by decision (ADR 0150 decision 7): neural coupling out of scope, because a neural output has no trace a person can re-derive and nothing the platform cannot replay touches a size; PARTIAL per bar part 4 (owner-decisions-2026-10-25 decision 11 keeps the requirement text authoritative), the same way R12-QUANT-4032/4040 were graded under ADR 0150/0190; closes only if the owner rewords the requirement. The earlier 'symbolic replay has no binary caller' is stale: qip-cli src/replay.rs:434 symbolic calls symbolic_stage::replay_recorded, which runs verify on every journaled derivation. Evidence lines refreshed (derive :1073, verify :1283, intervene re-run :1373, test :886). Earlier: Not coupled to a neural model: no neural model exists anywhere in the tree (grep -rli neural over qip-kernel and qip-reasoning-engine finds nothing). Recorded-and-reproducible is closed; the symbolic replay has no binary caller.",
+    "gap": "2026-10-31 owner ruling (REGRADE_TEXT): closed by decision (ADR 0150 decision 7): neural coupling out of scope, because a neural output has no trace a person can re-derive and nothing the platform cannot replay touches a size; PARTIAL per bar part 4 (owner-decisions-2026-10-25 decision 11 keeps the requirement text authoritative), the same way R12-QUANT-4032/4040 were graded under ADR 0150/0190; closes only if the owner rewords the requirement. The earlier 'symbolic replay has no binary caller' is stale: qip-cli src/replay.rs:434 symbolic calls symbolic_stage::replay_recorded, which runs verify on every journaled derivation. Evidence lines refreshed (derive :1503, verify :1716, intervene re-run :1842, test :1052). Earlier: Not coupled to a neural model: no neural model exists anywhere in the tree (grep -rli neural over qip-kernel and qip-reasoning-engine finds nothing). Recorded-and-reproducible is closed; the symbolic replay has no binary caller.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -3229,10 +3235,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-kernel --test symbolic_federation",
+    "verification": "cargo test -p qip-kernel --test symbolic_federation a_journaled_intervention_the_causal_graph_does_not_reach_at_its_instant_is_refused_on_replay",
     "work_item": "",
     "size": "M",
-    "notes": "Re-graded 2026-10-18 by lane L05: reproducibility closed, PARTIAL kept for the neural coupling the requirement names. Mutation fired: verify's intervention comparison disabled -> the test fails 'a corrupted derivation was accepted'. Earlier: Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing). Owner ruling 2026-10-31 (REGRADE_TEXT): Neural coupling is out of scope, as ADR 0150 decision 7 already decided: a neural output has no trace a person can re-derive, and nothing the platform cannot replay touches a size. 2026-11-11 independent verification (wave1111 fw-a-01): a_journaled_intervention_the_causal_graph_does_not_reach_at_its_instant_is_refused_on_replay passes. Mutation: verify's intervention refusal disabled (`if false && !reproduces`) -> the test fails at tests/symbolic_federation.rs:841 'a corrupted derivation was accepted as reproducible'; restored, passes. Held PARTIAL per the ruling: neural coupling is out by ADR 0150 decision 7."
+    "notes": "Re-graded 2026-10-18 by lane L05: reproducibility closed, PARTIAL kept for the neural coupling the requirement names. Mutation fired: verify's intervention comparison disabled -> the test fails 'a corrupted derivation was accepted'. Earlier: Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing). Owner ruling 2026-10-31 (REGRADE_TEXT): Neural coupling is out of scope, as ADR 0150 decision 7 already decided: a neural output has no trace a person can re-derive, and nothing the platform cannot replay touches a size. 2026-11-11 independent verification (wave1111 fw-a-01): a_journaled_intervention_the_causal_graph_does_not_reach_at_its_instant_is_refused_on_replay passes. Mutation: verify's intervention refusal disabled (`if false && !reproduces`) -> the test fails at tests/symbolic_federation.rs:841 'a corrupted derivation was accepted as reproducible'; restored, passes. Held PARTIAL per the ruling: neural coupling is out by ADR 0150 decision 7. 2026-12-26 build batch 3 verification: refusal test passes; mutation fired and restored (intervention reproduction check disabled). Stays PARTIAL per bar part 4 awaiting owner reword (ADR 0150 decision 7). Both readers: see review batch-2026-12-26-3."
   },
   {
     "id": "R12-REASON-1133",
@@ -3265,11 +3271,11 @@
     "status": "PARTIAL",
     "current": "Bayesian network posterior computed per hypothesis in symbolic_stage::derive and journaled with its network; symbolic_stage::verify recomputes it over the recorded network_nodes with the panel evidence the recorded contested fact implies and refuses a mismatch.",
     "evidence": [
-      "backend/crates/runtime/qip-kernel/src/symbolic_stage.rs:1014 posterior_of",
-      "backend/crates/runtime/qip-kernel/src/symbolic_stage.rs:1283 verify (recomputes the posterior over network_nodes)",
-      "backend/crates/runtime/qip-kernel/tests/symbolic_federation.rs:846 a_journaled_posterior_that_the_recorded_network_does_not_yield_is_refused_on_replay"
+      "backend/crates/runtime/qip-kernel/src/symbolic_stage.rs:1444 posterior_of",
+      "backend/crates/runtime/qip-kernel/src/symbolic_stage.rs:1716 verify (recomputes the posterior over network_nodes)",
+      "backend/crates/runtime/qip-kernel/tests/symbolic_federation.rs:1012 a_journaled_posterior_that_the_recorded_network_does_not_yield_is_refused_on_replay"
     ],
-    "gap": "2026-10-31 owner ruling (REGRADE_TEXT): closed by decision (ADR 0150 decision 7): neural coupling out of scope; probabilistic logic is the journaled network posterior, recomputed on replay, and that is the scope; PARTIAL per bar part 4; closes only if the owner rewords the requirement. Evidence lines refreshed (posterior_of :1014, verify :1283, test :846). Earlier: Not coupled to neural model outputs: none exists in the tree; no probabilistic logic beyond the network posterior. Recorded-and-reproducible is closed.",
+    "gap": "2026-10-31 owner ruling (REGRADE_TEXT): closed by decision (ADR 0150 decision 7): neural coupling out of scope; probabilistic logic is the journaled network posterior, recomputed on replay, and that is the scope; PARTIAL per bar part 4; closes only if the owner rewords the requirement. Evidence lines refreshed (posterior_of :1444, verify :1716, test :1012). Earlier: Not coupled to neural model outputs: none exists in the tree; no probabilistic logic beyond the network posterior. Recorded-and-reproducible is closed.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -3277,10 +3283,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-kernel --test symbolic_federation",
+    "verification": "cargo test -p qip-kernel --test symbolic_federation a_journaled_posterior_that_the_recorded_network_does_not_yield_is_refused_on_replay",
     "work_item": "",
     "size": "M",
-    "notes": "Re-graded 2026-10-18 by lane L05: reproducibility closed, PARTIAL kept. Mutation fired: verify's posterior comparison disabled -> the test fails 'a corrupted derivation was accepted'. Earlier: text corrected 2026-10-18 by an independent grader. Owner ruling 2026-10-31 (REGRADE_TEXT): Probabilistic logic is the journaled network posterior, recomputed on replay, and that is the scope; neural coupling is out under ADR 0150 decision 7. 2026-11-11 independent verification (wave1111 fw-a-01): a_journaled_posterior_that_the_recorded_network_does_not_yield_is_refused_on_replay passes. Mutation: verify's posterior comparison disabled (`if false && posterior_of(..) != derivation.posterior`) -> the test fails at tests/symbolic_federation.rs:843 'refused, but not for the posterior' (the uncertainty check caught it instead, and the test names the reason it expects); restored, passes. Held PARTIAL per the ruling: neural coupling is out by ADR 0150 decision 7."
+    "notes": "Re-graded 2026-10-18 by lane L05: reproducibility closed, PARTIAL kept. Mutation fired: verify's posterior comparison disabled -> the test fails 'a corrupted derivation was accepted'. Earlier: text corrected 2026-10-18 by an independent grader. Owner ruling 2026-10-31 (REGRADE_TEXT): Probabilistic logic is the journaled network posterior, recomputed on replay, and that is the scope; neural coupling is out under ADR 0150 decision 7. 2026-11-11 independent verification (wave1111 fw-a-01): a_journaled_posterior_that_the_recorded_network_does_not_yield_is_refused_on_replay passes. Mutation: verify's posterior comparison disabled (`if false && posterior_of(..) != derivation.posterior`) -> the test fails at tests/symbolic_federation.rs:843 'refused, but not for the posterior' (the uncertainty check caught it instead, and the test names the reason it expects); restored, passes. Held PARTIAL per the ruling: neural coupling is out by ADR 0150 decision 7. 2026-12-26 build batch 3 verification: posterior replay refusal test passes; mutation fired and restored (posterior recomputation check disabled). Stays PARTIAL per bar part 4 awaiting owner reword (ADR 0150 decision 7). Both readers: see review batch-2026-12-26-3."
   },
   {
     "id": "R12-REASON-1135",
@@ -4255,12 +4261,13 @@
   {
     "id": "R12-TICK-1175",
     "status": "PARTIAL",
-    "current": "Market depth ingestion, replay, features, distillation; options/futures/funding/liquidation feeds not evidenced.",
+    "current": "16 shipped scope items of market intelligence & tick learning are mapped to code reached from the composition root with named tests; the 5 unlicensed items (options, futures, funding, liquidation, on-chain) are on a pending list with absence markers, and the inspection test fails by item on drift.",
     "evidence": [
       "backend/crates/tests/qip-acceptance/tests/market_depth_ingestion.rs",
-      "backend/crates/tests/qip-acceptance/tests/tick_replay.rs:327"
+      "backend/crates/tests/qip-acceptance/tests/tick_replay.rs:327",
+      "backend/crates/tests/qip-acceptance/tests/tick_1175_scope.rs::every_scope_item_is_mapped_to_built_code_and_a_named_test_or_is_on_the_pending_list"
     ],
-    "gap": "2026-10-31 owner ruling (STAY_PARTIAL_EXTERNAL), missing: a third party (vendor, licence record, credential or second approver) nobody engages under the delegation. No market-data vendor is chosen now. Options, futures, perpetual funding, liquidations and on-chain capture each enter only as an ADR 0157 licence record. Someone must read the terms, and the cost is billed; both are mine. The row stays PARTIAL. The scope items the tree already ships may be mapped to their roots and tests now, so that the gap reads as the vendors and nothing else. Closes on: Once the owner licenses each source under ADR 0157: a connector per feed under KNOWN_SOURCES in qip-market-ingestion, with typed records. Also an inspection test that maps every scope item to a composition-root path and a named test. That test can be written now for the shipped items, and it fails by name on the unlicensed ones. Earlier: 2026-10-24 (re-read against the tree): No typed record or capture path for options, futures, perp funding or liquidations (qip_edge::funding::FundingRate is cell state set only in tests); crypto has only the Coinbase spot ticker; on-chain state has typed models (qip-chain mempool/AMM, Platform::observe_chain) but no capture connector. Training, fusion and replay are reached only from the off-by-default tick_desk; no inspection artefact maps each item to a root and a named test. New feeds need ADR 0157 licence records (owner/vendor decision) plus connector code.",
+    "gap": "2026-12-26 (batch 3): inspection test tests/tick_1175_scope.rs covers all 21 scope items — 16 shipped items mapped to code tokens, named tests and the composition-root chain; 5 unlicensed items (options, futures, funding, liquidation, on-chain) on a pending list with absence markers and the ADR 0157 licence-record wait (owner ruling of 2026-10-31 STAY_PARTIAL_EXTERNAL). Remaining: those five capture paths wait on an ADR 0157 licensed dataset/owner ruling, and the tick desk is off in every committed environment (QIP_DEEPBRAIN_TICK_EVERY unset; entitlement grant required).",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -4268,21 +4275,23 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "inspection + crate tests per scope item",
+    "verification": "cargo test -p qip-acceptance --test tick_1175_scope",
     "work_item": "",
     "size": "L",
-    "notes": "2026-10-24 lane L3-DATA: gap rewritten from a read-only re-read of the tree against the requirement text; status unchanged. Owner ruling 2026-10-31 (STAY_PARTIAL_EXTERNAL): No market-data vendor is chosen now. Options, futures, perpetual funding, liquidations and on-chain capture each enter only as an ADR 0157 licence record."
+    "notes": "2026-10-24 lane L3-DATA: gap rewritten from a read-only re-read of the tree against the requirement text; status unchanged. Owner ruling 2026-10-31 (STAY_PARTIAL_EXTERNAL): No market-data vendor is chosen now. Options, futures, perpetual funding, liquidations and on-chain capture each enter only as an ADR 0157 licence record. 2026-12-26 build batch 3: added inspection test mapping all 21 scope items. Mutations fired and restored (worker's two mutations: a mapped token drift and a missing pending/scope entry). Both readers: see review batch-2026-12-26-3."
   },
   {
     "id": "R12-TICK-1176",
     "status": "PARTIAL",
-    "current": "Deterministic replay; simulation engine with market conditions and flash events; twin counterfactuals; multi-leg saga replay not evidenced.",
+    "current": "Deterministic replay; simulation engine with market conditions and flash events; twin counterfactuals; multi-leg saga replay built: maybe_round_with_orders reads plans from journaled orders by proposal in plans_of, hands them to TickDesk::set_plans, and the desk replays each plan as a saga instead of independent orders; tests/tick_1176_scope.rs maps all nine scope items to code and named tests.",
     "evidence": [
       "backend/crates/tests/qip-acceptance/tests/tick_replay.rs:327",
       "backend/crates/services/qip-simulation-engine/tests/market_conditions.rs:443",
-      "backend/crates/services/qip-twin/src/counterfactual.rs"
+      "backend/crates/services/qip-twin/src/counterfactual.rs",
+      "backend/crates/tests/qip-acceptance/tests/tick_1176_scope.rs::every_scope_item_is_mapped_to_built_code_and_a_named_test",
+      "backend/crates/apps/qip-deepbrain/tests/tick_desk.rs::a_proposal_that_sent_orders_on_two_instruments_replays_as_one_saga_and_a_single_instrument_proposal_does_not"
     ],
-    "gap": "The tick desk is off by default (QIP_DEEPBRAIN_TICK_EVERY unset, entitlement grant required) and TickDesk::round replays no multi-leg plan: it is handed an empty decision list by maybe_round, and nothing builds a MultiLegPlan from the journal. The saga replay itself is proven in the simulation engine (tests/tick_replay.rs a_three_leg_plan_whose_second_venue_fails_unwinds_the_first_leg_and_charges_the_cost); what is missing is the caller.",
+    "gap": "2026-12-26 (batch 3): inspection test tests/tick_1176_scope.rs maps all nine scope items (event-time replay with microstructure, latency/queue/fill assumptions, fees, rejects, partial fills, impact, multi-leg sagas, counterfactual execution, synthetic rare regimes) to code reached from the composition root and named tests; the 'caller missing' item is closed by plans_of + set_plans + the tick_desk saga replay test. Remaining: the tick desk is off in every committed environment (QIP_DEEPBRAIN_TICK_EVERY unset); owner decisions 33.274 and 33.281 rule that no vendor licence is procured and set the dev-only simulated-depth route with preconditions: (1) build the feature-after-anchor refusal at the MicroExamples seam with a mutation-verified test (not found in tree); (2) the dev tfvars hunk ships the two variables, but the ADR superseding ADR 0151 is written and accepted only after the dev deploy shows the default desk reading non-empty segments; (3) outputs stay labelled synthetic and QIP_DEEPBRAIN_TICK_EVERY=1000 may only be lowered with a recorded reason; plus the platform-generated committed licence record, the protected release patch and the owner's deploy under decision 39.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -4290,10 +4299,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "inspection + crate tests per scope item",
+    "verification": "cargo test -p qip-acceptance --test tick_1176_scope; cargo test -p qip-deepbrain --test tick_desk a_proposal_that_sent_orders_on_two_instruments_replays_as_one_saga_and_a_single_instrument_proposal_does_not",
     "work_item": "",
     "size": "L",
-    "notes": "Checked 2026-10-18; register text that the saga was unproven is stale."
+    "notes": "Checked 2026-10-18; register text that the saga was unproven is stale. 2026-12-26 build batch 3: added scope inspection test and re-verified saga caller. Mutations fired and restored: set_plans skipped (tick_desk saga test fails), mapped token drift (scope test fails). Readers: caller refuted the old ADR 0157 vendor-licence wait; replaced with decisions 33.274/33.281 simulated-depth preconditions. See review batch-2026-12-26-3."
   },
   {
     "id": "R12-TICK-1177",
@@ -4799,7 +4808,7 @@
   {
     "id": "R12-MODEL-1198",
     "status": "PARTIAL",
-    "current": "stage_learn calls calibrate_resolved, score_declined (missed opportunities) and score_filled, and since 2026-11-12 learn_microstructure: every admitted MicrostructureDelta newer than its (venue, cell) pair's last fold is folded once into Platform's MicrostructureModel (per-venue fill-probability, slippage and impact estimates; Decimal, EWMA at qip_twin's DEFAULT_LEARNING_RATE), the fold journaled on ComplianceEvaluated under kernel/microstructure-model before the model moves, and microstructure_model::resume rebuilds the model from the log at construction. Reader: Platform::venue_misfit charges a venue to the twin-misfit-venue-gross cap when the model's slippage or impact estimate is at or past TWIN_MISFIT_BIAS_BPS over REPLAY_DIVERGENCE_MIN_SAMPLE samples (narrowing only; fill probability is measured and decides nothing, no tolerance for it is in the tree). qip-deepbrain's research_pass admits each sweep's concluded deltas (ResearchRound::admit_deltas) and reports refusals as side failures.",
+    "current": "Outcomes, episodes and missed opportunities reach LEARN; a concluded MicrostructureDelta now travels on CellReport.microstructure_deltas (bounded to 64, must name the reporting cell), is admitted by Platform::ingest_cell_report after the report is absorbed, and LEARN folds it into Platform's MicrostructureModel; admission accepts the desk's own venue as well as a registered strategy's venue. research_pass -> admit_deltas is driven through node::run_with across two sweeps in tests/research_deltas.rs.",
     "evidence": [
       "backend/crates/runtime/qip-kernel/src/microstructure_model.rs:175 MicrostructureModel::folded",
       "backend/crates/runtime/qip-kernel/src/microstructure_model.rs:259 MicrostructureModel::misfit",
@@ -4809,9 +4818,14 @@
       "backend/crates/runtime/qip-kernel/tests/central.rs:10122 a_concluded_delta_updates_the_microstructure_model_in_learn_and_narrows_its_venue",
       "backend/crates/runtime/qip-kernel/tests/central.rs:10240 the_microstructure_model_is_rebuilt_from_the_log_on_a_restart",
       "backend/crates/apps/qip-deepbrain/src/node.rs:309 research_pass admits concluded deltas",
-      "backend/crates/runtime/qip-kernel/tests/learning.rs:99"
+      "backend/crates/runtime/qip-kernel/tests/learning.rs:99",
+      "backend/crates/runtime/qip-kernel/src/central/plane.rs::CellReport::microstructure_deltas, with_microstructure_deltas, MAX_MICROSTRUCTURE_DELTAS_PER_REPORT (64)",
+      "backend/crates/runtime/qip-kernel/src/platform.rs::ingest_cell_report (carried-delta admission) and admit_microstructure_delta (desk venue beside registered candidates)",
+      "backend/crates/runtime/qip-kernel/tests/central.rs::a_cell_report_carries_a_concluded_microstructure_delta_to_the_centre_and_learn_folds_it",
+      "backend/crates/runtime/qip-kernel/tests/central.rs::a_refused_carried_delta_is_a_problem_and_a_delta_naming_another_cell_refuses_its_report",
+      "backend/crates/apps/qip-deepbrain/tests/research_deltas.rs::a_research_sweep_concludes_a_campaign_and_the_node_admits_the_delta_for_learn"
     ],
-    "gap": "2026-11-12: the update path, its journal, its resume and its narrowing reader exist and are tested in-process; what remains is a delta reaching it in a deployed process. (1) Admission refuses a delta for a venue no registered strategy trades at; qip-deepbrain's campaigns conclude on the desk venue's scored fills while its foundry registers candidates at XSIM, so in that configuration every admission is refused (said on the cycle line, measured only in test: ambient_journal.rs a_campaign_whose_venue_is_remeasured_is_concluded_into_a_journaled_delta). (2) No cell report carries a MicrostructureDelta to the centre (edge to Platform::ingest_cell_report). (3) research_pass's call to admit_deltas is not driven by a test; only admit_deltas is. (4) The row's 'updates the world model' half was not re-assessed by this lane.",
+    "gap": "2026-12-26 (batch 3): closed in code — admission accepts the desk's own venue beside registered strategy venues; CellReport carries bounded microstructure_deltas naming the reporting cell; ingest_cell_report admits carried deltas; research_pass -> admit_deltas is driven through node::run_with across two sweeps. Remaining build/wait items: (1) the edge cell has no producer — qip-edge's CellStateDelta carries no MicrostructureDelta and no cell-side campaign conclusion sends one on a report; owner decision 33.184 keeps cell-report deltas waiting on a deployed node. (2) 'updates the world model' is still only the resolution-authority node write — Federation::update_from_attribution is barred from production callers by ADR 0145 decision 2 (pinned by tests/qip-acceptance/tests/ambient_effect_boundary.rs), so a production caller needs an ADR decision. (3) owner decision 33.184: StrategyFoundry still registers candidates at the FOUNDRY_VENUE literal XSIM (evolution.rs:1523,2331) instead of the desk broker's venue read from the broker; a promoted foundry strategy must be granted capital only at that venue through the existing grant path and only if data/datasets/paper-eligibility.json already lists it (fail closed); extending the register stays the ADR 0155 section 24 owner-approval act.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -4819,10 +4833,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-kernel --test learning; cargo test -p qip-kernel --test central microstructure; cargo test -p qip-kernel --lib microstructure_model; cargo test -p qip-deepbrain --test ambient_journal remeasured",
+    "verification": "cargo test -p qip-kernel --test central a_cell_report_carries_a_concluded_microstructure_delta; cargo test -p qip-kernel --test central a_refused_carried_delta; cargo test -p qip-deepbrain --test research_deltas",
     "work_item": "",
     "size": "M",
-    "notes": ""
+    "notes": "2026-12-26 build batch 3: carried-delta report path, desk-venue admission and research_pass driver test added. Mutations fired and restored: carried-delta admission loop cut (central.rs test fails), desk-venue arm removed, delta naming another cell accepted, refused report not recorded as problem; worker's four mutations. Readers: callers refuted COMPLETE gap (decision 33.184 foundry venue; ADR 0145 bar on Federation caller; cell-report deltas wait on deployed node); corrected. See review batch-2026-12-26-3."
   },
   {
     "id": "R12-AGENCY-1199",

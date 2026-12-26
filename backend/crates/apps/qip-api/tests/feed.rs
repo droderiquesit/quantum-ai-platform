@@ -866,6 +866,60 @@ fn every_connector_record_is_offered_with_the_claim_its_evidence_names() -> Resu
     Ok(())
 }
 
+/// R12-DATA-8013: the API's own connector door records a version-2 manifest
+/// for each accepted fetch, and the usage the manifest grants is the one the
+/// licensing decision permitted rather than a constant named here.
+///
+/// Mutation: drop the `.with_document_manifests(...)` call in
+/// `connector_admitted_by_registered` — `drain_document_manifests` is empty
+/// and the length assertion fails; replace the decision's usage with
+/// `Usage::Research` — the granted usage differs from the decision's first
+/// usage and the entitlement assertion fails.
+#[test]
+fn a_connector_arm_forms_a_version_two_manifest_whose_usage_comes_from_the_licensing_decision()
+-> Result<()> {
+    let server = RateServer::serving(RATE_TABLE);
+    let settings = ConnectorSettings {
+        source_id: CONNECTOR_SOURCE.to_string(),
+        base_url: server.url.clone(),
+    };
+    let mut feed = ApiFeed::connector(&settings, 7, wall())?;
+    let decision = feed
+        .licensing_decision()
+        .expect("a connector carries the decision that admitted it");
+    assert_eq!(
+        decision.usages,
+        vec![Usage::Derive, Usage::Trade],
+        "premise: the gate recorded both usages it required"
+    );
+    let expected_usage = decision.usages[0];
+    assert_ne!(
+        expected_usage,
+        Usage::Research,
+        "premise: research is not the usage the decision recorded"
+    );
+
+    let sensed = feed.sense(wall(), &mut unreferenced)?;
+    assert_eq!(sensed.records.len(), 3, "premise: the table's three rates");
+    let manifests = feed.drain_document_manifests();
+    assert_eq!(manifests.len(), 1, "one accepted fetch, one manifest");
+    let manifest = &manifests[0];
+    assert_eq!(manifest.schema_version(), 2);
+    assert_eq!(manifest.source(), CONNECTOR_SOURCE);
+    let v2 = manifest.v2().expect("version two");
+    assert_eq!(
+        v2.entitlement(),
+        &qip_contracts::governance::Entitlement::Granted {
+            dataset: CONNECTOR_SOURCE.to_string(),
+            usage: expected_usage,
+            expires_at: v2.fresh_until(),
+        },
+        "the manifest grants a usage the licensing decision did not record"
+    );
+    assert!(v2.fresh_until() > manifest.retrieved_at());
+    Ok(())
+}
+
 #[test]
 fn a_restarted_process_resumes_the_dedup_window_instead_of_republishing_the_whole_table()
 -> Result<()> {

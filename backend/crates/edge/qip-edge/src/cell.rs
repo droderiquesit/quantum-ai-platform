@@ -518,6 +518,19 @@ pub const GATE_CREDENTIAL_EXPIRY: &str = "credential_expiry";
 /// ceiling (R12-RES-10127): orders stop, and a capital share is not re-based.
 pub const GATE_LEDGER_LAG: &str = "ledger_lag";
 
+/// The gate a cell refuses a pass under when its applied policy payload is
+/// outside its own `valid_for` window at the pass instant (R12-REFLEX-7061).
+///
+/// The cell keeps trading under the last valid package while its slots age
+/// and narrow, and at or past `valid_for` the package is no longer valid: a pass
+/// formed from it would be a decision the centre did not authorise for this
+/// instant. Withdrawals and fill confirmations still run above this gate, so
+/// a cell cut off from the centre still reduces resting exposure and learns
+/// what filled; it forms no new order until a fresh payload arrives. A cell
+/// that never applied a payload has no window to leave and keeps its
+/// floor-sized behaviour from the nothing-known degradation table.
+pub const GATE_POLICY_EXPIRED: &str = "policy_expired";
+
 /// Proof that [`Cell::admit_replacement`] admitted a replacement (R12-GOV-6127).
 ///
 /// The node's repricer re-sends an acknowledged remainder beneath the cell's
@@ -4423,7 +4436,7 @@ impl Cell {
             ));
         }
         let payload = previous.payload();
-        if now < payload.issued_at || now > payload.issued_at.saturating_add(payload.valid_for) {
+        if now < payload.issued_at || now >= payload.issued_at.saturating_add(payload.valid_for) {
             return Err(Error::denied(format!(
                 "the previous payload (sequence {}) is outside its validity window;                  the centre must ship a fresh one",
                 payload.sequence
@@ -6374,7 +6387,31 @@ impl Cell {
             self.refuse(report, gate, &reason, now);
             return Ok(());
         }
-        self.apply_feed_loss_playbook(gateway, now, report);
+        // R12-REFLEX-7061: a pass is formed only under a payload inside its
+        // half-open validity window [issued_at, issued_at + valid_for). At
+        // exactly expires_at with no grace the pass refuses. The pass reads
+        // and journals its degradation state below first, so the gauges and
+        // chain still show the aged table, then refuses before any signal or
+        // order is formed. An expired package forms no feed-loss hedge
+        // either; withdrawals and fill confirmations above still run.
+        let expired_policy = self.policy.as_ref().and_then(|policy| {
+            let payload = policy.payload();
+            let expires_at = payload.issued_at.saturating_add(payload.valid_for);
+            (now < payload.issued_at || now >= expires_at).then(|| {
+                format!(
+                    "the applied policy payload (sequence {}) is outside its validity window: \
+                     issued at {}, valid for {} ns, now {} — no new order is formed until the \
+                     centre ships a fresh payload",
+                    payload.sequence,
+                    payload.issued_at,
+                    payload.valid_for.as_nanos(),
+                    now
+                )
+            })
+        });
+        if expired_policy.is_none() {
+            self.apply_feed_loss_playbook(gateway, now, report);
+        }
 
         // The class of the gateway this pass was handed, before a signal is
         // raised or a net is formed. `Cell::send` refuses each order at the
@@ -6480,6 +6517,11 @@ impl Cell {
                 now,
             );
             self.journaled_narrowing = narrowed;
+        }
+
+        if let Some(reason) = expired_policy {
+            self.refuse(report, GATE_POLICY_EXPIRED, &reason, now);
+            return Ok(());
         }
 
         // Phase one collects; phase two nets; phase three sends. The split is

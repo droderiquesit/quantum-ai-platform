@@ -461,14 +461,16 @@
   {
     "id": "R12-DATA-7021",
     "status": "PARTIAL",
-    "current": "data-finder licensing posture and refetch-health SLO exist; data_infrastructure_guards acceptance suite. Canary tests hold the invariant across every ingestion path: ConnectorArm (journal KV, knowledge packs, tick lake, event log) and, new, the REST market-data adapter, the narrative adapter and the alternative-data adapter, each fetched over a loopback socket, taken through IngestionService::poll_batch, published to an event log and absorbed by Platform::observe with a cycle run, then searched in the platform's log and the ingestion log.",
+    "current": "data-finder licensing posture and refetch-health SLO exist; data_infrastructure_guards acceptance suite. Canary tests hold the invariant across every ingestion path: ConnectorArm (journal KV, knowledge packs, tick lake, event log), the REST market-data adapter, the narrative adapter and the alternative-data adapter, each fetched over a loopback socket, taken through IngestionService::poll_batch, published to an event log and absorbed by Platform::observe with a cycle run, then searched in the platform's log and the ingestion log. The deep brain's scout bucket reader exists (scout_records.rs, wired in main.rs:1149-1197); no committed environment enables a connector. The three retention mutations are killed by the named tests and restored byte for byte.",
     "evidence": [
       "backend/crates/services/qip-data-finder/src",
       "backend/crates/libs/qip-observability/src/slo.rs:200-345 default_slos and blueprint_slos (data-refetch-health)",
       "backend/crates/tests/qip-acceptance/tests/data_infrastructure_guards.rs:526 a_canary_in_a_fetched_body_is_found_in_no_durable_store_after_a_poll_through_the_platform",
-      "backend/crates/tests/qip-acceptance/tests/data_infrastructure_guards.rs::a_canary_in_a_rest_narrative_or_alternative_body_is_found_in_no_durable_store_after_a_poll_through_the_platform"
+      "backend/crates/tests/qip-acceptance/tests/data_infrastructure_guards.rs::a_canary_in_a_rest_narrative_or_alternative_body_is_found_in_no_durable_store_after_a_poll_through_the_platform",
+      "backend/crates/apps/qip-deepbrain/src/scout_records.rs",
+      "backend/crates/apps/qip-deepbrain/src/main.rs:1149 (scout bucket reader wiring)"
     ],
-    "gap": "2026-10-24: The canary tests drive real adapters in process, but (1) no committed environment enables a connector, so the retention rules never meet an external body in a deployment, and (2) neither of two retention mutations (raw bytes kept regardless of entitlement, raw payload serialised into the journal) makes the named suite fail. Closing: a committed environment enables a connector, and a canary that survives both mutations is made to find the retained bytes.",
+    "gap": "2026-12-26 (batch 3): the test half is closed and verified — the canary/detector tests find a canary in every durable store, and each of the three retention mutations (raw kept regardless of entitlement, raw payload serialised into the journal, and the event-log digest/lake path) makes the named test fail, each restored byte for byte. Remaining per owner decisions 33.101 and 33.102: deepbrain_connector and market_data_connector stay null in every environment, test included; the cognition zone keeps no egress and the shared egress proxy gains no host; the test path is a scout Cloud Run job with its own catalogue writing immutable records to its own bucket (ceiling USD 10/month for the scout NAT; job vCPU-seconds, scheduler and bucket ceiling to be priced in the deploy brief), consumed by the deep brain only through the scout bucket reader already built (scout_records.rs, wired in main.rs). BUILD: the scout-job/catalogue module and the protected release patch (main.tf secret_names, infra.yml seed, deepbrain.yaml volume, scout route guard entry). Then the owner deploys under decision 39. Connector enablement and unapproved egress are not waits.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -476,10 +478,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-acceptance --test data_infrastructure_guards",
+    "verification": "cargo test -p qip-acceptance --test data_infrastructure_guards a_canary_in_a_fetched_body; cargo test -p qip-acceptance --test data_infrastructure_guards the_retention_detector_finds_a_canary; cargo test -p qip-storage --test lake raw_bytes_are_kept_only_where_the_entitlement_permits",
     "work_item": "",
     "size": "M",
-    "notes": "Closed 2026-10-18 by lane RT-B. Mutations, each restored byte for byte: REST trade_id built from the whole wire body, narrative headline built from the document body, alternative-data metric built from the whole wire body - each failed the event-log assertion for its own path. Scope stated: the key-value journal, knowledge-pack store and tick lake are written only by ConnectorArm (rest.rs, narrative.rs, alternative.rs and service.rs name no KeyValueStore or BlobStore), so for the other three paths the durable stores are the two event logs searched. qip-fastbrain builds the REST adapter; the narrative and alternative-data adapters have no composition root in any app yet, so for them the proof is at the adapter-and-platform seam. AUDIT-4: 2026-10-24 regraded, the canary tests drive in-process adapters; no committed environment enables a connector, and two retention mutations (raw kept regardless of entitlement, raw payload serialised into the journal) leave the named suite green. Owner ruling 2026-10-31, second pass (IMPLEMENT): The invariant is held by a test that can see bytes. The journal canary must find the raw payload however it is serialised, and the entitlement mutation is credited to the storage tests that already kill it. Handed to lane L3 (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14)."
+    "notes": "Closed 2026-10-18 by lane RT-B. Mutations, each restored byte for byte: REST trade_id built from the whole wire body, narrative headline built from the document body, alternative-data metric built from the whole wire body - each failed the event-log assertion for its own path. Scope stated: the key-value journal, knowledge-pack store and tick lake are written only by ConnectorArm (rest.rs, narrative.rs, alternative.rs and service.rs name no KeyValueStore or BlobStore), so for the other three paths the durable stores are the two event logs searched. qip-fastbrain builds the REST adapter; the narrative and alternative-data adapters have no composition root in any app yet, so for them the proof is at the adapter-and-platform seam. AUDIT-4: 2026-10-24 regraded, the canary tests drive in-process adapters; no committed environment enables a connector, and two retention mutations (raw kept regardless of entitlement, raw payload serialised into the journal) leave the named suite green. Owner ruling 2026-10-31, second pass (IMPLEMENT): The invariant is held by a test that can see bytes. The journal canary must find the raw payload however it is serialised, and the entitlement mutation is credited to the storage tests that already kill it. Handed to lane L3 (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14). 2026-12-26 build batch 3 verification: no code change needed; focused canary/detector and lake tests pass, three retention mutations fired and were restored. Readers refuted the old gap: owner decisions 33.101 and 33.102 keep both connectors null, accept one priced scout-job egress/NAT route (ceiling USD 10/month) and route through the scout bucket reader; remaining work is the scout-job/catalogue module and protected release patch, then owner deploy under decision 39. Verification command corrected to the integration lake test. See review batch-2026-12-26-3."
   },
   {
     "id": "R12-MODEL-7022",
@@ -1414,14 +1416,17 @@
   },
   {
     "id": "R12-REFLEX-7061",
-    "status": "PARTIAL",
-    "current": "Cell narrows by payload freshness and refuses a payload outside valid_for; edge-node test shows a cut-off cell keeps trading and journals degradation.",
+    "status": "COMPLETE",
+    "current": "Cell::work forms no new order once an applied policy payload reaches its issued_at + valid_for instant (GATE_POLICY_EXPIRED, \"policy_expired\"): the validity window is half-open, so a pass at exactly valid_for refuses with no grace (owner decision 33.178). Inside the window the cell keeps trading at the narrowing size even when the centre is silent; withdrawals and fill confirmations run above the gate and are asserted under an expired payload; a cell with no applied payload keeps its nothing-known degradation behaviour.",
     "evidence": [
-      "backend/crates/libs/qip-contracts/src/policy.rs:854 PolicyPayload::narrowing; backend/crates/edge/qip-edge/src/cell.rs:2543 Cell::narrowing; :2790 payload outside valid_for refused",
-      "backend/crates/apps/qip-edge-node/tests/degraded.rs:245 a cell cut off from everything keeps placing paper orders inside its envelope and journals degradation",
-      "backend/crates/apps/qip-edge-node/tests/reasoning_outage.rs"
+      "backend/crates/edge/qip-edge/src/cell.rs::GATE_POLICY_EXPIRED and the Cell::work policy-window check",
+      "backend/crates/edge/qip-edge/tests/policy_expiry.rs::a_cell_trades_at_narrowed_size_within_valid_for_and_refuses_once_it_elapses (trades at narrowed size inside valid_for; refuses at exactly valid_for; confirms a fill and withdraws a due resting order under the expired pass; recovers on a fresh payload)",
+      "backend/crates/edge/qip-edge/tests/envelope_expiry.rs (fresh payload before late passes; the envelope is the gate under test)",
+      "backend/crates/edge/qip-edge/tests/reflex_forecast.rs (forecast trades inside valid_for; refuses past the window)",
+      "backend/crates/edge/qip-edge/tests/telemetry.rs (silent-centre decision inside valid_for; policy_expired at exactly t(400) on a t(100), valid_for 300 payload)",
+      "backend/crates/libs/qip-contracts/src/policy.rs PolicyPayload::narrowing; backend/crates/edge/qip-edge/src/cell.rs Cell::narrowing"
     ],
-    "gap": "Past a payload's `valid_for` the cell narrows sizing to its floor and does not refuse. Refusal happens at envelope expiry and on a policy rollback only; the check asks for refusal past `valid_for`.",
+    "gap": "",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -1429,10 +1434,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-edge-node --test degraded --test reasoning_outage",
+    "verification": "cargo test -p qip-edge --test policy_expiry --test envelope_expiry --test reflex_forecast --test region_table --test telemetry --test degradation_envelope",
     "work_item": "",
     "size": "S",
-    "notes": "Integrated in the binary's pass loop; not deployed. Regraded COMPLETE to PARTIAL on 2026-11-14 by the full-register audit (owner decision 37): two independent read-only readers found the part named in the gap unmet."
+    "notes": "Integrated in the binary's pass loop; not deployed. Regraded COMPLETE to PARTIAL on 2026-11-14 by the full-register audit (owner decision 37): two independent read-only readers found the part named in the gap unmet. 2026-12-26 build batch 3: added GATE_POLICY_EXPIRED; the window is half-open, so the pass refuses at exactly valid_for with no grace (owner decision 33.178) and before any order or feed-loss hedge; withdrawals and fill confirmations run above the gate and policy_expiry asserts both; no-payload behaviour unchanged. First reader pass refuted COMPLETE (window comparison accepted exactly valid_for; no assertion for withdrawal or fill confirmation); fixed and re-verified. Mutations fired and restored: forced expiry condition false (policy_expiry fails), gate drop, window comparison at exactly valid_for accepted (policy_expiry and telemetry fail). Readers: see review batch-2026-12-26-3."
   },
   {
     "id": "R12-CONTRACT-7062",

@@ -1191,6 +1191,13 @@ fn the_run_loop_hands_the_platforms_own_orders_to_the_tick_desk() -> Result<()> 
     platform.submit_order(order, start)?;
     let held = platform.orders().orders().count();
     assert!(held >= 1, "premise: the platform holds an order of its own");
+    let positions = platform.positions_at_cost();
+    assert!(
+        positions
+            .get("obj-ACME")
+            .is_some_and(|(quantity, _)| quantity.is_positive()),
+        "premise: the order filled into an open paper position"
+    );
 
     let node_config = DeepBrainConfig {
         cycle_interval: Duration::from_millis(1),
@@ -1207,10 +1214,11 @@ fn the_run_loop_hands_the_platforms_own_orders_to_the_tick_desk() -> Result<()> 
     let lake = Arc::new(MemoryBlobStore::new());
     let ticks = seal_session(&lake, "vendor-depth")?;
     assert!(ticks > 0, "premise: the lake holds history");
+    let outputs = Arc::new(MemoryBlobStore::new());
     let mut desk = TickDesk::new(
         config(),
         lake as Arc<dyn BlobStore>,
-        Arc::new(MemoryBlobStore::new()),
+        Arc::clone(&outputs) as Arc<dyn BlobStore>,
     );
     let mut rounds = Vec::new();
     node::run_with(
@@ -1251,6 +1259,21 @@ fn the_run_loop_hands_the_platforms_own_orders_to_the_tick_desk() -> Result<()> 
             .iter()
             .all(|(rows, unreplayable)| rows + unreplayable >= held),
         "the run loop handed the desk none of the platform's {held} order(s): {rounds:?}"
+    );
+    let written = outputs.list(&format!("{OUTPUT_NAMESPACE}/portfolio-outcomes/"))?;
+    let path = written
+        .first()
+        .expect("the run loop journaled a portfolio outcome record");
+    let record: qip_deepbrain::tick_book::PortfolioOutcomeRecord =
+        serde_json::from_slice(&outputs.get(path)?.expect("listed"))?;
+    let split = record
+        .counterparties
+        .get("obj-ACME")
+        .and_then(|split| split.as_ref())
+        .expect("the run loop did not pass the venue split the fill built");
+    assert!(
+        !split.is_empty(),
+        "the run loop passed an empty venue split: {split:?}"
     );
     Ok(())
 }
@@ -1523,6 +1546,10 @@ fn a_book_offered_to_the_desk_is_priced_against_every_live_branch_and_journaled(
         Arc::clone(&outputs) as Arc<dyn BlobStore>,
     );
     desk.set_portfolio_weights(BTreeMap::from([("obj-ACME".to_string(), 0.5)]));
+    desk.set_counterparty_splits(BTreeMap::from([(
+        "obj-ACME".to_string(),
+        Some(BTreeMap::from([("XLON".to_string(), 1.0)])),
+    )]));
     let round = desk.round(&graph()?, at(400_000), Vec::new())?;
     assert!(
         round.branches_live > 1,
@@ -1547,6 +1574,11 @@ fn a_book_offered_to_the_desk_is_priced_against_every_live_branch_and_journaled(
         serde_json::from_slice(&outputs.get(&written[0])?.expect("listed"))?;
     assert_eq!(record.outcomes, round.portfolio_outcomes);
     assert!((record.positions["obj-ACME"] - 0.5).abs() < 1e-12);
+    assert_eq!(
+        record.counterparties.get("obj-ACME"),
+        Some(&Some(BTreeMap::from([("XLON".to_string(), 1.0)]))),
+        "the venue split from the journaled fills is not in the record"
+    );
 
     // A book that names nothing the twin models is refused with a reason and
     // writes nothing: zero everywhere would read as a hedged book.
@@ -1566,6 +1598,141 @@ fn a_book_offered_to_the_desk_is_priced_against_every_live_branch_and_journaled(
         outputs
             .list(&format!("{OUTPUT_NAMESPACE}/portfolio-outcomes/"))?
             .is_empty()
+    );
+    Ok(())
+}
+
+/// R12-TICK-10121 (owner decision 13 of 2026-11-29): the venue split behind
+/// each open position comes from the journaled fills that built it, pro rata
+/// by quantity filled per venue; a position with no journaled fill is
+/// unattributed. The premise is an open paper position built by a venue fill;
+/// the assertion is a non-empty venue split.
+///
+/// Mutation: drop the `fill.side == side` filter, divide by the position count
+/// instead of the venue's filled quantity, or return `Some` for an empty
+/// venue map: the attribution or unattributed assertion fails.
+#[test]
+fn an_open_paper_position_with_a_venue_fill_carries_a_non_empty_venue_split() -> Result<()> {
+    let start = at(400_000);
+    let clock: Arc<dyn Clock> = Arc::new(ManualClock::new(start));
+    let platform_config = PlatformConfig::default();
+    let context = Context::new(clock.clone(), platform_config.seed);
+    let mut universe = Universe::new();
+    universe.insert(
+        FinancialObject::builder(
+            ObjectId::from_string("obj-ACME"),
+            "obj-ACME",
+            InstrumentType::CommonStock,
+            LiquidityProfile::listed(Decimal::from_int(5_000_000), 3.0),
+        )
+        .venue("XLON")
+        .sector(Sector::InformationTechnology)
+        .price(d(100.0))
+        .provenance(Quality::synthetic("tick-desk-test", start))
+        .build(start)?,
+    )?;
+    let mut platform = Platform::new(
+        platform_config,
+        context,
+        Telemetry::silent(),
+        universe,
+        LimitSet::conservative_default(),
+    )?;
+    for _ in 0..3 {
+        platform.run_cycle(start);
+    }
+    platform.observe_listed_closes(start);
+    let order = platform.order_for(
+        ObjectId::from_string("obj-ACME"),
+        qip_execution_engine::order::Side::Buy,
+        d(5.0),
+        d(100.0),
+        "proposal-split",
+        vec!["hypothesis-split".to_string()],
+        start,
+    )?;
+    platform.submit_order(order, start)?;
+    let positions = platform.positions_at_cost();
+    let position = positions.get("obj-ACME").expect("the open position");
+    assert!(position.0.is_positive(), "premise: an open paper position");
+    let fills = platform.booked_desk_fills()?;
+    let fill = fills
+        .iter()
+        .find(|fill| fill.object_id.as_str() == "obj-ACME")
+        .expect("premise: a journaled venue fill built the position");
+    let mut splits = qip_deepbrain::tick_book::counterparty_splits(&positions, &fills);
+    let split = splits
+        .remove("obj-ACME")
+        .expect("the open position is in the split map")
+        .expect("a position with a journaled fill is attributed");
+    assert!(
+        !split.is_empty(),
+        "a position with a venue fill has a non-empty venue split"
+    );
+    assert!(
+        (split[fill.venue.as_str()] - 1.0).abs() < 1e-12,
+        "the single venue's fill is the whole split: {split:?}"
+    );
+
+    let no_fill = BTreeMap::from([("obj-NOFILL".to_string(), (d(1.0), d(100.0)))]);
+    let unattributed = qip_deepbrain::tick_book::counterparty_splits(&no_fill, &fills);
+    assert_eq!(
+        unattributed.get("obj-NOFILL"),
+        Some(&None),
+        "a position with no journaled fill must be unattributed"
+    );
+
+    // The split is pro rata over the fills that built the position's side: a
+    // closing sell at a third venue does not attribute the long position.
+    let fill_at = |id: &str,
+                   venue: &str,
+                   side: qip_execution_engine::order::Side,
+                   quantity: Decimal|
+     -> qip_kernel::platform::FillBooked {
+        qip_kernel::platform::FillBooked {
+            order_id: format!("order-{id}"),
+            fill_id: format!("fill-{id}"),
+            object_id: "obj-ACME".to_string(),
+            venue: venue.to_string(),
+            side,
+            quantity,
+            price: d(100.0),
+            costs: Decimal::ZERO,
+            at: start,
+            simulated: true,
+        }
+    };
+    let journaled = vec![
+        fill_at(
+            "buy-1",
+            "XLON",
+            qip_execution_engine::order::Side::Buy,
+            d(5.0),
+        ),
+        fill_at(
+            "buy-2",
+            "XNYS",
+            qip_execution_engine::order::Side::Buy,
+            d(5.0),
+        ),
+        fill_at(
+            "sell-1",
+            "XPAR",
+            qip_execution_engine::order::Side::Sell,
+            d(99.0),
+        ),
+    ];
+    let long = BTreeMap::from([("obj-ACME".to_string(), (d(10.0), d(100.0)))]);
+    let splits = qip_deepbrain::tick_book::counterparty_splits(&long, &journaled);
+    let split = splits
+        .get("obj-ACME")
+        .and_then(|split| split.as_ref())
+        .expect("the long position is attributed");
+    assert_eq!(split.get("XLON"), Some(&0.5), "{split:?}");
+    assert_eq!(split.get("XNYS"), Some(&0.5), "{split:?}");
+    assert!(
+        !split.contains_key("XPAR"),
+        "a closing sell does not attribute the open long position: {split:?}"
     );
     Ok(())
 }

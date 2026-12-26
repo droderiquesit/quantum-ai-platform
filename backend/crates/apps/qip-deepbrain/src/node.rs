@@ -422,14 +422,27 @@ fn tick_pass(
     outcome: &mut StepOutcome,
 ) {
     let world = platform.world();
-    // R12-TICK-10121: price the grown worlds against what the platform holds.
-    match crate::tick_book::book_weights(&platform.positions_at_cost(), platform.equity()) {
+    // R12-TICK-10121: price the grown worlds against what the platform holds,
+    // and state each open position's venue split from the fills that built it.
+    let positions = platform.positions_at_cost();
+    match crate::tick_book::book_weights(&positions, platform.equity()) {
         Ok(weights) => desk.set_portfolio_weights(weights),
         Err(error) => {
             desk.set_portfolio_weights(std::collections::BTreeMap::new());
             outcome
                 .side_failures
                 .push(format!("tick desk book: {}", error.message()));
+        }
+    }
+    match platform.booked_desk_fills() {
+        Ok(fills) => {
+            desk.set_counterparty_splits(crate::tick_book::counterparty_splits(&positions, &fills))
+        }
+        Err(error) => {
+            desk.set_counterparty_splits(std::collections::BTreeMap::new());
+            outcome
+                .side_failures
+                .push(format!("tick desk counterparties: {}", error.message()));
         }
     }
     match desk.maybe_round_with_orders(

@@ -50,7 +50,9 @@
 use qip_core::Timestamp;
 use qip_core::error::{Error, Result};
 use qip_core::kv::KeyValueStore;
-use qip_data_finder::admission::{AdmittedSource, CatalogueEntry, StandingAdmission};
+use qip_data_finder::admission::{
+    AdmittedSource, CatalogueEntry, LicensingDecision, StandingAdmission,
+};
 use qip_data_finder::reference::{DataPeriod, DataReference, RevisionCheck, SourceOrigin};
 use qip_data_finder::refetch::{ReFetchDriver, ReFetchFinding, TransportRefetcher};
 use qip_data_finder::registration::RegistrationRegistry;
@@ -264,6 +266,22 @@ pub fn refetch_every(lookup: &dyn Fn(&str) -> Option<String>) -> Result<u64> {
     }
 }
 
+/// The usage a fetch manifest grants, taken from the gate's decision.
+///
+/// Not a constant: a manifest naming a usage the licence did not grant would
+/// be a right nobody granted (R12-DATA-8013, owner decision 2026-11-29). The
+/// decision records the usages the licence permits at the admitted instant,
+/// and the first is what the manifest states. A decision with no usage cannot
+/// state one and is refused before any fetch is made.
+fn manifest_usage(decision: &LicensingDecision) -> Result<qip_contracts::governance::Usage> {
+    decision.usages.first().copied().ok_or_else(|| {
+        Error::denied(format!(
+            "the licensing decision for `{}` records no usage, so no fetch manifest can state one",
+            decision.source_id
+        ))
+    })
+}
+
 /// The footprint of a pack worth keeping: measured, and smaller than the
 /// body it was derived from.
 fn keepable(footprint: Option<(u64, u64)>) -> Option<(u64, u64)> {
@@ -311,8 +329,9 @@ impl ConnectorArm {
             StandingAdmission::open(registrations.clone(), source_id, class, at)?;
         // Every fetch this arm's platform accepts leaves a version-2 manifest
         // (R12-DATA-8013), collected by `drain_document_manifests`.
+        let usage = manifest_usage(&decision)?;
         let mut feed = ConnectorFeed::open(source_id, base_url, seed, at)?
-            .with_document_manifests(source_id, qip_contracts::governance::Usage::Research);
+            .with_document_manifests(source_id, usage);
         // `feed.manifest()` is borrowed by `from_decision`'s error path too,
         // so the failure is matched rather than `?`-propagated: a refusal
         // here leaves the socket `ConnectorFeed::open` already holds with no
@@ -393,11 +412,9 @@ impl ConnectorArm {
             at,
         )?;
         let manifest_source_id = manifest.source_id.clone();
+        let usage = manifest_usage(&decision)?;
         let mut feed = ConnectorFeed::over_transport(connector, manifest, transport, seed, at)?
-            .with_document_manifests(
-                manifest_source_id,
-                qip_contracts::governance::Usage::Research,
-            );
+            .with_document_manifests(manifest_source_id, usage);
         // Released on the way out, same as `Self::open` above: a refusal
         // here has no other path back to this stack frame, and unlike
         // `Self::open` the transport this constructor is handed is the one
@@ -878,6 +895,58 @@ mod tests {
                 .unwrap_or_else(|poisoned| poisoned.into_inner()),
             "the feed opened by `over_transport_admitted_by` was not released when the \
              admission check that followed refused it"
+        );
+        Ok(())
+    }
+
+    /// R12-DATA-8013: an arm's fetch manifest grants the usage the gate's
+    /// decision recorded, not a hard-coded `Usage::Research`.
+    ///
+    /// Mutation: pass `Usage::Research` to `with_document_manifests` in this
+    /// arm — the entitlement assertion fails naming the usage.
+    #[test]
+    fn an_arm_manifest_grants_the_usage_the_licensing_decision_recorded() -> Result<()> {
+        let at = Timestamp::from_secs(1_760_000_000);
+        let mut manifest = CoinbaseTickerConnector::shipped_manifest()?;
+        manifest.endpoint.base_url = Some("http://127.0.0.1:1".to_string());
+        let connector = CoinbaseTickerConnector::new(
+            manifest.clone(),
+            "BTC-USD",
+            qip_core::ObjectId::from_string("BTC-USD"),
+            CoinbaseTickerConnector::VENUE,
+        )?;
+        let body = format!(
+            r#"{{"ask":"64231.55","bid":"64230.11","volume":"9184.4","trade_id":712553481,"price":"64230.99","size":"0.0018","time":"{}"}}"#,
+            at.to_rfc3339()
+        );
+        let transport = SourceEmulator::serving(manifest.endpoint.path.clone(), body);
+        let mut arm = ConnectorArm::over_transport(
+            Box::new(connector),
+            manifest,
+            Box::new(transport),
+            &RegistrationRegistry::shipped(),
+            7,
+            at,
+        )?;
+        let record = arm
+            .scout_poll(at)?
+            .ok_or_else(|| Error::not_found("the premise: the scout poll returned a record"))?;
+        let v2 = record
+            .manifest()
+            .v2()
+            .ok_or_else(|| Error::not_found("the premise: the record carries a v2 manifest"))?;
+        let qip_contracts::governance::Entitlement::Granted { usage, .. } = v2.entitlement() else {
+            return Err(Error::invalid("the v2 manifest grants no usage"));
+        };
+        assert_ne!(
+            *usage,
+            qip_contracts::governance::Usage::Research,
+            "premise: the decision does not record Research as the usage"
+        );
+        assert_eq!(
+            *usage,
+            qip_data_finder::admission::REQUIRED_USAGES[0],
+            "the manifest grants a usage the licensing decision did not record"
         );
         Ok(())
     }

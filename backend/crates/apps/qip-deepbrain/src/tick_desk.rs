@@ -667,6 +667,9 @@ pub struct TickDesk {
     /// The platform's book as signed weights of equity, set by the caller
     /// before a round (R12-TICK-10121). Empty means no book was offered.
     book: BTreeMap<String, f64>,
+    /// Each open position's venue split from its journaled fills, set by the
+    /// caller beside the weights (R12-TICK-10121).
+    counterparties: crate::tick_book::CounterpartySplits,
     /// Multi-leg plans for the next round's replay (R12-TICK-1176).
     plans: Vec<qip_simulation_engine::tick_replay::MultiLegPlan>,
 }
@@ -724,6 +727,7 @@ impl TickDesk {
             outside_priors: Vec::new(),
             mismatch_routing: qip_kernel::mismatch::MismatchRouting::default(),
             book: BTreeMap::new(),
+            counterparties: BTreeMap::new(),
             plans: Vec::new(),
         }
     }
@@ -737,6 +741,12 @@ impl TickDesk {
     /// the next round's portfolio outcome distribution.
     pub fn set_portfolio_weights(&mut self, weights: BTreeMap<String, f64>) {
         self.book = weights;
+    }
+
+    /// Offer each open position's venue split from its journaled fills, for
+    /// the portfolio outcome record (R12-TICK-10121).
+    pub fn set_counterparty_splits(&mut self, splits: crate::tick_book::CounterpartySplits) {
+        self.counterparties = splits;
     }
 
     #[cfg(test)]
@@ -1306,6 +1316,7 @@ impl TickDesk {
                             &round.manifest,
                             now,
                             &self.book,
+                            &self.counterparties,
                             outcomes.clone(),
                         );
                         self.outputs.put(

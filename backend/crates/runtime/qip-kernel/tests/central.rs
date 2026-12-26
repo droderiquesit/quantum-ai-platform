@@ -11316,6 +11316,124 @@ fn the_microstructure_model_is_rebuilt_from_the_log_on_a_restart() -> Result<()>
     Ok(())
 }
 
+/// R12-MODEL-1198: a concluded microstructure delta a cell carries on its
+/// report reaches the centre and the next LEARN folds it into the
+/// tick/microstructure model. No registered strategy trades at the desk's
+/// venue in this fixture, so the admission also proves the desk's own venue
+/// is configured even with an empty factory (the deep brain's campaigns
+/// conclude on the desk venue's scored fills while its foundry registers at
+/// XSIM).
+///
+/// Mutations: remove the carried-delta admission loop in
+/// `Platform::ingest_cell_report` — the delta never reaches the platform and
+/// the fold assertion fails; remove the desk-venue arm in
+/// `Platform::admit_microstructure_delta` — admission refuses the desk venue
+/// and the same assertion fails.
+#[test]
+fn a_cell_report_carries_a_concluded_microstructure_delta_to_the_centre_and_learn_folds_it()
+-> Result<()> {
+    let mut platform = platform_under_the_misfit_cap_at(None)?;
+    let desk = VenueId::new(platform.desk_venue());
+    assert_eq!(
+        platform.central().factory().candidates().count(),
+        0,
+        "premise: no registered strategy trades at the desk's venue"
+    );
+    let concluded = start().saturating_add(Duration::from_hours(1));
+    let delta = qip_contracts::microstructure_delta::MicrostructureDelta::new(slippage_delta(
+        "delta-reported",
+        &desk,
+        concluded,
+        155,
+    ))?;
+    platform.ingest_cell_report(
+        CellReport::new(CELL, start()).with_microstructure_deltas(vec![delta]),
+        start(),
+    )?;
+    assert!(
+        platform.microstructure_delta(desk.as_str(), CELL).is_some(),
+        "the delta the report carried did not reach the platform"
+    );
+    assert!(
+        platform
+            .microstructure_model()
+            .venue(desk.as_str())
+            .is_none(),
+        "premise: admission alone updates no model; LEARN does"
+    );
+    let learned = concluded.saturating_add(Duration::from_mins(5));
+    platform.run_cycle(learned);
+    let slippage = platform
+        .microstructure_model()
+        .venue(desk.as_str())
+        .and_then(|venue| venue.slippage.clone())
+        .expect("LEARN did not fold the reported delta into the model");
+    assert_eq!(slippage.error, dec!("150"));
+    assert_eq!(slippage.deltas, 1);
+    Ok(())
+}
+
+/// R12-MODEL-1198: a carried delta the platform refuses is a capture problem
+/// on the record and not a lost report; and a report carrying a delta that
+/// names another cell is refused whole, so one cell cannot submit a delta
+/// under another cell's name.
+///
+/// Mutations: drop the venue check in `admit_microstructure_delta` (the
+/// stray delta is admitted and the assertion fires); remove the
+/// `delta.cell != report.cell` refusal in `CentralPlane::ingest` (the
+/// wrong-cell report is accepted and the assertion fires).
+#[test]
+fn a_refused_carried_delta_is_a_problem_and_a_delta_naming_another_cell_refuses_its_report()
+-> Result<()> {
+    let mut platform = platform()?;
+    let concluded = start().saturating_add(Duration::from_hours(1));
+    let stray = qip_contracts::microstructure_delta::MicrostructureDelta::new(slippage_delta(
+        "delta-stray",
+        &VenueId::new("XNOWHERE"),
+        concluded,
+        155,
+    ))?;
+    platform.ingest_cell_report(
+        CellReport::new(CELL, start()).with_microstructure_deltas(vec![stray]),
+        start(),
+    )?;
+    assert!(
+        platform.microstructure_delta("XNOWHERE", CELL).is_none(),
+        "a delta for an unconfigured venue was admitted"
+    );
+    let report = platform.run_cycle(concluded.saturating_add(Duration::from_mins(5)));
+    assert!(
+        report.problems().iter().any(|(_, problem)| {
+            problem.contains("delta-stray")
+                && problem.contains("carried by the report and not admitted")
+        }),
+        "the refused delta was swallowed: {:?}",
+        report.problems()
+    );
+
+    let mut other = platform_under_the_misfit_cap_at(None)?;
+    let desk = VenueId::new(other.desk_venue());
+    let mut fields = slippage_delta("delta-other", &desk, concluded, 155);
+    fields.cell = "cell-other".to_string();
+    let foreign = qip_contracts::microstructure_delta::MicrostructureDelta::new(fields)?;
+    let error = other
+        .ingest_cell_report(
+            CellReport::new(CELL, start()).with_microstructure_deltas(vec![foreign]),
+            start(),
+        )
+        .expect_err("a report carrying another cell's delta was accepted");
+    assert!(
+        error.message().contains("naming cell cell-other"),
+        "refused for another reason: {}",
+        error.message()
+    );
+    assert!(
+        other.microstructure_delta(desk.as_str(), CELL).is_none(),
+        "the wrong-cell delta was admitted"
+    );
+    Ok(())
+}
+
 /// R12-CAPITAL-10122: a wider forecast disagreement emits a smaller grant, a
 /// spread outside [0, 1] is refused rather than clamped, and no disagreement
 /// leaves the allocator's line alone.

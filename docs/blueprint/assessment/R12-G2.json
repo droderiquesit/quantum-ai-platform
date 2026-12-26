@@ -3921,15 +3921,17 @@
   {
     "id": "R12-OBS-9164",
     "status": "PARTIAL",
-    "current": "Two objectives are declared in slo.rs (model-package-freshness: a promoted package at most a week old; research-queue-depth: at most 768 items) and bound in critical_paths.rs to counters of checks recorded where the age gauge (Operations::observe) and the queue-depth gauge (ResearchLoop::sweep_over) are written, so both read unmeasured until a round runs and measured after.",
+    "current": "The five AI objectives are declared with targets in qip-observability's slo.rs and bound in critical_paths.rs to recorded series: model-package freshness (MODEL_PACKAGE_FRESHNESS_CHECKS), research-queue depth (RESEARCH_QUEUE_CHECKS), calibration drift (CALIBRATION_CHECKS from the calibration card, per horizon), quantum/classical delta (QUANTUM_CLASSICAL_CHECKS from record_quantum_routing on a succeeded quantum job's improvement over its classical baseline), and agent tool failure (AGENT_TOOL_CALLS over every AccessRecord of a journaled AgentRunRecord). Each reads unmeasured until its series is recorded and measured after; deleting any recording site makes the matching observed-value assertion fail. Two objectives still carry targets the owner did not set: calibration_drift uses a borrowed 0.95 target and quantum_classical_delta uses 0.95 with good = not_worse, and record_quantum_routing records the production cycle's routing rather than an outside-production benchmark lane.",
     "evidence": [
-      "backend/crates/libs/qip-observability/src/slo.rs model_package_freshness, research_queue_depth",
-      "backend/crates/libs/qip-observability/src/critical_paths.rs critical_path_slos",
-      "backend/crates/apps/qip-deepbrain/src/operations.rs MODEL_PACKAGE_FRESHNESS_CHECKS",
-      "backend/crates/apps/qip-deepbrain/src/research.rs RESEARCH_QUEUE_CHECKS",
-      "backend/crates/apps/qip-deepbrain/tests/research.rs a_round_moves_the_model_freshness_and_research_queue_objectives_from_unmeasured_to_measured"
+      "backend/crates/libs/qip-observability/src/slo.rs::model_package_freshness, research_queue_depth, calibration_drift, quantum_classical_delta, agent_tool_failure",
+      "backend/crates/libs/qip-observability/src/critical_paths.rs::ai_objectives and evaluate_ai",
+      "backend/crates/libs/qip-observability/tests/critical_paths.rs::the_ai_objectives_read_unmeasured_until_their_series_is_recorded",
+      "backend/crates/runtime/qip-kernel/src/platform.rs CALIBRATION_CHECKS count; backend/crates/runtime/qip-kernel/tests/now_lattice.rs::the_calibration_objective_reads_measured_once_a_horizon_has_enough_resolutions",
+      "backend/crates/runtime/qip-kernel/src/platform.rs Platform::record_tool_calls (AGENT_TOOL_CALLS); backend/crates/runtime/qip-kernel/tests/kernel.rs::every_journaled_agent_access_is_counted_as_a_tool_call_and_the_tool_failure_objective_reads_measured",
+      "backend/crates/apps/qip-deepbrain/src/operations.rs MODEL_PACKAGE_FRESHNESS_CHECKS and record_quantum_routing; backend/crates/apps/qip-deepbrain/src/research.rs RESEARCH_QUEUE_CHECKS",
+      "backend/crates/apps/qip-deepbrain/tests/research.rs::a_round_moves_the_model_freshness_and_research_queue_objectives_from_unmeasured_to_measured and ::a_succeeded_quantum_routing_is_read_against_its_classical_baseline_and_the_delta_objective_reads_measured"
     ],
-    "gap": "The requirement names five AI service-level objectives. Only model-package freshness and research-queue depth are declared and bound. Agent tool failure and the quantum/classical delta have no objective, and calibration has no critical-path recording.",
+    "gap": "2026-12-26 (batch 3): two BUILD items from owner decisions 33.209 and 33.210 remain: (1) retarget calibration_drift to 0.99 of weekly checks within tolerance, and quantum_classical_delta to ratio 1.00 (every harvested quantum result carries its classical baseline; the delta is reported, not required to be positive), replacing the borrowed 0.95 targets in slo.rs and the not_worse rule in critical_paths.rs; (2) build a benchmark lane that records the quantum/classical delta outside the production solve, on a fixed committed instance set, against the simulated provider (the decision core is not changed), and until that lane runs the objective reads its true unmeasured value with a test asserting that. Existing recording sites and tests for all five objectives are in tree and mutation-verified; reader refuted COMPLETE on these two items.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -3937,10 +3939,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-deepbrain --test research -- a_round_moves; cargo test -p qip-observability --test aiops",
+    "verification": "cargo test -p qip-observability --test critical_paths; cargo test -p qip-kernel --test now_lattice the_calibration_objective; cargo test -p qip-kernel --test kernel every_journaled_agent_access; cargo test -p qip-deepbrain --test research a_round_moves_the_model_freshness; cargo test -p qip-deepbrain --test research a_succeeded_quantum_routing",
     "work_item": "",
     "size": "M",
-    "notes": "Mutation: pointing either counter site at the gauge name leaves its objective at zero observations and fails the test. Both objectives are evaluated by the deep brain's existing evaluate_where over its own registry; no alert policy is added, so nothing pages on them until workload_metrics_exist is flipped. Regraded COMPLETE to PARTIAL on 2026-11-14 by the full-register audit (owner decision 37): two independent read-only readers found the part named in the gap unmet."
+    "notes": "Mutation: pointing either counter site at the gauge name leaves its objective at zero observations and fails the test. Both objectives are evaluated by the deep brain's existing evaluate_where over its own registry; no alert policy is added, so nothing pages on them until workload_metrics_exist is flipped. Regraded COMPLETE to PARTIAL on 2026-11-14 by the full-register audit (owner decision 37): two independent read-only readers found the part named in the gap unmet. 2026-12-26 build batch 3: five recording sites and tests verified in tree; mutations fired and restored (CALIBRATION_CHECKS count removed, AGENT_TOOL_CALLS loop removed, MODEL_PACKAGE_FRESHNESS_CHECKS count removed, QUANTUM_CLASSICAL_CHECKS count removed, RESEARCH_QUEUE_CHECKS count removed). Reader refuted COMPLETE: decisions 33.209/33.210 targets and benchmark lane are not built; regraded PARTIAL with the two BUILD items in the gap. See review batch-2026-12-26-3."
   },
   {
     "id": "R12-OBS-9165",
