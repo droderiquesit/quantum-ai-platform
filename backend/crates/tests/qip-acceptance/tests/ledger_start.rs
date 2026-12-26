@@ -54,6 +54,8 @@ fn sample(name: &str) -> &'static str {
         "egress_port" => "9101",
         "metrics_port" => "9202",
         "archive_path" | "internal_ip" => "x",
+        "export_bucket" => "qip-ledger-exports-dev-p",
+        "export_key_secret_id" => "qip-ledger-export-key-dev",
         other => panic!("the template substitutes `{other}` and this suite has no sample for it"),
     }
 }

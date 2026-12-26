@@ -65,6 +65,10 @@ spec:
         value: /var/run/secrets/qip/alpaca-api-secret-key/alpaca-api-secret-key
       - name: QIP_API_ADDRESS
         value: 0.0.0.0:8080
+      - name: QIP_API_CELL
+        value: central
+      - name: QIP_API_REGION
+        value: europe-west2
       - name: QIP_AUTONOMY_CEILING
         value: paper_trading
       - name: QIP_CAPITAL_ENVELOPE_KEY_FILE

@@ -97,6 +97,17 @@ fn run() -> Result<()> {
         .storage
         .preflight()
         .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
+    // R12-REASON-7203 (a): the one binary-side consumer of a published reflex
+    // package. Before anything is opened or served, every package at the
+    // configured path is verified against the trust bundle's model-pack key;
+    // an unsigned draft, an altered or one-person package and an expired one
+    // each stop the process here. The verified packages are held by this root
+    // and handed to no cell (ARCH-001), so the consumer verifies the publish
+    // path without widening the reflex lane.
+    let reflex_packages = qip_deepbrain::reflex_consumer::verify_from_lookup(
+        &|name| std::env::var(name).ok(),
+        started,
+    )?;
     // The same hand-over that archives the log seals the platform's own
     // orders, fills and verdicts into the Tick/Internal Lake (TICK-065).
     // Opened here, so a lake that cannot be opened stops the process rather
@@ -478,6 +489,9 @@ fn run() -> Result<()> {
         &archive,
         inherited,
         &limits_banner,
+        reflex_packages
+            .as_ref()
+            .map(|(dir, loaded)| (dir.as_path(), loaded.len())),
     );
     // Which model is active, by name, and never the credential: the adapter's
     // token redacts in Debug and `describe` prints only what was configured.
@@ -1765,6 +1779,7 @@ fn banner(
     archive: &ChainArchive,
     inherited: u64,
     limits: &str,
+    reflex_packages: Option<(&std::path::Path, usize)>,
 ) {
     println!("qip-deepbrain health on {bound}");
     println!("  autonomy ceiling: {ceiling}");
@@ -1819,6 +1834,17 @@ fn banner(
         println!("{line}");
     }
     println!("  event chain:      {}", archive.describe());
+    match reflex_packages {
+        Some((dir, count)) => println!(
+            "  reflex packages:  {count} verified at {} against the trust bundle's model-pack key; \
+             none is handed to a cell",
+            dir.display()
+        ),
+        None => println!(
+            "  reflex packages:  none configured ({} unset); no published package is loaded",
+            qip_deepbrain::reflex_consumer::PACKAGES_DIR_VARIABLE
+        ),
+    }
     if let Some(note) = config.durability_note() {
         println!("  note:             {note}");
     }

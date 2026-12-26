@@ -46,6 +46,8 @@ it is applied, and no runbook asks for a hand edit on a running service.
 | `QIP_CAS_LIFETIME_SECS` | Certificate lifetime in seconds; the node renews at two thirds of it and holds the key in memory only. |
 | `QIP_TLS_TRUST_ROOTS_PATH` | Path of the PEM file of trust roots the peer link verifies against, written under the node's configuration directory. |
 | `QIP_FENCING_LEASE` | Path of the fencing lease file. Unset is a node with no standby, announced at start. A standby with no lease is refused at plan time. |
+| `QIP_VENUE_TAPE_PATH` | Path of the committed simulated venue tape the node replays on its venue driver (R12-MESH-1166): set only where the environment names one, dev uses `data/edge/dev-venue-tape.jsonl`. The tape rests a two-sided paper book; unset, no seeded venue session exists. |
+| `QIP_LISTING_REGISTER_PATH` | Path of the committed listing register the node applies before it opens a venue session (R12-MESH-1166): dev uses `data/edge/listing-register.json`. A tape without a register the node can load is refused by name. |
 | `QIP_MANIFEST_SPANNER_DATABASE` | The database holding the Source Manifest Registry's table (R12-DATA-8014): `positions`, in the ledger instance. Set on qip-deepbrain with the other two registry variables, `QIP_GCP_ENDPOINT` and `QIP_GCP_METADATA_SERVER`, only where the catalogue's `local.manifest_registry` names a target. Unset, the deep brain keeps its manifest in memory. |
 | `QIP_MANIFEST_SPANNER_INSTANCE` | The Spanner instance the registry's database lives in (`qip-<env>-global`). Reached through the egress sidecar's `/v1/projects/` route. |
 | `QIP_MANIFEST_SPANNER_PROJECT` | The project that holds that instance (`var.project_id`). |

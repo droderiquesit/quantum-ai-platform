@@ -446,6 +446,9 @@ module "secrets" {
     # at release from the applied pool; only while api_reads_ledger.
     var.api_reads_ledger ? ["qip-ledger-trust-roots"] : [],
     values(local.fabric_token_secret_names),
+    # The ledger's export signing key (R12-LEDGER-8141, decision 33.362),
+    # while a ledger is declared; its first version is written at release.
+    var.ledgerd == null ? [] : ["qip-ledger-export-key"],
     # The ledger's own broker token (R12-LEDGER-5013), while a ledger is declared.
     local.ledger_fabric_token_secret_name == null ? [] : [local.ledger_fabric_token_secret_name],
     values(local.mesh_token_secret_names),

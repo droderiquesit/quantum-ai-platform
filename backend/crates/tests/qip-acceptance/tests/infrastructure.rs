@@ -6382,6 +6382,13 @@ fn every_secret_level_grant_in_the_tree_is_pinned_and_names_its_secret_by_a_revi
             vec!["secret_id = var.venue_credential_secret_id"],
         ),
         (
+            // R12-LEDGER-8141 (decision 33.362): the ledger's export
+            // signing key, one secret named to the ledger's account and to
+            // nothing else.
+            "infrastructure/terraform/ledger_exports.tf:ledger_export_key",
+            vec!["secret_id = module.secrets.secret_ids[\"qip-ledger-export-key\"]"],
+        ),
+        (
             "infrastructure/terraform/modules/gitops-control-plane/main.tf:argocd_reads_its_app",
             vec!["secret_id = var.argocd_app_secret_id"],
         ),

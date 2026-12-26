@@ -395,7 +395,12 @@ locals {
         # states one. Absent, the binary runs the operator's limits exactly.
         local.desk_risk_tolerance_env,
         {
-          QIP_API_ADDRESS    = "0.0.0.0:8080"
+          QIP_API_ADDRESS = "0.0.0.0:8080"
+          # R12-OBS-7115: the region and cell of the drain's deployment key, the
+          # same shared keys every binary stamps on its exported signals so the
+          # collector joins this process to the others (ADR 0156 5.6).
+          QIP_API_REGION     = var.region
+          QIP_API_CELL       = "central"
           QIP_STORAGE_TARGET = var.storage_target
           # ADR 0110 decision 5: the deployment, named, so the binary can
           # refuse the seed-derived signing key everywhere but a developer's
@@ -579,8 +584,12 @@ locals {
         local.desk_risk_tolerance_env,
         {
           QIP_FASTBRAIN_HEALTH_ADDRESS = "0.0.0.0:8080"
-          QIP_STORAGE_TARGET           = var.storage_target
-          QIP_AUTONOMY_CEILING         = var.autonomy_ceiling
+          # R12-OBS-7115: the region and cell of the drain's deployment key,
+          # shared keys on every exported signal (ADR 0156 5.6).
+          QIP_FASTBRAIN_REGION = var.region
+          QIP_FASTBRAIN_CELL   = "central"
+          QIP_STORAGE_TARGET   = var.storage_target
+          QIP_AUTONOMY_CEILING = var.autonomy_ceiling
           # ADR 0110 decision 5: the deployment, named, so the binary can
           # refuse the seed-derived signing key everywhere but a developer's
           # machine. The binary refuses to start without it.

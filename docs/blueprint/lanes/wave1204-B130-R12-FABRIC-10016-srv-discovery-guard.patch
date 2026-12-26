@@ -71,7 +71,7 @@ index 295f9aa56..62eb28cc8 100644
 +    );
 +}
 diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
-index 650e73325..652cf4e3c 100644
+index 0000000..0000000 100644
 --- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
 @@ -1558,16 +1558,6 @@ const NO_RESEARCH_WAREHOUSE_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "The deep brain l
@@ -91,9 +91,9 @@ index 650e73325..652cf4e3c 100644
  /// The Source Manifest Registry's Spanner database (R12-DATA-8014).
  const NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "Unset because \
       the registry needs a Spanner database and no environment has one: \
-@@ -1585,26 +1575,6 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
-         "QIP_MANIFEST_SPANNER_PROJECT",
-         NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
+@@ -1614,26 +1604,6 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
+         "QIP_TRUST_BUNDLE_PATH",
+         NO_KMS_KEY_OR_TRUST_BUNDLE_IS_APPLIED_YET,
      ),
 -    (
 -        "qip-edge-node",

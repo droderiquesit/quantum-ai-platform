@@ -135,6 +135,19 @@ index fb69e08..e490840 100644
  }
  
  output "build_pool" {
+diff --git a/infrastructure/terraform/ledger_exports.tf b/infrastructure/terraform/ledger_exports.tf
+index 0000000..0000000 100644
+--- a/infrastructure/terraform/ledger_exports.tf
++++ b/infrastructure/terraform/ledger_exports.tf
+@@ -24,7 +24,7 @@ resource "google_kms_crypto_key" "ledger_exports" {
+ 
+   version_template {
+     algorithm        = "GOOGLE_SYMMETRIC_ENCRYPTION"
+-    protection_level = var.kms_protection_level
++    protection_level = var.cmek_protection_level
+   }
+ 
+   # Destroying this key would make every export unreadable, which is a way of
 diff --git a/infrastructure/terraform/main.tf b/infrastructure/terraform/main.tf
 index 0bd34c9..8676d1f 100644
 --- a/infrastructure/terraform/main.tf

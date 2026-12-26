@@ -1579,6 +1579,15 @@ const NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "Unset be
      process rather than reading as off. Set all three in the same change \
      that flips `enable_spanner`, and delete these entries with it.";
 
+/// The deep brain's signed reflex release packs (R12-REASON-7203).
+const NO_SIGNED_REFLEX_PACKAGE_IS_PUBLISHED_YET: &str = "The deep brain reads \
+     signed reflex release packs from `QIP_DEEPBRAIN_REFLEX_PACKAGES_DIR` when it is \
+     set, and ADR 0110's key ring and release-package publish workflow that would \
+     write the first pack are not applied yet. Unset, the deep brain starts with no \
+     published pack and refuses a held or malformed pack by name; there is no draft \
+     directory to point at. The entry ends when the owner applies the signing keys and \
+     the first reviewed pack is committed and published.";
+
 const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
     (
         "qip-deepbrain",
@@ -1594,6 +1603,16 @@ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
         "qip-deepbrain",
         "QIP_MANIFEST_SPANNER_PROJECT",
         NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
+    ),
+    (
+        "qip-deepbrain",
+        "QIP_DEEPBRAIN_REFLEX_PACKAGES_DIR",
+        NO_SIGNED_REFLEX_PACKAGE_IS_PUBLISHED_YET,
+    ),
+    (
+        "qip-deepbrain",
+        "QIP_TRUST_BUNDLE_PATH",
+        NO_KMS_KEY_OR_TRUST_BUNDLE_IS_APPLIED_YET,
     ),
     (
         "qip-edge-node",

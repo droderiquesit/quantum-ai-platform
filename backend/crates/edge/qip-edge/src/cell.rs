@@ -2226,11 +2226,12 @@ pub struct Cell {
     /// otherwise, so the hot path copies nothing unless a capture asked.
     /// One frame at most, taken before the call returns: bounded.
     normalized_capture: Option<Vec<MarketMessage>>,
-    /// The largest lead, per venue, its last batch stamped ahead of this
-    /// cell's clock (zero when it stamped none ahead). A venue is skewed
-    /// while its entry exceeds [`CellConfig::max_clock_skew`]; one with no
-    /// entry has never been measured, which the clock row reads as unknown
-    /// and not as healthy.
+    /// The largest signed lead, per venue, its last batch stamped: venue time
+    /// minus the cell's receive instant (positive when the venue clock runs
+    /// ahead, negative when it trails, so the cell's own clock runs ahead).
+    /// A venue is skewed while the magnitude of its entry exceeds
+    /// [`CellConfig::max_clock_skew`]; one with no entry has never been
+    /// measured, which the clock row reads as unknown and not as healthy.
     clock_lead: BTreeMap<VenueId, Duration>,
     /// The venues currently journaled as silent, the instant each was last
     /// heard, and the journal sequence of the `FeedSilent` entry — so the
@@ -5273,10 +5274,16 @@ impl Cell {
         else {
             return;
         };
-        let lead = lead.max(Duration::ZERO);
+        // The signed lead is recorded, not clamped at zero (R12-RISK-4101,
+        // the 2026-10-31 ruling): a venue stamp trailing the cell's receive
+        // instant proves the cell's clock runs ahead, and clamping it would
+        // read that as latency rather than a clock fault.
         let limit = self.config.max_clock_skew;
-        let was_skewed = self.clock_lead.get(venue).is_some_and(|held| *held > limit);
-        let skewed = lead > limit;
+        let was_skewed = self
+            .clock_lead
+            .get(venue)
+            .is_some_and(|held| held.abs() > limit);
+        let skewed = lead.abs() > limit;
         self.clock_lead.insert(venue.clone(), lead);
         if skewed != was_skewed {
             self.journal.record(
@@ -5292,9 +5299,10 @@ impl Cell {
     }
 
     /// The [`Capability::Clock`] row as this cell measures it: fresh while
-    /// every measured venue is within [`CellConfig::max_clock_skew`], stale
-    /// while some are not, unavailable while all are, and `None` before any
-    /// venue has been measured.
+    /// every measured venue is within [`CellConfig::max_clock_skew`] in either
+    /// direction, stale while some are not, unavailable while all are
+    /// (including a cell clock running ahead of every venue it measures), and
+    /// `None` before any venue has been measured.
     ///
     /// One function for [`Self::narrowing`] and [`Self::clock_uncertainty`]
     /// so the row the pass sizes against and the row a captured event's
@@ -5356,14 +5364,14 @@ impl Cell {
             )));
         }
         if let Some(measured) = self.clock_lead.get(venue) {
-            return Ok(lead.max(*measured));
+            return Ok(lead.max(measured.abs()));
         }
         match self.clock_row() {
             Some(Freshness::Stale | Freshness::Unavailable) => {
                 let widest = self
                     .clock_lead
                     .values()
-                    .copied()
+                    .map(|lead| lead.abs())
                     .max()
                     .unwrap_or(Duration::ZERO);
                 Ok(lead.max(widest))
@@ -5372,12 +5380,13 @@ impl Cell {
         }
     }
 
-    /// Whether any venue's last batch stamped messages ahead of this cell's
-    /// clock by more than the bound.
+    /// Whether any venue's last batch stamped messages more than the bound
+    /// away from this cell's clock, either ahead of it or behind it (behind
+    /// means the cell's own clock runs ahead).
     fn clock_skewed(&self, venue: &VenueId) -> bool {
         self.clock_lead
             .get(venue)
-            .is_some_and(|lead| *lead > self.config.max_clock_skew)
+            .is_some_and(|lead| lead.abs() > self.config.max_clock_skew)
     }
 
     /// Why no new order may go to `venue` right now, if its feed is silent
@@ -5396,15 +5405,21 @@ impl Cell {
                 .get(venue)
                 .copied()
                 .unwrap_or(Duration::ZERO);
+            let relation = if lead.as_nanos() < 0 {
+                "behind"
+            } else {
+                "ahead of"
+            };
             return Some((
                 GATE_CLOCK_SKEW,
                 format!(
-                    "the feed for {} stamped messages {} ms ahead of this cell's clock, past \
+                    "the feed for {} stamped messages {} ms {} this cell's clock, past \
                      the {} ms tolerated; one of the two clocks is wrong and nothing is sent \
                      against a price that cannot be placed in time until a batch shows the \
-                     venue's time at or behind the cell's",
+                     venue's time within the tolerance of the cell's",
                     venue.as_str(),
-                    lead.as_millis(),
+                    lead.abs().as_millis(),
+                    relation,
                     self.config.max_clock_skew.as_millis()
                 ),
             ));

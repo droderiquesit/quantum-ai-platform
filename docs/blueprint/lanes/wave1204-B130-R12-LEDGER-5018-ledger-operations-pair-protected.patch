@@ -2,28 +2,25 @@ diff --git a/backend/crates/tests/qip-acceptance/tests/ledger_arms.rs b/backend/
 index 39a1a89..04edd41 100644
 --- a/backend/crates/tests/qip-acceptance/tests/ledger_arms.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/ledger_arms.rs
-@@ -51,12 +51,20 @@ const UNARMED: [(&str, &str); 3] = [
- /// Arms a patch adds. Unarmed on the committed configuration by decision
- /// 33.442 and 33.438: a person provisions the bucket and key, or the listener's
- /// port is chosen, before anything sets them.
--const UNARMED_AFTER_PATCHES: [(&str, &str); 3] = [
-+const UNARMED_AFTER_PATCHES: [(&str, &str); 4] = [
-     (
-         "QIP_LEDGER_EXPORT_BUCKET",
-         "decision 33.442: the signed export loop (R12-LEDGER-8141) stays unarmed until a person \
-          provisions its locked bucket and signing key; nothing here writes either",
-     ),
+@@ -53,8 +53,16 @@
+ /// export interval is optional, with a default no deployment has reason to
+ /// change (R12-LEDGER-8141: the module now writes the export bucket and
+ /// key-file path, so those two are read-after-patch below instead).
+-const UNARMED_AFTER_PATCHES: [(&str, &str); 1] = [(
+-    "QIP_LEDGER_EXPORT_INTERVAL_SECS",
++const UNARMED_AFTER_PATCHES: [(&str, &str); 2] = [
 +    (
 +        "QIP_LEDGER_EXPORT_KEY",
 +        "the direct form of the export signing key, which the binary refuses to read: a key in the \
 +         environment is in /proc/<pid>/environ and every crash dump, so it arrives only as \
-+         QIP_LEDGER_EXPORT_KEY_FILE, which a person provisions (decision 33.442). Added with the \
-+         operations-pair patch because the chain it follows left this constant unexplained, and a \
-+         landed release would have failed this test on it",
++         QIP_LEDGER_EXPORT_KEY_FILE, which the module now names as the fetched file. Listed here \
++         because a landed release would otherwise find the direct constant unexplained",
 +    ),
-     (
-         "QIP_LEDGER_EXPORT_KEY_FILE",
-         "decision 33.442: the export signing key is a secret a person provisions; the module writes no \
++    (
++        "QIP_LEDGER_EXPORT_INTERVAL_SECS",
+     "optional: the signed export loop's interval (R12-LEDGER-8141) has a default of one hour \
+      that no deployment has reason to change; unarmed in the sense that nothing sets it, \
+      harmless in effect",
 diff --git a/backend/crates/tests/qip-acceptance/tests/ledger_start.rs b/backend/crates/tests/qip-acceptance/tests/ledger_start.rs
 index 659effb..4f2cfde 100644
 --- a/backend/crates/tests/qip-acceptance/tests/ledger_start.rs

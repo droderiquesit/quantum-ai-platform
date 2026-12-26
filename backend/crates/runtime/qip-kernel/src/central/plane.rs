@@ -62,6 +62,17 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
+/// What `CentralPlane::issue_narrowed` would issue for a grant, without
+/// issuing it (R12-CAPITAL-1098, decision 33.392). Carries the cell, the
+/// venue and the narrowed gross limit so the platform can run its funding
+/// pre-flight before the plane signs and stores an envelope.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GrantPreview {
+    pub cell: String,
+    pub venue: qip_contracts::venue::VenueId,
+    pub gross_limit: Decimal,
+}
+
 /// What the last allocation granted (R12-CAPITAL-3020).
 #[derive(Clone, Debug, PartialEq)]
 pub struct GrantsRecord {
@@ -2843,17 +2854,24 @@ impl CentralPlane {
     /// are fractions of the gross. Refuses a narrowing outside `(0, 1]`: a
     /// factor above one would widen a grant past what the allocator sized, and
     /// one of zero is a grant of nothing, which is a refusal and should say so.
-    #[allow(clippy::too_many_arguments)]
-    pub fn issue_narrowed(
-        &mut self,
+    /// The terms a grant for `strategy` would be signed on at `drawdown`
+    /// under `narrowing`, before any envelope is built (R12-CAPITAL-1098,
+    /// decision 33.392).
+    ///
+    /// Runs the same refusals `issue_narrowed` runs before signing — a
+    /// narrowing outside `(0, 1]`, a rung that holds no capital, a missing
+    /// proposal, an allocator that sizes nothing, a dark region, a narrowed
+    /// gross that is not positive — so the funding pre-flight can refuse
+    /// with the same facts and issue no envelope. Kept in one function with
+    /// `issue_narrowed` so the two cannot disagree about what would be
+    /// issued.
+    fn narrowed_grant_terms(
+        &self,
         strategy: &StrategyId,
-        requested_by: &str,
-        approval: &Approval,
-        credentials: &[OperatorCredential],
         drawdown: f64,
         narrowing: Decimal,
         now: Timestamp,
-    ) -> Result<IssuedCapital> {
+    ) -> Result<(Allocation, EnvelopeTerms)> {
         if !narrowing.is_positive() || narrowing > Decimal::ONE {
             return Err(Error::invalid(format!(
                 "a grant narrowing of {narrowing} is outside (0, 1); the confidence governor may \
@@ -2915,6 +2933,42 @@ impl CentralPlane {
                     allocation.notional
                 ))
             })?;
+        Ok((allocation, terms))
+    }
+
+    /// What `issue_narrowed` would issue for `strategy` at `drawdown` under
+    /// `narrowing`, without building, signing or storing an envelope
+    /// (R12-CAPITAL-1098, decision 33.392). The caller runs the funding
+    /// pre-flight against this before the plane issues anything, so a grant
+    /// refused for want of funding leaves no envelope in force.
+    pub fn preview_grant(
+        &self,
+        strategy: &StrategyId,
+        drawdown: f64,
+        narrowing: Decimal,
+        now: Timestamp,
+    ) -> Result<GrantPreview> {
+        let (allocation, terms) = self.narrowed_grant_terms(strategy, drawdown, narrowing, now)?;
+        Ok(GrantPreview {
+            cell: allocation.cell.clone(),
+            venue: allocation.venue.clone(),
+            gross_limit: terms.gross_limit,
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn issue_narrowed(
+        &mut self,
+        strategy: &StrategyId,
+        requested_by: &str,
+        approval: &Approval,
+        credentials: &[OperatorCredential],
+        drawdown: f64,
+        narrowing: Decimal,
+        now: Timestamp,
+    ) -> Result<IssuedCapital> {
+        let (allocation, mut terms) =
+            self.narrowed_grant_terms(strategy, drawdown, narrowing, now)?;
         if let Some(authority) = &self.authority {
             terms = terms.with_authority(authority.clone());
         }
