@@ -1044,6 +1044,11 @@ impl EvolutionEngine {
             window.summary.id.clone(),
             qip_kernel::decision_record::code_version(),
         );
+        // R12-TICK-1051: the source the window was read under is the round's
+        // entitlement, admitted or generated. It is derived from the
+        // campaign's own reference, never from a separate declaration.
+        self.learning
+            .note_entitlement(window.summary.source_id.clone());
         let mut round = self
             .learning
             .learn_window(&subject, &window.bars, &regime, now)?;

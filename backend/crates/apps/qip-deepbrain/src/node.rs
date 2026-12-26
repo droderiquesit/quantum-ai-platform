@@ -1706,6 +1706,103 @@ mod tests {
         );
     }
 
+    /// WORLD-9025: a node whose strategic service is running, then reports
+    /// halted on its next pass, stops the service. The healthy pass is the
+    /// premise that the service was up and answering strategic questions;
+    /// the halted pass must take it down and leave the questions in the
+    /// backlog. This is the running-to-stopped half the single-pass halted
+    /// test does not show.
+    ///
+    /// Mutation: delete the `gate_strategic_service` call in `run_with` —
+    /// the halted pass leaves `strategic_available` true and issues strategic
+    /// forecasts.
+    #[test]
+    fn a_running_strategic_service_stops_when_the_node_is_halted_in_its_loop() {
+        use qip_world_model::lattice::LatticeHorizon;
+
+        let manual = Arc::new(ManualClock::new(start()));
+        let clock: Arc<dyn Clock> = manual.clone();
+        let config = DeepBrainConfig {
+            max_cycles: Some(1),
+            ..brisk()
+        };
+        let status = shared(&config);
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut platform = platform_with_history(clock.clone());
+
+        let healthy = run(
+            &mut platform,
+            &archive(),
+            &config,
+            &status,
+            &stop,
+            &clock,
+            0,
+            None,
+            |_| {},
+        )
+        .expect("the loop runs");
+        assert_eq!(healthy.cycles, 1);
+        assert!(
+            platform.lattice().strategic_available(),
+            "premise: a ready node runs the strategic service"
+        );
+        let review = last_lattice_review(&platform);
+        assert!(
+            review
+                .issued
+                .iter()
+                .any(|f| LatticeHorizon::of(f.horizon).is_strategic()),
+            "premise: the running service issued a strategic forecast: {review:?}"
+        );
+
+        status
+            .lock()
+            .expect("a fresh lock")
+            .cycle_finished(&CycleRecord {
+                started_at: clock.now(),
+                finished_at: clock.now(),
+                elapsed: Duration::ZERO,
+                traversed_every_stage: true,
+                problems: Vec::new(),
+                archived: 0,
+                halted: true,
+            });
+        // Past both strategic horizons, so the rows are due again and the
+        // stopped service has questions to hold (the first pass already
+        // answered the current slots).
+        manual.set(clock.now().saturating_add(Duration::from_days(366)));
+        let halted = run(
+            &mut platform,
+            &archive(),
+            &config,
+            &status,
+            &stop,
+            &clock,
+            0,
+            None,
+            |_| {},
+        )
+        .expect("the loop runs");
+        assert_eq!(halted.cycles, 1);
+        assert!(
+            !platform.lattice().strategic_available(),
+            "a halted node left the running strategic service up"
+        );
+        let review = last_lattice_review(&platform);
+        assert!(
+            review.backlog > 0,
+            "the halted node did not hold its strategic questions: {review:?}"
+        );
+        assert!(
+            review
+                .issued
+                .iter()
+                .all(|f| !LatticeHorizon::of(f.horizon).is_strategic()),
+            "the halted node issued a strategic forecast after stopping the service"
+        );
+    }
+
     /// What one cycle of the cognition test produced, in the terms ADR 0214
     /// names.
     #[derive(Debug, Clone, PartialEq)]

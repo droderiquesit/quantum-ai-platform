@@ -28,6 +28,7 @@ use qip_kernel::bus_bridge::SensePath;
 use qip_kernel::{CycleReport, Platform};
 use qip_observability::golden::{GoldenSignals, Outcome};
 use qip_storage::ChainArchive;
+use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -43,8 +44,45 @@ use crate::status::{CycleRecord, NodeStatus};
 /// backlog of them. Without this the lattice's default, "strategic service
 /// available", had the fast brain forecasting rows that are not its own and,
 /// were the flag ever lowered, reporting an outage of a service it never runs.
-pub fn assemble_lattice(platform: &mut Platform) {
+///
+/// The proof token: the function consumes the `Platform` and returns it only
+/// inside [`LatticeAssembled`], which `main` must hold to go on running. An
+/// early return, an early `?`, an uncalled nested function or an `if` wrapper
+/// therefore leaves `main` without a platform to use; the binding cannot be
+/// satisfied by source text that merely mentions the call.
+pub fn assemble_lattice(mut platform: Platform) -> LatticeAssembled {
     platform.lattice_mut().decline_strategic_rows();
+    LatticeAssembled { platform }
+}
+
+/// The platform after the fast brain declined the strategic rows. Holds the
+/// only copy of the platform its constructor received, so code that wants the
+/// platform must hold this value; [`Self::into_inner`] releases it explicitly.
+#[derive(Debug)]
+#[must_use = "the returned platform is the one with the strategic rows declined"]
+pub struct LatticeAssembled {
+    platform: Platform,
+}
+
+impl LatticeAssembled {
+    /// The platform the fast brain runs, with the strategic rows declined.
+    pub fn into_inner(self) -> Platform {
+        self.platform
+    }
+}
+
+impl Deref for LatticeAssembled {
+    type Target = Platform;
+
+    fn deref(&self) -> &Platform {
+        &self.platform
+    }
+}
+
+impl DerefMut for LatticeAssembled {
+    fn deref_mut(&mut self) -> &mut Platform {
+        &mut self.platform
+    }
 }
 
 /// Why the loop ended.

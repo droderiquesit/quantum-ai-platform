@@ -46,7 +46,7 @@ use qip_contracts::opportunity_token::{
     UnwindPolicy,
 };
 use qip_contracts::policy::Dispositions;
-use qip_contracts::regional_episode::{EpisodeKind, RegionalEpisode};
+use qip_contracts::regional_episode::{EpisodeKind, EpisodeLineage, RegionalEpisode};
 use qip_contracts::signal::{Signal, SignalKind, StrategyId};
 use qip_contracts::venue::{Origin, VenueClass, VenueId, VenueStatus};
 use qip_contracts::wire::RefusedLeg;
@@ -6117,15 +6117,30 @@ impl Cell {
         occurred_at: Option<Timestamp>,
         now: Timestamp,
     ) {
-        let mut episode = RegionalEpisode::new(
+        // `CellConfig::validate` refuses a blank cell id or region, and every
+        // detail constructed in this crate is non-blank. A refusal from the
+        // shared contract therefore means a call site produced an invalid
+        // episode; it is dropped rather than stored unvalidated.
+        let Ok(mut episode) = RegionalEpisode::new(
             self.config.cell_id.clone(),
             self.config.region.clone(),
             kind,
             now,
             detail,
-        );
+        ) else {
+            return;
+        };
         if let Some(at) = occurred_at {
             episode = episode.with_occurred_at(at);
+        }
+        // The cell journal's position when the episode is recorded: the last
+        // entry on the chain, or none if the chain is still empty. This is
+        // the lineage the episode carries to the centre (R12-EXPAND-6038).
+        if let Some(entry) = self.journal.entries().last() {
+            episode = episode.with_lineage(EpisodeLineage {
+                journal_sequence: entry.sequence,
+                journal_digest: entry.digest.clone(),
+            });
         }
         self.episodes.push(episode);
         if self.episodes.len() > MAX_RETAINED_EPISODES {

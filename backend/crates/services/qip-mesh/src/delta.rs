@@ -272,6 +272,13 @@ pub fn decode_cell_delta(frame: &AnyEvent) -> Result<DecodedCellDelta> {
             "the delta names no cell, so there is nothing to file its standing under",
         ));
     }
+    // R12-EXPAND-6038: every episode on the wire is validated (its own
+    // deserialisation already refused blank fields) and must name the cell
+    // that sent the delta. A delta carrying another cell's episode is refused
+    // whole, not trimmed.
+    for episode in &wire.episodes {
+        episode.validate_for_cell(&wire.cell)?;
+    }
     Ok(DecodedCellDelta {
         standing: CellStanding {
             cell: wire.cell,
@@ -570,7 +577,56 @@ mod tests {
         assert_eq!(decoded.interval.episodes.len(), 1);
         assert_eq!(decoded.interval.episodes[0].cell, "london-1");
         assert_eq!(decoded.interval.episodes[0].kind.as_str(), "failure");
+        assert!(decoded.interval.episodes[0].lineage.is_none());
         assert_eq!(decoded.interval.episodes_omitted, 3);
+        Ok(())
+    }
+
+    /// R12-EXPAND-6038: an episode on the wire decodes with its journal
+    /// lineage, blank fields are refused by validation, and an episode that
+    /// names a cell other than the delta's sender is refused whole.
+    ///
+    /// Mutations: remove the `validate_for_cell` loop in `decode_cell_delta`
+    /// — the wrong-cell decode succeeds and the `expect_err` fails; remove
+    /// validation from `RegionalEpisode`'s wire decode — the blank-detail
+    /// payload decodes instead of failing.
+    #[test]
+    fn an_episode_on_the_wire_is_validated_must_name_the_sender_and_carries_lineage() -> Result<()>
+    {
+        let episode = |cell: &str, detail: &str| {
+            serde_json::json!({
+                "cell": cell,
+                "region": "europe-west2",
+                "kind": "latency_spike",
+                "recorded_at": 1_700_000_000_000_000_000_i64,
+                "occurred_at": null,
+                "detail": detail,
+                "lineage": {"journal_sequence": 12, "journal_digest": "abc123"}
+            })
+        };
+        let mut payload = wire_payload();
+        payload["episodes"] = serde_json::json!([episode("london-1", "XLON: 140ms")]);
+        let decoded = decode_cell_delta(&frame_with(payload.clone())?)?;
+        let lineage = decoded.interval.episodes[0]
+            .lineage
+            .as_ref()
+            .expect("the lineage survived the wire");
+        assert_eq!(lineage.journal_sequence, 12);
+        assert_eq!(lineage.journal_digest, "abc123");
+
+        payload["episodes"] = serde_json::json!([episode("tokyo-2", "XLON: 140ms")]);
+        let error = decode_cell_delta(&frame_with(payload.clone())?)
+            .expect_err("an episode naming another cell was accepted");
+        assert!(error.message().contains("tokyo-2"), "{}", error.message());
+
+        payload["episodes"] = serde_json::json!([episode("london-1", "   ")]);
+        // The wire decode itself refuses the blank detail, so the refusal can
+        // come from `frame_with` before `decode_cell_delta` is reached.
+        let refused = match frame_with(payload) {
+            Ok(frame) => decode_cell_delta(&frame).is_err(),
+            Err(_) => true,
+        };
+        assert!(refused, "a blank-detail episode decoded");
         Ok(())
     }
 

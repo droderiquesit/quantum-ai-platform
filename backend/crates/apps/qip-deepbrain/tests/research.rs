@@ -480,21 +480,159 @@ fn a_level_shift_in_iteration_time_opens_one_incident_and_the_runbook_sheds_rese
     assert!(sources.contains(&qip_observability::aiops::TimelineSource::DataAnomaly));
 }
 
+/// A platform that knows `AAA`, has filled one buy of it, and has scored
+/// that fill against the twin, on a clock the test holds. The fill is read by
+/// `Operations::observe` itself; the test never calls `observe_fills`.
+fn platform_with_a_scored_fill() -> Platform {
+    use qip_execution_engine::order::Side;
+    use qip_financial::asset_class::{InstrumentType, Sector};
+    use qip_financial::costs::LiquidityProfile;
+    use qip_financial::object::FinancialObject;
+    use qip_financial::quality::Provenance;
+    let mut universe = Universe::new();
+    universe
+        .insert(
+            FinancialObject::builder(
+                ObjectId::from_string("obj-AAA".to_string()),
+                "AAA",
+                InstrumentType::CommonStock,
+                LiquidityProfile::listed(Decimal::from_int(5_000_000), 3.0),
+            )
+            .venue("XNYS")
+            .sector(Sector::InformationTechnology)
+            .price(Decimal::from_int(100))
+            .provenance(Provenance::synthetic("test", start()))
+            .build(start())
+            .unwrap_or_else(|e| panic!("a valid object: {e}")),
+        )
+        .unwrap_or_else(|e| panic!("insertable: {e}"));
+    let config = PlatformConfig::default();
+    let (context, _clock) = Context::deterministic(start(), config.seed);
+    let mut platform = Platform::new(
+        config,
+        context,
+        Telemetry::silent(),
+        universe,
+        LimitSet::conservative_default(),
+    )
+    .unwrap_or_else(|e| panic!("the platform assembles: {e}"));
+    for _ in 0..3 {
+        platform.run_cycle(start());
+    }
+    let mut tape = Vec::new();
+    let price = |v: f64| Decimal::from_f64(v).unwrap_or_else(|| panic!("a price"));
+    for i in 0..90i64 {
+        let wiggle = if i % 2 == 0 { 0.3 } else { -0.3 };
+        tape.push(SensedRecord::Bar(Box::new(Bar {
+            object_id: ObjectId::from_string("obj-AAA".to_string()),
+            venue: "XNYS".to_string(),
+            interval: Interval::Day,
+            open_time: start().saturating_sub(Duration::from_days(90 - i)),
+            open: price(100.0 + wiggle),
+            high: price((100.0 + wiggle) * 1.001),
+            low: price((100.0 + wiggle) * 0.999),
+            close: price(100.0 + wiggle),
+            volume: Decimal::from_int(1_000_000),
+            trade_count: 5_000,
+            vwap: Some(price(100.0 + wiggle)),
+            quality: DataQuality::default(),
+        })));
+    }
+    for day in 1..=5i64 {
+        tape.push(SensedRecord::Bar(Box::new(Bar {
+            object_id: ObjectId::from_string("obj-AAA".to_string()),
+            venue: "XNYS".to_string(),
+            interval: Interval::Day,
+            open_time: start().saturating_add(Duration::from_days(day)),
+            open: price(130.0),
+            high: price(130.0 * 1.001),
+            low: price(130.0 * 0.999),
+            close: price(130.0),
+            volume: Decimal::from_int(1_000_000),
+            trade_count: 5_000,
+            vwap: Some(price(130.0)),
+            quality: DataQuality::default(),
+        })));
+    }
+    platform.observe(tape);
+    let order = platform.order_from(
+        ObjectId::from_string("obj-AAA".to_string()),
+        Side::Buy,
+        Decimal::from_int(10),
+        Decimal::from_int(100),
+        "prop-filled",
+        vec!["hyp-prop-filled".to_string()],
+        start(),
+    );
+    platform
+        .submit_order(order, start())
+        .unwrap_or_else(|e| panic!("the order is accepted: {e}"));
+    for day in 2..=4i64 {
+        let _ = platform.run_cycle(start().saturating_add(Duration::from_days(day)));
+        if platform
+            .fill_scores()
+            .iter()
+            .any(|fill| fill.trade_error_bps.is_some())
+        {
+            break;
+        }
+    }
+    platform
+}
+
+/// All five signal classes reach the shared deployment entity through
+/// `Operations::observe` itself, including trading behaviour read from the
+/// platform's scored fill; no signal is fed by hand.
+///
+/// Mutation: delete `self.observe_fills(&fresh, at)?` in `Operations::observe`
+/// — trading behaviour is missing and the five-class assertion fails.
 #[test]
 fn signals_of_all_five_classes_attach_to_the_shared_deployment_entity() {
-    let platform = platform();
+    let platform = platform_with_a_scored_fill();
+    let scored: Vec<&str> = platform
+        .fill_scores()
+        .iter()
+        .filter(|fill| fill.trade_error_bps.is_some())
+        .map(|fill| fill.venue.as_str())
+        .collect();
+    assert!(
+        !scored.is_empty(),
+        "premise: the platform holds a fill scored against the twin: {:?}",
+        platform.fill_scores()
+    );
     let mut ops = Operations::new(start()).unwrap_or_else(|e| panic!("{e}"));
-    let drifted = vec!["model-1".to_string()];
-    ops.observe(&platform, &facts(start(), 10.0, &drifted))
-        .unwrap_or_else(|e| panic!("{e}"));
-    ops.observe_fills(&[("XNYS".to_string(), 40.0, start())], start())
-        .unwrap_or_else(|e| panic!("{e}"));
     let deployment = EntityKey::new("deployment", "qip-deepbrain");
+    assert!(
+        ops.graph().classes_for(&deployment).is_empty(),
+        "premise: no signal of any class before the observation"
+    );
+    let drifted = vec!["model-1".to_string()];
+    ops.observe(
+        &platform,
+        &facts(
+            start().saturating_add(Duration::from_days(5)),
+            10.0,
+            &drifted,
+        ),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
     let classes = ops.graph().classes_for(&deployment);
     assert_eq!(classes.len(), 5, "{classes:?}");
+    for class in [
+        SignalClass::Infrastructure,
+        SignalClass::Application,
+        SignalClass::DataQuality,
+        SignalClass::ModelHealth,
+        SignalClass::TradingBehaviour,
+    ] {
+        assert!(
+            classes.contains(&class),
+            "the deployment is missing {class:?}: {classes:?}"
+        );
+    }
     assert!(
         ops.graph()
-            .classes_for(&EntityKey::new("venue", "XNYS"))
+            .classes_for(&EntityKey::new("venue", scored[0]))
             .contains(&SignalClass::TradingBehaviour)
     );
 }

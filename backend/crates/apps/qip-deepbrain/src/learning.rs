@@ -1081,6 +1081,11 @@ pub struct LearningDesk {
     /// The campaign and build the next fit is attributed to
     /// (R12-EXPAND-6076), set by the engine before each round.
     provenance: Option<(String, String)>,
+    /// The entitlement the next round's bars were read under (R12-TICK-1051):
+    /// the admission source or the generated synthetic source, set by the
+    /// engine from the round's campaign before `learn_window`. A round with
+    /// none fits nothing.
+    round_entitlement: Option<String>,
     /// Whether [`Self::promote_candidate`] refuses a card with no campaign
     /// or code version. The engine, which always supplies both, sets it; a
     /// desk driven alone in a test does not.
@@ -1177,6 +1182,7 @@ impl LearningDesk {
             displaced_artifacts: BTreeMap::new(),
             reference: BTreeMap::new(),
             provenance: None,
+            round_entitlement: None,
             require_provenance: false,
             stream_reference: BTreeMap::new(),
             classes: Scoreboard::models(),
@@ -1263,6 +1269,14 @@ impl LearningDesk {
         code_version: impl Into<String>,
     ) {
         self.provenance = Some((campaign_id.into(), code_version.into()));
+    }
+
+    /// Name the entitlement the next round's bars were read under: the
+    /// admission's source or the generated synthetic source (R12-TICK-1051).
+    /// The round records it on every row and on its cards; a round with none
+    /// fits nothing.
+    pub fn note_entitlement(&mut self, entitlement: impl Into<String>) {
+        self.round_entitlement = Some(entitlement.into());
     }
 
     /// The model-class board: how often each teacher class cleared the skill
@@ -2574,6 +2588,20 @@ impl LearningDesk {
                  learn which class works in no regime at all — pass `Platform::regime_context`",
             ));
         }
+        // R12-TICK-1051: a round with no entitlement fits nothing. Every row
+        // must name the admission source or generated synthetic source it was
+        // read under before anything is fitted or registered.
+        let entitlement = self
+            .round_entitlement
+            .clone()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| {
+                Error::denied(
+                    "a learning round with no entitlement fits nothing; name the admission \
+                     source or the generated synthetic source before the fit",
+                )
+            })?;
         self.stats.rounds += 1;
         let columns = feature_columns(bars);
         // The newest feature row stands for the inputs the standing models
@@ -2675,7 +2703,7 @@ impl LearningDesk {
         }
 
         let (registration, distillation, distillation_refusal, class_choice) =
-            match self.fit(subject, bars, &columns, regime, now) {
+            match self.fit(subject, bars, &columns, regime, now, &entitlement) {
                 Ok((registration, distillation, distillation_refusal, choice)) => {
                     if registration.passed {
                         self.stats.registered += 1;
@@ -2875,6 +2903,7 @@ impl LearningDesk {
         columns: &BTreeMap<String, Vec<f64>>,
         regime: &str,
         now: Timestamp,
+        entitlement: &str,
     ) -> Result<(
         ModelRegistration,
         Option<Distillation>,
@@ -3004,7 +3033,7 @@ impl LearningDesk {
         require_calibrated_baseline(&self.registry, &baseline_registration.reference)?;
         // Every card this round registers names the source window and the
         // code its features came from (MODEL-029).
-        let lineage = FeatureLineage::of(bars, now)?.audited(audited_rows);
+        let lineage = FeatureLineage::of(bars, now, &entitlement)?.audited(audited_rows);
         let provenance = self.provenance.clone();
         if self
             .registry
@@ -3898,14 +3927,16 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn learning_desk() -> LearningDesk {
-        LearningDesk::new(
+        let mut desk = LearningDesk::new(
             LearningConfig {
                 every_cycles: 1,
                 minimum_bars: 64,
                 ..LearningConfig::default()
             },
             7,
-        )
+        );
+        desk.note_entitlement(crate::features::SYNTHETIC_SOURCE);
+        desk
     }
 
     /// A platform serving through the in-tree provider, as the deep brain's
@@ -6795,15 +6826,118 @@ pub(crate) mod tests {
             card.parameters.get("training_venue").map(String::as_str),
             Some(venue.as_str())
         );
+        // R12-TICK-1050: every training row of the window carries its own
+        // venue, instrument and bar identity, not only the aggregate venue.
+        let lineage = crate::features::FeatureLineage::of(&bars, at(), "vendor-depth")?;
+        assert_eq!(lineage.rows.len(), bars.len());
+        assert!(
+            lineage.rows.iter().zip(&bars).all(|(row, bar)| {
+                row.venue == venue
+                    && row.venue == bar.venue
+                    && row.instrument == bar.object_id.as_str()
+                    && row.open_time == bar.open_time
+                    && row.interval == bar.interval
+            }),
+            "a training row did not carry its bar's venue, instrument and open time"
+        );
         let mut blended = bars.clone();
         blended[7].venue = format!("{venue}-other");
-        assert!(crate::features::FeatureLineage::of(&blended, at()).is_err());
+        assert!(crate::features::FeatureLineage::of(&blended, at(), "vendor-depth").is_err());
         let mut unnamed = bars.clone();
         for bar in &mut unnamed {
             bar.venue = " ".to_string();
         }
-        assert!(crate::features::FeatureLineage::of(&unnamed, at()).is_err());
-        assert!(crate::features::FeatureLineage::of(&[], at()).is_err());
+        assert!(crate::features::FeatureLineage::of(&unnamed, at(), "vendor-depth").is_err());
+        assert!(crate::features::FeatureLineage::of(&[], at(), "vendor-depth").is_err());
+        Ok(())
+    }
+
+    /// R12-TICK-1051: every replayed-bar row carries the round's entitlement
+    /// (the admission source or generated synthetic source), a round with no
+    /// entitlement fits nothing, and the card records `training_entitlement`
+    /// with `training_provenance` derived from that same field so a synthetic
+    /// entitlement reads `synthetic` and the two cannot disagree.
+    ///
+    /// Mutation: let `learn` default a missing entitlement instead of
+    /// refusing, and the bare desk fits; drop `training_entitlement` or the
+    /// derived `training_provenance` from `FeatureLineage::record_on`, and the
+    /// card assertions fail; drop the entitlement from the row lineage, and
+    /// every-row assertion fails.
+    #[test]
+    fn a_replayed_bar_fit_names_the_entitlement_it_was_read_under_on_every_row_and_on_its_card_and_a_round_with_none_fits_nothing()
+    -> Result<()> {
+        let bars = super::tests_support::learnable(400);
+        let entitlement = crate::features::SYNTHETIC_SOURCE;
+        let lineage = crate::features::FeatureLineage::of(&bars, at(), entitlement)?;
+        assert_eq!(lineage.entitlement, entitlement);
+        assert_eq!(lineage.rows.len(), bars.len());
+        assert!(
+            lineage
+                .rows
+                .iter()
+                .all(|row| row.entitlement == entitlement && row.venue == bars[0].venue),
+            "a row does not carry its venue and entitlement"
+        );
+        assert_eq!(
+            crate::features::training_provenance(entitlement),
+            "synthetic"
+        );
+        assert_eq!(
+            crate::features::training_provenance("coinbase-spot-ticker"),
+            "licensed",
+            "a non-synthetic entitlement was labelled synthetic"
+        );
+
+        let mut desk = learning_desk();
+        let reference = desk
+            .maybe_learn(&subject(), &bars, REGIME, 1, at())?
+            .and_then(|round| round.registration)
+            .ok_or_else(|| Error::not_found("a registration"))?
+            .reference;
+        let card = desk
+            .registry()
+            .get(&reference)
+            .ok_or_else(|| Error::not_found("the card"))?;
+        let recorded = card
+            .parameters
+            .get("training_entitlement")
+            .map(String::as_str);
+        assert_eq!(recorded, Some(entitlement));
+        assert_eq!(
+            card.parameters
+                .get("training_provenance")
+                .map(String::as_str),
+            Some(crate::features::training_provenance(entitlement)),
+            "the card's provenance must agree with its training entitlement"
+        );
+
+        // A round with no entitlement (or a blank one) fits nothing.
+        let fresh = || {
+            LearningDesk::new(
+                LearningConfig {
+                    every_cycles: 1,
+                    minimum_bars: 64,
+                    ..LearningConfig::default()
+                },
+                7,
+            )
+        };
+        let mut bare = fresh();
+        assert!(
+            bare.maybe_learn(&subject(), &bars, REGIME, 1, at())
+                .is_err(),
+            "a round with no entitlement fitted a model"
+        );
+        assert_eq!(bare.registry().len(), 0);
+        assert_eq!(bare.tracked(), 0);
+        let mut blank = fresh();
+        blank.note_entitlement("   ");
+        assert!(
+            blank
+                .maybe_learn(&subject(), &bars, REGIME, 1, at())
+                .is_err(),
+            "a round with a blank entitlement fitted a model"
+        );
         Ok(())
     }
 
@@ -7484,6 +7618,7 @@ pub(crate) mod tests {
             },
             7,
         );
+        desk.note_entitlement(crate::features::SYNTHETIC_SOURCE);
         let bars = super::tests_support::learnable(64);
         let round = desk
             .maybe_learn(&subject(), &bars, REGIME, 1, at())?

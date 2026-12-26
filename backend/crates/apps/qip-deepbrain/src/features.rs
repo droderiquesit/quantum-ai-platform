@@ -10,7 +10,7 @@
 
 use qip_core::Timestamp;
 use qip_core::hash::sha256_hex;
-use qip_market::bar::Bar;
+use qip_market::bar::{Bar, Interval};
 use std::collections::BTreeMap;
 
 /// The features a bar-derived model reads, in the order the dataset carries
@@ -170,6 +170,34 @@ pub fn source_digest(bars: &[Bar]) -> String {
     sha256_hex(text.as_bytes())
 }
 
+/// The generated source name of the platform's synthetic exchange, the
+/// entitlement a synthetic learning round is read under (R12-TICK-1051).
+pub const SYNTHETIC_SOURCE: &str = "synthetic-exchange";
+
+/// The training provenance a round's entitlement names: `synthetic` only for
+/// the generated synthetic source, `licensed` for a source read under an
+/// entitlement (R12-TICK-1051; decision 4, 2026-11-28).
+pub fn training_provenance(entitlement: &str) -> &'static str {
+    if entitlement == SYNTHETIC_SOURCE {
+        "synthetic"
+    } else {
+        "licensed"
+    }
+}
+
+/// One bar's place in the window a fit read (R12-TICK-1049, 1050, 1051): its
+/// venue, instrument, open time, interval and the round's entitlement. Beside
+/// [`FeatureLineage`] so every training row can be replayed and licensed, not
+/// only the aggregate window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowLineage {
+    pub venue: String,
+    pub instrument: String,
+    pub open_time: Timestamp,
+    pub interval: Interval,
+    pub entitlement: String,
+}
+
 /// Where a model's features came from: the source window, the code that
 /// computed them, and when.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -185,16 +213,24 @@ pub struct FeatureLineage {
     pub audited_rows: usize,
     /// The one venue every bar the fit read came from (R12-TICK-1050).
     pub venue: String,
+    /// The entitlement every row was read under (R12-TICK-1051).
+    pub entitlement: String,
+    /// One entry per bar in the fitted window, each carrying its venue and
+    /// the round's entitlement (R12-TICK-1051).
+    pub rows: Vec<RowLineage>,
 }
 
 impl FeatureLineage {
-    /// The lineage of a fit over `bars` at `now`, computed by this code.
+    /// The lineage of a fit over `bars` at `now`, computed by this code, under
+    /// the round's `entitlement` (R12-TICK-1051).
     ///
     /// Refused when a bar names no venue or the bars name more than one: a
     /// row of one venue's microstructure labelled with another's would be a
     /// model whose lineage a reviewer could not trust, and a fit over a
-    /// blended window has no single venue to record.
-    pub fn of(bars: &[Bar], now: Timestamp) -> qip_core::Result<Self> {
+    /// blended window has no single venue to record. `entitlement` is the
+    /// round's source (R12-TICK-1051); the learning desk refuses a round with
+    /// none before it builds a lineage.
+    pub fn of(bars: &[Bar], now: Timestamp, entitlement: &str) -> qip_core::Result<Self> {
         let venues: std::collections::BTreeSet<&str> =
             bars.iter().map(|bar| bar.venue.as_str()).collect();
         let venue = match venues.iter().next() {
@@ -206,6 +242,16 @@ impl FeatureLineage {
                 )));
             }
         };
+        let rows: Vec<RowLineage> = bars
+            .iter()
+            .map(|bar| RowLineage {
+                venue: bar.venue.clone(),
+                instrument: bar.object_id.as_str().to_string(),
+                open_time: bar.open_time,
+                interval: bar.interval,
+                entitlement: entitlement.to_string(),
+            })
+            .collect();
         Ok(Self {
             features: FEATURES.iter().map(|name| (*name).to_string()).collect(),
             code_digest: code_digest(),
@@ -220,6 +266,8 @@ impl FeatureLineage {
                 .map(|at| bars[at].close_time()),
             audited_rows: 0,
             venue,
+            entitlement: entitlement.to_string(),
+            rows,
         })
     }
 
@@ -240,6 +288,14 @@ impl FeatureLineage {
         );
         card.parameters
             .insert("training_venue".to_string(), self.venue.clone());
+        card.parameters
+            .insert("training_entitlement".to_string(), self.entitlement.clone());
+        // Derived from the same entitlement, never set separately: the two
+        // card fields cannot disagree (R12-TICK-1051; decision 4).
+        card.parameters.insert(
+            "training_provenance".to_string(),
+            training_provenance(&self.entitlement).to_string(),
+        );
         card.parameters.insert(
             "feature_computed_at".to_string(),
             self.computed_at.to_rfc3339(),

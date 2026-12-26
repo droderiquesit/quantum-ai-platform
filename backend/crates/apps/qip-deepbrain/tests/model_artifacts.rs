@@ -100,6 +100,7 @@ fn a_learning_round_writes_one_trained_artifact_named_by_the_digest_its_promotio
         },
         7,
     );
+    desk.note_entitlement(qip_deepbrain::features::SYNTHETIC_SOURCE);
     let mut platform = serving_platform();
     let store = MemoryBlobStore::new();
     assert!(

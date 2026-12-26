@@ -22,7 +22,7 @@ use qip_deepbrain::node::{self, Loops};
 use qip_deepbrain::status::NodeStatus;
 use qip_deepbrain::tick_desk::{
     ENTITLEMENTS_VARIABLE, EVERY_VARIABLE, MEASURE_CODEC_VARIABLE, OUTPUT_NAMESPACE, TickDesk,
-    TickDeskConfig, skill_gate,
+    TickDeskConfig, read_world_branches, replay_world_branches, skill_gate, world_branch_key,
 };
 use qip_financial::asset_class::{InstrumentType, Sector};
 use qip_financial::costs::LiquidityProfile;
@@ -404,6 +404,16 @@ fn a_round_replays_the_lake_trains_on_its_labels_and_ships_the_map_only_where_th
     let contracts: Vec<qip_contracts::WorldBranch> =
         serde_json::from_slice(&outputs.get(&written[0])?.expect("the file was listed"))?;
     assert_eq!(contracts.len(), round.world_branches);
+    // R12-CONTRACT-6110: the replay consumer reads the record back through
+    // the WorldBranch contract and returns the same branches keyed by the
+    // round's manifest; the desk's method is the same reader.
+    let direct = read_world_branches(outputs.as_ref(), &round.manifest)?;
+    assert_eq!(direct, contracts);
+    let replayed = replay_world_branches(outputs.as_ref())?;
+    assert_eq!(replayed.len(), 1, "one world-branch record per round");
+    assert_eq!(replayed[0].manifest, round.manifest);
+    assert_eq!(replayed[0].branches, contracts);
+    assert_eq!(desk.replay_world_branches()?, replayed);
     let tree = desk.tree().expect("the desk holds its tree");
     assert!(
         tree.branches
@@ -420,6 +430,117 @@ fn a_round_replays_the_lake_trains_on_its_labels_and_ships_the_map_only_where_th
     assert!(
         again.tree_log_score.is_some(),
         "the previous tree was scored against reality"
+    );
+    Ok(())
+}
+
+/// Mutation: drop the empty-record refusal in `read_world_branches` — an
+/// empty record is accepted as replayable; return an empty list from
+/// `replay_world_branches` — the consumer misses the written record. Each
+/// mutation fails this test.
+#[test]
+fn the_replay_consumer_reads_written_world_branch_records_and_refuses_a_missing_broken_or_empty_one()
+-> Result<()> {
+    use qip_contracts::world_model::{BranchParent, CausalEdge, WorldBranch, WorldBranchFields};
+    let branch = |id: &str| -> Result<WorldBranch> {
+        WorldBranch::new(WorldBranchFields {
+            schema_version: 1,
+            branch_id: id.to_string(),
+            parent: BranchParent::Root,
+            assumptions: vec!["core CPI above 3%".to_string()],
+            probability_bp: 3_000,
+            causal_deltas: vec![CausalEdge {
+                cause: "cpi".to_string(),
+                effect: "fed_funds_move".to_string(),
+                strength_bp: 4_000,
+            }],
+            unresolved_evidence: Vec::new(),
+        })
+    };
+    let outputs = MemoryBlobStore::new();
+    let first = vec![branch("br-first")?];
+    let second = vec![branch("br-second-a")?, branch("br-third")?];
+    // Written out of manifest order: the consumer reads every record under
+    // the prefix and refuses to lose one.
+    outputs.put(
+        &world_branch_key("tick-desk-2")?,
+        serde_json::to_vec(&second)?,
+    )?;
+    outputs.put(
+        &world_branch_key("tick-desk-1")?,
+        serde_json::to_vec(&first)?,
+    )?;
+    let records = replay_world_branches(&outputs)?;
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0].manifest, "tick-desk-1");
+    assert_eq!(records[0].branches, first);
+    assert_eq!(records[1].manifest, "tick-desk-2");
+    assert_eq!(records[1].branches, second);
+    assert_eq!(read_world_branches(&outputs, "tick-desk-1")?, first);
+
+    // A manifest the desk never wrote is refused, not read as no branches.
+    let missing = read_world_branches(&outputs, "tick-desk-absent")
+        .expect_err("a missing record must be refused");
+    assert!(
+        missing.message().contains("no world-branch record"),
+        "{}",
+        missing.message()
+    );
+
+    // A blank or path-like manifest cannot name a record, and a key under the
+    // prefix that is not <manifest>.json is refused rather than skipped.
+    for manifest in ["", "   ", "../escape", "a/b"] {
+        let err =
+            world_branch_key(manifest).expect_err("a blank or path-like manifest must be refused");
+        assert!(
+            err.message().contains("cannot name a record"),
+            "{}",
+            err.message()
+        );
+    }
+    let malformed = MemoryBlobStore::new();
+    malformed.put(
+        &format!("{OUTPUT_NAMESPACE}/world-branches/not-json"),
+        b"[]".to_vec(),
+    )?;
+    let bad_key =
+        replay_world_branches(&malformed).expect_err("a malformed record key must be refused");
+    assert!(
+        bad_key.message().contains("is not named <manifest>.json"),
+        "{}",
+        bad_key.message()
+    );
+
+    // An empty list and a record whose branch is missing a required field are
+    // refused: the consumer validates through the WorldBranch contract.
+    let broken = MemoryBlobStore::new();
+    broken.put(&world_branch_key("empty")?, b"[]".to_vec())?;
+    let empty = read_world_branches(&broken, "empty")
+        .expect_err("an empty world-branch record must be refused");
+    assert!(
+        empty.message().contains("holds no branch"),
+        "{}",
+        empty.message()
+    );
+
+    let partial = MemoryBlobStore::new();
+    partial.put(
+        &world_branch_key("partial")?,
+        serde_json::to_vec(&vec![serde_json::json!({
+            "schema_version": 1,
+            "branch_id": "br-partial",
+            "parent": "root",
+            "assumptions": ["a"],
+            "probability_bp": 3_000,
+            "causal_deltas": [{"cause":"cpi","effect":"fed","strength_bp":1}]
+        })])?,
+    )?;
+    let broken_record = replay_world_branches(&partial)
+        .expect_err("a record missing unresolved_evidence must be refused");
+    assert!(
+        broken_record.message().contains("WorldBranch"),
+        "{}",
+        broken_record.message()
     );
     Ok(())
 }

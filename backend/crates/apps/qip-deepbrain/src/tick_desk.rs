@@ -93,6 +93,98 @@ pub const OUTPUT_NAMESPACE: &str = qip_storage::classes::TICK_DESK_NAMESPACE;
 /// Bounds on what one round holds. A history beyond either is refused, not
 /// cut — a replay over a prefix of a session is a different session.
 pub const MAX_SEGMENTS: usize = 4_096;
+
+/// One round's written world-branch record, as the replay consumer reads it
+/// back (R12-CONTRACT-6110, ADR 0151 d1 and d5).
+#[derive(Clone, Debug, PartialEq)]
+pub struct WorldBranchRecord {
+    /// The round's manifest, the record's key under `world-branches/`.
+    pub manifest: String,
+    /// Every live branch the round wrote, decoded through the `WorldBranch`
+    /// contract so a missing field or broken invariant is refused.
+    pub branches: Vec<qip_contracts::WorldBranch>,
+}
+
+/// The outputs-store key one round's world branches are written under.
+/// Refuses a blank manifest or one naming a path segment, so a reader cannot
+/// be pointed outside `world-branches/`.
+pub fn world_branch_key(manifest: &str) -> Result<String> {
+    if manifest.trim().is_empty()
+        || manifest.contains('/')
+        || manifest.contains('\\')
+        || manifest == "."
+        || manifest == ".."
+    {
+        return Err(Error::invalid(format!(
+            "world-branch manifest {manifest:?} cannot name a record under \
+             {OUTPUT_NAMESPACE}/world-branches/: name the round manifest, not a path"
+        )));
+    }
+    Ok(format!("{OUTPUT_NAMESPACE}/world-branches/{manifest}.json"))
+}
+
+/// Read one round's world-branch record from `outputs` through the `WorldBranch`
+/// contract: the replay consumer of the record (ADR 0151 d1 and d5,
+/// R12-CONTRACT-6110). Refuses a missing record, a record that is not a JSON
+/// list of valid `WorldBranch` contracts, and an empty list (the desk never
+/// writes a record with no branches).
+pub fn read_world_branches(
+    outputs: &dyn BlobStore,
+    manifest: &str,
+) -> Result<Vec<qip_contracts::WorldBranch>> {
+    let key = world_branch_key(manifest)?;
+    let bytes = outputs.get(&key)?.ok_or_else(|| {
+        Error::invalid(format!(
+            "no world-branch record for manifest {manifest} at {key}; the replay consumer reads \
+             only a record the tick desk wrote"
+        ))
+    })?;
+    let branches: Vec<qip_contracts::WorldBranch> = serde_json::from_slice(&bytes).map_err(|error| {
+        Error::schema(format!(
+            "world-branch record {key} is not a list of valid WorldBranch contracts: {error}; a \
+             record missing a field or breaking an invariant cannot be replayed"
+        ))
+    })?;
+    if branches.is_empty() {
+        return Err(Error::invalid(format!(
+            "world-branch record {key} holds no branch; the desk never writes an empty record, \
+             so this is not a record replay can consume"
+        )));
+    }
+    Ok(branches)
+}
+
+/// Every world-branch record the tick desk wrote, in manifest order, read
+/// through [`read_world_branches`]: the replay consumer of the written records
+/// (R12-CONTRACT-6110). A malformed record or a key outside the record shape
+/// is refused by name rather than skipped.
+pub fn replay_world_branches(outputs: &dyn BlobStore) -> Result<Vec<WorldBranchRecord>> {
+    let prefix = format!("{OUTPUT_NAMESPACE}/world-branches/");
+    let mut keys = outputs.list(&prefix)?;
+    keys.sort();
+    let mut records = Vec::with_capacity(keys.len());
+    for key in keys {
+        let file = key.strip_prefix(&prefix).ok_or_else(|| {
+            Error::invalid(format!(
+                "world-branch listing returned {key:?} outside {prefix:?}; the replay consumer \
+                 reads only records under the world-branches prefix"
+            ))
+        })?;
+        let manifest = file.strip_suffix(".json").ok_or_else(|| {
+            Error::invalid(format!(
+                "world-branch record {key:?} is not named <manifest>.json; the replay consumer \
+                 cannot name its round"
+            ))
+        })?;
+        let branches = read_world_branches(outputs, manifest)?;
+        records.push(WorldBranchRecord {
+            manifest: manifest.to_string(),
+            branches,
+        });
+    }
+    Ok(records)
+}
+
 pub const MAX_TICKS: usize = 2_000_000;
 
 /// The distilled map's capacity and lifetime.
@@ -680,6 +772,12 @@ impl TickDesk {
         self.tree.as_ref()
     }
 
+    /// Every world-branch record this desk wrote, read back through the replay
+    /// consumer (R12-CONTRACT-6110).
+    pub fn replay_world_branches(&self) -> Result<Vec<WorldBranchRecord>> {
+        replay_world_branches(self.outputs.as_ref())
+    }
+
     /// Whether a round is due on `cycle`. The one statement of the cadence,
     /// read by every `maybe_round*` and by the run loop when it holds a due
     /// round in the research backlog instead (ADR 0214).
@@ -1197,7 +1295,7 @@ impl TickDesk {
             round.world_branches = contracts.len();
             if !contracts.is_empty() {
                 self.outputs.put(
-                    &format!("{OUTPUT_NAMESPACE}/world-branches/{}.json", round.manifest),
+                    &world_branch_key(&round.manifest)?,
                     serde_json::to_vec(&contracts)?,
                 )?;
             }

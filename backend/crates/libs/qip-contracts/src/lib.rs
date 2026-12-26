@@ -134,7 +134,7 @@ pub use policy::{
 };
 pub use quantum::{ChosenPath, DecisionRequest, RoutingDecision, SolverKind, SolverResult};
 pub use reflex_journal::{DecisionOutcome, DecisionReason, ReflexDecision, ReflexJournalSummary};
-pub use regional_episode::{EpisodeKind, RegionalEpisode};
+pub use regional_episode::{EpisodeKind, EpisodeLineage, RegionalEpisode};
 pub use risk_envelope::RiskEnvelope;
 pub use routing::{QuantumRouter, RoutingConfig};
 pub use schema::{CompatibilityPolicy, SchemaDefinition, SchemaRegistry};

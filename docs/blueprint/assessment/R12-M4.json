@@ -1144,13 +1144,16 @@
   },
   {
     "id": "R12-QUANT-4050",
-    "status": "PARTIAL",
-    "current": "Compiled task always carries a classical formulation and a QUBO only for discrete graph/combinatorial tasks; kernel and variational formulations are explicitly not claimed.",
+    "status": "COMPLETE",
+    "current": "Compiled task always carries a classical formulation and a QUBO only for discrete graph/combinatorial tasks; kernel and variational formulations are explicitly not claimed. Since 2026-12-26 a cycle test on a mandate with a holdings cap (`maximum_holdings: Some(1)`) journals a discrete `CombinatorialOptimisation` task compiled with `quantum = Some(Formulation::Qubo)` beside its classical baseline, while the continuous default compiles `quantum = None` and names only the kernel and variational forms as declined.",
     "evidence": [
       "backend/crates/services/qip-optimization-engine/src/compute.rs:84 has_qubo_form; :244 quantum = Qubo only",
-      "backend/crates/services/qip-optimization-engine/tests/compute.rs:58 a_compiled_task_always_has_a_classical_formulation_and_a_quantum_one_only_where_eligible"
+      "backend/crates/services/qip-optimization-engine/tests/compute.rs:58 a_compiled_task_always_has_a_classical_formulation_and_a_quantum_one_only_where_eligible",
+      "backend/crates/runtime/qip-kernel/tests/solver_routing.rs::a_discrete_mandate_cycle_journals_a_compiled_task_with_the_qubo_form_and_its_classical_baseline",
+      "backend/crates/services/qip-optimization-engine/src/compute.rs::TaskSpec::compile",
+      "backend/crates/services/qip-optimization-engine/src/router.rs::ComputeRouter::compile"
     ],
-    "gap": "2026-12-06 (wave 1204, lane B15, 06d569c). Remaining: A committed configuration or cycle test where the task is discrete and compiles to quantum=Some(Qubo), or an owner ruling that the empty arm counts. Waits on: owner: Mandate.maximum_holdings / ADR 0150 A3, ADR 0190 Earlier gap text, which may be stale: Kernel and variational formulations. 2026-10-24 (L4, wave580): decided by ADR 0190 under the 2026-10-24 delegation. ADR 0150's gates are confirmed, not superseded, so this row stays open, graded against the declined clause per bar part 4. It closes on a committed benefit note, a wider qubit ceiling (billed, owner), or the owner rewording the requirement.",
+    "gap": "2026-12-26 (build-queue batch; callers and tests reader lenses UPHELD COMPLETE): remaining build item closed by the cycle-test alternative. `backend/crates/runtime/qip-kernel/tests/solver_routing.rs::a_discrete_mandate_cycle_journals_a_compiled_task_with_the_qubo_form_and_its_classical_baseline` drives a real cycle on `platform_with_mandate(Some(1))`: the routed task is `CombinatorialOptimisation`, `discrete` true, the classical formulation is not quantum, `quantum == Some(Formulation::Qubo)`, and the declined forms are exactly kernel and variational. The existing `a_shipped_cycle_journals_a_compiled_task_with_a_classical_form_and_every_declined_quantum_form_named` keeps the continuous default at `quantum = None` with both declined by name, and `qip-optimization-engine/tests/compute.rs` holds the eligibility matrix. Mutations: dropping `problem.is_discrete()` from the router's TaskSpec `discrete` failed the new test; skipping the registered-family arm in `TaskSpec::compile` failed it; both restored. Kernel and variational stay declined under owner decision 14 of 2026-11-29 (reading ADR 0190 decision 3); no owner ruling remains because the cycle test path is the gap's alternative to the empty-arm ruling. The committed default mandate still sets no holdings cap (a configuration choice, not a build item). Earlier gap text, which may be stale: 2026-12-06 (wave 1204, lane B15, 06d569c). Remaining: A committed configuration or cycle test where the task is discrete and compiles to quantum=Some(Qubo), or an owner ruling that the empty arm counts. Waits on: owner: Mandate.maximum_holdings / ADR 0150 A3, ADR 0190 Earlier gap text, which may be stale: Kernel and variational formulations. 2026-10-24 (L4, wave580): decided by ADR 0190 under the 2026-10-24 delegation. ADR 0150's gates are confirmed, not superseded, so this row stays open, graded against the declined clause per bar part 4. It closes on a committed benefit note, a wider qubit ceiling (billed, owner), or the owner rewording the requirement.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -1158,10 +1161,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "",
+    "verification": "cargo test -p qip-kernel --test solver_routing a_discrete_mandate_cycle_journals_a_compiled_task_with_the_qubo_form; cargo test -p qip-optimization-engine --test compute",
     "work_item": "",
     "size": "L",
-    "notes": "Re-graded 2026-10-11 after the v12 wave-0/1 lanes, by an independent audit: PARTIAL->PARTIAL. Unchanged in substance. 2026-10-24 (L4, wave580): decision recorded in docs/adr/0190-the-quantum-benefit-gates-of-adr-0150-stand-under-the-2026-10-24-delegation-and-the-parked-research-families-stay-parked.md; no status change. 2026-12-06 (wave 1204, lane B15, 06d569c): Test built and mutation-verified (tests lens UPHELD), but callers lens REFUTED COMPLETE: on committed configuration no quantum formulation is ever generated (task always continuous), kernel/variational are NotBuilt, and the eligible-QUBO arm is empty; decision 23 covers fault guards, not a feature arm."
+    "notes": "Re-graded 2026-10-11 after the v12 wave-0/1 lanes, by an independent audit: PARTIAL->PARTIAL. Unchanged in substance. 2026-10-24 (L4, wave580): decision recorded in docs/adr/0190-the-quantum-benefit-gates-of-adr-0150-stand-under-the-2026-10-24-delegation-and-the-parked-research-families-stay-parked.md; no status change. 2026-12-06 (wave 1204, lane B15, 06d569c): Test built and mutation-verified (tests lens UPHELD), but callers lens REFUTED COMPLETE: on committed configuration no quantum formulation is ever generated (task always continuous), kernel/variational are NotBuilt, and the eligible-QUBO arm is empty; decision 23 covers fault guards, not a feature arm. 2026-12-26 (build-queue batch; callers and tests lenses UPHELD COMPLETE): added the discrete-mandate cycle test proving `quantum = Some(Qubo)` is generated on a real cycle; two mutations fired and were restored. The gap's 'owner: Mandate.maximum_holdings' wait was for the empty arm or a committed configuration; the cycle test closes the item under the gap's own alternative; status COMPLETE."
   },
   {
     "id": "R12-QUANT-4051",

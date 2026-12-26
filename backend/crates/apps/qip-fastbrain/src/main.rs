@@ -236,7 +236,7 @@ fn run() -> Result<()> {
         Some(shelf) => platform_config.with_yield_shelf(shelf),
         None => platform_config,
     };
-    let mut platform = Platform::new(
+    let platform = Platform::new(
         platform_config,
         context,
         telemetry,
@@ -244,7 +244,9 @@ fn run() -> Result<()> {
         limits,
     )?;
     // The deep brain serves the strategic rows (ADR 0714 d3, R12-WORLD-9025).
-    qip_fastbrain::node::assemble_lattice(&mut platform);
+    // The call consumes the platform and returns it inside the proof token;
+    // without the binding there is no platform for the rest of this function.
+    let mut platform = qip_fastbrain::node::assemble_lattice(platform);
 
     // The byte ceiling on the in-memory log, before the first cycle (owner
     // decision 3 of 2026-11-28, ADR 0748). On the committed `memory` store

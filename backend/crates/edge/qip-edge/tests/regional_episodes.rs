@@ -14,7 +14,7 @@
 
 use qip_contracts::capital::CapitalEnvelope;
 use qip_contracts::message::{BookSide, MarketMessage, MessageBody};
-use qip_contracts::regional_episode::{EpisodeKind, RegionalEpisode};
+use qip_contracts::regional_episode::{EpisodeKind, EpisodeLineage, RegionalEpisode};
 use qip_contracts::signal::{SignalKind, StrategyId};
 use qip_contracts::venue::{Origin, VenueId, VenueStatus};
 use qip_core::error::{Error, Result};
@@ -256,6 +256,19 @@ fn an_order_completing_past_the_threshold_records_one_latency_spike_naming_the_c
     let episodes = cell.episodes();
     assert_eq!(kinds(episodes), vec![EpisodeKind::LatencySpike]);
     assert_names_this_cell(episodes);
+    let last = cell
+        .journal()
+        .entries()
+        .last()
+        .expect("premise: sending the order journaled an entry");
+    assert_eq!(
+        episodes[0].lineage,
+        Some(EpisodeLineage {
+            journal_sequence: last.sequence,
+            journal_digest: last.digest.clone(),
+        }),
+        "the recorded episode does not carry the journal position it was recorded at"
+    );
     assert_eq!(
         episodes[0].occurred_at,
         Some(t(55)),

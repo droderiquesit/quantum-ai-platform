@@ -1543,12 +1543,20 @@ impl CentralPlane {
     /// Merge a report's episodes into the cell's store: each one the store
     /// does not already hold is appended, and the oldest leave once the
     /// store is past [`MAX_EPISODES_PER_CELL`]. Equality is the episode's
-    /// own — cell, region, kind, both instants and the detail — which is
-    /// what makes a view repeated on every delta, and a redelivered report,
-    /// idempotent here.
-    fn store_episodes(&mut self, cell: &str, reported: &[RegionalEpisode]) {
+    /// own — cell, region, kind, both instants, the detail and its lineage —
+    /// which is what makes a view repeated on every delta, and a redelivered
+    /// report, idempotent here.
+    ///
+    /// Every episode is validated and checked against the reporting cell
+    /// before any is stored (R12-EXPAND-6038): a report carrying a blank
+    /// field or an episode recorded by another cell is refused whole, and
+    /// the existing store is untouched.
+    fn store_episodes(&mut self, cell: &str, reported: &[RegionalEpisode]) -> Result<()> {
+        for episode in reported {
+            episode.validate_for_cell(cell)?;
+        }
         if reported.is_empty() {
-            return;
+            return Ok(());
         }
         let held = self.episodes.entry(cell.to_string()).or_default();
         for episode in reported {
@@ -1560,6 +1568,7 @@ impl CentralPlane {
                 held.remove(0);
             }
         }
+        Ok(())
     }
 
     pub fn last_heard(&self) -> &BTreeMap<String, LastHeard> {
@@ -3114,6 +3123,10 @@ impl CentralPlane {
                 MAX_POSITIONS_PER_DELTA
             )));
         }
+        // Episodes are validated and checked against the reporting cell
+        // before anything below is written, so a malformed report is refused
+        // whole rather than leaving positions or utilisation changed.
+        self.store_episodes(&report.cell, &report.episodes)?;
 
         // The centre heard from this cell, now, in the region it says it is
         // in — written before anything below can halt or refuse the report,
@@ -3147,8 +3160,6 @@ impl CentralPlane {
             self.utilisation
                 .insert((report.cell.clone(), strategy.clone()), utilisation.clone());
         }
-
-        self.store_episodes(&report.cell, &report.episodes);
 
         // The interval's orders and crosses reach the strategy books whether
         // or not the report reconciles: they are what the cell did, and a
@@ -4384,7 +4395,8 @@ mod tests {
             EpisodeKind::LatencySpike,
             now(),
             "order london-1-7 completed 140 ms after release".to_string(),
-        );
+        )
+        .expect("a valid episode");
         let report = || {
             CellReport::new(CELL, now())
                 .with_region("europe-west2")
@@ -4417,6 +4429,7 @@ mod tests {
                     now().saturating_add(Duration::from_secs(n as i64 + 2)),
                     format!("fill {n} slipped"),
                 )
+                .expect("a valid episode")
             })
             .collect();
         plane
@@ -4445,6 +4458,78 @@ mod tests {
             "the oldest episode survived a flood past the bound"
         );
         assert!(plane.episodes("another-cell").is_empty());
+    }
+
+    /// R12-EXPAND-6038: `CentralPlane::ingest` validates every reported
+    /// episode, refuses one that names another cell, and refuses the whole
+    /// report before writing anything when an episode is malformed.
+    ///
+    /// Mutations: remove the `validate_for_cell` call from `store_episodes`
+    /// — the wrong-cell report ingests and the first `expect_err` fails;
+    /// remove `validate()` from `validate_for_cell` — the blank-detail report
+    /// ingests and the second `expect_err` fails; move the store call after
+    /// the positions write — the retained-book assertion fails.
+    #[test]
+    fn an_episode_naming_another_cell_or_missing_fields_is_refused_without_storing_any() {
+        use qip_contracts::regional_episode::{EpisodeKind, RegionalEpisode};
+        let (mut plane, _desk, _venues) = two_venue_plane();
+        let mut autonomy = AutonomyController::new();
+        let valid = || {
+            RegionalEpisode::new(
+                CELL.to_string(),
+                "europe-west2".to_string(),
+                EpisodeKind::Anomaly,
+                now(),
+                "the venue reported a fill on an unsent order".to_string(),
+            )
+            .expect("a valid episode")
+        };
+        let mut wrong = valid();
+        wrong.cell = "other-cell".to_string();
+        let report = CellReport::new(CELL, now())
+            .with_region("europe-west2")
+            .with_episodes(vec![wrong]);
+        let error = plane
+            .ingest(&halt_gate(), report, autonomy.kill_switch_mut(), now())
+            .expect_err("an episode recorded by another cell was accepted");
+        assert!(
+            error.message().contains("other-cell"),
+            "{}",
+            error.message()
+        );
+        assert!(plane.episodes(CELL).is_empty());
+        assert!(plane.episodes("other-cell").is_empty());
+
+        let mut blank = valid();
+        blank.detail = "   ".to_string();
+        let report = CellReport::new(CELL, now())
+            .with_region("europe-west2")
+            .with_episodes(vec![blank.clone()]);
+        let error = plane
+            .ingest(&halt_gate(), report, autonomy.kill_switch_mut(), now())
+            .expect_err("a blank-detail episode was accepted");
+        assert!(error.message().contains("no detail"), "{}", error.message());
+        assert!(plane.episodes(CELL).is_empty());
+
+        // The refusal happens before any state is written: a valid episode
+        // and a malformed one in one report stores neither, and the valid
+        // episode alone stores normally afterwards.
+        let report = CellReport::new(CELL, now())
+            .with_region("europe-west2")
+            .with_episodes(vec![valid(), blank]);
+        assert!(
+            plane
+                .ingest(&halt_gate(), report, autonomy.kill_switch_mut(), now())
+                .is_err()
+        );
+        assert!(plane.episodes(CELL).is_empty());
+        let report = CellReport::new(CELL, now())
+            .with_region("europe-west2")
+            .with_episodes(vec![valid()]);
+        plane
+            .ingest(&halt_gate(), report, autonomy.kill_switch_mut(), now())
+            .expect("a valid episode ingests");
+        assert_eq!(plane.episodes(CELL).len(), 1);
     }
 
     /// ADR 0208 (R12-MESH-7143): a cell's stated book is kept as of its

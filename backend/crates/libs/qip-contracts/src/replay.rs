@@ -17,8 +17,10 @@
 use qip_core::canonical::canonical_json;
 use qip_core::error::{Error, Result};
 use qip_core::{EventId, sha256_hex};
+use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::fmt;
 
 /// One control frame's position in its own stream, as a pass applied it.
 ///
@@ -96,7 +98,7 @@ impl WireRecord {
 /// at all and a pass on a node whose wire read a healthy outlook must not
 /// collapse to the same recorded value, or replay could not tell "this input
 /// never existed here" from "this input was read and was fine".
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct AppliedReadings {
     pub journal_pressure: Option<PressureRecord>,
     pub halt_flag: Option<WireRecord>,
@@ -107,8 +109,92 @@ pub struct AppliedReadings {
     /// strength on a pass the live node sized narrowed. `None` on a node that
     /// reads no such flag, and absent from the wire form then, so every marker
     /// written before this field existed hashes as it did.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub custody_statement: Option<WireRecord>,
+}
+
+/// The wire form requires every reading that predates the custody statement
+/// to be present, as `null` when the wire was unconfigured: a missing key is
+/// an omission, not a reading, and must not read back as `None` (R12-CONTRACT-7073).
+/// `custody_statement` stays optional because markers written before it
+/// existed omit it and must keep hashing as they did.
+impl<'de> Deserialize<'de> for AppliedReadings {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct ReadingsVisitor;
+
+        impl<'de> Visitor<'de> for ReadingsVisitor {
+            type Value = AppliedReadings;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                formatter.write_str(
+                    "an applied-readings object naming journal_pressure, halt_flag and region_wire, \
+                     each null when unconfigured, with an optional custody_statement",
+                )
+            }
+
+            fn visit_map<A>(self, mut map: A) -> std::result::Result<Self::Value, A::Error>
+            where
+                A: MapAccess<'de>,
+            {
+                let mut journal_pressure: Option<Option<PressureRecord>> = None;
+                let mut halt_flag: Option<Option<WireRecord>> = None;
+                let mut region_wire: Option<Option<WireRecord>> = None;
+                let mut custody_statement: Option<Option<WireRecord>> = None;
+                while let Some(key) = map.next_key::<String>()? {
+                    match key.as_str() {
+                        "journal_pressure" => {
+                            if journal_pressure.is_some() {
+                                return Err(de::Error::duplicate_field("journal_pressure"));
+                            }
+                            journal_pressure = Some(map.next_value()?);
+                        }
+                        "halt_flag" => {
+                            if halt_flag.is_some() {
+                                return Err(de::Error::duplicate_field("halt_flag"));
+                            }
+                            halt_flag = Some(map.next_value()?);
+                        }
+                        "region_wire" => {
+                            if region_wire.is_some() {
+                                return Err(de::Error::duplicate_field("region_wire"));
+                            }
+                            region_wire = Some(map.next_value()?);
+                        }
+                        "custody_statement" => {
+                            if custody_statement.is_some() {
+                                return Err(de::Error::duplicate_field("custody_statement"));
+                            }
+                            custody_statement = Some(map.next_value()?);
+                        }
+                        other => {
+                            return Err(de::Error::unknown_field(
+                                other,
+                                &[
+                                    "journal_pressure",
+                                    "halt_flag",
+                                    "region_wire",
+                                    "custody_statement",
+                                ],
+                            ));
+                        }
+                    }
+                }
+                Ok(AppliedReadings {
+                    journal_pressure: journal_pressure
+                        .ok_or_else(|| de::Error::missing_field("journal_pressure"))?,
+                    halt_flag: halt_flag.ok_or_else(|| de::Error::missing_field("halt_flag"))?,
+                    region_wire: region_wire
+                        .ok_or_else(|| de::Error::missing_field("region_wire"))?,
+                    custody_statement: custody_statement.flatten(),
+                })
+            }
+        }
+
+        deserializer.deserialize_map(ReadingsVisitor)
+    }
 }
 
 /// What one edge pass sized against, as one bounded P2 record per pass
@@ -220,9 +306,9 @@ pub struct PassMarker {
 #[serde(try_from = "StatedManifest")]
 pub struct ReplayManifest {
     marker: PassMarker,
-    /// What the run assumed about the world it simulated against. Absent
-    /// only on a manifest built in memory by [`ReplayManifest::new`], which
-    /// never deserialises.
+    /// What the run assumed about the world it simulated against. Every
+    /// manifest built by [`ReplayManifest::new`] or [`ReplayManifest::with_assumptions`],
+    /// and every manifest read off the wire, states them.
     #[serde(skip_serializing_if = "Option::is_none")]
     assumptions: Option<ReplayAssumptions>,
     /// The model versions the run used, by component: the fill model, the
@@ -404,23 +490,16 @@ impl ReplayAssumptions {
 }
 
 impl ReplayManifest {
-    /// Build a manifest, computing the reproducibility hash from `marker`.
-    pub fn new(marker: PassMarker) -> Result<Self> {
-        let reproducibility_hash = Self::hash_of(&marker)?;
-        Ok(Self {
-            marker,
-            assumptions: None,
-            model_versions: BTreeMap::new(),
-            scope: None,
-            reproducibility_hash,
-        })
-    }
-
-    /// Build a manifest that also states what the run assumed and which model
+    /// Build a manifest that states what the run assumed and which model
     /// versions it used, hashing all three together so changing either
     /// changes the hash. Refused when an assumption is blank, when no model
     /// version is stated, or when a component or version name is blank.
-    pub fn with_assumptions(
+    ///
+    /// There is no constructor that builds a manifest without assumptions:
+    /// a marker alone does not say how the world would have filled an order,
+    /// and a manifest that cannot state it cannot certify a reproducer
+    /// (R12-CONTRACT-7073).
+    pub fn new(
         marker: PassMarker,
         assumptions: ReplayAssumptions,
         model_versions: BTreeMap<String, String>,
@@ -435,6 +514,17 @@ impl ReplayManifest {
             scope: None,
             reproducibility_hash,
         })
+    }
+
+    /// Build a manifest that states its assumptions and model versions. The
+    /// same required-fields constructor as [`ReplayManifest::new`], kept for
+    /// callers that name it.
+    pub fn with_assumptions(
+        marker: PassMarker,
+        assumptions: ReplayAssumptions,
+        model_versions: BTreeMap<String, String>,
+    ) -> Result<Self> {
+        Self::new(marker, assumptions, model_versions)
     }
 
     /// This manifest with the instruments and event-time span it covered
@@ -537,7 +627,8 @@ impl ReplayManifest {
     /// from.
     ///
     /// Within this crate's own API a mismatch cannot arise — the fields are
-    /// private and [`ReplayManifest::new`] is the only constructor — so this
+    /// private and [`ReplayManifest::new`] is the only constructor for a new
+    /// manifest — so this
     /// exists for the deserialised case: a manifest read back off a wire or a
     /// journal whose hash was altered, or whose marker was, after the fact.
     pub fn is_consistent(&self) -> Result<bool> {

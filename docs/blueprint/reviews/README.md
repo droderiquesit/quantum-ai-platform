@@ -1,5 +1,8 @@
 # Reviews and measurements
 
+- [Blueprint build batch (2026-12-26, second)](batch-2026-12-26-2.md) —
+  fifteen near-complete PARTIAL rows built or verified, three moved to
+  COMPLETE and twelve held at PARTIAL with corrected waits.
 - [Blueprint build batch (2026-12-26)](batch-2026-12-26.md) —
   twenty-one near-complete PARTIAL rows built or verified, read by two
   independent lenses, and the register moved to 81 DEPLOY-READY rows.

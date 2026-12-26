@@ -208,6 +208,20 @@ impl OutcomeSink {
     /// batch whose upload or load request failed is not marked pending, so
     /// its grades are offered again.
     pub fn ship(&mut self, evaluations: &[Evaluation], now: Timestamp) -> Result<ShipRound> {
+        self.ship_with(evaluations, now, row)
+    }
+
+    /// [`Self::ship`] with the function that turns each grade into its row.
+    ///
+    /// The production caller passes [`row`]. A test passes a row carrying a
+    /// document column to prove that the guard refuses it and propagates its
+    /// error before anything is staged or sent (R12-DATA-8123).
+    fn ship_with(
+        &mut self,
+        evaluations: &[Evaluation],
+        now: Timestamp,
+        to_row: impl Fn(&Evaluation, Timestamp) -> serde_json::Value,
+    ) -> Result<ShipRound> {
         let window: BTreeSet<&str> = evaluations
             .iter()
             .map(|e| e.hypothesis_id.as_str())
@@ -278,7 +292,7 @@ impl OutcomeSink {
             let job = job_id(&ids, attempt);
             let mut body = Vec::new();
             for (index, evaluation) in fresh.iter().enumerate() {
-                let staged = row(evaluation, now);
+                let staged = to_row(evaluation, now);
                 // The load path never reaches `insert`'s guard, so the staged
                 // row is held to the same list here, before the upload.
                 refuse_document_columns(index, &staged)?;
@@ -339,4 +353,115 @@ fn row(evaluation: &Evaluation, shipped_at: Timestamp) -> serde_json::Value {
         "evaluated_at": evaluation.evaluated_at.to_rfc3339(),
         "shipped_at": shipped_at.to_rfc3339(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use qip_core::Duration;
+    use qip_learning_engine::evaluation::Verdict;
+    use qip_storage::MemoryBlobStore;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Debug)]
+    struct CountedStore {
+        inner: MemoryBlobStore,
+        puts: Arc<AtomicUsize>,
+    }
+
+    impl BlobStore for CountedStore {
+        fn put(&self, key: &str, bytes: Vec<u8>) -> Result<()> {
+            self.puts.fetch_add(1, Ordering::SeqCst);
+            self.inner.put(key, bytes)
+        }
+
+        fn put_if_absent(&self, key: &str, bytes: Vec<u8>) -> Result<bool> {
+            self.puts.fetch_add(1, Ordering::SeqCst);
+            self.inner.put_if_absent(key, bytes)
+        }
+
+        fn get(&self, key: &str) -> Result<Option<Vec<u8>>> {
+            self.inner.get(key)
+        }
+
+        fn delete(&self, key: &str) -> Result<bool> {
+            self.inner.delete(key)
+        }
+
+        fn list(&self, prefix: &str) -> Result<Vec<String>> {
+            self.inner.list(prefix)
+        }
+    }
+
+    fn graded(id: &str) -> Evaluation {
+        Evaluation {
+            hypothesis_id: id.to_string(),
+            class: "momentum".to_string(),
+            subject: "XNYS:ACME".to_string(),
+            verdict: Verdict::Vindicated,
+            expected_move_bps: 50.0,
+            realised_move_bps: 42.0,
+            magnitude_ratio: 0.84,
+            confidence: 0.7,
+            realised_pnl: 12.5,
+            contributors: vec!["macro-analyst".to_string()],
+            evaluated_at: Timestamp::from_secs(1_760_000_000),
+            rationale: "free text that stays in the event log".to_string(),
+            horizon: Duration::from_days(1),
+        }
+    }
+
+    /// A row carrying a document column is refused before any upload or load
+    /// request, and the guard's own error is the one `ship` returns.
+    ///
+    /// Mutation: drop the `refuse_document_columns(index, &staged)?` call in
+    /// `ship_with` — the injected row is staged (one put) and `ship` returns
+    /// the warehouse's unreachable error instead of the guard's; both
+    /// assertions fail.
+    #[test]
+    fn ship_refuses_an_injected_document_column_row_before_staging_and_propagates_the_guard_error()
+    {
+        let puts = Arc::new(AtomicUsize::new(0));
+        let store = CountedStore {
+            inner: MemoryBlobStore::new(),
+            puts: puts.clone(),
+        };
+        let warehouse = BigQueryWarehouse::new(BigQueryConfig::new("proj", "research"))
+            .expect("the warehouse config is valid");
+        let mut sink = OutcomeSink::new(warehouse, Box::new(store), "staging");
+        let window = [graded("hyp-document")];
+        assert_eq!(sink.pending(&window), 1, "premise: the grade is unshipped");
+
+        let error = sink
+            .ship_with(
+                &window,
+                Timestamp::from_secs(1_760_000_000),
+                |evaluation, _| {
+                    serde_json::json!({
+                        "hypothesis_id": evaluation.hypothesis_id,
+                        "body": "a raw document that tier K3 must never hold"
+                    })
+                },
+            )
+            .expect_err("a staged row carrying a document column was accepted");
+        assert!(
+            error.message().contains("body") && error.message().contains("document"),
+            "ship did not propagate the document-column guard's error: {}",
+            error.message()
+        );
+        assert_eq!(
+            puts.load(Ordering::SeqCst),
+            0,
+            "the refused row reached the staging store"
+        );
+        assert!(
+            sink.shipped.is_empty() && sink.pending.is_empty() && sink.attempts.is_empty(),
+            "the refused row left the sink claiming a staged, pending or attempted load"
+        );
+        assert_eq!(
+            sink.pending(&window),
+            1,
+            "the refused row was marked shipped"
+        );
+    }
 }

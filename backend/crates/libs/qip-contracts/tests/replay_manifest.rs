@@ -41,13 +41,13 @@ fn marker() -> PassMarker {
 #[test]
 fn a_replay_manifest_hash_changes_when_any_input_seed_or_digest_changes() -> Result<()> {
     let base = marker();
-    let base_manifest = ReplayManifest::new(base.clone())?;
+    let base_manifest = ReplayManifest::new(base.clone(), assumptions(), versions())?;
 
     // Premise: two manifests built from an *independently cloned* but
     // identical marker agree, so a difference asserted below is attributable
     // to the field that changed rather than to nondeterminism in the hash
     // itself.
-    let repeat = ReplayManifest::new(base.clone())?;
+    let repeat = ReplayManifest::new(base.clone(), assumptions(), versions())?;
     assert_eq!(
         repeat.reproducibility_hash(),
         base_manifest.reproducibility_hash(),
@@ -57,7 +57,7 @@ fn a_replay_manifest_hash_changes_when_any_input_seed_or_digest_changes() -> Res
     let mut different_seed = base.clone();
     different_seed.gateway_seed += 1;
     assert_ne!(
-        ReplayManifest::new(different_seed)?.reproducibility_hash(),
+        ReplayManifest::new(different_seed, assumptions(), versions())?.reproducibility_hash(),
         base_manifest.reproducibility_hash(),
         "changing gateway_seed did not change the reproducibility hash"
     );
@@ -65,7 +65,7 @@ fn a_replay_manifest_hash_changes_when_any_input_seed_or_digest_changes() -> Res
     let mut different_tape = base.clone();
     different_tape.tape_digest = "a-different-tape-digest".to_string();
     assert_ne!(
-        ReplayManifest::new(different_tape)?.reproducibility_hash(),
+        ReplayManifest::new(different_tape, assumptions(), versions())?.reproducibility_hash(),
         base_manifest.reproducibility_hash(),
         "changing tape_digest did not change the reproducibility hash"
     );
@@ -73,7 +73,7 @@ fn a_replay_manifest_hash_changes_when_any_input_seed_or_digest_changes() -> Res
     let mut different_config = base.clone();
     different_config.config_digest = "a-different-config-digest".to_string();
     assert_ne!(
-        ReplayManifest::new(different_config)?.reproducibility_hash(),
+        ReplayManifest::new(different_config, assumptions(), versions())?.reproducibility_hash(),
         base_manifest.reproducibility_hash(),
         "changing config_digest did not change the reproducibility hash"
     );
@@ -81,7 +81,7 @@ fn a_replay_manifest_hash_changes_when_any_input_seed_or_digest_changes() -> Res
     let mut different_plan = base;
     different_plan.plan_digest = "a-different-plan-digest".to_string();
     assert_ne!(
-        ReplayManifest::new(different_plan)?.reproducibility_hash(),
+        ReplayManifest::new(different_plan, assumptions(), versions())?.reproducibility_hash(),
         base_manifest.reproducibility_hash(),
         "changing plan_digest did not change the reproducibility hash"
     );
@@ -148,28 +148,28 @@ fn versions() -> BTreeMap<String, String> {
     BTreeMap::from([("fill".to_string(), "sim-exchange-1".to_string())])
 }
 
+/// Mutation: store `assumptions: None` in `ReplayManifest::new` — a manifest
+/// can be built without stating what it assumed, and the assertion fails.
 /// Mutation: make `hash_with` ignore `assumptions` (hash the marker alone) —
 /// two runs under different fill assumptions share a reproducibility hash.
 #[test]
 fn a_manifest_states_its_assumptions_and_model_versions_and_a_change_to_either_changes_the_hash()
 -> Result<()> {
-    let bare = ReplayManifest::new(marker())?;
+    let stated = ReplayManifest::new(marker(), assumptions(), versions())?;
     assert!(
-        bare.assumptions().is_none(),
-        "premise: a bare manifest states none"
+        stated.assumptions().is_some(),
+        "ReplayManifest::new must state the assumptions: there is no bare constructor"
     );
-    let text = serde_json::to_string(&bare)?;
+    let text = serde_json::to_string(&stated)?;
     assert!(
-        !text.contains("assumptions") && !text.contains("model_versions"),
-        "a manifest that states none must encode as it always did"
+        text.contains("assumptions") && text.contains("model_versions"),
+        "a manifest states its assumptions and model versions on the wire"
     );
-
-    let stated = ReplayManifest::with_assumptions(marker(), assumptions(), versions())?;
     assert!(stated.is_consistent()?);
-    assert_ne!(
-        stated.reproducibility_hash(),
-        bare.reproducibility_hash(),
-        "stating assumptions must be part of what is reproduced"
+    assert_eq!(
+        ReplayManifest::with_assumptions(marker(), assumptions(), versions())?,
+        stated,
+        "the two constructors build the same required-fields manifest"
     );
     let mut other_fill = assumptions();
     other_fill.fill = "every order fills in full at the touch".to_string();
@@ -272,6 +272,32 @@ fn a_manifest_read_off_the_wire_missing_any_field_is_refused_and_a_complete_one_
             "a manifest whose marker is missing {field} was read back"
         );
     }
+
+    // Nested AppliedReadings keys are required too (R12-CONTRACT-7073): an
+    // absent reading is an omission, not "wire unconfigured" (which is an
+    // explicit null). `custody_statement` stays optional for old markers.
+    for field in ["journal_pressure", "halt_flag", "region_wire"] {
+        let mut missing = whole.clone();
+        if let Some(readings) = missing["marker"]["readings"].as_object_mut() {
+            readings.remove(field);
+        }
+        let refused = serde_json::from_value::<ReplayManifest>(missing)
+            .expect_err("a manifest whose readings omit an applied reading must be refused");
+        assert!(
+            refused.to_string().contains(field),
+            "the refusal names {field}: {refused}"
+        );
+    }
+    let mut null_readings = whole.clone();
+    null_readings["marker"]["readings"] = serde_json::json!({
+        "journal_pressure": null,
+        "halt_flag": null,
+        "region_wire": null
+    });
+    assert!(
+        serde_json::from_value::<ReplayManifest>(null_readings).is_ok(),
+        "explicit nulls are readings and must decode for markers without these wires"
+    );
 
     // Present but empty is refused as `with_assumptions` refuses it.
     let mut blank = whole.clone();

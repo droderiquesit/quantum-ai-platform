@@ -53,14 +53,14 @@ fn the_default_synthetic_feed_grows_no_future_tree_because_its_directed_events_n
         .flat_map(|symbol| universe.by_symbol(symbol))
         .map(|object| object.object_id.to_string())
         .collect();
-    let mut platform = Platform::new(
+    let platform = Platform::new(
         config,
         context,
         Telemetry::silent(),
         universe,
         LimitSet::conservative_default(),
     )?;
-    node::assemble_lattice(&mut platform);
+    let mut platform = node::assemble_lattice(platform);
     let mut feed = Feed::synthetic(7, step, start);
     let mut sensing = SensePath::new(&platform)?;
     let mut ever_grown = 0usize;
