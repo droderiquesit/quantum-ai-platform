@@ -45,7 +45,7 @@
 //!   before FIRE, or the protocol refuses it as `loss_bound` and the refusal
 //!   says the cost model was wrong.
 
-use crate::boundary::{LegAuthority, Side};
+use crate::boundary::{LegAuthority, RegionCapitalSnapshot, Side};
 use crate::wire::PeerSession;
 use qip_core::exposure::expected_absolute_move_fraction;
 use qip_core::{Decimal, Duration, Timestamp};
@@ -180,6 +180,36 @@ impl Saga {
         })
     }
 
+    /// The capital the snapshot still vouches for at `now`, or zero when it
+    /// is absent, malformed, captured in the future or stale. Fail closed:
+    /// a capital figure whose age cannot be established authorises nothing.
+    fn snapshot_free_at(snapshot: &RegionCapitalSnapshot, now: Timestamp) -> Decimal {
+        let at = now.as_nanos();
+        if !snapshot.free.is_positive()
+            || snapshot.valid_until_ns <= snapshot.captured_at_ns
+            || at < snapshot.captured_at_ns
+            || at >= snapshot.valid_until_ns
+        {
+            return Decimal::ZERO;
+        }
+        snapshot.free
+    }
+
+    /// The most one leg may be under `authority` at `now`: the minimum of the
+    /// grant the cell authorised and the remaining capital in the snapshot
+    /// at this price (owner decision 33.178). A stale or absent snapshot
+    /// reads as zero, so the authority authorises nothing.
+    fn effective_max_size(authority: &LegAuthority, now: Timestamp) -> Decimal {
+        let free = Self::snapshot_free_at(&authority.capital, now);
+        if !free.is_positive() || !authority.limit_price.is_positive() {
+            return Decimal::ZERO;
+        }
+        let Some(by_capital) = divide_down(free, authority.limit_price) else {
+            return Decimal::ZERO;
+        };
+        authority.max_size.min(by_capital)
+    }
+
     /// The cell's gate for one leg, as its newest authority defines it.
     fn gate(&self, leg: &EpochLeg, now: Timestamp) -> qip_core::error::Result<()> {
         use qip_core::error::Error;
@@ -194,10 +224,11 @@ impl Saga {
                 execution.venue
             ))
         })?;
-        if leg.size > authority.max_size {
+        let max_size = Self::effective_max_size(authority, now);
+        if leg.size > max_size {
             return Err(Error::denied(format!(
                 "a leg of {} exceeds the {} this cell authorises",
-                leg.size, authority.max_size
+                leg.size, max_size
             )));
         }
         let priced_worse = match execution.side {
@@ -321,7 +352,9 @@ impl Saga {
                     ) {
                         continue;
                     }
-                    let size = authority.max_size.min(authority.touch_size).min(peer_touch);
+                    let size = Self::effective_max_size(&authority, now)
+                        .min(authority.touch_size)
+                        .min(peer_touch);
                     if !size.is_positive() {
                         continue;
                     }
@@ -457,7 +490,7 @@ impl Saga {
                         .iter()
                         .find(|a| &a.venue == v && &a.instrument == i && a.side == *s)
                 })
-                .map_or(Decimal::ZERO, |a| a.max_size);
+                .map_or(Decimal::ZERO, |a| Self::effective_max_size(a, now));
             let mut book = key
                 .as_ref()
                 .and_then(|k| self.books.remove(k))
@@ -717,6 +750,18 @@ impl Saga {
 /// name `qip-arbitrage` (see `Cargo.toml`).
 pub const COORDINATION_VOLATILITY_ANNUAL_F64: f64 = 0.40;
 
+/// `amount / by`, rounded toward zero so that `result × by` never exceeds
+/// `amount`. Mirrors `qip-edge-node`'s helper so the wire thread can turn the
+/// capital snapshot into leg units without rounding up past the capital it
+/// vouches for.
+fn divide_down(amount: Decimal, by: Decimal) -> Option<Decimal> {
+    let mut quotient = amount.checked_div(by)?;
+    while quotient.checked_mul(by)? > amount {
+        quotient = quotient.checked_sub(Decimal::from_raw(1))?;
+    }
+    Some(quotient)
+}
+
 /// Whether selling at `sell` what was bought at `buy` clears
 /// [`MIN_EDGE_BPS`] plus the expected adverse move over `coordination`, the
 /// round trip the wire measured to the peer whose touch `sell` (or `buy`)
@@ -754,6 +799,86 @@ fn clears(buy: Decimal, sell: Decimal, coordination: Duration) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// R12-MESH-5062 (owner decision 33.178): the authority's effective
+    /// maximum is the minimum of its grant and the RegionTable remaining
+    /// capital snapshot at the leg's price; a stale, future-dated or absent
+    /// snapshot reads as zero, so the gate refuses every leg.
+    ///
+    /// Mutations: return `authority.max_size` from `effective_max_size` and
+    /// the three-unit leg passes; drop the snapshot validity check and the
+    /// stale snapshot authorises a leg.
+    #[test]
+    fn a_leg_authority_is_bounded_by_a_fresh_capital_snapshot_and_nothing_when_stale_or_absent() {
+        use qip_peer::{EpochLeg, LegExecution, LegSide};
+        let d = |s: &str| Decimal::parse(s).expect("a literal");
+        let now = Timestamp::from_nanos(1_760_000_000_000_000_000);
+        let until = now.as_nanos() + 10_000_000_000;
+        let execution = LegExecution {
+            venue: "XNYS".into(),
+            instrument: "obj-ACME".into(),
+            side: LegSide::Buy,
+            limit_price: d("100"),
+        };
+        let leg = |size: &str| EpochLeg {
+            leg: "own".into(),
+            node: "americas".into(),
+            size: d(size),
+            unwind_loss: d("10"),
+            execution: Some(execution.clone()),
+        };
+        let authority = |capital| LegAuthority {
+            venue: "XNYS".into(),
+            instrument: "obj-ACME".into(),
+            side: Side::Buy,
+            limit_price: d("100"),
+            max_size: d("10"),
+            touch_size: d("10"),
+            unwind_per_unit: d("1"),
+            valid_until_ns: until,
+            capital,
+        };
+        let fresh = RegionCapitalSnapshot {
+            free: d("250"),
+            captured_at_ns: now.as_nanos(),
+            valid_until_ns: until,
+        };
+        let mut saga = Saga::new(now);
+        saga.authorise(vec![authority(fresh)]);
+        assert!(
+            saga.gate(&leg("2"), now).is_ok(),
+            "premise: two units fit both the grant and 250 of capital at 100"
+        );
+        assert!(
+            saga.gate(&leg("3"), now).is_err(),
+            "a three-unit leg passed although the 250 snapshot only covers two at 100"
+        );
+        for (label, snapshot) in [
+            ("absent", RegionCapitalSnapshot::default()),
+            (
+                "stale",
+                RegionCapitalSnapshot {
+                    free: d("1000"),
+                    captured_at_ns: now.as_nanos() - 10_000_000_000,
+                    valid_until_ns: now.as_nanos() - 5_000_000_000,
+                },
+            ),
+            (
+                "future-dated",
+                RegionCapitalSnapshot {
+                    free: d("1000"),
+                    captured_at_ns: now.as_nanos() + 1,
+                    valid_until_ns: until,
+                },
+            ),
+        ] {
+            saga.authorise(vec![authority(snapshot)]);
+            assert!(
+                saga.gate(&leg("1"), now).is_err(),
+                "a {label} capital snapshot authorised a leg"
+            );
+        }
+    }
 
     #[test]
     fn a_crossing_clears_only_at_or_above_the_minimum_edge() {
@@ -916,6 +1041,11 @@ mod tests {
             touch_size: d("10"),
             unwind_per_unit: d("0.01"),
             valid_until_ns: t1.as_nanos() + 10_000_000_000,
+            capital: RegionCapitalSnapshot {
+                free: d("100000"),
+                captured_at_ns: t0.as_nanos(),
+                valid_until_ns: t1.as_nanos() + 10_000_000_000,
+            },
         }]);
         saga.step(&mut americas, t1).originated
     }

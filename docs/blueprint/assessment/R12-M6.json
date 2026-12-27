@@ -2752,26 +2752,31 @@
   },
   {
     "id": "R12-CONTRACT-6113",
-    "status": "PARTIAL",
-    "current": "qip-expansion meta.rs plan_for constructs ComputePlan for QPU-granted bids; deepbrain research uses meta; contract tests cover decode refusal and round-trip.",
+    "status": "COMPLETE",
+    "current": "qip-expansion's MetaIntelligence::plan_for constructs a validated ComputePlan for every granted resource (CPU, GPU, TPU, QPU) with the classical CPU baseline candidate and selected backend; deep brain's ResearchLoop carries the plan on each GrantLine and the default research sweep journals a plan for every non-QPU grant in the ambient Market record; the shipped qip-deepbrain binary run for one default cycle writes the ambient Market record and every grant decodes and validates as a qip-contracts ComputePlan with its selected backend and CPU baseline; qip-contracts tests cover decode refusal and round-trip.",
     "evidence": [
-      "backend/crates/libs/qip-contracts/src/control.rs:192 type",
-      "backend/crates/libs/qip-contracts/tests/control_contracts.rs:578 a_compute_plan_round_trips_and_refuses_a_missing_unknown_or_foreign_field",
-      "backend/crates/libs/qip-contracts/tests/control_contracts.rs:589 a_compute_plan_refuses_each_broken_invariant_including_a_missing_or_quantum_baseline",
-      "backend/crates/services/qip-expansion/src/meta.rs::MetaIntelligence::plan_for"
+      "control.rs:299 pub type ComputePlan",
+      "control_contracts.rs:584",
+      "control_contracts.rs:595",
+      "backend/crates/services/qip-expansion/src/meta.rs::MetaIntelligence::plan_for",
+      "backend/crates/services/qip-expansion/tests/meta.rs:166 every_granted_resource_carries_a_plan_with_its_baseline_and_selected_backend",
+      "backend/crates/apps/qip-deepbrain/src/research.rs GrantLine carries plan",
+      "research_market.rs:857",
+      "backend/crates/apps/qip-deepbrain/src/main.rs:1017 ResearchLoop::new_for_node; node run_with records the ambient journal (main.rs:1203)",
+      "backend/crates/apps/qip-deepbrain/tests/research_market.rs the_deep_brain_binary_journals_a_validated_compute_plan_for_every_default_sweep_grant (runs CARGO_BIN_EXE_qip-deepbrain one default cycle and decodes every journaled grant plan as ComputePlan)"
     ],
-    "gap": "ComputePlan issued only on QPU grants; not shown on by default in a deployed path with a test through the binary.",
+    "gap": "",
     "implemented": true,
     "tested": true,
-    "integrated": false,
+    "integrated": true,
     "deployable": false,
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-contracts",
+    "verification": "cargo test -p qip-expansion --test meta; cargo test -p qip-contracts --test control_contracts; cargo test -p qip-deepbrain --test research_market",
     "work_item": "",
     "size": "M",
-    "notes": "Re-graded 2026-10-11 after the v12 wave-0/1 lanes, by an independent audit: PARTIAL->PARTIAL. Unchanged: typed, strict-decoding ComputePlan exists and is tested; nothing in production constructs or decodes it. Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code."
+    "notes": "Re-graded 2026-10-11 after the v12 wave-0/1 lanes, by an independent audit: PARTIAL->PARTIAL. Unchanged: typed, strict-decoding ComputePlan exists and is tested; nothing in production constructs or decodes it. Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code. 2026-12-27 build batch 5: extended plan_for to all resources and carried the plan on every GrantLine; added meta test for every resource and a default-sweep ambient-journal test; mutations (delete grant plan in run_market, plan deletion) killed and restored. The earlier gap (QPU only; not on default sweep) is closed; main uses ResearchLoop::new_for_node and node run_with journals the Market record. See review batch-2026-12-27. Reader pass 1 refuted COMPLETE for want of a test through the binary. Added the CARGO_BIN_EXE_qip-deepbrain one-cycle test that reads the ambient journal and decodes/validates every grant plan as ComputePlan; mutation (delete plan: grant.plan.clone() in run_market) killed and restored. COMPLETE restored."
   },
   {
     "id": "R12-CONTRACT-6114",

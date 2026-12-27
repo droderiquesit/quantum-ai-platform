@@ -70,6 +70,11 @@ qip-ledgerd = { path = "../../apps/qip-ledgerd" }
 qip-fastbrain = { path = "../../apps/qip-fastbrain" }
 # The deep brain's desk chain name, for the three-desk shipping suite.
 qip-deepbrain = { path = "../../apps/qip-deepbrain" }
+# The event fabric daemon's library, so `vertical_slice_cell_ledger.rs` can walk
+# a cell's spooled record through a real broker into the ledger store
+# (R12-REFLEX-5047). A dev-dependency on an app, as the three above are; it
+# ships nothing and `runtime_reachability` counts `[dependencies]` only.
+qip-fabricd = { path = "../../apps/qip-fabricd" }
 
 # The stress, chaos and performance suites reach the edge stack directly: the
 # cell and its journal, the books it prices from, the sequencer that decides a

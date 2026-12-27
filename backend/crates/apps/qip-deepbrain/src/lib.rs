@@ -54,6 +54,7 @@ pub mod ambient_agency;
 pub mod ambient_coverage;
 pub mod ambient_journal;
 pub mod ambient_models;
+pub mod ambient_tasks;
 pub mod artifacts;
 pub mod assembly;
 pub mod attestation;

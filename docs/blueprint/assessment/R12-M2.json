@@ -1665,16 +1665,19 @@
   {
     "id": "R12-TICK-2067",
     "status": "PARTIAL",
-    "current": "Tick desk replays lake history tick by tick via qip_simulation_engine::tick_replay with an execution model; MarketSimulator covers latency, partial fills, costs, impact on bars.",
+    "current": "qip-simulation-engine ReplaySession replays a recorded session tick by tick through the execution model; resting limit orders wait behind the queue already at their price, and multi-leg plans execute leg by leg, unwinding earlier legs when a later leg fails. Acceptance test a_replayed_order_waits_its_turn_in_the_queue_while_a_plan_whose_third_leg_fails_is_unwound runs both through a recorded session.",
     "evidence": [
       "backend/crates/services/qip-simulation-engine/src/market.rs",
       "backend/crates/services/qip-simulation-engine/src/conditions.rs:96-165 MarketCondition",
       "backend/crates/services/qip-simulation-engine/src/venue.rs never more generous than reality",
       "backend/crates/runtime/qip-kernel/src/platform.rs:13457 MarketSimulator::synthetic",
       "backend/crates/apps/qip-deepbrain/src/tick_desk.rs::TickDesk",
-      "backend/crates/services/qip-simulation-engine/src/tick_replay.rs::ReplaySession"
+      "backend/crates/services/qip-simulation-engine/src/tick_replay.rs::ReplaySession",
+      "backend/crates/services/qip-simulation-engine/tests/tick_replay.rs::a_resting_limit_order_waits_behind_the_size_already_queued_at_its_price",
+      "backend/crates/services/qip-simulation-engine/tests/tick_replay.rs::a_three_leg_plan_whose_second_venue_fails_unwinds_the_first_leg_and_charges_the_cost",
+      "backend/crates/tests/qip-acceptance/tests/replay_queue_and_unwind.rs::a_replayed_order_waits_its_turn_in_the_queue_while_a_plan_whose_third_leg_fails_is_unwound"
     ],
-    "gap": "Tick desk is off by default: QIP_DEEPBRAIN_TICK_EVERY unset and no committed deployment sets it, so this never runs in a deployed binary. Queue position and multi-leg execution semantics in replay not shown.",
+    "gap": "The tick desk is off by default: QIP_DEEPBRAIN_TICK_EVERY is unset and no committed deployment sets it, so the replay never runs in a deployed binary; production tick history also waits on ADR 0157 licence/data and tick-desk enablement. The queue and multi-leg execution clauses are closed: a_resting_limit_order_waits_behind_the_size_already_queued_at_its_price (mutation let past_queue = *quantity fails it), a_three_leg_plan_whose_second_venue_fails_unwinds_the_first_leg_and_charges_the_cost and the acceptance replay pass; the earlier gap's 'not shown' was stale. Waits on tick-desk enablement, licence and deployment (decision 39 pause).",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -1685,10 +1688,10 @@
       "R12-TICK-2059"
     ],
     "blocked_by": "",
-    "verification": "cargo test -p qip-simulation-engine --test market_conditions",
+    "verification": "cargo test -p qip-simulation-engine --test tick_replay a_resting_limit_order_waits_behind_the_size_already_queued_at_its_price; cargo test -p qip-simulation-engine --test tick_replay a_three_leg_plan_whose_second_venue_fails_unwinds_the_first_leg_and_charges_the_cost; cargo test -p qip-acceptance --test replay_queue_and_unwind",
     "work_item": "",
     "size": "L",
-    "notes": " Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code."
+    "notes": "Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code. 2026-12-27 build batch 5: verified queue position and multi-leg unwind tests (mutation let past_queue = *quantity killed and restored). Earlier gap's 'Queue position and multi-leg execution semantics in replay not shown' was stale. Gap is tick desk off by default, ADR 0157 licence/data and deployment."
   },
   {
     "id": "R12-TICK-2068",
@@ -1900,13 +1903,16 @@
   {
     "id": "R12-TICK-2076",
     "status": "PARTIAL",
-    "current": "Deterministic tick replay with integrity flags exists (tick_replay acceptance) and the deep brain tick desk replays pinned lake manifests through it.",
+    "current": "qip-simulation-engine ReplaySession records checkpoints and resumes from them; resume refuses a checkpoint taken over different ticks/orders/settings and restores working orders, books, spans, flags, fills and plans. Tests replay one history twice and from a checkpoint to identical results, refuse a foreign checkpoint, and acceptance replays a recorded session from a checkpoint.",
     "evidence": [
       "backend/crates/tests/qip-acceptance/tests/tick_replay.rs:327",
       "backend/crates/tests/qip-acceptance/tests/tick_replay.rs:433 the_replay_carries_the_abandoned_gap_out_as_an_integrity_flag_and_a_lost_message_count",
-      "backend/crates/apps/qip-deepbrain/src/tick_desk.rs::TickDesk"
+      "backend/crates/apps/qip-deepbrain/src/tick_desk.rs::TickDesk",
+      "backend/crates/services/qip-simulation-engine/tests/tick_replay.rs::one_history_replayed_twice_and_from_a_checkpoint_gives_identical_order_books_fills_and_flags",
+      "backend/crates/services/qip-simulation-engine/tests/tick_replay.rs::a_checkpoint_is_refused_against_a_different_history",
+      "backend/crates/tests/qip-acceptance/tests/tick_replay.rs::replaying_one_recorded_session_of_venue_bytes_twice_and_from_a_checkpoint_reproduces_every_event_book_fill_and_flag"
     ],
-    "gap": "Tick desk is off by default: QIP_DEEPBRAIN_TICK_EVERY unset and no committed deployment sets it, so this never runs in a deployed binary. No checkpoint-resume replay proven on stored production history.",
+    "gap": "The tick desk is off by default: QIP_DEEPBRAIN_TICK_EVERY is unset and no committed deployment sets it, so the checkpoint/resume path never runs in a deployed binary; production tick history waits on ADR 0157 licence/data and tick-desk enablement. The checkpoint/resume clause is closed: one_history_replayed_twice_and_from_a_checkpoint_gives_identical_order_books_fills_and_flags (mutation session.working = Vec::new() in resume fails it), a_checkpoint_is_refused_against_a_different_history and acceptance replaying_one_recorded_session_of_venue_bytes_twice_and_from_a_checkpoint_reproduces_every_event_book_fill_and_flag pass; earlier 'not shown' was stale. Waits on tick-desk enablement, licence and deployment (decision 39 pause).",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -1917,10 +1923,10 @@
       "R12-TICK-2055"
     ],
     "blocked_by": "",
-    "verification": "cargo test -p qip-acceptance --test tick_replay",
+    "verification": "cargo test -p qip-simulation-engine --test tick_replay one_history_replayed_twice_and_from_a_checkpoint_gives_identical_order_books_fills_and_flags; cargo test -p qip-simulation-engine --test tick_replay a_checkpoint_is_refused_against_a_different_history; cargo test -p qip-acceptance --test tick_replay replaying_one_recorded_session_of_venue_bytes_twice_and_from_a_checkpoint_reproduces_every_event_book_fill_and_flag",
     "work_item": "",
     "size": "M",
-    "notes": " Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code."
+    "notes": "Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code. 2026-12-27 build batch 5: verified checkpoint/resume and foreign-history refusal tests (mutation session.working = Vec::new() killed and restored). Earlier gap's 'No checkpoint-resume replay proven' was stale. Gap is tick desk off by default, ADR 0157 licence/data and deployment."
   },
   {
     "id": "R12-TICK-2077",
@@ -2097,13 +2103,16 @@
   {
     "id": "R12-TICK-2084",
     "status": "PARTIAL",
-    "current": "fusion raises an investigation, evidence-quality challenge or relative-value hypothesis on a world/market mismatch; reached only through the tick desk.",
+    "current": "qip-deepbrain TickDesk turns the research loop into misspecified-market questions and routes TickRound fused mismatches into mismatch_routing; node run_with dispatches each routed mismatch through tick_desk::dispatch_mismatches into Platform::admit_proposed_hypotheses for falsification and into ResearchLoop::admit_mismatch_candidates as research candidates, once per mismatch. Tests cover routing, dispatch and once-only take.",
     "evidence": [
       "backend/crates/runtime/qip-kernel/src/falsification.rs:63",
       "backend/crates/services/qip-data-finder/src/discovery_targets.rs:86",
-      "backend/crates/runtime/qip-kernel/src/fusion.rs::fuse"
+      "backend/crates/runtime/qip-kernel/src/fusion.rs::fuse",
+      "backend/crates/apps/qip-deepbrain/src/tick_desk.rs:706 dispatch_mismatches",
+      "backend/crates/apps/qip-deepbrain/src/node.rs:1345 a_rounds_mismatches_reach_falsification_and_the_research_loops_candidates",
+      "backend/crates/apps/qip-deepbrain/tests/tick_desk.rs:1863 a_tick_rounds_own_mismatch_is_charged_and_journaled_through_the_run_loops_dispatch"
     ],
-    "gap": "Two gaps. (1) The tick desk is off by default (QIP_DEEPBRAIN_TICK_EVERY unset, entitlement grant required), so this never runs in a deployed binary. (2) Mismatches reach nothing: TickRound counts fused.mismatches() and node.rs run_with dispatches none of them; falsification.rs has no mismatch intake and discovery_targets.rs is not called from the cycle.",
+    "gap": "The tick desk is off by default: QIP_DEEPBRAIN_TICK_EVERY is unset and no committed deployment sets it, so the dispatch never runs in a deployed binary; the tick dataset waits on ADR 0157 licence/data, tick-desk enablement and ADR 0609 status acceptance (decision 33.282 release patch). The mismatch-dispatch clause is closed: a_rounds_mismatches_reach_falsification_and_the_research_loops_candidates (mutation admit_proposed_hypotheses(Vec::new(), now) fails it), a_tick_rounds_own_mismatch_is_charged_and_journaled_through_the_run_loops_dispatch and the node dispatch test pass; earlier 'dispatch missing' was stale. Waits on tick-desk enablement, ADR 0609 acceptance, licence and deployment (decision 39 pause).",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -2111,10 +2120,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "a qip-kernel integration test over a recorded world event and its tick reaction",
+    "verification": "cargo test -p qip-deepbrain --lib a_rounds_mismatches_reach_falsification_and_the_research_loops_candidates; cargo test -p qip-deepbrain --test tick_desk a_tick_rounds_own_mismatch_is_charged_and_journaled_through_the_run_loops_dispatch",
     "work_item": "",
     "size": "L",
-    "notes": "Checked 2026-10-18: grep for mismatch in qip-kernel falsification.rs finds nothing, so routing a mismatch to an open investigation needs a new intake there first. Owner ruling 2026-10-31, second pass (ADR_THEN_IMPLEMENT): Each kind of mismatch gets one paper-only consumer, named before anything carries it (ADR 0151 decision 1). Handed to lane L3b (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. ADR to claim first in docs/adr/README.md, title: A world/market mismatch has one paper-only consumer per kind: an investigation opens a research question, an evidence challenge asks discovery for a better source and may only lower that evidence's weight, and a relative-value hypothesis enters falsification as proposed and sizes nothing.. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14)."
+    "notes": "Checked 2026-10-18: grep for mismatch in qip-kernel falsification.rs finds nothing, so routing a mismatch to an open investigation needs a new intake there first. Owner ruling 2026-10-31, second pass (ADR_THEN_IMPLEMENT): Each kind of mismatch gets one paper-only consumer, named before anything carries it (ADR 0151 decision 1). Handed to lane L3b (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. ADR to claim first in docs/adr/README.md, title: A world/market mismatch has one paper-only consumer per kind: an investigation opens a research question, an evidence challenge asks discovery for a better source and may only lower that evidence's weight, and a relative-value hypothesis enters falsification as proposed and sizes nothing.. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14). 2026-12-27 build batch 5: verified mismatch dispatch tests (mutation admit_proposed_hypotheses(Vec::new(), now) killed and restored). Earlier gap claiming mismatches reach nothing was stale. Gap is tick desk off by default, ADR 0157 licence/data, ADR 0609 acceptance and deployment."
   },
   {
     "id": "R12-TICK-2085",

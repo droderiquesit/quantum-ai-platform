@@ -477,6 +477,76 @@ fn halt_frame_sample() -> HaltFrame {
     HaltFrame(halt)
 }
 
+/// The deep brain's ambient task record (R12-AMBIENT-10108): every field
+/// present and non-empty, so the lock sees the whole wire shape.
+fn research_task_sample() -> qip_deepbrain::ambient_tasks::ResearchTaskPublished {
+    use qip_contracts::ambient::{
+        ActivationReason, AmbientSignal, AttentionBudget, AttentionEvent, AuthorityBoundary,
+        Detection, Disposition, Pathway, SignalClass, Trigger,
+    };
+    use qip_deepbrain::ambient_tasks::{ResearchTaskPublished, TaskKind};
+    let trigger = Trigger::Event("ambient-weak-signal".to_string());
+    let signal = AmbientSignal::new(
+        "ambient-1",
+        SignalClass::Opportunity,
+        "weak-signal:breadth:up",
+        6_000,
+        trigger.clone(),
+        t(0),
+        Detection {
+            observed_deviation: qip_core::Decimal::from_int(2),
+            expected_baseline: qip_core::Decimal::from_int(1),
+            horizon: qip_core::Duration::ZERO,
+            novelty_bp: 6_000,
+            affected_entities: vec!["weak-signal:breadth:up".to_string()],
+            urgency_bp: 6_000,
+            wake_targets: vec![Pathway::ResearchTask],
+            evidence_ids: vec!["evidence:weak-signal:breadth:up".to_string()],
+            expiry: t(300),
+        },
+    )
+    .expect("the research task signal fixture validates");
+    let attention = AttentionEvent {
+        id: "attention-1".to_string(),
+        signal_id: "ambient-1".to_string(),
+        pathway: Pathway::ResearchTask,
+        disposition: Disposition::Activated,
+        at: t(10),
+        reason: ActivationReason {
+            class: SignalClass::Opportunity,
+            trigger: trigger.clone(),
+        },
+        originating_models: vec!["ambient-weak-signal".to_string()],
+        budget: AttentionBudget {
+            per_window: 32,
+            spent: 1,
+        },
+        priority_bp: 6_000,
+        authority: AuthorityBoundary::AdvisoryOnly,
+        feedback_link: "ambient-1".to_string(),
+    };
+    ResearchTaskPublished {
+        task_id: "task-attention-1".to_string(),
+        kind: TaskKind::Opportunity,
+        subject: "weak-signal:breadth:up".to_string(),
+        signal_class: SignalClass::Opportunity,
+        pathway: Pathway::ResearchTask,
+        severity_bp: 6_000,
+        novelty_bp: 6_000,
+        urgency_bp: 6_000,
+        triggered_by: trigger,
+        affected_entities: vec!["weak-signal:breadth:up".to_string()],
+        evidence_ids: vec!["evidence:weak-signal:breadth:up".to_string()],
+        originating_models: vec!["ambient-weak-signal".to_string()],
+        priority_bp: 6_000,
+        feedback_link: "ambient-1".to_string(),
+        detected_at: t(0),
+        expires_at: t(300),
+        signal,
+        attention,
+    }
+}
+
 // --- every bound body, and the file that locks it ---------------------------
 
 /// One row per body a slice stream may admit today: the six reflex topics
@@ -514,6 +584,12 @@ fn computed_rows() -> Vec<LockRow> {
         bindings::PROBE_RECORDED,
         &qip_contracts::probe::ProbeRecord::new("newyork-1", &probe_nonce)
             .expect("the probe fixture validates"),
+    ));
+    // Not in `bindings::ALL`: the deep brain's ambient task publisher writes it
+    // on the P3 research stream (R12-AMBIENT-10108).
+    rows.push(row_for_binding(
+        bindings::RESEARCH_TASK_PUBLISHED,
+        &research_task_sample(),
     ));
     rows.push(row_for(&capital_grant_frame_sample()));
     rows.push(row_for(&policy_frame_sample()));

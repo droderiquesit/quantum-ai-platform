@@ -12,11 +12,14 @@ use qip_contracts::venue::VenueId;
 use qip_core::Decimal;
 use qip_core::error::Result;
 use qip_core::ids::ObjectId;
-use qip_core::{SystemClock, Timestamp, dec};
-use qip_edge::cell::CellConfig;
+use qip_core::{Duration, SystemClock, Timestamp, dec};
+use qip_edge::cell::{Cell, CellConfig};
+use qip_edge::reservation::RegionTable;
 use qip_edge_node::allocation::RegionCapital;
 use qip_edge_node::assemble;
-use qip_edge_node::edge_quotes::{cell_offer, executable_quotes, executable_quotes_counted};
+use qip_edge_node::edge_quotes::{
+    AUTHORITY_TTL, cell_offer, executable_quotes, executable_quotes_counted,
+};
 use qip_edge_node::feed::SimulatedFeed;
 use qip_edge_node::gateway::SimulatedGateway;
 use qip_edge_node::pass::{PassStats, run_pass};
@@ -191,6 +194,74 @@ fn a_cell_with_more_books_than_an_edge_state_carries_keeps_the_largest_and_count
         );
     }
     assert_eq!(cell_offer(&node.cell, at(3)).withheld, 2);
+    Ok(())
+}
+
+/// R12-MESH-5062 (owner decision 33.178): every published leg authority
+/// carries the RegionTable's remaining capital as a fresh snapshot; after a
+/// hold takes capital the next offer publishes the reduced balance, and the
+/// authority's size fits inside it. The decision loop publishes this through
+/// the bounded, wait-free offer port and never waits on the wire thread.
+///
+/// Mutation: publish zero free (or a stale captured instant) in
+/// `leg_authorities` and the assertions on the snapshot fail.
+#[test]
+fn a_cells_offer_publishes_the_region_tables_remaining_capital_snapshot() -> Result<()> {
+    let venue = VenueId::new("XLON");
+    let object = ObjectId::from_string("obj-ACME");
+    let config = CellConfig::new("americas", "us-east4").with_venue(venue.clone());
+    let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
+    let table = RegionTable::new(dec!("1000"))?;
+    let mut cell = Cell::new(config, features)?.with_region_table(table.clone());
+    let mut gateway =
+        permitting_to_seed(SimulatedGateway::new(venue.clone(), 7, at(0))?, &[&object])?;
+    let mut feed = SimulatedFeed::new(venue);
+    feed.attach(&mut cell)?;
+    gateway.seed_touch(&object, Side::Buy, dec!("99"), dec!("500"), at(1))?;
+    gateway.seed_touch(&object, Side::Sell, dec!("101"), dec!("400"), at(1))?;
+    let mut stats = PassStats::default();
+    run_pass(&mut cell, &mut gateway, &mut feed, None, &mut stats, at(2))?;
+
+    let first = at(10);
+    let offer = cell_offer(&cell, first);
+    assert_eq!(offer.quotes.len(), 1, "premise: the cell prices one book");
+    assert!(!offer.legs.is_empty(), "premise: the cell authorises a leg");
+    for leg in &offer.legs {
+        assert_eq!(
+            leg.capital.free,
+            dec!("1000"),
+            "the offer did not publish the RegionTable's free capital"
+        );
+        assert_eq!(leg.capital.captured_at_ns, first.as_nanos());
+        assert_eq!(
+            leg.capital.valid_until_ns,
+            first.saturating_add(AUTHORITY_TTL).as_nanos()
+        );
+    }
+
+    // Take a hold exactly as an order's region reservation would. The next
+    // offer must publish the smaller balance, and its leg sizes must fit it.
+    table.reserve("americas", "order-1", dec!("600"), 1)?;
+    let second = at(11);
+    let next = cell_offer(&cell, second);
+    assert!(!next.legs.is_empty(), "premise: some capital remains");
+    for leg in &next.legs {
+        assert_eq!(
+            leg.capital.free,
+            dec!("400"),
+            "the offer published stale capital after a hold took 600"
+        );
+        assert_eq!(leg.capital.captured_at_ns, second.as_nanos());
+        assert_eq!(
+            leg.capital.valid_until_ns,
+            second.saturating_add(AUTHORITY_TTL).as_nanos()
+        );
+        assert!(
+            leg.max_size * leg.limit_price <= dec!("400"),
+            "the authority sized {} exceeds the 400 free",
+            leg.max_size * leg.limit_price
+        );
+    }
     Ok(())
 }
 

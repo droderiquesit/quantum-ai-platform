@@ -389,6 +389,17 @@ fn run() -> Result<()> {
         &|name| std::env::var(name).ok(),
     )?;
     println!("  {}", desk_shipper.banner());
+    // R12-AMBIENT-10108: the ambient mesh's research and opportunity tasks,
+    // published to the P3 research stream. Unset QIP_FABRIC_URL: absent, and
+    // the banner says so; set: the endpoint, token and catalogue grant are
+    // checked at start, and each cycle's activated research pathways go out
+    // from the cycle reporter below.
+    let (mut ambient_tasks, _ambient_certificate) =
+        qip_deepbrain::ambient_tasks::build(deployment, &clock, &|name| std::env::var(name).ok())?;
+    println!(
+        "  ambient tasks:    {}",
+        qip_deepbrain::ambient_tasks::banner(ambient_tasks.as_ref())
+    );
     qip_kernel::decision_record::require_source_commit(deployment)
         .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
     // The durable trial book, on the same storage the event log archives to.
@@ -1280,6 +1291,18 @@ fn run() -> Result<()> {
             }
             if let Some(round) = &outcome.research {
                 println!("  {}", round.describe());
+                if let Some(publisher) = ambient_tasks.as_mut() {
+                    match publisher.publish_round(round, clock.now()) {
+                        Ok(0) => {}
+                        Ok(tasks) => println!(
+                            "  ambient tasks:    {tasks} published to {}",
+                            publisher.stream()
+                        ),
+                        Err(error) => {
+                            eprintln!("  ambient tasks:    NOT published: {}", error.message())
+                        }
+                    }
+                }
             }
             if let Some(round) = &outcome.agency {
                 println!("  {}", round.describe());

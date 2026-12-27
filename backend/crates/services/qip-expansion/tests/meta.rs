@@ -16,6 +16,7 @@ use qip_core::{Decimal, Timestamp};
 use qip_expansion::meta::{
     AgentLimit, Decline, DomainResidual, MetaIntelligence, MetaPolicy, REALISATION_PRIOR_BP,
     ReputationBook, ReputationKey, Standing, UNINFORMED_REPUTATION_BP, WorkBid, WorkKind,
+    resource_str,
 };
 use std::collections::BTreeMap;
 
@@ -154,6 +155,94 @@ fn a_qpu_unit_is_never_granted_without_its_classical_baseline_being_paid() {
         .find(|c| c.id == plan.classical_baseline)
         .unwrap();
     assert_eq!(baseline.backend, ComputeBackend::Cpu);
+}
+
+/// R12-CONTRACT-6113: every granted resource — CPU, GPU, TPU and QPU —
+/// carries a validated ComputePlan naming its classical baseline and its
+/// selected backend, not only QPU grants. Mutation: restore the QPU-only
+/// `if` around the plan assignment in `allocate_core`; the CPU, GPU and TPU
+/// grants have no plan and this test fails.
+#[test]
+fn every_granted_resource_carries_a_plan_with_its_baseline_and_selected_backend() {
+    let mut market = market();
+    let mut cpu_bid = bid("cpu-work", 9_000, 1, 1);
+    let mut gpu_bid = bid("gpu-work", 9_000, 1, 1);
+    gpu_bid.resource = ComputeResourceType::Gpu;
+    let mut tpu_bid = bid("tpu-work", 9_000, 1, 1);
+    tpu_bid.resource = ComputeResourceType::Tpu;
+    let mut qpu_bid = bid("qpu-work", 9_000, 1, 1);
+    qpu_bid.resource = ComputeResourceType::Qpu;
+    qpu_bid.kind = WorkKind::Solver;
+    qpu_bid.classical_baseline_cost = Some(Decimal::from_int(1));
+    cpu_bid.subject = "cpu-subject".to_string();
+    gpu_bid.subject = "gpu-subject".to_string();
+    tpu_bid.subject = "tpu-subject".to_string();
+    qpu_bid.subject = "qpu-subject".to_string();
+    let budget: BTreeMap<ComputeResourceType, Decimal> = ComputeResourceType::ALL
+        .into_iter()
+        .map(|resource| (resource, Decimal::from_int(10)))
+        .collect();
+
+    let round = market
+        .allocate(&[cpu_bid, gpu_bid, tpu_bid, qpu_bid], &budget, now())
+        .unwrap();
+
+    for (work_id, resource, backend) in [
+        ("cpu-work", ComputeResourceType::Cpu, ComputeBackend::Cpu),
+        ("gpu-work", ComputeResourceType::Gpu, ComputeBackend::Gpu),
+        ("tpu-work", ComputeResourceType::Tpu, ComputeBackend::Tpu),
+        ("qpu-work", ComputeResourceType::Qpu, ComputeBackend::Qpu),
+    ] {
+        let grant = round
+            .grant(work_id)
+            .unwrap_or_else(|| panic!("premise: {work_id} was granted: {round:?}"));
+        let plan = grant
+            .plan
+            .as_ref()
+            .unwrap_or_else(|| panic!("{work_id} grant carries no ComputePlan"));
+        assert_eq!(plan.task, work_id);
+        assert!(plan.budget.is_positive(), "{work_id} plan budget: {plan:?}");
+        assert_eq!(plan.agent_lines.len(), 1, "{work_id} agent lines: {plan:?}");
+        let baseline = plan
+            .candidates
+            .iter()
+            .find(|candidate| candidate.id == plan.classical_baseline)
+            .unwrap_or_else(|| panic!("{work_id} plan names no baseline candidate: {plan:?}"));
+        assert_eq!(baseline.backend, ComputeBackend::Cpu);
+        let expected_baseline_cost = if matches!(
+            resource,
+            ComputeResourceType::Cpu | ComputeResourceType::Qpu
+        ) {
+            Decimal::from_int(1)
+        } else {
+            Decimal::ZERO
+        };
+        assert_eq!(
+            baseline.estimated_cost, expected_baseline_cost,
+            "{work_id} plan's baseline cost"
+        );
+        assert!(
+            plan.candidates
+                .iter()
+                .any(|candidate| candidate.backend == backend),
+            "{work_id} plan has no {backend:?} candidate: {plan:?}"
+        );
+        if resource == ComputeResourceType::Cpu {
+            assert_eq!(
+                plan.candidates.len(),
+                1,
+                "a CPU grant's baseline is its selected CPU candidate: {plan:?}"
+            );
+        } else {
+            let selected = plan
+                .candidates
+                .iter()
+                .find(|candidate| candidate.id == format!("{work_id}:{}", resource_str(resource)))
+                .unwrap_or_else(|| panic!("{work_id} plan names no selected candidate: {plan:?}"));
+            assert_eq!(selected.backend, backend);
+            assert_eq!(selected.estimated_cost, Decimal::from_int(1));
+        }
+    }
 }
 
 /// A QPU bid that names no baseline is refused before the market runs.

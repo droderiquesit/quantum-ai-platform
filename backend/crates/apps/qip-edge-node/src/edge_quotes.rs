@@ -27,7 +27,9 @@ use qip_contracts::venue::VenueId;
 use qip_core::ids::ObjectId;
 use qip_core::{Decimal, Duration, Timestamp};
 use qip_edge::cell::Cell;
-use qip_peer_link::boundary::{EdgeQuote, LegAuthority, MAX_QUOTES, Offer, Side};
+use qip_peer_link::boundary::{
+    EdgeQuote, LegAuthority, MAX_QUOTES, Offer, RegionCapitalSnapshot, Side,
+};
 
 /// How long one turn's authorities stand. Two pass intervals, so a single
 /// dropped offer does not lapse them, and short enough that a cell that has
@@ -117,10 +119,20 @@ pub fn leg_authorities(cell: &Cell, quotes: &[EdgeQuote], now: Timestamp) -> Vec
     let Some(free) = cell.region_allocation_free().filter(|f| f.is_positive()) else {
         return Vec::new();
     };
+    // Published with every authority through ReflexPort's bounded try_send:
+    // the decision loop never waits on the wire thread, and the wire thread
+    // bounds each authority's grant by this snapshot's remaining capital
+    // (owner decision 33.178). The snapshot expires with the authority, so a
+    // stale or absent snapshot reads as zero there.
+    let valid_until_ns = now.saturating_add(AUTHORITY_TTL).as_nanos();
+    let capital = RegionCapitalSnapshot {
+        free,
+        captured_at_ns: now.as_nanos(),
+        valid_until_ns,
+    };
     let Some(share) = divide_down(free, Decimal::from_int(2 * quotes.len() as i64)) else {
         return Vec::new();
     };
-    let valid_until_ns = now.saturating_add(AUTHORITY_TTL).as_nanos();
     let mut authorities = Vec::with_capacity(2 * quotes.len());
     for quote in quotes {
         let spread = quote.ask - quote.bid;
@@ -155,6 +167,7 @@ pub fn leg_authorities(cell: &Cell, quotes: &[EdgeQuote], now: Timestamp) -> Vec
                 touch_size: touch,
                 unwind_per_unit: spread,
                 valid_until_ns,
+                capital,
             });
         }
     }

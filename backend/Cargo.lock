@@ -123,6 +123,7 @@ dependencies = [
  "qip-events",
  "qip-execution-engine",
  "qip-expansion",
+ "qip-fabricd",
  "qip-fastbrain",
  "qip-feature-dag",
  "qip-financial",

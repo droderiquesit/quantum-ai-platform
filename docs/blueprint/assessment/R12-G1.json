@@ -1526,26 +1526,28 @@
   },
   {
     "id": "R12-REFLEX-8067",
-    "status": "PARTIAL",
-    "current": "qip-edge-node main pushes a FabricSink when QIP_FABRIC_URL is set (apps/qip-edge-node/src/main.rs:1094); the binary run against an in-process fabricd broker ships journal entries to the P2 journal stream and outcomes to P1 while it keeps deciding.",
+    "status": "DEPLOY-READY",
+    "current": "qip-edge-node main pushes a FabricSink when QIP_FABRIC_URL is set into the spool's sinks (backend/crates/apps/qip-edge-node/src/main.rs:1672, outbox.rs fabric.sink); the binary run against an in-process qip-fabricd broker ships journal entries to P2 and outcomes to P1 while it keeps deciding (tests/fabric_wiring.rs).",
     "evidence": [
-      "backend/crates/apps/qip-edge-node/src/main.rs:1094 fabric sink pushed",
-      "backend/crates/apps/qip-edge-node/tests/fabric_wiring.rs:193 a_node_given_a_fabric_endpoint_ships_its_journal_to_p2_and_its_chain_to_p1"
+      "backend/crates/apps/qip-edge-node/src/main.rs:1672 fabric.sink pushed into spool sinks",
+      "backend/crates/apps/qip-edge-node/tests/fabric_wiring.rs:203 a_node_given_a_fabric_endpoint_ships_its_journal_to_p2_and_its_chain_to_p1",
+      "docs/blueprint/lanes/node-enable-newyork-1-protected.patch",
+      "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch"
     ],
-    "gap": "2026-10-24: the fabric sink exists only behind QIP_FABRIC_URL, which no committed deployment sets (execution_nodes empty); journal shipping to Fabric is not on a default production path. Also row cites main.rs:1094, the push is at :1116",
+    "gap": "Ready to deploy (decision 29): build closed. The binary test a_node_given_a_fabric_endpoint_ships_its_journal_to_p2_and_its_chain_to_p1 passes; the earlier gap's 'only behind QIP_FABRIC_URL with no committed deployment sets it' is the deployment act, not build. Release acts in order (decision 33.305 and release-step group 33.331-33.338): (1) run the image.yml bake for the attested qip-edge-node image and apply docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch before docs/blueprint/lanes/node-enable-newyork-1-protected.patch, with owner-filled boot_image (the bake's self-link) and region_allocation; (2) apply docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch, docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch, docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-fabric-token-protected.patch (write the token's first version and owner-filled hash in event_fabric_broker.identities[\"reflex:cell-local\"]), docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch (dev broker Reflex interface and node env QIP_FABRIC_URL=https://10.67.16.10:9200 plus token file), and docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch (records qip_event_fabric_produce_total{identity,outcome}), then rebake the broker image (release-step lines 2724-2728); (3) plan/apply infra.yml and deploy fabricd and qip-edge-node (decision 39 pause). Post-deploy check: engage the deployment's halt flag (or cause one decision entry) so the cell journals it, wait for a node turn, then read the broker's /metrics on loopback 9201 via IAP as scripts/post-deploy/fabric-service-clients.sh does and require qip_event_fabric_produce_total{identity=\"reflex:cell-local\",outcome=\"success\"} > 0 with no refused series, plus a nonzero P2 journal stream watermark.",
     "implemented": true,
     "tested": true,
     "integrated": true,
-    "deployable": false,
+    "deployable": true,
     "e2e": false,
     "depends_on": [
       "R12-FABRIC-8004"
     ],
     "blocked_by": "",
-    "verification": "cargo test -p qip-edge-node --test fabric_wiring",
+    "verification": "cargo test -p qip-edge-node --test fabric_wiring a_node_given_a_fabric_endpoint_ships_its_journal_to_p2_and_its_chain_to_p1",
     "work_item": "",
     "size": "M",
-    "notes": "Closed 2026-10-24 by lane T1-EDGE. Mutation: main.rs:1094 sinks.push( -> drop( made the test fail with empty journal and outcome topics (timed out waiting for the node to ship to the fabric); restored, test result: ok. 1 passed. AUDIT-2 2026-10-24: regraded, the fabric sink exists only behind QIP_FABRIC_URL, which no committed deployment sets (execution_nodes empty); journal shipping to Fabric is not on a default production path. Also row cites main.rs:1094, the push is at :1116"
+    "notes": "Closed 2026-10-24 by lane T1-EDGE. Mutation: main.rs:1094 sinks.push( -> drop( made the test fail with empty journal and outcome topics (timed out waiting for the node to ship to the fabric); restored, test result: ok. 1 passed. AUDIT-2 2026-10-24: regraded, the fabric sink exists only behind QIP_FABRIC_URL, which no committed deployment sets (execution_nodes empty); journal shipping to Fabric is not on a default production path. Also row cites main.rs:1094, the push is at :1116 2026-12-27 build batch 5: corrected main.rs evidence line to :1672; verified the binary fabric wiring test. Gap refreshed to deployment acts: broker dev/bake patches, fabric token patch and secret version/hash, reflex-access patch, node-enable patch, infra apply and deploy; post-deploy broker produce_total metric check. See review batch-2026-12-27. Reader pass 1 refuted the gap as written: added the broker produce-by-identity apps patch and broker rebake (release-step lines 2724-2728), the qip-edge-node image bake and EXEC-5075-before-node-enable order, the owner boot_image/region_allocation fills, a record-causing trigger for the post-deploy check, and removal of stale line refs."
   },
   {
     "id": "R12-EXEC-8068",

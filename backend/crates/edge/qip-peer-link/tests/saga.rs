@@ -20,7 +20,8 @@ mod certs;
 use qip_core::error::Result;
 use qip_core::{Clock, Decimal, SystemClock, dec};
 use qip_peer_link::boundary::{
-    EdgeQuote, LegAuthority, Offer, PeerStatus, RebalanceTask, ReflexPort, Side,
+    EdgeQuote, LegAuthority, Offer, PeerStatus, RebalanceTask, ReflexPort, RegionCapitalSnapshot,
+    Side,
 };
 use qip_peer_link::{DEFAULT_CLOCK_BOUND, PeerSettings};
 use qip_transport::tls::LinkSecurity;
@@ -111,6 +112,11 @@ fn offer(book: &Book, authorise: bool) -> Offer {
         touch_size: book.fills,
         unwind_per_unit: spread,
         valid_until_ns: now + 1_000_000_000,
+        capital: RegionCapitalSnapshot {
+            free: dec!("100000"),
+            captured_at_ns: now,
+            valid_until_ns: now + 60_000_000_000,
+        },
     };
     Offer {
         quotes: vec![EdgeQuote {

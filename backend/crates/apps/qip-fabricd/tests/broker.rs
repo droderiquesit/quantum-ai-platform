@@ -32,7 +32,7 @@
 #[path = "../../../libs/qip-transport/tests/support/certs.rs"]
 mod certs;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -42,12 +42,13 @@ use qip_core::error::Result;
 use qip_core::rng::{Rng, Xoshiro256};
 use qip_core::{Duration, SystemClock};
 use qip_events::event_fabric::codec::{
-    Batch, DecodeOutcome, MessageType, PayloadCodec, Record, stamp_drain,
+    Batch, ContentHash, DecodeOutcome, MessageType, PayloadCodec, Record, stamp_drain,
 };
 use qip_events::event_fabric::policy::{BATCH_SCHEMA_VERSION, QosClass};
 use qip_events::event_fabric::schema_id::Shape;
 use qip_fabricd::config::Config;
 use qip_fabricd::{Running, start_with_archive};
+use qip_storage::segment::archive::{ARCHIVE_SEGMENT_PREFIX, ArchiveReader};
 use qip_storage::{BlobStore, MemoryBlobStore};
 use qip_streaming::event_fabric::partition::partition_for;
 use qip_transport::breaker::BreakerPolicy;
@@ -1666,6 +1667,108 @@ fn sealed_segments_are_archived_exactly_once_and_a_stalled_archive_never_delays_
             .collect::<Vec<_>>(),
         sent,
         "archiving changed nothing a consumer reads"
+    );
+}
+
+/// R12-FABRIC-7040: the broker's own archive pass writes each sealed
+/// segment's manifest with the stream's policy entitlement and a replay index
+/// that resolves every offset to its record, and the archived object verifies
+/// against the manifest's content hash. The stream's catalogue entry declares
+/// `qip-test`/`research`, so the manifest must carry that pair and not a label
+/// the caller supplied by hand.
+///
+/// Mutations: make `Broker::archive_sealed` pass an empty `BTreeSet`; the
+/// entitlement assertion fails. Replace `replay_index` with an empty vector
+/// in `Archiver::archive`; the replay-index assertion fails.
+#[test]
+fn archived_segment_manifests_carry_the_entitlement_and_a_replay_index() {
+    let fabric = Fabric::start("archive-manifest");
+    let partition = own_partition(CELL_A);
+    let mut producer = fabric.producer(CELL_A, JOURNAL, partition, QosClass::P2MarketJournal);
+    producer.init().unwrap();
+    let mut sent = Vec::new();
+    for index in 0..3u8 {
+        let payload = vec![index + 1; 700];
+        producer
+            .send(batch_of(
+                QosClass::P2MarketJournal,
+                &format!("manifest-{index}"),
+                &[payload.clone()],
+            ))
+            .unwrap();
+        sent.push(payload);
+    }
+    let broker = fabric.running().service().broker();
+    wait_until("every sealed journal segment is archived", || {
+        let sealed = broker.sealed_segment_starts(JOURNAL, partition).unwrap();
+        let (_, high_watermark, archived_through) = metadata(&fabric, AUDITOR, JOURNAL, partition);
+        archived_through == high_watermark && !sealed.is_empty()
+    });
+
+    let sealed = broker.sealed_segment_starts(JOURNAL, partition).unwrap();
+    let store: Arc<dyn BlobStore> = fabric.archive.clone();
+    let reader = ArchiveReader::new(store);
+    let mut replayed = Vec::new();
+    for base_offset in &sealed {
+        let manifest = reader
+            .indexed_manifest(JOURNAL, partition, *base_offset)
+            .unwrap()
+            .expect("every sealed segment has an indexed manifest");
+        assert_eq!(
+            manifest.entitlements,
+            BTreeSet::from(["qip-test:research".to_string()]),
+            "the manifest must carry the catalogue stream's entitlement"
+        );
+        assert_eq!(
+            manifest.replay_index.len() as u64,
+            manifest.record_count,
+            "one replay-index entry per record"
+        );
+        assert_eq!(
+            manifest.replay_index.first().map(|(offset, _)| *offset),
+            Some(*base_offset),
+            "the replay index starts at the segment's base offset"
+        );
+        for (index, (offset, byte_start)) in manifest.replay_index.iter().enumerate() {
+            assert_eq!(
+                *offset,
+                *base_offset + index as u64,
+                "replay-index offsets are contiguous from the base"
+            );
+            if index > 0 {
+                let previous = manifest.replay_index[index - 1].1;
+                assert!(
+                    *byte_start > previous,
+                    "replay-index byte starts advance with each record"
+                );
+            }
+            let batch = reader
+                .read_indexed(JOURNAL, partition, *offset)
+                .unwrap()
+                .expect("the replay index resolves every offset from the archive alone");
+            replayed.push(payloads_of(&batch));
+        }
+        let ContentHash::Sha256(digest) = manifest.content_hash else {
+            panic!("the archive manifest names a non-SHA-256 content hash");
+        };
+        let object_key = format!(
+            "{ARCHIVE_SEGMENT_PREFIX}{}",
+            qip_core::hash::to_hex(&digest)
+        );
+        let bytes = fabric
+            .archive
+            .inner
+            .get(&object_key)
+            .unwrap()
+            .expect("the manifest's content hash names the archived segment");
+        manifest
+            .verify(&bytes)
+            .expect("the archived segment verifies against its manifest hash");
+    }
+    assert_eq!(
+        replayed.into_iter().flatten().collect::<Vec<_>>(),
+        sent,
+        "the replay index must resolve every archived record in order"
     );
 }
 

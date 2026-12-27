@@ -11,12 +11,11 @@
 //!
 //! Every hop is the production type. The spool is the fabric seam in process:
 //! the same `SpoolWriter` the `qip-edge-node` binary runs, over the same
-//! `SegmentLog`. What is NOT reached here is the broker that delivers the spool
-//! to `qip-ledgerd` and the ledger store itself, because `qip-acceptance`
-//! does not depend on `qip-ledgerd` (a manifest and lockfile change this file
-//! does not own). `apps/qip-ledgerd/tests/fabric.rs` proves that last leg with
-//! P1 records shaped as the writer shapes them, so the chain is covered in two
-//! overlapping pieces and the overlap is the `OutcomeRecord`.
+//! `SegmentLog`. The earlier tests stop at the spool and book its P1 records
+//! directly; `a_fill_journaled_at_the_node_is_booked_by_the_real_ledger_over_the_fabric_broker`
+//! runs the whole chain in one process: the node's `FabricSink` drain ships the
+//! spooled P1 record through a real `qip-fabricd` broker and the started
+//! `qip-ledgerd` consumes it into its real store (R12-REFLEX-5047).
 //!
 //! Correlation: a record that names an order is stamped with the chain id
 //! derived from the cell, session and order id (`chain_correlation`); every
@@ -37,42 +36,59 @@ use qip_contracts::venue::VenueId;
 use qip_core::error::Result;
 use qip_core::ids::ObjectId;
 use qip_core::time::{Duration, Timestamp};
-use qip_core::{Clock, Decimal, ManualClock, SystemClock, dec};
+use qip_core::{Clock, Decimal, ManualClock, SystemClock, dec, sha256_hex};
 use qip_edge::cell::{CellConfig, PricingPolicy, WorkReport};
 use qip_edge::envelope::{VerifiedEnvelope, sign_payload};
 use qip_edge::journal::{Journal, Mirror, MirrorBatch, ship};
 use qip_edge::policy::VerifiedPolicy;
 use qip_edge::settlement::{SettlementConvention, SettlementTerms};
 use qip_edge_node::allocation::RegionCapital;
+use qip_edge_node::event_fabric::drain::{
+    Drain, DrainConfig, FabricSink, JOURNAL_STREAM, OUTCOMES_STREAM, Sink,
+};
 use qip_edge_node::event_fabric::mirror::FabricMirror;
-use qip_edge_node::event_fabric::pressure::{PressureGauge, Thresholds};
+use qip_edge_node::event_fabric::pressure::{DrainPublisher, PressureGauge, Thresholds};
 use qip_edge_node::event_fabric::telemetry::OutboxTelemetry;
 use qip_edge_node::event_fabric::writer::{
     self, RecordKind, SpoolWriter, SpooledRecord, Step, WriterConfig,
 };
 use qip_edge_node::feed::SimulatedFeed;
 use qip_edge_node::gateway::SimulatedGateway;
+use qip_edge_node::outbox::{
+    FABRIC_PARTITION_VARIABLE, FABRIC_TOKEN_VARIABLE, FABRIC_URL_VARIABLE, read_fabric,
+};
 use qip_edge_node::pass::{PassOutcome, PassStats, run_pass};
 use qip_edge_node::{NodeAssembly, assemble};
+use qip_events::event_fabric::codec::{Batch, DecodeOutcome};
 use qip_execution_engine::creation::{
     CreationAction, CreationAuthority, CreationPermissions, CreationRequest,
 };
 use qip_execution_engine::order::Side;
+use qip_fabricd::config::{self as fabricd, Config as FabricdConfig};
 use qip_feature_dag::engine::FeatureEngine;
 use qip_feature_dag::state::MarketState;
+use qip_ledgerd::config::LedgerConfig;
+use qip_ledgerd::consumer::Connect;
 use qip_ledgerd::store::{Delivery, Disposition, LedgerStore, P1Record};
 use qip_ledgerd::telemetry::LedgerTelemetry;
+use qip_ledgerd::{Running as RunningLedger, start as start_ledger};
 use qip_observability::metrics::Metrics;
 use qip_portfolio::ledger::{PaperFill, post};
+use qip_storage::MemoryBlobStore;
 use qip_storage::segment::log::{SegmentLog, SegmentLogConfig};
 use qip_strategy::catalogue::FeatureCatalogue;
 use qip_strategy::compile::{CompiledStrategy, StrategyCompiler};
 use qip_strategy::ir::{Expr, Rule, StrategySpec};
 use qip_strategy::program::Program;
+use qip_transport::event_fabric::auth::BearerToken;
+use qip_transport::event_fabric::transport::{FabricTransport, HttpTransport};
+use qip_transport::retry::ThreadSleeper;
+use qip_transport::tls::LinkSecurity;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration as StdDuration, Instant};
 
 const CELL: &str = "london-1";
 const REGION: &str = "europe-west2";
@@ -236,10 +252,16 @@ fn scratch(label: &str) -> PathBuf {
 /// The writer the binary runs, over a real `SegmentLog`, plus a mirror that
 /// also remembers every batch it was handed so a test can replay one.
 struct Fabric {
-    writer: SpoolWriter<SegmentLog>,
+    writer: SpoolWriter<Arc<SegmentLog>>,
     mirror: Recording,
     // Held so the writer's heartbeat has a gauge to beat.
     _gauge: PressureGauge,
+    // The same log the writer appends to, handed to the drain the way the
+    // binary hands it over.
+    spool: Arc<SegmentLog>,
+    telemetry: Arc<OutboxTelemetry>,
+    // The drain's handle, passed once into Drain::open.
+    drain_publisher: Option<DrainPublisher>,
 }
 
 #[derive(Debug)]
@@ -258,14 +280,15 @@ impl Mirror for Recording {
 fn fabric(label: &str) -> Fabric {
     let dir = scratch(label);
     let clock: Arc<dyn Clock> = Arc::new(ManualClock::new(t(0)));
-    let spool = SegmentLog::open(&dir, SegmentLogConfig::new(Arc::clone(&clock))).expect("spool");
+    let spool =
+        Arc::new(SegmentLog::open(&dir, SegmentLogConfig::new(Arc::clone(&clock))).expect("spool"));
     let thresholds = Thresholds::new(
         1 << 40,
         Decimal::parse("0.5").expect("literal"),
         Decimal::parse("0.9").expect("literal"),
     )
     .expect("thresholds");
-    let (gauge, publisher, _drain) =
+    let (gauge, publisher, drain_publisher) =
         PressureGauge::new(thresholds, clock, Duration::from_secs(5)).expect("gauge");
     let telemetry = Arc::new(OutboxTelemetry::new(Arc::new(Metrics::new(
         "qip-edge-node",
@@ -273,7 +296,14 @@ fn fabric(label: &str) -> Fabric {
     let (sender, receiver) = writer::channel(16).expect("channel");
     let config = WriterConfig::new(CELL, t(0), std::time::Duration::from_millis(5), 64)
         .expect("writer config");
-    let writer = SpoolWriter::open(spool, receiver, publisher, telemetry, config).expect("writer");
+    let writer = SpoolWriter::open(
+        Arc::clone(&spool),
+        receiver,
+        publisher,
+        Arc::clone(&telemetry),
+        config,
+    )
+    .expect("writer");
     Fabric {
         writer,
         mirror: Recording {
@@ -281,6 +311,9 @@ fn fabric(label: &str) -> Fabric {
             seen: Vec::new(),
         },
         _gauge: gauge,
+        spool,
+        telemetry,
+        drain_publisher: Some(drain_publisher),
     }
 }
 
@@ -295,7 +328,38 @@ impl Fabric {
     }
 
     fn records(&self) -> Vec<SpooledRecord> {
-        writer::records(self.writer.spool()).expect("the spool reads back")
+        writer::records(&self.spool).expect("the spool reads back")
+    }
+
+    /// Deliver everything the spool currently holds through `sink`, as the
+    /// node's drain thread does. The sink's `deliver` blocks on the broker's
+    /// archived acknowledgement for P1, so this waits for the broker's own
+    /// housekeeping thread to seal and archive each batch.
+    fn deliver_to(&mut self, sink: FabricSink) -> Result<()> {
+        let publisher = self
+            .drain_publisher
+            .take()
+            .expect("the drain publisher is handed once");
+        let mut drain = Drain::open(
+            Arc::clone(&self.spool),
+            vec![Box::new(sink) as Box<dyn Sink>],
+            publisher,
+            Arc::clone(&self.telemetry),
+            DrainConfig::new(StdDuration::from_millis(5), StdDuration::from_millis(1), 64)?,
+        )?;
+        let target = self.spool.high_water();
+        let deadline = Instant::now() + StdDuration::from_secs(60);
+        loop {
+            let step = drain.step()?;
+            if drain.cursors().values().next().copied().unwrap_or(0) >= target {
+                return Ok(());
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the spool never drained to the fabric: {step:?}"
+            );
+            std::thread::sleep(StdDuration::from_millis(20));
+        }
     }
 
     /// Every P1 outcome in the spool, decoded.
@@ -310,6 +374,242 @@ impl Fabric {
                 (record, outcome)
             })
             .collect()
+    }
+}
+
+// --- the broker and the started ledger ---------------------------------------
+
+/// The real `qip-fabricd` composition on loopback, serving the committed local
+/// catalogue with the one grant this cell's identity needs. The committed
+/// catalogue grants `reflex:cell-local`; the slice's cell is `london-1`, so a
+/// copy of the two reflex produce grants is added for `reflex:london-1`.
+struct Broker {
+    root: PathBuf,
+    address: String,
+    running: Option<qip_fabricd::Running>,
+    cell_token: String,
+    ledger_token: String,
+}
+
+impl Broker {
+    fn start() -> Self {
+        let unique = DIRECTORIES.fetch_add(1, Ordering::Relaxed);
+        let root = scratch("broker");
+        let catalogue_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../../infrastructure/event-fabric/streams.local.json");
+        let mut catalogue: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(&catalogue_path).expect("the committed local catalogue"),
+        )
+        .expect("the committed local catalogue is JSON");
+        let cell_identity = format!("reflex:{CELL}");
+        let grants = catalogue["grants"].as_array_mut().expect("grants");
+        let templates: Vec<serde_json::Value> = grants
+            .iter()
+            .filter(|grant| {
+                grant["identity"] == "reflex:cell-local"
+                    && matches!(grant["stream"].as_str(), Some(stream) if stream == OUTCOMES_STREAM || stream == JOURNAL_STREAM)
+            })
+            .cloned()
+            .collect();
+        assert_eq!(
+            templates.len(),
+            2,
+            "the committed catalogue grants the local cell produce on both reflex streams"
+        );
+        for mut grant in templates {
+            grant["identity"] = serde_json::Value::String(cell_identity.clone());
+            grants.push(grant);
+        }
+        std::fs::write(
+            root.join("streams.json"),
+            serde_json::to_vec(&catalogue).expect("the catalogue serialises"),
+        )
+        .expect("the catalogue writes");
+        let cell_token = format!("fixture-token-cell-{unique}-00000000000000000000000000000");
+        let ledger_token = format!("fixture-token-ledger-{unique}-000000000000000000000000000");
+        let identities = format!(
+            "{cell_identity} {}\nledger {}\n",
+            sha256_hex(cell_token.as_bytes()),
+            sha256_hex(ledger_token.as_bytes())
+        );
+        std::fs::write(root.join("identities"), identities).expect("the identities write");
+        let variables: BTreeMap<String, String> = [
+            (fabricd::DATA_DIR, root.join("data").display().to_string()),
+            (
+                fabricd::CATALOGUE,
+                root.join("streams.json").display().to_string(),
+            ),
+            (
+                fabricd::IDENTITIES_FILE,
+                root.join("identities").display().to_string(),
+            ),
+            (
+                fabricd::ARCHIVE_DIR,
+                root.join("archive").display().to_string(),
+            ),
+            (fabricd::LISTEN, "127.0.0.1:0".to_string()),
+            (fabricd::HEALTH_LISTEN, "127.0.0.1:0".to_string()),
+            (fabricd::PARTITIONS, "1".to_string()),
+            (fabricd::REGION, REGION.to_string()),
+            (fabricd::SEGMENT_BYTES, "1".to_string()),
+            (fabricd::HOUSEKEEPING_MS, "20".to_string()),
+            (fabricd::DEPLOYMENT, "local".to_string()),
+            (
+                qip_transport::tls::TLS_MODE_VARIABLE,
+                "plaintext".to_string(),
+            ),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.to_string(), value))
+        .collect();
+        let config = FabricdConfig::parse(&variables).expect("the broker's configuration parses");
+        let running = qip_fabricd::start_with_archive(
+            &config,
+            Arc::new(SystemClock),
+            Some(Arc::new(MemoryBlobStore::new())),
+        )
+        .expect("fabricd starts");
+        let address = running.address().to_string();
+        Self {
+            root,
+            address,
+            running: Some(running),
+            cell_token,
+            ledger_token,
+        }
+    }
+
+    fn url(&self) -> String {
+        format!("http://{}", self.address)
+    }
+
+    /// The sink the binary builds: `FabricSettings::sink` over the node's cell.
+    fn sink(&self) -> FabricSink {
+        let url = self.url();
+        let token = self.cell_token.clone();
+        let lookup = move |name: &str| match name {
+            FABRIC_URL_VARIABLE => Some(url.clone()),
+            FABRIC_TOKEN_VARIABLE => Some(token.clone()),
+            FABRIC_PARTITION_VARIABLE => Some("0".to_string()),
+            _ => None,
+        };
+        read_fabric(&lookup)
+            .expect("valid fabric settings")
+            .expect("configured")
+            .sink(
+                CELL,
+                REGION,
+                Arc::new(SystemClock),
+                &LinkSecurity::plaintext_for_tests(),
+            )
+            .expect("a fabric sink")
+    }
+
+    fn connect(&self) -> Connect {
+        let url = self.url();
+        let token = self.ledger_token.clone();
+        Arc::new(move || {
+            let transport: Box<dyn FabricTransport + Send> = Box::new(HttpTransport::new(
+                url.clone(),
+                BearerToken::new(token.clone())?,
+            ));
+            Ok(transport)
+        })
+    }
+
+    fn start_ledger(&self, ledger_dir: &std::path::Path) -> RunningLedger {
+        let variables: BTreeMap<String, String> = [
+            (qip_ledgerd::config::ENVIRONMENT, "workstation".to_string()),
+            (
+                qip_ledgerd::config::DATA_DIR,
+                ledger_dir.display().to_string(),
+            ),
+            (qip_ledgerd::config::LISTEN, "127.0.0.1:0".to_string()),
+            (qip_ledgerd::config::CONSUMER_GROUP, "ledger".to_string()),
+            (qip_ledgerd::config::FABRIC_URL, self.url()),
+            (
+                qip_ledgerd::config::FABRIC_STREAM,
+                OUTCOMES_STREAM.to_string(),
+            ),
+            (qip_ledgerd::config::FABRIC_PARTITIONS, "1".to_string()),
+            (qip_ledgerd::config::POLL_MS, "20".to_string()),
+            (qip_ledgerd::config::DEPLOYMENT, "local".to_string()),
+            (
+                qip_transport::tls::TLS_MODE_VARIABLE,
+                "plaintext".to_string(),
+            ),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.to_string(), value))
+        .collect();
+        let config = LedgerConfig::parse(&variables).expect("the ledger's configuration parses");
+        start_ledger(
+            &config,
+            Arc::new(SystemClock),
+            Arc::new(ThreadSleeper),
+            self.connect(),
+        )
+        .expect("the ledger starts against the broker")
+    }
+
+    fn outcome_batches(&self) -> Vec<Batch> {
+        let broker = self
+            .running
+            .as_ref()
+            .expect("the broker is running")
+            .service()
+            .broker();
+        let response = broker
+            .fetch(OUTCOMES_STREAM, 0, 0, 64 * 1024 * 1024)
+            .expect("the broker answers a fetch");
+        let mut bytes =
+            qip_core::hash::from_hex(response.batches()).expect("the fetched batches are hex");
+        let mut batches = Vec::new();
+        while !bytes.is_empty() {
+            let DecodeOutcome::Complete(batch) =
+                Batch::decode(&bytes).expect("a stored batch decodes")
+            else {
+                panic!("a fetch never returns a torn batch");
+            };
+            let consumed = batch.encode().expect("the decoded batch re-encodes").len();
+            batches.push(batch);
+            bytes.drain(..consumed);
+        }
+        batches
+    }
+
+    /// P1 `Filled` outcome records the broker holds from this cell's producer.
+    fn cell_filled_outcomes(&self) -> u64 {
+        let topic = RecordKind::OutcomeRecorded.binding().topic;
+        let mut count = 0u64;
+        for batch in self.outcome_batches() {
+            if batch.producer_id != CELL {
+                continue;
+            }
+            for record in &batch.records {
+                let event = record
+                    .decode_payload(batch.encoding)
+                    .expect("a stored record decodes");
+                if event.topic != topic {
+                    continue;
+                }
+                let outcome: OutcomeRecord = serde_json::from_value(event.payload)
+                    .expect("an outcome record's payload decodes");
+                if matches!(outcome.entry.decision, Recorded::Filled { .. }) {
+                    count += 1;
+                }
+            }
+        }
+        count
+    }
+}
+
+impl Drop for Broker {
+    fn drop(&mut self) {
+        if let Some(running) = self.running.take() {
+            running.stop();
+        }
+        let _ = std::fs::remove_dir_all(&self.root);
     }
 }
 
@@ -1220,5 +1520,87 @@ fn a_balance_change_walks_back_to_its_intent_and_the_intent_forward_through_sett
         walk_forward(signal.sequence, &without_chain, &events).is_empty(),
         "an unattributable booking was counted as reached"
     );
+    Ok(())
+}
+
+/// R12-REFLEX-5047: one process runs the node, the broker and the ledger. A
+/// fill journaled at the cell is spooled, drained through the node's own
+/// `FabricSink` into a real `qip-fabricd` broker, consumed by a started
+/// `qip-ledgerd`, and booked by its real store. The broker assertion is the
+/// guard against a test that books the spool directly: dropping the drain
+/// leaves the broker holding no outcome from the cell.
+///
+/// Mutations: drop `fabric.deliver_to(broker.sink())` (the broker assertion
+/// fails with 0 outcomes); make the fill `post` in `LedgerStore::apply`
+/// return an error (the ledger parks the cell and the parked assertion
+/// fails). Both restored.
+#[test]
+fn a_fill_journaled_at_the_node_is_booked_by_the_real_ledger_over_the_fabric_broker() -> Result<()>
+{
+    let broker = Broker::start();
+    let ledger_dir = scratch("broker-ledger");
+    let ledger = broker.start_ledger(&ledger_dir);
+    assert!(
+        ledger.is_ready(),
+        "the ledger is ready once storage is proven and its port is bound"
+    );
+
+    let (mut node, mut gateway, mut feed) = funded_node()?;
+    let mut fabric = fabric("broker-chain");
+    let report = one_pass(&mut node, &mut gateway, &mut feed, t(10))?;
+    assert_eq!(report.orders.len(), 1, "premise: the cell sent an order");
+    assert_eq!(report.fills.len(), 1, "premise: the paper venue filled it");
+    let position = node.cell.position(&venue(), &object());
+    assert_eq!(position, report.fills[0].quantity);
+
+    // HOP: cell journal -> mirror -> spool -> drain -> fabricd.
+    node.cell.flush(&mut fabric.mirror, t(11))?;
+    fabric.drain();
+    assert!(
+        fabric.spool.high_water() > 0,
+        "premise: the spool holds batches"
+    );
+    fabric.deliver_to(broker.sink())?;
+    assert_eq!(
+        broker.cell_filled_outcomes(),
+        1,
+        "the broker must hold the cell's one P1 Filled outcome; a direct booking would leave it empty"
+    );
+
+    // HOP: broker P1 stream -> qip-ledgerd consumer -> LedgerStore.
+    let trading = Account::Trading {
+        cell: CELL.to_string(),
+        strategy: STRATEGY.to_string(),
+    };
+    let deadline = Instant::now() + StdDuration::from_secs(30);
+    loop {
+        let parked = ledger.store().parked()?;
+        assert!(parked.is_empty(), "the ledger parked the cell: {parked:?}");
+        if ledger.store().balance(&trading, object().as_str())? == position {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the ledger never booked the cell's fill: events {}, statuses {:?}",
+            ledger.store().events()?.len(),
+            ledger.statuses()
+        );
+        std::thread::sleep(StdDuration::from_millis(20));
+    }
+    assert!(
+        ledger.store().parked()?.is_empty(),
+        "the ledger parked the cell"
+    );
+    let events = ledger.store().events()?;
+    assert_eq!(events.len(), 1, "exactly one fill was booked");
+    assert_eq!(events[0].source().order_id, report.orders[0].order_id);
+    assert_eq!(events[0].settlement(), Settlement::Simulated);
+    assert_eq!(
+        ledger.store().balance(&trading, object().as_str())?,
+        node.cell.position(&venue(), &object()),
+        "the ledger holds the cell's position"
+    );
+    ledger.stop();
+    let _ = std::fs::remove_dir_all(&ledger_dir);
     Ok(())
 }

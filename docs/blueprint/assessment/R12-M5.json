@@ -982,15 +982,17 @@
   {
     "id": "R12-REFLEX-5040",
     "status": "PARTIAL",
-    "current": "DistilledModel inline in compiled plans (qip-strategy model.rs), admitted only when the trained_models manifest names it (backend/crates/edge/qip-edge/src/cell.rs); test a_reflex_cell_evaluates_a_named_model_for_fill_probability_purpose (backend/crates/edge/qip-edge/tests/model_manifest.rs). Since 05f17d18 DistilledModel carries an optional ModelCalibration that enters digest() only under a calibration/v1 tag, so no existing digest moves, and the cell's program evaluates through DistilledModel::evaluate, which applies it after the raw score (qip-strategy program.rs). Since 2026-10-24 qip_training::distill::distil fits a calibrated teacher's raw scores and carries the teacher's calibration; an uncalibrated teacher's student carries none and digests as before.",
+    "current": "qip_training::distil::distil fits a DistilledModel to teacher outputs and measures the gap; the deep brain's learning round calls distil on the holdout tail (backend/crates/apps/qip-deepbrain/src/learning.rs:3259, inside LearningDesk::fit called by learn) whenever a teacher registers, and carries the student, its evaluation and any refusal on LearningRound. Evaluation is deterministic and bounded.",
     "evidence": [
       "backend/crates/edge/qip-strategy/src/model.rs::DistilledModel::with_calibration digest",
       "backend/crates/edge/qip-strategy/tests/strategy.rs a calibrated model digests differently and an uncalibrated one exactly as before",
       "backend/crates/services/qip-training/src/distill.rs::distil",
       "backend/crates/services/qip-training/tests/training.rs::a_student_of_a_calibrated_teacher_carries_its_calibration_and_one_of_an_uncalibrated_teacher_carries_none",
-      "backend/crates/edge/qip-edge/tests/model_manifest.rs:227"
+      "backend/crates/edge/qip-edge/tests/model_manifest.rs:227",
+      "distil call in LearningDesk::fit (called by learn)",
+      "backend/crates/apps/qip-deepbrain/src/learning.rs::a_round_that_registers_a_teacher_also_carries_a_student_distilled_on_its_holdout_tail"
     ],
-    "gap": "No production caller of distil yet: grep finds it only in qip-training tests, so no deployed binary produces a calibrated student; and the kernel manifest producer (model_serving.rs) is still not shipped to nodes by a deployed path (the signed release path of ADR 0149 decisions 1-4, R12-CONTRACT-7064 and R12-CONTRACT-7091). Corrected 2026-10-24.",
+    "gap": "Build closed for the distillation caller: LearningDesk::fit (called by learn) calls distil on the holdout tail at learning.rs:3259 and a_round_that_registers_a_teacher_also_carries_a_student_distilled_on_its_holdout_tail proves the round carries the student; mutation (make the distil call return an error) fails the test. Remaining: the kernel manifest producer is not shipped to nodes by a deployed path (the signed release path of ADR 0149 decisions 1-4, R12-CONTRACT-7064 and R12-CONTRACT-7091), and no execution node is deployed (execution_nodes_enabled false). Waits on the release path and deployment (decision 39 pause).",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -998,22 +1000,26 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-training --test training a_student_of_a_calibrated; cargo test -p qip-strategy; cargo test -p qip-edge --test model_manifest",
+    "verification": "cargo test -p qip-deepbrain --lib a_round_that_registers_a_teacher_also_carries_a_student_distilled_on_its_holdout_tail",
     "work_item": "",
     "size": "M",
-    "notes": "Lane L24 2026-10-18 did not attempt it; 05f17d18 built the strategy half (ADR 0149 d17); lane T6-MODEL-AGENTS 2026-10-24 built the distil half. Mutations that fired: dropping with_calibration in distil failed 'the calibration is carried'; fitting the calibrated outputs (applied twice) failed 3.352 != 1.426. Kept PARTIAL on the two deployment gaps above."
+    "notes": "Lane L24 2026-10-18 did not attempt it; 05f17d18 built the strategy half (ADR 0149 d17); lane T6-MODEL-AGENTS 2026-10-24 built the distil half. Mutations that fired: dropping with_calibration in distil failed 'the calibration is carried'; fitting the calibrated outputs (applied twice) failed 3.352 != 1.426. Kept PARTIAL on the two deployment gaps above. 2026-12-27 build batch 5: verified the production distil caller at learning.rs:3259 and its learning test; mutation (distil call returns an error) killed and restored. Earlier gap claim that distil had only test callers was stale. Remaining gap is the kernel manifest release path and a deployed node. Reader pass 1 corrected the caller wording to LearningDesk::fit (called by learn)."
   },
   {
     "id": "R12-REFLEX-5041",
     "status": "PARTIAL",
-    "current": "qip-strategy compile/program/runtime (backend/crates/edge/qip-strategy/src/compile.rs, runtime.rs); StrategyInstaller deploys a plan named by policy digest (backend/crates/apps/qip-edge-node/src/strategies.rs:334), constructed in backend/crates/apps/qip-edge-node/src/main.rs:628; tests backend/crates/apps/qip-edge-node/tests/strategies.rs.",
+    "current": "qip-edge-node StrategyInstaller activates only strategies every named Enter rule matches in a fresh OpportunityManifest carried beside the compiled plan. The installer narrows a plan: a fresh manifest permits named strategies, an absent manifest leaves installed strategies alone, a stale manifest names nothing, and a digest mismatch refuses. qip-cli's grant fixture publishes an OpportunityManifest beside the compiled plan for tests; its main says the signer is 'a fixture, not how grants are issued'. Tests cover fresh, stale, digest mismatch and produced-manifest filtering.",
     "evidence": [
       "backend/crates/edge/qip-strategy/src/runtime.rs",
       "backend/crates/apps/qip-edge-node/src/strategies.rs:334",
       "backend/crates/apps/qip-edge-node/src/main.rs:628",
-      "backend/crates/apps/qip-edge-node/tests/strategies.rs"
+      "backend/crates/apps/qip-edge-node/tests/strategies.rs",
+      "backend/crates/apps/qip-edge-node/src/strategies.rs::unnamed_opportunity",
+      "backend/crates/apps/qip-cli/src/event_fabric/grant.rs::plan_opportunities",
+      "backend/crates/tests/qip-acceptance/tests/opportunity_manifest.rs",
+      "backend/crates/apps/qip-edge-node/tests/strategies.rs::a_stale_opportunity_manifest_activates_no_strategy_the_plan_names"
     ],
-    "gap": "Opportunity detectors are defined (ADR 0149 decision 7) as a compiled strategy's named Enter rule, with the definition digest its compiled predicate node; no new IR concept. PolicyPayload::opportunity_definitions has no producer and no reader and stays unproduced; when a centre producer and a StrategyInstaller reader are built together it is a narrowing filter only, never activating a strategy the signed plan lacks. Not deployed. Corrected 2026-10-24.",
+    "gap": "Reader side closed: StrategyInstaller consumes PolicyPayload::opportunity_definitions as a narrowing filter; tests a_strategy_the_produced_manifest_does_not_name_is_not_activated and a_stale_opportunity_manifest_activates_no_strategy_the_plan_names pass; mutation (stale arm returning None) fails the stale test. Remaining build work: there is no production centre producer of opportunity_definitions/OpportunityManifest. qip-cli's grant fixture signs one, and qip-cli's main says 'A fixture, not how grants are issued'; no qip-api, qip-deepbrain or qip-kernel path produces the manifest. A production centre producer must publish it beside the compiled plan, or the owner must rule that this optional narrowing filter is not required. Also no execution node is deployed (execution_nodes_enabled false). Waits on build work (centre producer) and deployment (decision 39 pause).",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -1024,7 +1030,7 @@
     "verification": "cargo test -p qip-edge-node --test strategies",
     "work_item": "",
     "size": "S",
-    "notes": "Corrected 2026-10-18 by lane L09; 2026-10-24 lane T6-MODEL-AGENTS restated the gap per ADR 0149 d7. No code changed: the manifest producer and reader, and the test an_unproduced_opportunity_manifest_leaves_every_plan_strategy_installed..., are written together with the reader. Kept PARTIAL."
+    "notes": "Corrected 2026-10-18 by lane L09; 2026-10-24 lane T6-MODEL-AGENTS restated the gap per ADR 0149 d7. No code changed: the manifest producer and reader, and the test an_unproduced_opportunity_manifest_leaves_every_plan_strategy_installed..., are written together with the reader. Kept PARTIAL. 2026-12-27 build batch 5: added the stale-manifest refusal test and verified the produced-manifest filter; mutation (stale manifest arm returns None) killed and restored. Earlier gap claiming no producer and no reader was stale. Gap is deployment only. Reader pass 1 refuted 'Build closed' and 'waits on deployment': the only producer is the qip-cli fixture signer (qip-cli main says it is a fixture, not how grants are issued); no production centre producer exists. Gap now names the missing centre producer as build work."
   },
   {
     "id": "R12-MESH-5042",
@@ -1150,15 +1156,17 @@
   {
     "id": "R12-REFLEX-5047",
     "status": "PARTIAL",
-    "current": "Spool drain to P1 and ledgerd booking are both wired and each tested (the overlap is the OutcomeRecord); learning takes a cell's fills from the cell report only, by ADR 0133 decision 4, and a kernel test pins that: a fill on a report reaches live_outcomes (what stage_learn reads) and the central plane's sources name none of the fabric's fill carriers.",
+    "current": "A cell fill is written through the spool to the fabric sink and booked in qip-ledgerd; a real node -> spool -> qip-fabricd -> qip-ledgerd test in qip-acceptance/vertical_slice_cell_ledger walks one fill across a real in-process broker and ledgerd store and reads the booked row back. Unit tests cover the ledger filling mapping and the exchange path.",
     "evidence": [
       "backend/crates/apps/qip-edge-node/src/event_fabric/drain.rs:66-72",
       "backend/crates/apps/qip-ledgerd/tests/fabric.rs::a_started_ledger_books_every_fill_on_the_stream_once_across_a_restart",
       "backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs::the_cells_spooled_p1_records_are_booked_by_the_real_ledger_store_once",
       "backend/crates/runtime/qip-kernel/src/central/plane.rs:2187 record_realised from the report",
-      "backend/crates/runtime/qip-kernel/tests/central.rs::learning_reads_a_fill_from_the_cell_report_and_the_central_plane_names_no_fabric_fill_type"
+      "backend/crates/runtime/qip-kernel/tests/central.rs::learning_reads_a_fill_from_the_cell_report_and_the_central_plane_names_no_fabric_fill_type",
+      "backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs:1538 a_fill_journaled_at_the_node_is_booked_by_the_real_ledger_over_the_fabric_broker",
+      "backend/crates/tests/qip-acceptance/Cargo.toml dev-dependency qip-fabricd"
     ],
-    "gap": "2026-12-12 (wave 1204, lane B85, 35d156df8). Remaining: The integration test above, mutation-verified (drop the drain call; break the booking); QIP_FABRIC_URL and QIP_LEDGERD_URL on the node in a dev tfvars or template change; deploy.yml/image.yml qip-ledgerd entries; ADR 0720 status line. Lane B85 spent its budget on the shared MESH patch and the FABRIC findings. Waits on: build lane (Rust test across qip-edge-node, qip-fabricd and qip-ledgerd; qip-ledgerd and qip-fabricd sources are held by other lanes) Earlier gap text, which may be stale: 2026-10-24: requirement is a fill journaled at the node being booked by qip-ledgerd; ledgerd and the event fabric broker are in no committed environment (var.ledgerd and var.event_fabric_broker are null), the node ships to the fabric only with QIP_FABRIC_URL, and no test runs node -> fabricd -> ledgerd in one process; only the learning-from-report leg runs by default",
+    "gap": "Build closed: a_fill_journaled_at_the_node_is_booked_by_the_real_ledger_over_the_fabric_broker walks a node fill through the spool, a real in-process qip-fabricd broker and a real qip-ledgerd LedgerStore and reads the booked row; mutations (drop the fabric delivery, break the ledgerd post) fail it. Remaining release acts: apply wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch, wave1204-B28-ledgerd-deploy-image-protected.patch (deploy.yml qip-ledgerd entry and dev ledgerd boot_image OWNER-FILLS), wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch (image-ledger.yml bake), the broker dev/reflex patches for the node's fabric access (wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch and wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch), and wave1204-B23-R12-CAPITAL-4086-ledger-reads-protected.patch which sets QIP_LEDGERD_URL on qip-api (not on the node; the node reaches the ledger over the fabric broker); owner acceptance of ADR 0758 (decision 33.169/33.358) and the ADR 0720 status line; ledgerd is not deployed (decision 39 pause). Waits on owner acceptance of ADR 0758 and the release-step deployment.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -1169,10 +1177,10 @@
       "R12-LEDGER-5013"
     ],
     "blocked_by": "",
-    "verification": "cd backend && cargo +1.94.1 test -p qip-kernel --test central learning_reads_a_fill; cargo +1.94.1 test -p qip-acceptance --test vertical_slice_cell_ledger",
+    "verification": "cargo test -p qip-acceptance --test vertical_slice_cell_ledger a_fill_journaled_at_the_node_is_booked_by_the_real_ledger_over_the_fabric_broker",
     "work_item": "",
     "size": "L",
-    "notes": "Re-graded 2026-10-17: ledger leg wired, learning leg absent. ADR lane 2026-10-18: ADR 0133 decision 4 settles learning's source (the report; the fabric copy is the ledger's input and audit record) and leaves only a pinning test. Closed 2026-10-24 by lane N3-MODEL-EDGE-INFRA with that test. Mutations fired: removing the record_realised call in CentralPlane::ingest leaves no outcome (positive assertion fails); adding a use of OutcomeRecord to central/realised.rs fails the token scan naming the file; both restored, test result: ok. 1 passed. Not claimed: there is still no single test running node -> fabricd -> ledgerd in one process; the two halves overlap on OutcomeRecord (e2e stays false). AUDIT-2 2026-10-24: regraded, requirement is a fill journaled at the node being booked by qip-ledgerd; ledgerd and the event fabric broker are in no committed environment (var.ledgerd and var.event_fabric_broker are null), the node ships to the fabric only with QIP_FABRIC_URL, and no test runs node -> fabricd -> ledgerd in one process; only the learning-from-report leg runs by default 2026-12-12 (wave 1204, lane B85, 35d156df8): Not built in this lane. The check is an integration test (a fill journaled at the node is booked by qip-ledgerd; dropping the forward leaves the balance unmoved), which needs a qip-acceptance test driving qip-edge-node's drain to qip-fabricd to qip-ledgerd; the ledgerd and enable_spanner dev patches already exist (B80, 33.169/33.170)."
+    "notes": "Re-graded 2026-10-17: ledger leg wired, learning leg absent. ADR lane 2026-10-18: ADR 0133 decision 4 settles learning's source (the report; the fabric copy is the ledger's input and audit record) and leaves only a pinning test. Closed 2026-10-24 by lane N3-MODEL-EDGE-INFRA with that test. Mutations fired: removing the record_realised call in CentralPlane::ingest leaves no outcome (positive assertion fails); adding a use of OutcomeRecord to central/realised.rs fails the token scan naming the file; both restored, test result: ok. 1 passed. Not claimed: there is still no single test running node -> fabricd -> ledgerd in one process; the two halves overlap on OutcomeRecord (e2e stays false). AUDIT-2 2026-10-24: regraded, requirement is a fill journaled at the node being booked by qip-ledgerd; ledgerd and the event fabric broker are in no committed environment (var.ledgerd and var.event_fabric_broker are null), the node ships to the fabric only with QIP_FABRIC_URL, and no test runs node -> fabricd -> ledgerd in one process; only the learning-from-report leg runs by default 2026-12-12 (wave 1204, lane B85, 35d156df8): Not built in this lane. The check is an integration test (a fill journaled at the node is booked by qip-ledgerd; dropping the forward leaves the balance unmoved), which needs a qip-acceptance test driving qip-edge-node's drain to qip-fabricd to qip-ledgerd; the ledgerd and enable_spanner dev patches already exist (B80, 33.169/33.170). 2026-12-27 build batch 5: added the real node -> fabricd -> ledgerd integration test and the qip-fabricd dev-dependency; mutations (drop the fabric delivery, break the ledgerd post) killed and restored. Earlier gap's integration-test item is closed. Gap remains node/ledgerd deployment config, ADR 0720/0758 owner/release acts and decision 39 pause. Reader pass 1 corrected the deployment gap: QIP_LEDGERD_URL belongs to qip-api (CAPITAL-4086-ledger-reads patch), not the node; the gap now names the ledgerd dev/B28/B135 patches, broker/reflex patches, ADR 0720/0758 and the fabric path."
   },
   {
     "id": "R12-MESH-5048",
@@ -1536,14 +1544,18 @@
   {
     "id": "R12-MESH-5062",
     "status": "PARTIAL",
-    "current": "reserve_own_legs gates before reserving, all-or-none; saga.rs calls it on the session thread against LegAuthority from the decision loop. Env-gated peer mesh.",
+    "current": "Peer mesh LegAuthority carries a RegionCapitalSnapshot from the region table; Saga reserves both legs all-or-none before sending through reserve_own_legs, and the effective capital cap is the minimum of the grant limit and the snapshot's free capital at the limit price. edge_quotes::leg_authorities publishes each cell's remaining capital from its RegionTable; a missing, stale or future snapshot fails closed to zero. Tests cover boundary, saga, edge quotes and peer-link paths.",
     "evidence": [
       "backend/crates/libs/qip-peer/src/lib.rs:1041",
       "backend/crates/libs/qip-peer/src/lib.rs:1312",
       "services/qip-mesh/tests/peer_guarantees.rs::a_node_whose_gate_refuses_a_leg_reserves_nothing_and_its_refusal_reaches_the_coordinator_and_blocks_fire",
-      "services/qip-mesh/tests/peer_guarantees.rs::a_node_whose_book_cannot_hold_every_one_of_its_legs_holds_none_of_them_and_declines"
+      "services/qip-mesh/tests/peer_guarantees.rs::a_node_whose_book_cannot_hold_every_one_of_its_legs_holds_none_of_them_and_declines",
+      "backend/crates/edge/qip-peer-link/src/boundary.rs RegionCapitalSnapshot",
+      "backend/crates/edge/qip-peer-link/src/saga.rs reserve_own_legs and effective capital cap",
+      "backend/crates/apps/qip-edge-node/src/edge_quotes.rs:115 leg_authorities",
+      "backend/crates/edge/qip-peer-link/tests/saga.rs; backend/crates/apps/qip-edge-node/tests/edge_quotes.rs; backend/crates/apps/qip-edge-node/tests/peer_link.rs"
     ],
-    "gap": "2026-10-24: peer mesh is default-off (spawned only when LISTEN/PEERS variables are set; no committed deployment sets them and no node is deployed); reservation against RegionTable capital not wired. Cited qip-mesh peer.rs path no longer exists; the protocol is in qip-peer.",
+    "gap": "Build item 4 is closed under owner decision 33.178 (ADR 0689 accepted in part): RegionCapitalSnapshot rides on LegAuthority through boundary.rs and saga.rs; edge_quotes::leg_authorities fills it from the cell's RegionTable remaining capital; the saga caps each leg at the snapshot's free capital and refuses when absent/stale/future; tests qip-peer-link/tests/saga.rs, qip-edge-node/tests/edge_quotes.rs and peer_link.rs pass, and four mutations (drop the min, drop the stale check, drop the future check, publish zero) fail them. Remaining: deployment needs QIP_PEER_MESH_LISTEN/QIP_PEER_MESH_PEERS on a committed node and a second node (none deployed, ADR 0035), plus the ADR 0689 status-line release patch and the ADR superseding record required by decision 33.174; decision 39 pause. Waits on owner/deployment.",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -1551,10 +1563,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-mesh --test peer_guarantees",
+    "verification": "cargo test -p qip-peer-link --lib; cargo test -p qip-peer-link --test saga; cargo test -p qip-edge-node --test edge_quotes; cargo test -p qip-edge-node --test peer_link",
     "work_item": "",
     "size": "M",
-    "notes": "Round-2 independent audit, 2026-10-11: Unchanged in substance. ADR 0116 (accepted 2026-10-11, 'Implemented by: not yet') will move qip-contracts/src/peer.rs to a new Lane 1 lib qip-peer, move qip-edge-node/src/peer.rs (PeerSettings, PeerLink, PeerSession, node_limits) into a new edge crate qip-peer-link whose wire thread owns the PeerEndpoint, and leave the decision loop only boundary::ReflexPort {try_publish(Vec<EdgeQuote>), status()}; PeerSession::turn will take Vec<ExecutableEdge> instead of &Cell and stop running on the scheduler thread. Until then tests/qip-acceptance/tests/mesh_lane.rs::the_five_coordination_functions_are_lane_one_and_no_lane_zero_crate_can_name_one_to_await_it is expected to fail (ADR 0116 header). Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code."
+    "notes": "Round-2 independent audit, 2026-10-11: Unchanged in substance. ADR 0116 (accepted 2026-10-11, 'Implemented by: not yet') will move qip-contracts/src/peer.rs to a new Lane 1 lib qip-peer, move qip-edge-node/src/peer.rs (PeerSettings, PeerLink, PeerSession, node_limits) into a new edge crate qip-peer-link whose wire thread owns the PeerEndpoint, and leave the decision loop only boundary::ReflexPort {try_publish(Vec<EdgeQuote>), status()}; PeerSession::turn will take Vec<ExecutableEdge> instead of &Cell and stop running on the scheduler thread. Until then tests/qip-acceptance/tests/mesh_lane.rs::the_five_coordination_functions_are_lane_one_and_no_lane_zero_crate_can_name_one_to_await_it is expected to fail (ADR 0116 header). Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code. 2026-12-27 build batch 5: wired RegionCapitalSnapshot through LegAuthority/boundary and saga, published cell RegionTable remaining capital from edge_quotes and capped saga legs fail-closed; four mutations (remove min, remove stale/future checks, publish zero) killed and restored. Decision 33.178 accepted item 4. Gap remains second node/peer_mesh config, ADR 0689 status-line release patch, ADR superseding ADR 0035 record (decision 33.174) and decision 39 pause. Reader pass 1 asked for the four mutation groups to be listed distinctly; gap now names drop min, drop stale, drop future and publish zero."
   },
   {
     "id": "R12-MESH-5063",

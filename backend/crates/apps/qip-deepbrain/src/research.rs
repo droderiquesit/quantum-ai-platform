@@ -61,6 +61,7 @@ use qip_contracts::ambient::{
     AuthorityBoundary, ComputeResourceType, Detection, Disposition, InfoRequest, ModelReputation,
     Pathway, ProducerQuarantine, RoutingPolicy, SignalClass, Trigger, rank_acquisitions,
 };
+use qip_contracts::control::ComputePlan;
 use qip_contracts::expansion::{
     CapabilityEntry, GapClass, OntologyPatch, OntologyTypeFamily, OntologyTypeSpec,
     SyntheticEpisode, SyntheticGenerator,
@@ -1017,6 +1018,10 @@ pub struct GrantLine {
     pub clearing_bp_per_unit_cost: f64,
     /// Compute units charged, by resource name.
     pub charged: BTreeMap<String, Decimal>,
+    /// The validated compute plan issued for the grant (R12-CONTRACT-6113):
+    /// its classical baseline candidate and selected backend candidate, on
+    /// the same record as the charge it describes.
+    pub plan: Option<ComputePlan>,
 }
 
 /// The compute market of one sweep, as the ambient journal records it
@@ -4954,6 +4959,7 @@ impl ResearchLoop {
                         .iter()
                         .map(|(resource, units)| (resource_str(*resource).to_string(), *units))
                         .collect(),
+                    plan: grant.plan.clone(),
                 });
             }
             let total = grant

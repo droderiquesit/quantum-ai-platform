@@ -557,6 +557,102 @@
     }
   },
   {
+    "topic": "research.task_published",
+    "version": 1,
+    "type_name": "qip_deepbrain::ambient_tasks::ResearchTaskPublished",
+    "schema_id": "f52f14cd141a534fe5a16272165e12d8bd6630477deec99f6c003c5ca2b0f437",
+    "shape": {
+      "Object": {
+        "affected_entities": {
+          "Array": "String"
+        },
+        "attention": {
+          "Object": {
+            "at": "String",
+            "authority": "String",
+            "budget": {
+              "Object": {
+                "per_window": "Number",
+                "spent": "Number"
+              }
+            },
+            "disposition": "String",
+            "feedback_link": "String",
+            "id": "String",
+            "originating_models": {
+              "Array": "String"
+            },
+            "pathway": "String",
+            "priority_bp": "Number",
+            "reason": {
+              "Object": {
+                "class": "String",
+                "trigger": {
+                  "Object": {
+                    "event": "String"
+                  }
+                }
+              }
+            },
+            "signal_id": "String"
+          }
+        },
+        "detected_at": "String",
+        "evidence_ids": {
+          "Array": "String"
+        },
+        "expires_at": "String",
+        "feedback_link": "String",
+        "kind": "String",
+        "novelty_bp": "Number",
+        "originating_models": {
+          "Array": "String"
+        },
+        "pathway": "String",
+        "priority_bp": "Number",
+        "severity_bp": "Number",
+        "signal": {
+          "Object": {
+            "affected_entities": {
+              "Array": "String"
+            },
+            "class": "String",
+            "detected_at": "String",
+            "evidence_ids": {
+              "Array": "String"
+            },
+            "expected_baseline": "String",
+            "expiry": "String",
+            "horizon": "Number",
+            "id": "String",
+            "novelty_bp": "Number",
+            "observed_deviation": "String",
+            "severity_bp": "Number",
+            "subject": "String",
+            "trigger": {
+              "Object": {
+                "event": "String"
+              }
+            },
+            "urgency_bp": "Number",
+            "wake_targets": {
+              "Array": "String"
+            }
+          }
+        },
+        "signal_class": "String",
+        "subject": "String",
+        "task_id": "String",
+        "triggered_by": {
+          "Object": {
+            "event": "String"
+          }
+        },
+        "urgency_bp": "Number"
+      }
+    }
+  },
+  {
     "topic": "risk.approved",
     "version": 1,
     "type_name": "qip_mesh::spine::CapitalGrantFrame",

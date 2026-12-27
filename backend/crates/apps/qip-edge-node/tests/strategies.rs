@@ -765,6 +765,19 @@ fn policy_naming(
     strategies: u64,
     manifest: std::collections::BTreeMap<String, String>,
 ) -> Result<VerifiedPolicy> {
+    policy_naming_produced_at(sequence, issued_at, digest, strategies, manifest, issued_at)
+}
+
+/// [`policy_naming`], with the opportunity definition produced at an instant
+/// of its own, so a slot can be stale while the payload and plan are fresh.
+fn policy_naming_produced_at(
+    sequence: u64,
+    issued_at: Timestamp,
+    digest: &str,
+    strategies: u64,
+    manifest: std::collections::BTreeMap<String, String>,
+    manifest_produced_at: Timestamp,
+) -> Result<VerifiedPolicy> {
     let mut payload = PolicyPayload::unproduced(sequence, CELL, issued_at);
     payload.compiled_plan = Slot::produced(
         PlanDigest {
@@ -777,7 +790,7 @@ fn policy_naming(
         qip_contracts::policy::OpportunityManifest {
             opportunities: manifest,
         },
-        issued_at,
+        manifest_produced_at,
     );
     VerifiedPolicy::verify(payload.signed(KEY)?, KEY, CELL, issued_at)
 }
@@ -861,5 +874,64 @@ fn a_strategy_the_produced_manifest_does_not_name_is_not_activated() -> Result<(
         .apply_policy(policy_naming(1, t(10), &digest, count, wrong)?, t(10))?;
     let outcome = installer.install(&mut node.cell, t(10));
     assert!(outcome.deployed.is_empty(), "{}", outcome.describe());
+    Ok(())
+}
+
+/// R12-REFLEX-5041, ADR 0149 decision 7: a produced opportunity manifest that
+/// has gone stale names nothing, so the strategy its plan names is not
+/// activated and its grant stays held, even though the payload and the plan
+/// are both fresh. Mutation: return `None` from the stale arm of
+/// `unnamed_opportunity` and the strategy is activated.
+#[test]
+fn a_stale_opportunity_manifest_activates_no_strategy_the_plan_names() -> Result<()> {
+    let named = spec(STRATEGY, "10");
+    let (compiled, program) = StrategyInstaller::compile(&named)?;
+    let opportunities = compiled.opportunities(&program)?;
+    assert_eq!(
+        opportunities.len(),
+        1,
+        "premise: the strategy has one entry rule to name"
+    );
+    let dir = scratch("manifest-stale");
+    let (path, digest, count) = plan_file(&dir, &[named.clone()]);
+    let (mut node, _gateway, _feed) = node_with_feed()?;
+    let mut installer = StrategyInstaller::new(Some(path), Some(PricingPolicy::Marketable));
+    installer.offer(grant(STRATEGY)?)?;
+    let now = t(10);
+    // More than the slot's own day before `now`: stale as an opportunity
+    // definition while the plan, produced at `now`, is fresh.
+    let stale_at = t(-86_401);
+    node.cell.apply_policy(
+        policy_naming_produced_at(1, now, &digest, count, opportunities, stale_at)?,
+        now,
+    )?;
+    assert!(
+        node.cell.compiled_plan(now).is_some(),
+        "premise: the payload's plan is fresh at {}",
+        now.as_secs()
+    );
+    assert_eq!(
+        node.cell.opportunity_manifest(now),
+        Some(None),
+        "premise: the produced opportunity manifest is stale at {}",
+        now.as_secs()
+    );
+
+    let outcome = installer.install(&mut node.cell, now);
+    assert!(
+        outcome.deployed.is_empty(),
+        "a stale opportunity manifest activated the plan's strategy: {}",
+        outcome.describe()
+    );
+    assert!(
+        outcome
+            .refused
+            .iter()
+            .any(|(strategy, reason)| strategy == STRATEGY && reason.contains("no longer fresh")),
+        "the refusal does not say the manifest is stale: {}",
+        outcome.describe()
+    );
+    assert!(node.cell.deployed_strategies().is_empty());
+    assert_eq!(installer.held_grants(), vec![STRATEGY]);
     Ok(())
 }
