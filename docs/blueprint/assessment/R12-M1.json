@@ -1716,12 +1716,14 @@
   {
     "id": "R12-ARCH-1070",
     "status": "PARTIAL",
-    "current": "Cells keep local state across centre outage; qip-peer-link peer mesh exists (ADR 0116).",
+    "current": "Cells keep local state across centre outage; qip-peer-link peer mesh exists (ADR 0116). A cell has no local writer for long-horizon knowledge: VerifiedPolicy::verify_with checks the centre's keyed signature, Cell::apply_policy accepts only a centre-signed VerifiedPolicy, and a peer-region signed payload is refused before it can change served knowledge or the journal. Test long_horizon_knowledge_is_written_only_by_a_centre_signed_payload proves peer-signed refusal and centre apply.",
     "evidence": [
       "backend/crates/apps/qip-edge-node/tests/pass.rs:2603 cell decides exactly as before with store and centre unreachable",
-      "backend/crates/runtime/qip-kernel/src/platform.rs:5772 ingest_cell_report"
+      "backend/crates/runtime/qip-kernel/src/platform.rs:5772 ingest_cell_report",
+      "backend/crates/edge/qip-edge/tests/policy_rollback.rs::long_horizon_knowledge_is_written_only_by_a_centre_signed_payload (peer-signed payload refused; centre-signed payload applies; mutation skipping keyed signature comparison killed)",
+      "backend/crates/edge/qip-edge/src/policy.rs::VerifiedPolicy::verify_with; backend/crates/edge/qip-edge/src/cell.rs::Cell::apply_policy"
     ],
-    "gap": "Peer mesh only when PEERS variable set; nothing deployed.",
+    "gap": "Per decision 33.174, the one additional shadow-mode paper-only node in dev (US region) is disabled until newyork-1 has run and a shadow-period finding is committed; the owner must accept a new ADR superseding ADR 0035 in part (and price the NCC hub/spokes if any), after which peer sharing (PEERS) is wired and the second node deployed. Nothing is deployed (decisions 19 and 39).",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -1730,11 +1732,11 @@
     "depends_on": [
       "R12-MESH-1018"
     ],
-    "blocked_by": "",
-    "verification": "cargo test -p qip-edge-node --test pass",
+    "blocked_by": "ADR superseding ADR 0035 (decision 33.174)",
+    "verification": "cargo test -p qip-edge --test policy_rollback long_horizon_knowledge_is_written_only_by_a_centre_signed_payload; cargo test -p qip-edge-node --test pass",
     "work_item": "",
     "size": "M",
-    "notes": " Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code."
+    "notes": "Text corrected 2026-10-18 by an independent grader reading code and tests (ran nothing): the previous text was older than the code. 2026-12-26 build batch 4: added long_horizon_knowledge_is_written_only_by_a_centre_signed_payload (peer-signed refusal, centre-signed apply, journal reconciliation); mutation skipping keyed signature comparison killed and restored. Reader pass upheld PARTIAL and corrected the gap to decision 33.174's ADR superseding ADR 0035 and second shadow node wait. See review batch-2026-12-26-4."
   },
   {
     "id": "R12-MESH-1071",

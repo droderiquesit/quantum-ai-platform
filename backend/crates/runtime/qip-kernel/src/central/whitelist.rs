@@ -1148,6 +1148,157 @@ mod tests {
         assert!(error.to_string().contains("XPAR"), "{error}");
     }
 
+    /// R12-MESH-5055 (owner decision 33.175): the committed dev policy is a
+    /// three-market triangle over committed-universe instruments on the
+    /// simulated-only XSIM venue in the paper seed, one minimum lot per
+    /// non-funding instrument, and the delegated cost figures: borrow 0.10,
+    /// fill 0.50, tax/logistics/settlement at the highest Decimal below 1
+    /// (0.999999999), and taker cost at least the simulator's declared 2 bp.
+    ///
+    /// Mutations: set `simulated: false` on XSIM, change one market's borrow
+    /// from 0.10, lower any of the three near-1 fractions, change a start size
+    /// above its universe minimum lot, or remove one market from the policy:
+    /// the matching assertion below fails.
+    #[test]
+    fn the_committed_dev_policy_states_the_delegated_costs_on_a_simulated_triangle() -> Result<()> {
+        use std::collections::BTreeSet;
+        use std::fs;
+        use std::path::Path;
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../");
+        let read = |relative: &str| {
+            let path = root.join(relative);
+            fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+        };
+        let policy: ArbitragePolicy =
+            serde_json::from_str(&read("data/datasets/arbitrage-policy.json"))
+                .expect("the committed arbitrage policy parses");
+        policy.validate()?;
+
+        let seed: serde_json::Value =
+            serde_json::from_str(&read("data/datasets/paper-eligibility.json"))
+                .expect("the paper seed parses");
+        let paper_venues: BTreeSet<String> = seed
+            .as_array()
+            .expect("the paper seed is a list")
+            .iter()
+            .filter(|record| record["subject"]["kind"] == "venue")
+            .filter_map(|record| record["subject"]["id"].as_str().map(str::to_string))
+            .collect();
+        for (venue, terms) in &policy.venues {
+            assert!(
+                terms.simulated,
+                "policy venue {venue} is not stated simulated"
+            );
+            assert!(
+                paper_venues.contains(venue),
+                "policy venue {venue} is not in the paper seed: {paper_venues:?}"
+            );
+        }
+
+        let universe: serde_json::Value =
+            serde_json::from_str(&read("data/datasets/universe.json"))
+                .expect("the committed universe parses");
+        let lots: BTreeMap<String, Decimal> = universe["instruments"]
+            .as_array()
+            .expect("the universe instruments are a list")
+            .iter()
+            .map(|instrument| {
+                let symbol = instrument["symbol"]
+                    .as_str()
+                    .expect("a universe instrument has a symbol")
+                    .to_string();
+                let lot = Decimal::parse(
+                    instrument["lot_size"]
+                        .as_str()
+                        .expect("a universe instrument has a lot size"),
+                )
+                .expect("the lot size is a decimal");
+                (symbol, lot)
+            })
+            .collect();
+        for market in &policy.markets {
+            for instrument in [&market.base, &market.quote] {
+                assert!(
+                    instrument == &policy.funding_instrument || lots.contains_key(instrument),
+                    "market {} names {instrument}, which is neither the funding instrument nor in \
+                     the committed universe",
+                    market.market
+                );
+            }
+        }
+
+        assert_eq!(policy.strategy.as_str(), "arb-desk");
+        assert_eq!(policy.funding_instrument, "USD");
+        assert_eq!(policy.markets.len(), 3, "one triangle is three markets");
+        assert_eq!(
+            policy.start_sizes.len(),
+            lots.keys()
+                .filter(|symbol| policy
+                    .markets
+                    .iter()
+                    .any(|m| { m.base == **symbol || m.quote == **symbol }))
+                .count(),
+            "every traded non-funding instrument is sized once"
+        );
+        for (instrument, size) in &policy.start_sizes {
+            assert_eq!(
+                Some(size),
+                lots.get(instrument),
+                "the start size for {instrument} is not its universe minimum lot"
+            );
+        }
+
+        let highest = dec!("0.999999999");
+        for market in &policy.markets {
+            let costs = market
+                .costs
+                .as_ref()
+                .expect("every market states its delegated costs");
+            assert_eq!(costs.borrow_rate_annual, dec!("0.10"), "{}", market.market);
+            assert_eq!(costs.fill_probability, dec!("0.50"), "{}", market.market);
+            assert_eq!(costs.tax_duty_fraction, highest, "{}", market.market);
+            assert_eq!(costs.logistics_fraction, highest, "{}", market.market);
+            assert_eq!(costs.settlement_risk_fraction, highest, "{}", market.market);
+        }
+        // The simulator's ExchangeSettings default is flat 2 bp
+        // (qip-brokers exchange.rs). The policy taker cost is not below it.
+        let declared_fee = dec!("0.0002");
+        for (venue, terms) in &policy.venues {
+            assert!(
+                terms.taker_cost >= declared_fee,
+                "venue {venue} taker cost {} is below the simulator's declared 2 bp",
+                terms.taker_cost
+            );
+        }
+
+        let whitelist = policy.whitelist_for(&grant(&["XSIM"], dec!("25000")))?;
+        assert_eq!(
+            whitelist.conversions.len(),
+            policy.markets.len() * 2,
+            "each market ships both conversions"
+        );
+        let conversions: Vec<(&str, &str)> = whitelist
+            .conversions
+            .iter()
+            .map(|conversion| (conversion.from.as_str(), conversion.to.as_str()))
+            .collect();
+        let triangle = conversions.iter().any(|(a, b)| {
+            a != b
+                && conversions.iter().any(|(b2, c)| {
+                    b2 == b
+                        && c != a
+                        && c != b
+                        && conversions.iter().any(|(c2, d)| c2 == c && d == a)
+                })
+        });
+        assert!(
+            triangle,
+            "the committed policy's conversions carry no three-instrument cycle: {conversions:?}"
+        );
+        Ok(())
+    }
+
     #[test]
     fn a_grant_for_another_strategy_cannot_size_the_desk() {
         let policy = policy();

@@ -1053,6 +1053,13 @@ impl EvolutionEngine {
             .learning
             .learn_window(&subject, &window.bars, &regime, now)?;
         round.campaign = Some(window.summary);
+        // R12-MODEL-4005: evaluate the round's distilled student against the
+        // teacher's mean absolute error on the same holdout, measured this
+        // round, and journal the gap and verdict. The evaluation stays off the
+        // hot lane and outlives the process on the Learn group of the log.
+        if let Some(record) = round.distillation_record(now) {
+            platform.journal_distillation_evaluation(record, now)?;
+        }
         // The promote stage, with the platform in hand: the desk fitted
         // without one, and the provider that rescores the candidate and its
         // incumbents is the platform's (ADR 0083 §4). Its outcome rides the
@@ -1194,11 +1201,19 @@ impl EvolutionEngine {
     /// nor re-fetchable — the loss `ConnectorFeed::poll_referencing` closes
     /// inside one poll, re-opened one seam up.
     pub fn sense(&mut self, platform: &mut Platform, until: Timestamp) -> Result<usize> {
-        let own = self.adapter.poll(until)?;
+        let released = self.adapter.poll_released(until)?;
+        let (own, own_releases): (Vec<SensedRecord>, Vec<Option<Timestamp>>) =
+            released.into_iter().unzip();
         if let Some(desk) = self.source_alpha.as_mut() {
             desk.observe_own(&own);
         }
-        let mut absorbed = Self::absorb(&mut self.history, self.config.history_cap, platform, own);
+        let mut absorbed = Self::absorb(
+            &mut self.history,
+            self.config.history_cap,
+            platform,
+            own,
+            &own_releases,
+        );
         for arm in &mut self.connectors {
             let records = arm.poll(platform, until)?;
             for manifest in arm.drain_document_manifests() {
@@ -1217,6 +1232,7 @@ impl EvolutionEngine {
                 self.config.history_cap,
                 platform,
                 records,
+                &[],
             );
         }
         if let Some(desk) = self.source_alpha.as_mut() {
@@ -1273,6 +1289,7 @@ impl EvolutionEngine {
         history_cap: usize,
         platform: &mut Platform,
         records: Vec<SensedRecord>,
+        releases: &[Option<Timestamp>],
     ) -> usize {
         for record in &records {
             if let SensedRecord::Bar(bar) = record {
@@ -1286,7 +1303,7 @@ impl EvolutionEngine {
                 }
             }
         }
-        platform.observe(records)
+        platform.observe_released(records, releases)
     }
 
     /// Release every connector arm's session at `at`, the instant the root
@@ -2619,6 +2636,73 @@ mod tests {
             }
         }
         Ok((platform, engine, summaries))
+    }
+
+    /// R12-TICK-2073: `EvolutionEngine::sense` must carry each tape bar's
+    /// `known_at` release instant into the platform beside the bar. A bar
+    /// released six hours after its close is refused before release and
+    /// admitted with that release instant at release.
+    ///
+    /// Mutation: pass `&[]` instead of `&own_releases` to `absorb` and the
+    /// recorded release instant vanishes.
+    #[test]
+    fn sense_carries_a_tapes_release_instant_into_the_platform_history() -> Result<()> {
+        use qip_market::bar::Interval;
+        use qip_market_ingestion::tape::{
+            SCHEMA_VERSION, Tape, TapeDocument, TapeFeed, TapeObservation,
+        };
+        let close = Timestamp::parse_rfc3339("2025-01-03T00:00:00Z").expect("a close");
+        let release = Timestamp::parse_rfc3339("2025-01-03T06:00:00Z").expect("a release");
+        let price = || qip_core::Decimal::from_int(110);
+        let tape = Tape::from_document(TapeDocument {
+            schema_version: SCHEMA_VERSION,
+            name: "evolution-release".to_string(),
+            description: "one daily bar released six hours after its close".to_string(),
+            interval: Interval::Day,
+            observations: vec![TapeObservation {
+                object_id: "OBJ-REL".to_string(),
+                venue: "XNYS".to_string(),
+                at: close.to_rfc3339(),
+                known_at: release.to_rfc3339(),
+                open: price(),
+                high: price(),
+                low: price(),
+                close: price(),
+                volume: qip_core::Decimal::from_int(1_000),
+            }],
+            macro_releases: Vec::new(),
+            alternative_data: Vec::new(),
+            dividend_declarations: Vec::new(),
+            listing_changes: Vec::new(),
+        })?;
+        let mut engine = EvolutionEngine::new(
+            EvolutionConfig {
+                every_cycles: 0,
+                ..EvolutionConfig::default()
+            },
+            Box::new(TapeFeed::new(tape)),
+            CardProvenance::Replayed,
+            7,
+            Universe::new(),
+        )?;
+        let mut platform = platform()?;
+        assert_eq!(
+            engine.sense(&mut platform, close)?,
+            0,
+            "a closed bar was absorbed before its release"
+        );
+        assert_eq!(
+            engine.sense(&mut platform, release)?,
+            1,
+            "the tape bar was not absorbed at its release"
+        );
+        let open_time = close.saturating_sub(Interval::Day.duration());
+        assert_eq!(
+            platform.bar_release_instant("OBJ-REL", "XNYS", open_time, close),
+            Some(release),
+            "EvolutionEngine::sense dropped the bar's release instant"
+        );
+        Ok(())
     }
 
     #[test]
@@ -7430,6 +7514,83 @@ mod tests {
         );
         Ok(())
     }
+    /// R12-MODEL-4005: the deep brain's default cycle evaluates each
+    /// distilled student against the teacher's measured holdout error and
+    /// journals the gap and verdict on the Learn group of the log.
+    ///
+    /// Mutation: delete the `platform.journal_distillation_evaluation` call
+    /// in `maybe_learn` — no record is read back and the record assertions
+    /// fail.
+    #[test]
+    fn a_default_cycle_learning_round_journals_the_students_teacher_error_evaluation() -> Result<()>
+    {
+        let mut platform = platform()?;
+        let mut engine = engine_with(EvolutionConfig::default());
+        let mut now = start();
+        for _ in 0..((engine.config.minimum_bars as i64 + 30) * 6) {
+            now = now.saturating_add(Duration::from_mins(1));
+            engine.sense(&mut platform, now)?;
+        }
+        let mut found = None;
+        for cycle in 1..=24u64 {
+            if let Some(round) = engine.maybe_learn(&mut platform, cycle, now)?
+                && round.distillation.is_some()
+            {
+                found = Some(round);
+                break;
+            }
+            for _ in 0..30 {
+                now = now.saturating_add(Duration::from_mins(1));
+                engine.sense(&mut platform, now)?;
+            }
+        }
+        let round =
+            found.ok_or_else(|| Error::not_found("a learning round that distilled a student"))?;
+        let distillation = round
+            .distillation
+            .as_ref()
+            .ok_or_else(|| Error::not_found("the round's student"))?;
+        let evaluation = round
+            .distillation_evaluation
+            .as_ref()
+            .ok_or_else(|| Error::not_found("the round's distillation evaluation"))?;
+        assert!(
+            evaluation.maximum_mean_gap.is_finite(),
+            "the mean-gap bar is infinite: {evaluation:?}"
+        );
+        assert_eq!(
+            evaluation.maximum_mean_gap.to_bits(),
+            evaluation.teacher_mean_absolute_error.to_bits(),
+            "the bar recorded for the student is not the teacher's holdout error"
+        );
+        let records = platform.distillation_evaluations()?;
+        let record = records
+            .last()
+            .ok_or_else(|| Error::not_found("a journalled distillation evaluation"))?;
+        assert_eq!(record.at, now);
+        assert_eq!(record.reference, distillation.teacher_reference());
+        assert_eq!(record.student, distillation.student().digest());
+        assert_eq!(record.form, distillation.form().as_str());
+        assert_eq!(record.probe_dataset, distillation.probe_dataset());
+        assert_eq!(record.probe_samples, distillation.fidelity().probe_samples);
+        assert_eq!(
+            record.teacher_mean_absolute_error.to_bits(),
+            evaluation.teacher_mean_absolute_error.to_bits()
+        );
+        assert_eq!(
+            record.maximum_mean_gap.to_bits(),
+            evaluation.maximum_mean_gap.to_bits()
+        );
+        assert_eq!(
+            record.mean_absolute_gap.to_bits(),
+            distillation.fidelity().mean_absolute_gap.to_bits()
+        );
+        assert_eq!(record.approved, evaluation.approved);
+        assert_eq!(record.shortfalls, evaluation.shortfalls);
+        assert_eq!(record.refusal, evaluation.refusal);
+        Ok(())
+    }
+
     /// R12-MODEL-4021, on the arm `main.rs` ships. The committed deep brain
     /// builds this engine through `EvolutionEngine::over_synthetic` with
     /// `EvolutionConfig::default()` (and so `LearningConfig::default()`), and

@@ -71,6 +71,7 @@ pub mod health;
 pub mod language;
 pub mod learning;
 pub mod manifest_registry;
+pub mod market_state_route;
 pub mod node;
 pub mod now;
 pub mod openobserve;

@@ -621,6 +621,9 @@ pub const GATE_SILENT_FEED: &str = "silent_feed";
 /// guess. A constant for the same cardinality reason as
 /// [`GATE_SILENT_FEED`].
 pub const GATE_CLOCK_SKEW: &str = "clock_skew";
+/// Refuses the arbitrage desk's scan when a measured funding rate is invalid
+/// (R12-MESH-5055, ADR 0681: a rate of 1 or more is probably a percentage).
+pub const GATE_MEASURED_BORROW: &str = "measured_borrow";
 
 /// How far ahead of the cell's clock a venue may stamp a message before the
 /// cell stops trading it. A house default and not a calibrated figure: it is
@@ -1465,6 +1468,49 @@ impl CellConfig {
     }
 }
 
+/// One tracked venue's last trade, as a pass read it (R12-REFLEX-5038).
+///
+/// Read from [`VenueState::last_trade`] for every book the cell tracks on
+/// every pass, before any halt or refusal gate: a halted cell still needs to
+/// say what trade its books last saw, because a dark cell with a stale last
+/// print is exactly the state an operator has to diagnose.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VenueLastTrade {
+    pub venue: VenueId,
+    pub object_id: ObjectId,
+    pub price: Decimal,
+    pub quantity: Decimal,
+    pub condition: qip_contracts::message::TradeCondition,
+    pub aggressor: Option<BookSide>,
+    pub at: Timestamp,
+}
+
+/// One open short position's funding carry, as a pass read it
+/// (R12-REFLEX-5038).
+///
+/// The rate is the value held in [`Cell::funding_state`], not only whether a
+/// rate was stated: the pass multiplies the short's notional at the mark by
+/// that rate. A positive rate is a cost to the holder and a negative rate a
+/// credit, as [`crate::funding::FundingRate`] states. An instrument the venue
+/// has stated no funding rate for produces no entry rather than a zero carry.
+/// The mark is the venue's last trade where it has printed one, otherwise the
+/// usable book mid; without either the carry cannot be valued and both are
+/// `None` rather than invented.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShortCarry {
+    pub venue: VenueId,
+    pub object_id: ObjectId,
+    /// The short position's quantity as a positive magnitude.
+    pub quantity: Decimal,
+    /// The locally held funding rate the carry was computed from.
+    pub funding_rate: crate::funding::FundingRate,
+    /// The price the short's notional was valued at, where one was available.
+    pub mark: Option<Decimal>,
+    /// `quantity * mark * funding_rate`, in quote currency per funding period;
+    /// positive is a cost to the holder. `None` when no mark was available.
+    pub carry: Option<Decimal>,
+}
+
 /// What one pass of the cell's work produced.
 #[derive(Clone, Debug, Default)]
 pub struct WorkReport {
@@ -1564,6 +1610,14 @@ pub struct WorkReport {
     /// different fact from a refresh that found nothing moved, and the two
     /// must not read alike.
     pub edge_refresh: Option<EdgeRefresh>,
+    /// Every tracked venue book whose last trade exists, as this pass read it
+    /// (R12-REFLEX-5038). Populated before the halt check, so a halted pass
+    /// still reports the trades its local state holds.
+    pub last_trades: Vec<VenueLastTrade>,
+    /// Every open short position whose instrument carries a stated funding
+    /// rate, with the rate's value applied to its notional (R12-REFLEX-5038).
+    /// Empty when the book is flat, long, or the venue has stated no rate.
+    pub short_carry: Vec<ShortCarry>,
     pub halted: bool,
 }
 
@@ -3335,6 +3389,61 @@ impl Cell {
     /// the cell's, so it lands in the registry the scrape surface serves.
     pub fn record_package_activation(&self, outcome: crate::telemetry::PackageActivation) {
         self.metrics.package_activation(outcome);
+    }
+
+    /// Read the local books' last trades and the open shorts' stated funding
+    /// carry into `report` (R12-REFLEX-5038).
+    ///
+    /// `last_trades` comes from [`VenueState::last_trade`] for every tracked
+    /// book that has printed one. `short_carry` reads each negative confirmed
+    /// position's instrument from [`Self::funding_state`] and multiplies its
+    /// magnitude, the venue mark (last trade, else usable mid) and the rate;
+    /// an unstated rate or absent mark invents nothing.
+    fn read_local_state(&self, report: &mut WorkReport) {
+        report.last_trades = self
+            .liquidity
+            .iter()
+            .filter_map(|state| {
+                let trade = state.last_trade()?;
+                Some(VenueLastTrade {
+                    venue: state.venue().clone(),
+                    object_id: state.object_id().clone(),
+                    price: trade.price,
+                    quantity: trade.quantity,
+                    condition: trade.condition,
+                    aggressor: trade.aggressor,
+                    at: trade.at,
+                })
+            })
+            .collect();
+        report.short_carry = self
+            .positions
+            .iter()
+            .filter(|(_, quantity)| quantity.is_negative())
+            .filter_map(|(key, quantity)| {
+                let (venue, object) = key.split_once('/')?;
+                let venue = VenueId::new(venue);
+                let object_id = ObjectId::from_string(object.to_string());
+                let funding_rate = self.funding.funding_rate(object)?;
+                let mark = self.liquidity.get(&venue, &object_id).and_then(|state| {
+                    state
+                        .last_trade()
+                        .map(|trade| trade.price)
+                        .or_else(|| state.mid())
+                });
+                let short = -*quantity;
+                let carry = mark
+                    .and_then(|price| short.checked_mul(price)?.checked_mul(funding_rate.rate()));
+                Some(ShortCarry {
+                    venue,
+                    object_id,
+                    quantity: short,
+                    funding_rate,
+                    mark,
+                    carry,
+                })
+            })
+            .collect();
     }
 
     /// The registry every series this cell records lands in.
@@ -6261,6 +6370,10 @@ impl Cell {
         // `Passes` interval that skipped halted passes would stretch over
         // more wall time the longer the cell was stopped.
         self.pass = self.pass.saturating_add(1);
+        // Local book and funding state is read before the halt check, for the
+        // same reason the pass count is: a halted cell's report must still
+        // state the last trades and short carry its books hold (R12-REFLEX-5038).
+        self.read_local_state(report);
 
         // Region holds are pass-scoped: each is committed or released before
         // its pass ends. This is the backstop for the path that did neither —
@@ -10409,27 +10522,45 @@ impl Cell {
             return Ok(Vec::new());
         }
 
-        let scanned = {
+        let mut scanned = None;
+        let mut invalid_borrow = None;
+        {
             // Two fields of `self`, borrowed disjointly: the desk re-quotes
             // its graph from the liquidity it is handed and never reaches
-            // for it.
+            // for it, and lays the cell's measured funding over its stated
+            // borrow on the same refresh (R12-MESH-5055, ADR 0681).
             let Some(desk) = self.desk.as_mut().map(|installed| &mut installed.desk) else {
                 return Ok(Vec::new());
             };
-            let refresh = desk.refresh(&self.liquidity)?;
-            // Charted and reported the moment it is known. A count of
-            // affected edges computed and dropped would be the §30.1 row
-            // claiming an incremental update it does not make.
-            self.metrics.edge_refresh(refresh);
-            report.edge_refresh = Some(refresh);
-            let scanned = desk.scan(&self.liquidity, now);
-            // ADR 0502: the market reference is searched beside the
-            // whitelist, and what it finds outside the whitelist is reported
-            // here and nowhere else. A `DiscoveredCycle` holds no leg, so
-            // nothing below can send one; `scanned` — the whitelist's scan —
-            // is the only thing the send loop reads.
-            report.discovered_cycles = desk.discover(&self.liquidity, now)?;
-            scanned
+            match desk.refresh_measured_borrow(&self.funding) {
+                Ok(()) => {
+                    let refresh = desk.refresh(&self.liquidity)?;
+                    // Charted and reported the moment it is known. A count of
+                    // affected edges computed and dropped would be the §30.1 row
+                    // claiming an incremental update it does not make.
+                    self.metrics.edge_refresh(refresh);
+                    report.edge_refresh = Some(refresh);
+                    scanned = Some(desk.scan(&self.liquidity, now));
+                    // ADR 0502: the market reference is searched beside the
+                    // whitelist, and what it finds outside the whitelist is reported
+                    // here and nowhere else. A `DiscoveredCycle` holds no leg, so
+                    // nothing below can send one; `scanned` — the whitelist's scan —
+                    // is the only thing the send loop reads.
+                    report.discovered_cycles = desk.discover(&self.liquidity, now)?;
+                }
+                Err(error) => {
+                    invalid_borrow = Some(format!(
+                        "the arbitrage desk refuses to scan while a measured funding rate is \
+                         invalid: {}",
+                        error.message()
+                    ));
+                }
+            }
+        }
+        let Some(scanned) = scanned else {
+            let reason = invalid_borrow.unwrap_or_else(|| "the desk produced no scan".to_string());
+            self.refuse(report, GATE_MEASURED_BORROW, &reason, now);
+            return Ok(Vec::new());
         };
         for discovered in &report.discovered_cycles {
             self.journal.record(

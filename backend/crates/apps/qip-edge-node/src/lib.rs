@@ -77,6 +77,9 @@ pub mod tape;
 pub mod telemetry;
 pub mod trust;
 pub mod venue;
+/// The durable tick-lake replay path for `replay <lake-dir>` (R12-TICK-9006).
+#[rustfmt::skip]
+pub mod lake_replay;
 
 use allocation::RegionCapital;
 use cross_region::CrossRegionMirror;

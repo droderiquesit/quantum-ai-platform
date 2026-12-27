@@ -168,6 +168,11 @@ pub struct FidelityPolicy {
     pub minimum_agreement_r2: f64,
     pub minimum_rank_correlation: f64,
     pub minimum_decision_agreement: f64,
+    /// Largest mean absolute student-teacher gap allowed. The default is
+    /// unbounded because a caller that supplies no teacher holdout has no
+    /// measured error to set it from; the deep brain sets it every round to
+    /// the teacher's mean absolute error on the same holdout
+    /// ([`teacher_mean_absolute_error`], R12-MODEL-4005).
     pub maximum_mean_gap: f64,
     /// Worst-case evaluation steps the hot path will accept.
     pub maximum_student_cost: usize,
@@ -201,6 +206,20 @@ impl Default for FidelityPolicy {
 }
 
 impl FidelityPolicy {
+    /// The default bars with `maximum_mean_gap` set to a measured teacher
+    /// error. Refuses a non-finite or negative bound rather than accepting a
+    /// figure that would make the mean-gap bar infinite, negative or NaN.
+    pub fn with_maximum_mean_gap(mut self, maximum_mean_gap: f64) -> Result<Self> {
+        if !maximum_mean_gap.is_finite() || maximum_mean_gap < 0.0 {
+            return Err(Error::invalid(format!(
+                "a maximum mean gap must be finite and non-negative; {maximum_mean_gap} cannot \
+                 bound a student's mean gap"
+            )));
+        }
+        self.maximum_mean_gap = maximum_mean_gap;
+        Ok(self)
+    }
+
     /// Every way this report falls short, phrased so an operator can act.
     pub fn shortfalls(&self, report: &FidelityReport) -> Vec<String> {
         let mut out = Vec::new();
@@ -434,6 +453,52 @@ pub fn distil(
         fidelity,
         teacher_was_evaluated: teacher.fit().is_some(),
     })
+}
+
+/// The teacher's mean absolute error on the same holdout the student is
+/// probed on: the bar the deep brain measures each round for
+/// [`FidelityPolicy::maximum_mean_gap`] (R12-MODEL-4005).
+///
+/// It is measured from the teacher's calibrated outputs against the holdout's
+/// observed labels, so a student may differ from the teacher, on average, by
+/// no more than the teacher differs from reality on the same rows.
+///
+/// Refuses an empty holdout, a non-finite prediction or error, and a
+/// non-finite mean rather than returning a bar nothing can compare against.
+pub fn teacher_mean_absolute_error(
+    teacher: &TrainedTeacher,
+    holdout: &TrainingDataset,
+) -> Result<f64> {
+    if holdout.len() == 0 {
+        return Err(Error::invalid(
+            "a teacher's mean absolute error needs at least one holdout row",
+        ));
+    }
+    let predictions = teacher.predict_all(holdout)?;
+    if predictions.len() != holdout.targets().len() {
+        return Err(Error::invalid(format!(
+            "the teacher returned {} prediction(s) for {} holdout row(s)",
+            predictions.len(),
+            holdout.targets().len()
+        )));
+    }
+    let mut total = 0.0;
+    for (prediction, target) in predictions.iter().zip(holdout.targets()) {
+        if !prediction.is_finite() || !target.is_finite() {
+            return Err(Error::numeric(format!(
+                "the teacher error bar cannot be measured from prediction {prediction} against \
+                 target {target}; both must be finite"
+            )));
+        }
+        total += (prediction - target).abs();
+    }
+    let mean = total / predictions.len() as f64;
+    if !mean.is_finite() {
+        return Err(Error::numeric(format!(
+            "the teacher's mean absolute error on the holdout is {mean}, not a finite number"
+        )));
+    }
+    Ok(mean)
 }
 
 /// How many bound inputs the student fails on. See

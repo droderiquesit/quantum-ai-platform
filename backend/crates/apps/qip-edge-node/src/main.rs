@@ -48,7 +48,7 @@ use qip_contracts::signal::StrategyId;
 use qip_contracts::venue::VenueId;
 use qip_core::deployment::{COMPUTE_ENGINE_PRODUCT_FILE, Deployment, DeploymentMarkers};
 use qip_core::error::{Error, Result};
-use qip_core::{Clock, Decimal, Duration, SystemClock, Timestamp};
+use qip_core::{Clock, Decimal, Duration, ManualClock, SystemClock, Timestamp};
 use qip_edge::cell::{CellConfig, Placer, PricingPolicy};
 use qip_edge::fencing::Fence;
 use qip_edge::settlement::SettlementTerms;
@@ -113,7 +113,7 @@ use qip_storage::lake::LAKE_NAMESPACE;
 use qip_storage::segment::log::{SegmentLog, SegmentLogConfig};
 use qip_storage::settings::{ROOT_VARIABLE, StorageSettings, TARGET_VARIABLE};
 use std::net::TcpListener;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// The file holding this build's own identity (ADR 0155 section 14), written
@@ -685,20 +685,39 @@ fn cell_configuration(config: &NodeConfig) -> Result<(CellConfig, String)> {
 /// Exit status: zero when the session is reproduced, two when it diverged,
 /// one on a refusal.
 fn replay_command(arguments: &[String]) -> Result<()> {
-    let (runs, spool) = match arguments.first().map(String::as_str) {
-        Some("--timing") => (
-            Some(parse_timing_runs(arguments.get(1).map(String::as_str))?),
-            arguments.get(2).map(String::as_str),
-        ),
-        _ => (None, arguments.first().map(String::as_str)),
-    };
-    let Some(runs) = runs else {
-        let report = replay_once(spool)?;
-        if !report.is_reproduced() {
-            std::process::exit(EX_DIVERGED);
-        }
-        return Ok(());
-    };
+    if arguments.first().map(String::as_str) == Some("--timing") {
+        return replay_timing_command(arguments);
+    }
+    let target = arguments
+        .first()
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|path| !path.is_empty())
+        .ok_or_else(|| {
+            Error::invalid(
+                "configuration: `replay` takes the spool directory or lake directory to replay as \
+                 its one argument",
+            )
+        })?;
+    if qip_edge_node::lake_replay::is_lake_directory(Path::new(target)) {
+        return lake_replay_command(target);
+    }
+    let report = replay_once(Some(target))?;
+    if !report.is_reproduced() {
+        std::process::exit(EX_DIVERGED);
+    }
+    Ok(())
+}
+
+/// `qip-edge-node replay --timing <runs> <spool-dir>`: the timed spool mode
+/// (R12-REFLEX-8066), unchanged.
+///
+/// Mutation: in `replay_command`/`replay_once`, build the cell from a
+/// configuration other than `cell_configuration()` (or drop the pass markers
+/// from the spool read) and the verdict stops being REPRODUCED.
+fn replay_timing_command(arguments: &[String]) -> Result<()> {
+    let runs = parse_timing_runs(arguments.get(1).map(String::as_str))?;
+    let spool = arguments.get(2).map(String::as_str);
     // R12-REFLEX-8066: the same spool, `runs` times, each pass timed by the
     // monotonic clock outside the cell, reported with the host tuning this
     // boot carries. A host tuning is adopted only when one node replaying
@@ -730,6 +749,103 @@ fn replay_command(arguments: &[String]) -> Result<()> {
         ),
         None => println!("qip-edge-node: timing over {runs} replays ({tuning}): no pass timed"),
     }
+    Ok(())
+}
+
+/// `qip-edge-node replay <lake-dir>`: replay a durable filesystem lake a
+/// prior `qip-edge-node` process sealed on the simulated feed, through
+/// [`qip_edge_node::lake_replay`], on a fresh cell (R12-TICK-9006; owner
+/// decision 13 of 2026-11-29).
+///
+/// It opens no venue feed: the only market view is [`ReplayFeed`] over the
+/// ticks read from the lake. It still reads `NodeConfig` from the
+/// environment, so `QIP_VENUE_FEED`'s refusal is unchanged (any value but
+/// `simulated` is refused by the same reader), and it refuses a memory
+/// storage configuration: a memory lake holds no retained history.
+fn lake_replay_command(lake: &str) -> Result<()> {
+    let config = NodeConfig::from_env()?;
+    if config.storage.target() == qip_storage::StorageTarget::Memory {
+        return Err(Error::invalid(format!(
+            "configuration: {TARGET_VARIABLE} is memory, a memory lake holds no retained \
+             history; `replay <lake-dir>` reads the filesystem lake a prior qip-edge-node process \
+             sealed, so set {TARGET_VARIABLE}=engine or file"
+        )));
+    }
+    let history = qip_edge_node::lake_replay::read_durable_lake(Path::new(lake))?;
+    let first = history.first_instant().ok_or_else(|| {
+        Error::invalid(format!(
+            "the lake at {lake} holds no tick (empty lake); replay refuses an empty lake"
+        ))
+    })?;
+    let _trust = choose_root(
+        config.trust_bundle.as_deref(),
+        config.shared_key.as_deref(),
+        config.deployment,
+        SystemClock.now(),
+    )?;
+    let (cell_config, _config_digest) = cell_configuration(&config)?;
+    let clock = Arc::new(ManualClock::new(first));
+    let NodeAssembly {
+        telemetry,
+        mut cell,
+        ..
+    } = assembled(&config, cell_config, Arc::clone(&clock) as Arc<dyn Clock>)?;
+    let gateway_venue = config.venues.first().cloned().ok_or_else(|| {
+        Error::invalid(
+            "configuration: QIP_VENUES names no venue, so there is no venue to rebuild a \
+             gateway for; set QIP_VENUES to a comma-separated venue list",
+        )
+    })?;
+    let ceiling = cell.autonomy().ceiling();
+    let choice = VenueChoice::from_env(&gateway_venue, ceiling.is_live())?;
+    if matches!(choice, VenueChoice::Live(_)) {
+        return Err(Error::denied(
+            "lake replay re-drives passes against the seeded simulated venue only; a node on a \
+             live gateway recorded no venue this binary can rebuild (ADR 0003)",
+        ));
+    }
+    // Same venue construction as `run`: the listing register and committed
+    // tape seed the fresh simulated gateway the original node ran against.
+    let mut gateway = match open_venue(&config, &choice, gateway_venue.clone(), first)? {
+        NodeGateway::Simulated(gateway) => gateway,
+        NodeGateway::Live(_) => {
+            return Err(Error::denied(
+                "lake replay re-drives passes against the seeded simulated venue only; a node on \
+                 a live gateway recorded no venue this binary can rebuild (ADR 0003)",
+            ));
+        }
+    };
+    // The settlement calendar the recorded node ran on, as `run` installs it
+    // on the simulated venue before the first pass.
+    gateway.install_settlement_terms(config.settlement.clone())?;
+    // The requoter as `run` builds it; a replay without one would re-drive a
+    // node that configured none and diverge on its first requote.
+    let mut requoter = match &config.reprice {
+        Some(policy) => Some(Requoter::new(
+            policy.clone(),
+            CellMetrics::new(
+                Arc::clone(&telemetry.metrics),
+                &config.cell_id,
+                &config.region,
+            ),
+        )?),
+        None => None,
+    };
+    let report = qip_edge_node::lake_replay::replay_history(
+        &history,
+        &mut cell,
+        &mut gateway,
+        requoter.as_mut(),
+        clock.as_ref(),
+    )?;
+    println!(
+        "qip-edge-node: replaying lake at {}: {} tick(s) across {} pass(es), {} segment(s)",
+        history.root.display(),
+        history.tick_count,
+        history.pass_count(),
+        history.segments
+    );
+    println!("qip-edge-node: {}", report.describe());
     Ok(())
 }
 

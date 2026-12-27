@@ -924,13 +924,13 @@
   {
     "id": "R12-REFLEX-5038",
     "status": "PARTIAL",
-    "current": "Books: qip-orderbook VenueState (L2/L3); funding/borrow: backend/crates/edge/qip-edge/src/funding.rs, held on the Cell (Cell::set_funding_rate, Cell::set_borrow_availability) and read by nothing; venue health: qip_routing::health::HealthTracker armed in qip-edge-node; reservations: RegionAllocation; inventory measured from confirmed fills: Cell::confirm writes the venue-facing positions map and each contributor's strategy_positions from every venue-reported fill, and Cell::position reads it. 2026-11-06 (lane L5-EDGE): Cell::borrow_admit now judges a sale against everything the cell has outstanding at that venue and instrument, not the sale alone: the short its confirmed sales already borrowed, plus the unfilled remainder of its resting sells (Cell::resting_sells), plus this sale, less the long covering them. Two sales each within the statement no longer go out together on twice the borrow the venue stated.",
+    "current": "Books: qip-orderbook VenueState (L2/L3); funding/borrow: qip-edge/src/funding.rs holds the stated funding/borrow rate on the Cell (Cell::set_funding_rate, Cell::set_borrow_availability); Cell::read_local_state exposes the stated borrow/funding and VenueState last trade to the pass, which reports WorkReport.last_trades (VenueLastTrade) and WorkReport.short_carry (ShortCarry); Cell::borrow_admit judges a sale against confirmed shorts, resting sells and the long covering them (GATE_BORROW). venue health: qip_routing::health::HealthTracker armed in qip-edge-node; reservations: RegionAllocation; inventory measured from confirmed fills: Cell::confirm writes venue-facing positions and strategy_positions from every venue-reported fill, and Cell::position reads it.",
     "evidence": [
       "backend/crates/edge/qip-orderbook/src/venue.rs",
       "backend/crates/edge/qip-edge/src/funding.rs",
-      "backend/crates/edge/qip-edge/src/cell.rs:6537 confirm adds each fill's signed quantity to positions, and to strategy_positions per contributor share",
+      "backend/crates/edge/qip-edge/src/cell.rs:9504 confirm adds each fill's signed quantity to positions, and to strategy_positions per contributor share",
       "backend/crates/edge/qip-edge/tests/fills.rs:254 an_order_the_venue_accepted_is_not_a_fill_until_the_order_entry_channel_reports_one asserts position() moves only on the reported fill",
-      "backend/crates/apps/qip-edge-node/src/lib.rs:167 with_venue_health",
+      "backend/crates/apps/qip-edge-node/src/lib.rs:306 with_venue_health",
       "backend/crates/edge/qip-edge/src/reservation.rs:370 reserve",
       "backend/crates/apps/qip-edge-node/tests/feed_recovery.rs:262",
       "backend/crates/edge/qip-edge/src/cell.rs::Cell::borrow_admit at Cell::send (GATE_BORROW), armed by CellConfig::with_borrow_required",
@@ -938,9 +938,12 @@
       "cell.rs crossing_tests::a_short_sale_is_refused_when_the_venue_states_no_borrow",
       "backend/crates/apps/qip-edge-node/tests/pass.rs::an_assembled_node_arms_the_borrow_gate_and_its_simulated_feed_invents_no_lender",
       "backend/crates/edge/qip-edge/src/cell.rs::Cell::borrow_admit and Cell::resting_sells",
-      "backend/crates/edge/qip-edge/src/cell.rs::crossing_tests::a_second_short_sale_that_would_exceed_the_stated_borrow_once_the_first_resting_sell_is_counted_is_refused_under_gate_borrow"
+      "backend/crates/edge/qip-edge/src/cell.rs::crossing_tests::a_second_short_sale_that_would_exceed_the_stated_borrow_once_the_first_resting_sell_is_counted_is_refused_under_gate_borrow",
+      "backend/crates/edge/qip-edge/src/funding.rs::ShortCarry, VenueLastTrade",
+      "backend/crates/edge/qip-edge/src/cell.rs::Cell::read_local_state, WorkReport.last_trades, WorkReport.short_carry",
+      "backend/crates/edge/qip-edge/tests/funding_carry.rs::the_pass_reports_each_tracked_venues_last_trade, ::a_pass_reads_the_stated_funding_rate_into_an_open_shorts_carry"
     ],
-    "gap": "2026-11-06 (lane L5-EDGE): borrow is now debited by confirmed shorts and resting sells. Still open in the repository: the funding rate's value is not yet read into the short's carry on the pass report, and VenueState::last_trade has no reader in the pass. Outside it: a borrow and funding producer (EXTERNAL; the R12-TICK-2045 ruling chose no vendor, ADR 0157 licence) and a deployed execution node (decision 19: edge pass-time rows stay PARTIAL until a deployed node runs passes).",
+    "gap": "Outside the repository: a borrow and funding producer (EXTERNAL; the R12-TICK-2045 ruling chose no vendor, ADR 0157 licence) and a deployed execution node (decision 19: edge pass-time rows stay PARTIAL until a deployed node runs passes). In-tree funding carry and last-trade marking are built and tested, and the earlier stale note that funding is read by nothing is superseded.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -948,10 +951,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-edge --test reservation; cargo test -p qip-edge-node --test feed_recovery; cargo +1.94.1 test -p qip-edge --lib a_short_sale; cargo +1.94.1 test -p qip-edge-node --test pass an_assembled_node_arms",
+    "verification": "cargo test -p qip-edge --test funding_carry; cargo test -p qip-edge --test reservation; cargo test -p qip-edge-node --test feed_recovery; cargo +1.94.1 test -p qip-edge --lib a_short_sale; cargo +1.94.1 test -p qip-edge-node --test pass an_assembled_node_arms",
     "work_item": "",
     "size": "M",
-    "notes": "Lane L11, 2026-10-18: gap corrected, PARTIAL kept. The grader's 'Cell::positions is never written from fills' is false (cell.rs:6537, tested in fills.rs). Closing the rest needs a funding/borrow print in qip-edge-node's feed (lane L09's crate) and a borrow gate in Cell's pre-order checks; neither was done here. 2026-10-24 lane L5-EDGE: not closed. A producer on the default simulated feed would have to state what the in-process venue lends, and the simulator (qip-brokers exchange.rs, qip-edge-node gateway.rs) has no inventory, borrow or funding concept: stating 'unavailable' refuses every short sale on the node, stating an amount invents one. That is a modelling decision (what the simulated venue lends and charges) to make before the feed print and a borrow gate beside authority_verdict in Cell's signal path; recorded rather than guessed. 2026-10-25 lane L5-EDGE: funding and borrow now have a producer and a consumer. The simulated feed states, per quoted instrument, the facts its venue has (no borrow limit, zero funding); Cell::send refuses under GATE_BORROW a sale beyond the confirmed long position when borrow is unstated, stated unavailable or short of the need, or when no funding rate is stated; qip-edge-node's assemble arms it. Mutations fired: FundingState not read; gate not called at send; simulator states nothing; node does not arm. Skeptic (code-reviewer, read-only, default REFUTED): REFUTED. The simulator statement first written (Decimal::MAX borrow, zero funding) was removed on its finding that it invents a lender the exchange does not model. The clause's named mutation was run: health.record_reject removed at Cell::send fails 4 qip-edge tests (telemetry.rs a_venue_quarantined_for_rejecting_orders_moves_the_venue_session_row; venue_failure.rs a_venue_that_rejects_its_orders_is_quarantined..., with_nowhere_else_to_go..., a_cell_reads_its_venue_session_row...); restored, cmp identical. 2026-11-06 lane L5-EDGE (wave1101 queue, CODE_NOW, file unverified): borrow_admit re-read; it compared each sale's own need with the statement. Test: borrow of 3 stated, two nets each selling 2, the first resting unfilled; the second is refused under GATE_BORROW naming 'needs 4 borrowed'. Mutation: stop counting resting sells, after which the second sale is admitted and the test fails at cell.rs:14136; restored byte-for-byte (cmp). The existing no-borrow test still passes. Funding carry and last-trade marking are not done and remain in the gap."
+    "notes": "Lane L11, 2026-10-18: gap corrected, PARTIAL kept. The grader's 'Cell::positions is never written from fills' is false (cell.rs:6537, tested in fills.rs). Closing the rest needs a funding/borrow print in qip-edge-node's feed (lane L09's crate) and a borrow gate in Cell's pre-order checks; neither was done here. 2026-10-24 lane L5-EDGE: not closed. A producer on the default simulated feed would have to state what the in-process venue lends, and the simulator (qip-brokers exchange.rs, qip-edge-node gateway.rs) has no inventory, borrow or funding concept: stating 'unavailable' refuses every short sale on the node, stating an amount invents one. That is a modelling decision (what the simulated venue lends and charges) to make before the feed print and a borrow gate beside authority_verdict in Cell's signal path; recorded rather than guessed. 2026-10-25 lane L5-EDGE: funding and borrow now have a producer and a consumer. The simulated feed states, per quoted instrument, the facts its venue has (no borrow limit, zero funding); Cell::send refuses under GATE_BORROW a sale beyond the confirmed long position when borrow is unstated, stated unavailable or short of the need, or when no funding rate is stated; qip-edge-node's assemble arms it. Mutations fired: FundingState not read; gate not called at send; simulator states nothing; node does not arm. Skeptic (code-reviewer, read-only, default REFUTED): REFUTED. The simulator statement first written (Decimal::MAX borrow, zero funding) was removed on its finding that it invents a lender the exchange does not model. The clause's named mutation was run: health.record_reject removed at Cell::send fails 4 qip-edge tests (telemetry.rs a_venue_quarantined_for_rejecting_orders_moves_the_venue_session_row; venue_failure.rs a_venue_that_rejects_its_orders_is_quarantined..., with_nowhere_else_to_go..., a_cell_reads_its_venue_session_row...); restored, cmp identical. 2026-11-06 lane L5-EDGE (wave1101 queue, CODE_NOW, file unverified): borrow_admit re-read; it compared each sale's own need with the statement. Test: borrow of 3 stated, two nets each selling 2, the first resting unfilled; the second is refused under GATE_BORROW naming 'needs 4 borrowed'. Mutation: stop counting resting sells, after which the second sale is admitted and the test fails at cell.rs:14136; restored byte-for-byte (cmp). The existing no-borrow test still passes. Funding carry and last-trade marking are not done and remain in the gap. 2026-12-26 build batch 4: Cell::read_local_state exposes the local state; WorkReport now carries last_trades and short_carry from the venue last trade and stated funding rate; funding_carry tests added, two mutations killed and restored. Supersedes the earlier note that funding carry and last-trade marking were not done. Reader pass upheld PARTIAL on the external producer and deployed node. See review batch-2026-12-26-4."
   },
   {
     "id": "R12-REFLEX-5039",
@@ -1363,14 +1366,19 @@
   {
     "id": "R12-MESH-5055",
     "status": "PARTIAL",
-    "current": "A stated borrow_rate_annual now travels from ArbitragePolicy (WhitelistedMarket.costs) onto both conversions of the book and the cell charges it over the holding period (qip-edge-node arbitrage.rs, qip-arbitrage netedge); the centre no longer ships a zero borrow where an operator states one. The carry assumption is still the path-wide constant.",
+    "current": "A stated borrow_rate_annual travels from ArbitragePolicy (WhitelistedMarket.costs) onto both conversions of the book and the cell charges it over the holding period (qip-edge-node arbitrage.rs, qip-arbitrage netedge); with_measured_borrow moved into qip-edge/src/funding.rs and the desk refresh applies a measured rate to both legs with the stated floor, refusing at/above the ceiling under GATE_MEASURED_BORROW. The committed policy is data/datasets/arbitrage-policy.json (stated borrow_rate_annual 0.10), documented in docs/operations/arbitrage-policy.md; the protected wiring patch wave1210-R12-MESH-5055-arbitrage-policy-wiring.patch is in docs/blueprint/release-patch-order.txt. The 5% path-wide carry stays a separate stated constant per decision 33.179.",
     "evidence": [
       "backend/crates/runtime/qip-kernel/src/central/whitelist.rs WhitelistedMarket.costs, ArbitragePolicy::validate_costs, whitelist_for",
       "backend/crates/runtime/qip-kernel/src/central/whitelist.rs a_markets_stated_costs_ship_on_both_of_its_conversions_and_an_impossible_one_is_refused",
       "backend/crates/apps/qip-edge-node/src/arbitrage.rs:241 the cell prices the stated costs",
-      "backend/crates/edge/qip-arbitrage/tests/edge_costs.rs net falls by each stated figure"
+      "backend/crates/edge/qip-arbitrage/tests/edge_costs.rs net falls by each stated figure",
+      "backend/crates/edge/qip-edge/src/funding.rs::with_measured_borrow",
+      "backend/crates/apps/qip-edge-node/src/measured_borrow.rs re-exports the measured-borrow seam; desk refresh applies measured borrow to both legs with stated floor and GATE_MEASURED_BORROW refusal",
+      "backend/crates/apps/qip-edge-node/tests/arbitrage.rs::a_measured_funding_rate_raises_the_desks_borrow_across_both_legs_and_keeps_the_stated_floor",
+      "data/datasets/arbitrage-policy.json; docs/operations/arbitrage-policy.md",
+      "docs/blueprint/lanes/wave1210-R12-MESH-5055-arbitrage-policy-wiring.patch; docs/blueprint/release-patch-order.txt"
     ],
-    "gap": "The borrow rate is stated, not measured: the centre holds no funding state, qip-edge's funding.rs is not fed into EdgeCosts at the desk refresh, and the path-wide 5% carry is still a constant assumption. No committed deployment states a borrow rate.",
+    "gap": "Still open: measured borrow costs have no in-repo producer (decision 33.175: rows whose evidence needs a cycle that clears costs keep waiting on stated measured costs; no vendor, ADR 0157 licence), and the protected policy-path wiring patch waits on the owner's release apply and deployment (decisions 33.176 and 33.179; decision 39 pause). The 5% carry stays a separate stated constant and the committed policy's stated borrow_rate_annual stays 0.10 (decision 33.179).",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -1378,10 +1386,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-kernel --lib central::whitelist && cargo test -p qip-arbitrage --test edge_costs",
+    "verification": "cargo test -p qip-kernel --lib central::whitelist; cargo test -p qip-arbitrage --test edge_costs; cargo test -p qip-edge-node --test arbitrage a_measured_funding_rate_raises_the_desks_borrow_across_both_legs_and_keeps_the_stated_floor; cargo test -p qip-edge --test funding_carry",
     "work_item": "",
     "size": "M",
-    "notes": "Re-graded 2026-10-18 by lane L05, kept PARTIAL. Mutation fired: whitelist_for shipping costs: None -> the carried-costs assertion fails."
+    "notes": "Re-graded 2026-10-18 by lane L05, kept PARTIAL. Mutation fired: whitelist_for shipping costs: None -> the carried-costs assertion fails. 2026-12-26 build batch 4: moved with_measured_borrow into qip-edge/src/funding.rs, applied measured borrow at the desk refresh to both legs with the stated floor and GATE_MEASURED_BORROW refusal, committed data/datasets/arbitrage-policy.json and the operations doc, and added the protected wiring patch to the release order; six mutations killed and restored. Reader pass upheld PARTIAL on the external borrow producer and protected release apply. See review batch-2026-12-26-4."
   },
   {
     "id": "R12-MESH-5056",

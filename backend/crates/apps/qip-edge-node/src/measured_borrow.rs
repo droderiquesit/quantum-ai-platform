@@ -24,44 +24,15 @@
 //! not a borrow cost, and [`EdgeCosts`] refuses a negative one, so it leaves
 //! the stated figure in place.
 
-use qip_arbitrage::graph::EdgeCosts;
-use qip_core::Decimal;
-use qip_core::error::{Error, Result};
-use qip_edge::funding::FundingState;
-
-/// `stated` with its borrow rate raised to the rate `funding` holds for
-/// `instrument`, when that is higher. An instrument the funding state does
-/// not know leaves `stated` as it was.
-pub fn with_measured_borrow(
-    stated: EdgeCosts,
-    funding: &FundingState,
-    instrument: &str,
-) -> Result<EdgeCosts> {
-    let Some(measured) = funding.funding_rate(instrument) else {
-        return Ok(stated);
-    };
-    let rate = measured.rate();
-    if rate >= Decimal::ONE {
-        return Err(Error::invalid(format!(
-            "the funding rate measured for {instrument} is {rate}, which as an annual fraction \
-             is a borrow of 100% or more; it is probably stated as a percentage. Report it as \
-             a fraction, for example 0.04 for 4%"
-        )));
-    }
-    if rate <= stated.borrow_rate_annual {
-        return Ok(stated);
-    }
-    Ok(EdgeCosts {
-        borrow_rate_annual: rate,
-        ..stated
-    })
-}
+pub use qip_edge::funding::with_measured_borrow;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use qip_arbitrage::graph::EdgeCosts;
+    use qip_core::Decimal;
     use qip_core::dec;
-    use qip_edge::funding::FundingRate;
+    use qip_edge::funding::{FundingRate, FundingState};
 
     fn stated(rate: Decimal) -> EdgeCosts {
         EdgeCosts {
@@ -80,7 +51,9 @@ mod tests {
     /// a negative one and an unmeasured instrument leave the stated figure.
     /// Premise first: the two figures differ.
     ///
-    /// Mutation: not run (nothing was compiled, owner instruction 2026-11-15).
+    /// Mutation: raising the stated figure to the measured without comparing
+    /// (`if rate <= stated...` removed) makes `lower` and `paid` fail; taking
+    /// the measured figure unconditionally makes `lower` fail.
     #[test]
     fn the_higher_of_the_stated_and_the_measured_borrow_is_charged() {
         let base = stated(dec!("0.04"));
@@ -100,7 +73,8 @@ mod tests {
 
     /// A rate of 100% or more is refused, not charged and not clamped.
     ///
-    /// Mutation: not run (nothing was compiled, owner instruction 2026-11-15).
+    /// Mutation: removing the `rate >= Decimal::ONE` refusal makes this fail
+    /// by charging the 400% figure.
     #[test]
     fn a_measured_rate_that_reads_as_a_percentage_is_refused() {
         let refusal = with_measured_borrow(stated(dec!("0.04")), &funding("ABC", dec!("4")), "ABC");

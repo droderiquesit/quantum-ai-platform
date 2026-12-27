@@ -103,6 +103,15 @@ qip-streaming.workspace = true
 # composition root that runs it shard by shard.
 qip-simulation-engine.workspace = true
 
+# --- what `qip quantum-benchmark` needs (R12-OBS-9164) ----------------------
+#
+# The outside-production benchmark lane: the in-tree simulated quantum
+# provider and the QUBO type of its fixed committed instance set. Workspace
+# crates already below the kernel; the CLI is the composition root that runs
+# the lane, with no change to the decision core.
+qip-quantum.workspace = true
+qip-numerics.workspace = true
+
 # No `ring` here, although the grant's mutual-TLS test mints certificates
 # with it through `qip-transport/tests/support/certs.rs`: that file names it
 # as `qip_transport::ring`, the re-export of the one pin in `qip-tls`, and

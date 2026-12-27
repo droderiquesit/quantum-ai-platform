@@ -133,7 +133,7 @@ use qip_kernel::Platform;
 use qip_kernel::central::models::{
     ModelRegistration, record_subject, register_fit, require_calibrated_baseline,
 };
-use qip_kernel::model_serving::{MIN_SHADOW_ROUNDS, ModelProducer};
+use qip_kernel::model_serving::{DistillationEvaluated, MIN_SHADOW_ROUNDS, ModelProducer};
 use qip_kernel::model_tournament::CardForecast;
 use qip_lifecycle::{Evaluator, EvaluatorPolicy};
 use qip_market::bar::Bar;
@@ -143,7 +143,9 @@ use qip_training::Ensemble;
 use qip_training::adversarial::PerturbationPolicy;
 use qip_training::campaign::{CampaignDraft, TrainingCampaign};
 use qip_training::dataset::TrainingDataset;
-use qip_training::distill::{Distillation, FidelityPolicy, StudentForm, distil};
+use qip_training::distill::{
+    Distillation, FidelityPolicy, StudentForm, distil, teacher_mean_absolute_error,
+};
 use qip_training::estimators::{DRIFT_BUCKETS, FeatureEstimators, StreamingDrift, degraded_models};
 use qip_training::job::{
     Capacity, JobPriority, JobScheduling, LocalTrainingProvider, QueueQuotas, TrainingJob,
@@ -562,6 +564,13 @@ pub struct LearningRound {
     /// caller need not guess whether nothing was attempted or something
     /// failed.
     pub distillation_refusal: Option<String>,
+    /// This round's judgment of `distillation` against the teacher's mean
+    /// absolute error on the same holdout (R12-MODEL-4005). `None` when no
+    /// student was distilled; every student carries the measured bar, the
+    /// policy's shortfalls and its verdict, so the default cycle can journal
+    /// the evaluation and promotion judges the same student under the same
+    /// bar.
+    pub distillation_evaluation: Option<DistillationEvaluation>,
     /// The campaign the window was assembled through (§22.4), when the
     /// engine assembled it through one — every production round does; a
     /// desk driven directly by a test may not have.
@@ -823,8 +832,28 @@ struct PromotionCandidate {
     passed_skill_bar: bool,
     teacher: TrainedTeacher,
     distillation: Option<Distillation>,
+    /// The measured teacher-error judgment for `distillation` (R12-MODEL-4005).
+    distillation_evaluation: Option<DistillationEvaluation>,
     /// The holdout tail the fit was scored on and the student was probed on.
     holdout: TrainingDataset,
+}
+
+/// One round's judgment of its distilled student against the teacher's
+/// measured holdout error (R12-MODEL-4005).
+#[derive(Clone, Debug, PartialEq)]
+pub struct DistillationEvaluation {
+    /// The teacher's mean absolute error on the same holdout the student was
+    /// probed on: the bar the student's mean gap had to stay within.
+    pub teacher_mean_absolute_error: f64,
+    /// The `maximum_mean_gap` the policy carried; equal to the figure above.
+    pub maximum_mean_gap: f64,
+    /// Whether the student passed every fidelity bar, including the measured
+    /// mean-gap bar and the teacher having a measured fit.
+    pub approved: bool,
+    /// Every fidelity bar the student missed.
+    pub shortfalls: Vec<String>,
+    /// Why the student was not approved, when it was not.
+    pub refusal: Option<String>,
 }
 
 impl LearningRound {
@@ -839,6 +868,7 @@ impl LearningRound {
             ineligible: Vec::new(),
             distillation: None,
             distillation_refusal: None,
+            distillation_evaluation: None,
             campaign: None,
             training_campaigns: Vec::new(),
             refused_by_door: Some(reason.into()),
@@ -848,6 +878,33 @@ impl LearningRound {
             card_forecasts: None,
             class_choice: None,
         }
+    }
+
+    /// The journalled evaluation of this round's distilled student against
+    /// the teacher's measured holdout error (R12-MODEL-4005), or `None` when
+    /// no student was distilled.
+    pub fn distillation_record(&self, at: Timestamp) -> Option<DistillationEvaluated> {
+        let distillation = self.distillation.as_ref()?;
+        let evaluation = self.distillation_evaluation.as_ref()?;
+        let fidelity = distillation.fidelity();
+        Some(DistillationEvaluated {
+            at,
+            reference: distillation.teacher_reference().to_string(),
+            student: distillation.student().digest().to_string(),
+            form: distillation.form().as_str().to_string(),
+            probe_dataset: distillation.probe_dataset().to_string(),
+            probe_samples: fidelity.probe_samples,
+            teacher_mean_absolute_error: evaluation.teacher_mean_absolute_error,
+            maximum_mean_gap: evaluation.maximum_mean_gap,
+            mean_absolute_gap: fidelity.mean_absolute_gap,
+            maximum_absolute_gap: fidelity.maximum_absolute_gap,
+            agreement_r2: fidelity.agreement_r2,
+            rank_correlation: fidelity.rank_correlation,
+            decision_agreement: fidelity.decision_agreement,
+            approved: evaluation.approved,
+            shortfalls: evaluation.shortfalls.clone(),
+            refusal: evaluation.refusal.clone(),
+        })
     }
 
     /// Every feature that degraded at least one model this round.
@@ -880,9 +937,12 @@ impl LearningRound {
         };
         let distilled = match &self.distillation {
             Some(distillation) => {
-                let approved = distillation.is_promotable(&FidelityPolicy::default());
+                let approved = self
+                    .distillation_evaluation
+                    .as_ref()
+                    .is_some_and(|evaluation| evaluation.approved);
                 format!(
-                    "; distilled a {} student whose fidelity is {} the default policy",
+                    "; distilled a {} student whose fidelity is {} the measured teacher-error bar",
                     distillation.form().as_str(),
                     if approved { "within" } else { "short of" }
                 )
@@ -998,6 +1058,11 @@ struct Shadowing {
     reference: String,
     artifact: ModelArtifact,
     distillation: Option<Distillation>,
+    /// The mean-gap bar measured for this student when it was distilled: the
+    /// teacher's mean absolute error on that same holdout (R12-MODEL-4005).
+    /// Kept beside the student so promotion judges it under the bar its own
+    /// round measured, not a later round's teacher error.
+    distillation_bar: Option<f64>,
     /// The latest instant any row its fit, its holdout or a won round has
     /// read. A round scores only rows strictly after it, and a won round
     /// moves it forward, so no round is a win on data the model has seen.
@@ -1775,6 +1840,10 @@ impl LearningDesk {
                 reference: reference.clone(),
                 artifact,
                 distillation: candidate.distillation.clone(),
+                distillation_bar: candidate
+                    .distillation_evaluation
+                    .as_ref()
+                    .map(|evaluation| evaluation.maximum_mean_gap),
                 seen_through: candidate
                     .holdout
                     .times()
@@ -1967,11 +2036,12 @@ impl LearningDesk {
                 reason: format!("won a shadow round: {evidence}"),
             }));
         }
-        let student = shadow.distillation.as_ref().and_then(|distillation| {
-            distillation
-                .approved_student(&FidelityPolicy::default())
-                .ok()
-        });
+        let student = match (&shadow.distillation, shadow.distillation_bar) {
+            (Some(distillation), Some(bar)) => distillation
+                .approved_student(&FidelityPolicy::default().with_maximum_mean_gap(bar)?)
+                .ok(),
+            _ => None,
+        };
         // MODEL-057: the desk names itself before it moves an alias, so
         // the promotion record and the registry both say who moved it. The
         // same name every time; a platform some other desk already named
@@ -2702,70 +2772,83 @@ impl LearningDesk {
             });
         }
 
-        let (registration, distillation, distillation_refusal, class_choice) =
-            match self.fit(subject, bars, &columns, regime, now, &entitlement) {
-                Ok((registration, distillation, distillation_refusal, choice)) => {
-                    if registration.passed {
-                        self.stats.registered += 1;
-                    } else {
-                        self.stats.without_skill += 1;
-                    }
-                    self.reference.insert(
-                        registration.reference.clone(),
-                        FittedSample {
-                            subject: on_subject.to_string(),
-                            columns,
-                        },
-                    );
-                    // The stream reference moves forward only on a round that
-                    // fitted, and only for the subject that round fitted on. A
-                    // round that could not fit leaves it where it was, so the
-                    // next comparison is still against a distribution some
-                    // model was actually trained on rather than against the
-                    // last window that happened to arrive — and a round on a
-                    // different instrument leaves this one's alone, so
-                    // rotation does not silently replace one instrument's
-                    // reference distribution with another's.
-                    self.stream_reference
-                        .insert(on_subject.to_string(), current);
-                    (
-                        Some(registration),
-                        distillation,
-                        distillation_refusal,
-                        Some(choice),
-                    )
+        let (
+            registration,
+            distillation,
+            distillation_refusal,
+            distillation_evaluation,
+            class_choice,
+        ) = match self.fit(subject, bars, &columns, regime, now, &entitlement) {
+            Ok((
+                registration,
+                distillation,
+                distillation_refusal,
+                distillation_evaluation,
+                choice,
+            )) => {
+                if registration.passed {
+                    self.stats.registered += 1;
+                } else {
+                    self.stats.without_skill += 1;
                 }
-                // A round that could not fit is not a round that found
-                // nothing: too little history, a degenerate target, a
-                // dataset the trainer refused. Returned on the round rather
-                // than propagated, so one unfittable subject does not stop
-                // the node.
-                Err(error) => {
-                    // A round that could not fit leaves no candidate, so the
-                    // engine's promote step cannot promote the previous
-                    // window's fit against this one.
-                    self.candidate = None;
-                    self.retire_renewal_rows();
-                    return Ok(LearningRound {
-                        subject: subject.as_str().to_string(),
-                        registration: None,
-                        drift,
-                        degraded,
-                        unattributed,
-                        ineligible: vec![error.message().to_string()],
-                        distillation: None,
-                        distillation_refusal: None,
-                        campaign: None,
-                        training_campaigns: Vec::new(),
-                        refused_by_door: None,
-                        class_choice: None,
-                        promotion: None,
-                        rolled_back: Vec::new(),
-                        reverified: Vec::new(),
-                        card_forecasts: None,
-                    });
-                }
-            };
+                self.reference.insert(
+                    registration.reference.clone(),
+                    FittedSample {
+                        subject: on_subject.to_string(),
+                        columns,
+                    },
+                );
+                // The stream reference moves forward only on a round that
+                // fitted, and only for the subject that round fitted on. A
+                // round that could not fit leaves it where it was, so the
+                // next comparison is still against a distribution some
+                // model was actually trained on rather than against the
+                // last window that happened to arrive — and a round on a
+                // different instrument leaves this one's alone, so
+                // rotation does not silently replace one instrument's
+                // reference distribution with another's.
+                self.stream_reference
+                    .insert(on_subject.to_string(), current);
+                (
+                    Some(registration),
+                    distillation,
+                    distillation_refusal,
+                    distillation_evaluation,
+                    Some(choice),
+                )
+            }
+            // A round that could not fit is not a round that found
+            // nothing: too little history, a degenerate target, a
+            // dataset the trainer refused. Returned on the round rather
+            // than propagated, so one unfittable subject does not stop
+            // the node.
+            Err(error) => {
+                // A round that could not fit leaves no candidate, so the
+                // engine's promote step cannot promote the previous
+                // window's fit against this one.
+                self.candidate = None;
+                self.retire_renewal_rows();
+                return Ok(LearningRound {
+                    subject: subject.as_str().to_string(),
+                    registration: None,
+                    drift,
+                    degraded,
+                    unattributed,
+                    ineligible: vec![error.message().to_string()],
+                    distillation: None,
+                    distillation_refusal: None,
+                    distillation_evaluation: None,
+                    campaign: None,
+                    training_campaigns: Vec::new(),
+                    refused_by_door: None,
+                    class_choice: None,
+                    promotion: None,
+                    rolled_back: Vec::new(),
+                    reverified: Vec::new(),
+                    card_forecasts: None,
+                });
+            }
+        };
 
         let ineligible = self
             .registry
@@ -2791,6 +2874,7 @@ impl LearningDesk {
             ineligible,
             distillation,
             distillation_refusal,
+            distillation_evaluation,
             campaign: None,
             training_campaigns,
             refused_by_door: None,
@@ -2908,6 +2992,7 @@ impl LearningDesk {
         ModelRegistration,
         Option<Distillation>,
         Option<String>,
+        Option<DistillationEvaluation>,
         ClassChoice,
     )> {
         let targets = next_bar_returns(bars);
@@ -3168,12 +3253,21 @@ impl LearningDesk {
         let probe = dataset
             .split_at_fraction(spec.holdout_fraction)
             .map(|(_, probe)| probe);
-        let (distillation, distillation_refusal) = match &probe {
-            Ok(probe) => match distil(&teacher, probe, StudentForm::Linear { ridge: 1e-3 }, 0.0) {
-                Ok(distillation) => (Some(distillation), None),
-                Err(error) => (None, Some(error.message().to_string())),
-            },
-            Err(error) => (None, Some(error.message().to_string())),
+        let (distillation, distillation_refusal, distillation_evaluation) = match &probe {
+            Ok(probe) => {
+                match teacher_mean_absolute_error(&teacher, probe).and_then(|teacher_mae| {
+                    distil(&teacher, probe, StudentForm::Linear { ridge: 1e-3 }, 0.0).and_then(
+                        |distillation| {
+                            let evaluation = evaluate_distillation(&distillation, teacher_mae)?;
+                            Ok((distillation, evaluation))
+                        },
+                    )
+                }) {
+                    Ok((distillation, evaluation)) => (Some(distillation), None, Some(evaluation)),
+                    Err(error) => (None, Some(error.message().to_string()), None),
+                }
+            }
+            Err(error) => (None, Some(error.message().to_string()), None),
         };
         // Held for the promote stage, which the engine runs with the
         // platform in hand. A holdout the dataset could not split leaves no
@@ -3190,10 +3284,17 @@ impl LearningDesk {
             passed_skill_bar: registration.passed,
             teacher,
             distillation: distillation.clone(),
+            distillation_evaluation: distillation_evaluation.clone(),
             holdout,
         });
 
-        Ok((registration, distillation, distillation_refusal, choice))
+        Ok((
+            registration,
+            distillation,
+            distillation_refusal,
+            distillation_evaluation,
+            choice,
+        ))
     }
 
     /// Blend the classes the regime selected and register the blend's card
@@ -3346,6 +3447,34 @@ impl LearningDesk {
             unregistered: None,
         })
     }
+}
+
+/// Judge a distilled student with `maximum_mean_gap` set to the teacher's
+/// mean absolute error on the same holdout (R12-MODEL-4005).
+///
+/// The bar is measured each round from the teacher and the holdout, never a
+/// constant or an unbounded default: a student may differ from its teacher,
+/// on average, by no more than the teacher differs from the holdout's own
+/// labels. The policy's shortfalls and the full refusal are kept with the
+/// measured figures so the default cycle can journal exactly what was
+/// judged.
+fn evaluate_distillation(
+    distillation: &Distillation,
+    teacher_mean_absolute_error: f64,
+) -> Result<DistillationEvaluation> {
+    let policy = FidelityPolicy::default().with_maximum_mean_gap(teacher_mean_absolute_error)?;
+    let shortfalls = policy.shortfalls(distillation.fidelity());
+    let refusal = distillation
+        .approved_student(&policy)
+        .err()
+        .map(|error| error.message().to_string());
+    Ok(DistillationEvaluation {
+        teacher_mean_absolute_error,
+        maximum_mean_gap: policy.maximum_mean_gap,
+        approved: refusal.is_none(),
+        shortfalls,
+        refusal,
+    })
 }
 
 /// Root-mean-square error of scores against targets, over the rows both
@@ -3708,10 +3837,12 @@ pub(crate) mod tests {
             .map(|candidate| (candidate.teacher.clone(), candidate.holdout.clone()))
             .ok_or_else(|| Error::not_found("premise: a candidate"))?;
         let faithful = distil(&teacher, &probe, StudentForm::Linear { ridge: 1e-12 }, 0.0)?;
+        let bar = FidelityPolicy::default()
+            .with_maximum_mean_gap(teacher_mean_absolute_error(&teacher, &probe)?)?;
         assert!(
-            faithful.is_promotable(&FidelityPolicy::default()),
+            faithful.is_promotable(&bar),
             "premise: the student is faithful enough to be named: {:?}",
-            FidelityPolicy::default().shortfalls(faithful.fidelity())
+            bar.shortfalls(faithful.fidelity())
         );
         let Some(PromotionOutcome::Shadowed { .. }) =
             desk.promote_candidate(&mut platform, at())?
@@ -3720,6 +3851,7 @@ pub(crate) mod tests {
         };
         if let Some(shadow) = desk.shadowing.get_mut(subject().as_str()) {
             shadow.distillation = Some(faithful.clone());
+            shadow.distillation_bar = Some(bar.maximum_mean_gap);
         }
         let mut outcome = None;
         for round in 1..=u64::from(MIN_SHADOW_ROUNDS) {
@@ -5985,9 +6117,9 @@ pub(crate) mod tests {
         // and the manifest refuses to produce; a fixture that admits one
         // must land the distillate's own digest in the manifest.
         let shortfalls = first_round
-            .distillation
+            .distillation_evaluation
             .as_ref()
-            .map(|distillation| FidelityPolicy::default().shortfalls(distillation.fidelity()));
+            .map(|evaluation| evaluation.shortfalls.clone());
         println!("fidelity shortfalls on this fixture: {shortfalls:?}");
         match distilled {
             Some(digest) => {
@@ -7593,6 +7725,104 @@ pub(crate) mod tests {
             "the student was probed on {} row(s), not the {} the fit's own holdout tail holds",
             distillation.fidelity().probe_samples,
             expected_holdout
+        );
+        Ok(())
+    }
+
+    /// R12-MODEL-4005: each round judges its student with
+    /// `maximum_mean_gap` set to the teacher's mean absolute error on the
+    /// same holdout, measured that round and not an unbounded default.
+    ///
+    /// Mutation: judge with `FidelityPolicy::default()` (the recorded bar
+    /// becomes infinite) or replace the teacher's error with a constant
+    /// (the bar differs from the independent recomputation); either fails
+    /// the equality and finite-bar assertions below.
+    #[test]
+    fn a_round_judges_the_student_against_the_teachers_holdout_mean_absolute_error() -> Result<()> {
+        let mut desk = learning_desk();
+        let bars = super::tests_support::learnable(400);
+        let round = desk
+            .maybe_learn(&subject(), &bars, REGIME, 1, at())?
+            .ok_or_else(|| Error::not_found("a round"))?;
+        let candidate = desk
+            .candidate
+            .as_ref()
+            .ok_or_else(|| Error::not_found("premise: the round holds a candidate"))?;
+        let predictions = candidate.teacher.predict_all(&candidate.holdout)?;
+        let independent: f64 = predictions
+            .iter()
+            .zip(candidate.holdout.targets())
+            .map(|(prediction, target)| (prediction - target).abs())
+            .sum::<f64>()
+            / predictions.len() as f64;
+        assert!(
+            independent.is_finite() && independent > 0.0,
+            "premise: the teacher's holdout error is positive, got {independent}"
+        );
+        let evaluation = round
+            .distillation_evaluation
+            .as_ref()
+            .ok_or_else(|| Error::not_found("the round's distillation evaluation"))?;
+        assert!(
+            evaluation.maximum_mean_gap.is_finite(),
+            "the mean-gap bar is infinite, so it can never fire: {evaluation:?}"
+        );
+        assert_eq!(
+            evaluation.teacher_mean_absolute_error.to_bits(),
+            independent.to_bits(),
+            "the recorded teacher error is not the holdout mean absolute error"
+        );
+        assert_eq!(
+            evaluation.maximum_mean_gap.to_bits(),
+            independent.to_bits(),
+            "the mean-gap bar is not the teacher's holdout error"
+        );
+        let distillation = round
+            .distillation
+            .as_ref()
+            .ok_or_else(|| Error::not_found("the round's student"))?;
+        let policy = FidelityPolicy::default().with_maximum_mean_gap(independent)?;
+        assert_eq!(
+            evaluation.shortfalls,
+            policy.shortfalls(distillation.fidelity()),
+            "the round kept a different shortfall list than the measured policy"
+        );
+        assert_eq!(
+            evaluation.approved,
+            distillation.approved_student(&policy).is_ok(),
+            "the round's approval disagrees with the measured policy"
+        );
+
+        // The bar is live at the measured figure, not merely stored: a report
+        // meeting every other bar and missing only the mean gap at one part
+        // in a million over the teacher's error is refused.
+        let passing = qip_training::distill::FidelityReport {
+            probe_samples: 200,
+            mean_absolute_gap: independent,
+            maximum_absolute_gap: independent,
+            agreement_r2: 0.99,
+            rank_correlation: 0.99,
+            decision_agreement: 0.99,
+            decision_threshold: 0.0,
+            student_cost: 4,
+            parameter_bytes: 128,
+            failure_modes: 0,
+        };
+        assert!(
+            policy.shortfalls(&passing).is_empty(),
+            "premise: the passing report meets the measured policy: {:?}",
+            policy.shortfalls(&passing)
+        );
+        let over = qip_training::distill::FidelityReport {
+            mean_absolute_gap: independent + 1e-6,
+            maximum_absolute_gap: independent + 1e-6,
+            ..passing
+        };
+        let shortfalls = policy.shortfalls(&over);
+        assert!(
+            shortfalls.iter().any(|reason| reason.contains("mean gap")),
+            "a student over the teacher's measured error was not refused by the mean-gap bar: \
+             {shortfalls:?}"
         );
         Ok(())
     }

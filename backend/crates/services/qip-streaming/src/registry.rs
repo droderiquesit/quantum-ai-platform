@@ -1,13 +1,15 @@
 //! Choosing a transport by name, and knowing what you chose before you use it.
 //!
-//! Three transports implement [`Publisher`] and [`Subscriber`]: [`crate::local`]
-//! in process, [`crate::durable`] on the hash-chained log, and [`crate::mesh`]
-//! over the in-tree HTTP mesh. There is no managed Pub/Sub kind: §19.1 puts no
-//! managed broker on an internal path, so the name `pubsub` is refused as
-//! unknown rather than carried as a kind that only fails. A caller that
-//! names one of those types in its own code is a caller that has to be edited
-//! to change its mind. This module is how a deployment states the choice as
-//! configuration instead.
+//! Two transports implement [`Publisher`] and [`Subscriber`]: [`crate::local`]
+//! in process and [`crate::durable`] on the hash-chained log. There is no
+//! managed Pub/Sub kind: §19.1 puts no managed broker on an internal path, so
+//! the name `pubsub` is refused as unknown rather than carried as a kind that
+//! only fails. The raw mesh spine is not a port transport here either:
+//! `MeshTransport` and the registry's mesh arm were deleted under ADR 0128 and
+//! the owner's 2026-10-31 decision 11 (R12-FABRIC-10177), leaving the spine's
+//! own `qip-mesh` types as the one mesh path. A caller that names one of those
+//! types in its own code is a caller that has to be edited to change its mind.
+//! This module is how a deployment states the choice as configuration instead.
 //!
 //! Two rules shape it, and both are about the same failure.
 //!
@@ -41,16 +43,10 @@
 
 use crate::durable::DurableLogTransport;
 use crate::local::LocalQueue;
-use crate::mesh::MeshTransport;
 use crate::ports::{Publisher, Subscriber, TransportDescriptor};
 use crate::routing::{RoutingClass, TransportPath};
-use qip_core::SystemClock;
 use qip_core::error::{Error, Result};
-use qip_transport::deadletter::MemoryDeadLetters;
-use qip_transport::mesh::MeshConfig;
-use qip_transport::retry::ThreadSleeper;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 
 /// Which transport a deployment is asking for.
 ///
@@ -63,18 +59,15 @@ pub enum TransportKind {
     Local,
     /// The append-only hash-chained log.
     Durable,
-    /// The in-tree HTTP mesh between cells and the central plane.
-    Mesh,
 }
 
 impl TransportKind {
-    pub const ALL: [Self; 3] = [Self::Local, Self::Durable, Self::Mesh];
+    pub const ALL: [Self; 2] = [Self::Local, Self::Durable];
 
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Local => "local",
             Self::Durable => "durable",
-            Self::Mesh => "mesh",
         }
     }
 
@@ -121,16 +114,6 @@ impl TransportKind {
                 available: true,
                 production_requirement: None,
             },
-            Self::Mesh => TransportDescriptor {
-                name: "mesh".to_string(),
-                path: TransportPath::Durable,
-                // In-memory queue, inbox and dead letters on both ends. The
-                // path says which routing class may travel here; it is not a
-                // claim that anything survives a restart.
-                durable: false,
-                available: true,
-                production_requirement: None,
-            },
         }
     }
 
@@ -154,18 +137,7 @@ pub struct TransportConfig {
     /// Bound on an in-process queue. Ignored by the transports that have none.
     #[serde(default = "default_capacity")]
     pub capacity: usize,
-    /// `host:port` of the peer, for [`TransportKind::Mesh`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub peer: Option<String>,
 }
-
-/// How many exhausted envelopes the default sink keeps.
-///
-/// Bounded, and it evicts the oldest under sustained failure rather than
-/// growing. A deployment that must not lose a dead letter supplies its own
-/// sink; this default is for the case where losing the oldest is preferable to
-/// losing the process.
-const DEAD_LETTER_CAPACITY: usize = 1024;
 
 const fn default_capacity() -> usize {
     1024
@@ -177,7 +149,6 @@ impl TransportConfig {
             kind,
             name: name.into(),
             capacity: default_capacity(),
-            peer: None,
         }
     }
 
@@ -195,7 +166,6 @@ pub fn publisher(config: &TransportConfig) -> Result<Box<dyn Publisher>> {
     match config.kind {
         TransportKind::Local => Ok(Box::new(LocalQueue::new(&config.name, config.capacity)?)),
         TransportKind::Durable => Ok(Box::new(DurableLogTransport::in_memory(&config.name))),
-        TransportKind::Mesh => Ok(Box::new(mesh_transport(config)?)),
     }
 }
 
@@ -205,7 +175,6 @@ pub fn subscriber(config: &TransportConfig) -> Result<Box<dyn Subscriber>> {
     match config.kind {
         TransportKind::Local => Ok(Box::new(LocalQueue::new(&config.name, config.capacity)?)),
         TransportKind::Durable => Ok(Box::new(DurableLogTransport::in_memory(&config.name))),
-        TransportKind::Mesh => Ok(Box::new(mesh_transport(config)?)),
     }
 }
 
@@ -252,19 +221,4 @@ fn unreachable_transport(kind: TransportKind) -> Error {
             .production_requirement
             .unwrap_or_else(|| "no reason was recorded".to_string())
     ))
-}
-
-fn mesh_transport(config: &TransportConfig) -> Result<MeshTransport> {
-    let peer = config.peer.as_ref().ok_or_else(|| {
-        Error::invalid(
-            "the mesh transport needs a peer address; without one there is nothing to reach",
-        )
-    })?;
-    let mesh = MeshConfig::new(&config.name, peer).with_queue_capacity(config.capacity);
-    MeshTransport::connect(
-        mesh,
-        Arc::new(SystemClock),
-        Arc::new(ThreadSleeper),
-        Box::new(MemoryDeadLetters::new(DEAD_LETTER_CAPACITY)),
-    )
 }

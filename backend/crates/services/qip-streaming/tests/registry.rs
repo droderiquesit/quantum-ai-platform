@@ -108,13 +108,15 @@ fn the_advertised_guarantees_match_what_the_transport_reports() -> Result<()> {
 // --- refusing, rather than substituting -------------------------------------
 
 #[test]
-fn a_managed_pub_sub_transport_cannot_be_configured_by_name_or_by_document() {
+fn a_managed_pub_sub_or_mesh_transport_cannot_be_configured_by_name_or_by_document() {
     // §19.1 puts no managed broker on an internal path. The registry used to
     // carry a `PubSub` kind that only ever failed, which still let a
-    // deployment *state* that path; it is now not a kind at all. Premise
-    // first: the three real kinds parse, so the refusal below is about the
-    // name and not a parser that refuses everything.
-    for known in ["local", "durable", "mesh"] {
+    // deployment *state* that path; it is now not a kind at all. The mesh
+    // arm was deleted with `MeshTransport` under ADR 0128 and owner decision
+    // 11 (R12-FABRIC-10177); it is not a streaming kind either.
+    // Premise first: the two real kinds parse, so the refusals below are
+    // about the names and not a parser that refuses everything.
+    for known in ["local", "durable"] {
         assert_eq!(
             TransportKind::parse(known).map(TransportKind::as_str).ok(),
             Some(known)
@@ -122,24 +124,27 @@ fn a_managed_pub_sub_transport_cannot_be_configured_by_name_or_by_document() {
     }
     assert_eq!(
         TransportKind::ALL.len(),
-        3,
-        "a fourth transport kind exists again"
+        2,
+        "a third transport kind exists again"
     );
 
-    let error = TransportKind::parse("pubsub").expect_err("the name `pubsub` was accepted");
-    assert_eq!(error.code(), "invalid", "{}", error.message());
+    for refused in ["pubsub", "mesh"] {
+        let error =
+            TransportKind::parse(refused).expect_err("a refused transport name was accepted");
+        assert_eq!(error.code(), "invalid", "{}", error.message());
+        let document = format!(r#"{{"kind":"{refused}","name":"sense"}}"#);
+        assert!(
+            serde_json::from_str::<TransportConfig>(&document).is_err(),
+            "a transport configuration naming {refused} deserialised"
+        );
+    }
 
-    // The same refusal through configuration as a document, which is how a
-    // deployment actually states the choice.
-    let document = r#"{"kind":"pubsub","name":"sense","binding":{"topic":"t","subscription":"s"}}"#;
+    // The same refusal through configuration as a document, with a real kind
+    // as the premise: the parser accepts a real transport document too.
+    let real = r#"{"kind":"durable","name":"sense"}"#;
     assert!(
-        serde_json::from_str::<TransportConfig>(document).is_err(),
-        "a transport configuration naming pubsub deserialised"
-    );
-    let mesh = r#"{"kind":"mesh","name":"sense","peer":"127.0.0.1:1"}"#;
-    assert!(
-        serde_json::from_str::<TransportConfig>(mesh).is_ok(),
-        "the document parser refuses a real kind too, so the refusal above proves nothing"
+        serde_json::from_str::<TransportConfig>(real).is_ok(),
+        "the document parser refuses a real kind too, so the refusals above prove nothing"
     );
 }
 
@@ -147,24 +152,15 @@ fn a_managed_pub_sub_transport_cannot_be_configured_by_name_or_by_document() {
 fn an_unknown_transport_name_lists_the_ones_that_exist() {
     let error = TransportKind::parse("kafka").expect_err("an unknown name was accepted");
     let message = error.message();
-    for known in ["local", "durable", "mesh"] {
+    for known in ["local", "durable"] {
         assert!(
             message.contains(known),
             "the error does not offer {known}: {message}"
         );
     }
-}
-
-#[test]
-fn the_mesh_needs_a_peer_and_says_so_rather_than_defaulting_to_one() {
-    // A default peer would be a guess about topology, and the guess would be
-    // wrong in exactly the deployment nobody tested.
-    let config = TransportConfig::new(TransportKind::Mesh, "mesh-under-test");
-    let error = registry::publisher(&config).expect_err("a peerless mesh was constructed");
     assert!(
-        error.message().contains("peer"),
-        "the refusal does not name the missing peer: {}",
-        error.message()
+        !message.contains("mesh"),
+        "the error still offers the deleted mesh transport: {message}"
     );
 }
 
@@ -231,13 +227,19 @@ fn what_a_transport_promises_is_readable_without_building_one() {
         );
     }
 
-    // The mesh is the one whose path and durability disagree, and that is not
-    // an oversight: the path says which routing class may travel here, and
-    // `durable` says what survives a restart. Its queues are in memory.
-    let mesh = TransportKind::Mesh.guarantees();
-    assert_eq!(mesh.path, TransportPath::Durable);
+    // The durable log is the only transport that promises survival, and the
+    // local queue is the only one whose path and durability disagree; the
+    // deleted mesh wrapper is not a third reading to confuse either.
     assert!(
-        !mesh.durable,
-        "the mesh claims to survive a restart; its queue, inbox and dead letters are in memory"
+        registry::publisher(&durable())
+            .expect("durable transport builds")
+            .descriptor()
+            .durable
+    );
+    assert!(
+        !registry::publisher(&local())
+            .expect("local transport builds")
+            .descriptor()
+            .durable
     );
 }

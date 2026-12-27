@@ -165,7 +165,8 @@ pub use central::{CellReport, CentralPlane, StrategyDna, StrategyFactory};
 pub use config::{EventLogDestination, PlatformConfig};
 pub use cycle::{CycleReport, Stage, StageOutcome};
 pub use model_serving::{
-    DistilledManifestEntry, ModelManifestIssue, ModelProducer, ModelPromotion,
+    DistillationEvaluated, DistilledManifestEntry, ModelManifestIssue, ModelProducer,
+    ModelPromotion,
 };
 pub use platform::{
     COMMODITY_CARRY_ORIGIN, CapitalGrantEntry, ChainAbsorption, CommodityCarryProposed,

@@ -425,7 +425,7 @@ fn tick_pass(
     // R12-TICK-10121: price the grown worlds against what the platform holds,
     // and state each open position's venue split from the fills that built it.
     let positions = platform.positions_at_cost();
-    match crate::tick_book::book_weights(&positions, platform.equity()) {
+    match qip_twin::futures::book_weights(&positions, platform.equity()) {
         Ok(weights) => desk.set_portfolio_weights(weights),
         Err(error) => {
             desk.set_portfolio_weights(std::collections::BTreeMap::new());

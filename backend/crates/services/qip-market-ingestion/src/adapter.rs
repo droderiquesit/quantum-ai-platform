@@ -613,6 +613,25 @@ pub trait DataAdapter: std::fmt::Debug {
     /// same adapter drive a live run, a backtest and a replay.
     fn poll(&mut self, until: Timestamp) -> Result<Vec<SensedRecord>>;
 
+    /// Produce every record available up to and including `until`, paired
+    /// with the instant the source released it when that is later than the
+    /// record's own event time (R12-TICK-2073). A tape's `known_at` is such
+    /// an instant: a bar whose close is in the past but whose publication is
+    /// not due yet is not released and stays on the tape.
+    ///
+    /// Defaults to [`Self::poll`] with no release instant, keeping every
+    /// adapter that states none admitted at its event time.
+    fn poll_released(
+        &mut self,
+        until: Timestamp,
+    ) -> Result<Vec<(SensedRecord, Option<Timestamp>)>> {
+        Ok(self
+            .poll(until)?
+            .into_iter()
+            .map(|record| (record, None))
+            .collect())
+    }
+
     /// Called once before the first poll.
     fn start(&mut self, _at: Timestamp) -> Result<()> {
         Ok(())

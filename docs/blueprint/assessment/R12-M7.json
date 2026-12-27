@@ -1683,7 +1683,7 @@
   {
     "id": "R12-CONTRACT-7072",
     "status": "PARTIAL",
-    "current": "MarketStatePack refuses an empty event list, an inverted interval, a non-positive horizon, an empty or blank lineage and out-of-interval events on construction, and the same shape refusals on decode (MarketStatePackWire): every field required, impossible flags and unknown fields refused, round trip keeps every field. Since 2026-11-12 (ADR 0428) the edge node builds one per pass over the events it applied (qip_edge_node::market_state::market_state_of, called in the scheduler's feature_digest seam) and ships it inside FeatureDigest on reflex.feature_digested, schema version 2; the receiver decodes a sequence gap as a flag. No consumer reads it.",
+    "current": "MarketStatePack refuses an empty event list, an inverted interval, a non-positive horizon, an empty or blank lineage and out-of-interval events on construction, and the same shape refusals on decode (MarketStatePackWire): every field required, impossible flags and unknown fields refused, round trip keeps every field. Since 2026-11-12 (ADR 0428) the edge node builds one per pass over the events it applied (qip_edge_node::market_state::market_state_of, called in the scheduler's feature_digest seam) and ships it inside FeatureDigest on reflex.feature_digested, schema version 2; the receiver decodes a sequence gap as a flag. The decision 5 consumer is built: kernel fusion MarketStateGate and fuse_with_market_state remove a flagged or unattested instrument's input weight and never raise one, and qip-deepbrain/src/market_state_route.rs opens a P2 broker batch through FabricEnvelope, decodes each reflex.feature_digested FeatureDigest (v1 with no pack is admitted as unattested) and feeds TickDesk::receive_feature_digest, which holds the downgrade-only gate used by the tick desk fusion round. Tested in process against the real broker; the deep-brain run loop still has no broker reader calling the route and the tick desk stays off.",
     "evidence": [
       "backend/crates/libs/qip-contracts/src/market_state.rs",
       "backend/crates/libs/qip-contracts/tests/market_state.rs::a_pack_line_missing_any_required_field_is_refused_on_decode",
@@ -1696,9 +1696,14 @@
       "backend/crates/apps/qip-edge-node/tests/decision_loop.rs::a_turn_that_applied_tape_ships_a_market_state_pack_in_its_feature_digest",
       "docs/adr/0428-a-market-state-pack-rides-in-the-passs-feature-digest-and-the-tick-desks-fusion-may-only-remove-a-weight.md",
       "docs/adr/0429-an-event-fabric-topic-moves-schema-version-by-additive-change-in-one-commit-across-lock-binding-broker-and-consumers-and-a-prior-version-retires-only-on-evidence.md",
-      "backend/crates/apps/qip-edge-node/tests/event_fabric_outbox.rs::the_v2_digest_consumer_admits_a_v1_body_with_no_pack_and_refuses_a_newer_version"
+      "backend/crates/apps/qip-edge-node/tests/event_fabric_outbox.rs::the_v2_digest_consumer_admits_a_v1_body_with_no_pack_and_refuses_a_newer_version",
+      "backend/crates/runtime/qip-kernel/src/fusion.rs::MarketStateGate, fuse_with_market_state; backend/crates/runtime/qip-kernel/tests/fusion.rs",
+      "backend/crates/apps/qip-deepbrain/src/market_state_route.rs::fabric_context, feature_digests_in_batch, feed_tick_desk",
+      "backend/crates/apps/qip-deepbrain/tests/market_state_route.rs",
+      "backend/crates/apps/qip-deepbrain/src/tick_desk.rs::TickDesk::receive_feature_digest, market_state_gate",
+      "backend/crates/apps/qip-deepbrain/tests/tick_desk.rs::a_feature_digest_removes_a_flagged_or_unattested_instruments_fusion_input_and_never_raises_it"
     ],
-    "gap": "2026-11-12 (session t50-01): contract, carriage and producer are built (ADR 0428 decisions 1-4). What remains is the consumer (decision 5): the tick desk's fusion must remove a flagged or unattested instrument's input weight and never raise one, with a mutation-verified test that fails if a weight is raised. Nothing on the deep brain reads reflex.feature_digested's pack today, and fusion (qip-kernel fusion.rs) takes MarketTraces, not digests, so the consumer needs the pack routed from the fabric to the tick desk first. Also measured: pass 1 on every node start ships no pack (its events are stamped at the pass instant, so the interval is empty) and is unattested by decision 4.",
+    "gap": "Still open: production wiring of the route into qip-deepbrain's run loop (the qip-deepbrain root has no broker reader calling market_state_route::feed_tick_desk), and tick desk enablement/deployment: QIP_DEEPBRAIN_TICK_EVERY is unset in every committed environment (ADR 0723; decisions 33.274/33.281), and the owner ruling of 2026-10-31 (ADR 0428 / decision 14) keeps the row PARTIAL until the edge-to-centre link and the tick desk run in a deployment. Reader pass 1 refuted COMPLETE for the zero non-test caller; the consumer pieces are built and tested in process.",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -1706,10 +1711,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-contracts --test market_state",
+    "verification": "cargo test -p qip-contracts --test market_state; cargo test -p qip-kernel --test fusion; cargo test -p qip-deepbrain --test market_state_route; cargo test -p qip-deepbrain --test tick_desk a_feature_digest_removes_a_flagged_or_unattested_instruments_fusion_input_and_never_raises_it",
     "work_item": "",
     "size": "S",
-    "notes": "2026-10-18 lane L06: the grader closure (build a MarketStatePack in now_stage.rs) was not implemented because it would assert tape integrity over zero events; row left PARTIAL with the corrected gap. 2026-10-24 lane T7-KERNEL slice: MarketStatePack::new now refuses zero events, so the producer cannot claim a clean tape over an empty interval. Mutation - disable the events.is_empty() refusal - a_pack_over_no_events_is_refused_rather_than_reported_as_a_clean_tape failed; restored, passes. Remaining slices: edge drain producer, FeatureSnapshot P2 carriage, fusion consumer. Owner ruling 2026-10-31, second pass (ADR_THEN_IMPLEMENT): ADR 0151 decision 2 stands on the producer and the consumer. The edge builds a pack per pass over the market events it applied, and never over none. Handed to lane L2 (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. ADR to claim first in docs/adr/README.md, title: MarketStatePack rides in the pass's FeatureDigest on reflex.feature_digested, not an unbuilt FeatureSnapshot, amending ADR 0151 decision 2's carrier; the tick desk's fusion stays its only consumer and may only remove a weight.. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14). 2026-11-12 lane t50-01: contract slice. Decode routed through MarketStatePackWire (try_from) re-running the constructor's shape checks; ADR 0428 claimed and accepted. Mutations, each fired and restored byte-for-byte: encode integrity as [] (round-trip test), #[serde(default)] on integrity (missing-field test), skip check_shape on decode, admit a zero-gap flag, drop deny_unknown_fields. Status stays PARTIAL per owner ruling until producer and consumer close. Producer slice (same lane): FeatureDigest.market_state added, REFLEX_FEATURE_DIGESTED bumped to schema version 2 with v1 retired (its one consumer qip-edge-node decodes the v2 type). Mutations, each fired and restored byte-for-byte: market_state_of returning Ok(None) (gap-at-receiver and late-event tests), from = previous pass instant alone (late-event test), scheduler digest built with market_state None (decision_loop test). Versioning (owner decision 26): ADR 0429 written as the general fabric-versioning ADR; ADR 0428 decision 1 now meets each clause for reflex.feature_digested v1->v2. Mutation: writer::decode_as admitting only its own version (!= for >) - the v1-under-v2 test failed; restored. Dropping #[serde(default)] on market_state does not fire it, correctly: serde reads an absent Option as None."
+    "notes": "2026-10-18 lane L06: the grader closure (build a MarketStatePack in now_stage.rs) was not implemented because it would assert tape integrity over zero events; row left PARTIAL with the corrected gap. 2026-10-24 lane T7-KERNEL slice: MarketStatePack::new now refuses zero events, so the producer cannot claim a clean tape over an empty interval. Mutation - disable the events.is_empty() refusal - a_pack_over_no_events_is_refused_rather_than_reported_as_a_clean_tape failed; restored, passes. Remaining slices: edge drain producer, FeatureSnapshot P2 carriage, fusion consumer. Owner ruling 2026-10-31, second pass (ADR_THEN_IMPLEMENT): ADR 0151 decision 2 stands on the producer and the consumer. The edge builds a pack per pass over the market events it applied, and never over none. Handed to lane L2 (docs/blueprint/lanes/wave1031-handoff-2-2026-10-31.json); status stays PARTIAL until the lane closes it. ADR to claim first in docs/adr/README.md, title: MarketStatePack rides in the pass's FeatureDigest on reflex.feature_digested, not an unbuilt FeatureSnapshot, amending ADR 0151 decision 2's carrier; the tick desk's fusion stays its only consumer and may only remove a weight.. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14). 2026-11-12 lane t50-01: contract slice. Decode routed through MarketStatePackWire (try_from) re-running the constructor's shape checks; ADR 0428 claimed and accepted. Mutations, each fired and restored byte-for-byte: encode integrity as [] (round-trip test), #[serde(default)] on integrity (missing-field test), skip check_shape on decode, admit a zero-gap flag, drop deny_unknown_fields. Status stays PARTIAL per owner ruling until producer and consumer close. Producer slice (same lane): FeatureDigest.market_state added, REFLEX_FEATURE_DIGESTED bumped to schema version 2 with v1 retired (its one consumer qip-edge-node decodes the v2 type). Mutations, each fired and restored byte-for-byte: market_state_of returning Ok(None) (gap-at-receiver and late-event tests), from = previous pass instant alone (late-event test), scheduler digest built with market_state None (decision_loop test). Versioning (owner decision 26): ADR 0429 written as the general fabric-versioning ADR; ADR 0428 decision 1 now meets each clause for reflex.feature_digested v1->v2. Mutation: writer::decode_as admitting only its own version (!= for >) - the v1-under-v2 test failed; restored. Dropping #[serde(default)] on market_state does not fire it, correctly: serde reads an absent Option as None. 2026-12-26 build batch 4: added MarketStateGate/fuse_with_market_state in kernel fusion, market_state_route.rs broker P2 consumer and TickDesk receive_feature_digest wiring; 12 mutations killed and restored. Reader pass 1 refuted COMPLETE because market_state_route::feed_tick_desk has no non-test caller and the tick desk stays off; kept PARTIAL with the root-wiring and deployment gap. See review batch-2026-12-26-4."
   },
   {
     "id": "R12-CONTRACT-7073",
@@ -2977,14 +2982,18 @@
   {
     "id": "R12-OBS-7123",
     "status": "PARTIAL",
-    "current": "The market-data-freshness critical path now reads qip_edge_book_age_ms (EDGE_BOOK_AGE_MS), a per-venue histogram of milliseconds since the cell last heard the venue feed, recorded by Cell::work every pass before the halt check, with SourceRule::LatencyUnder (1000 ms) and service edge-node, so the node evaluates it at every /metrics scrape. stale-book-age-max and market-ingestion-latency SLOs remain defined.",
+    "current": "The market-data-freshness critical path reads two recorded age series at the same 1000 ms ceiling: qip_edge_book_age_ms (EDGE_BOOK_AGE_MS) from Cell::work per-venue milliseconds since the cell last heard the feed, and FASTBRAIN_MARKET_DATA_AGE_MS from the fast brain's latest tick. Platform::latest_tick_at exposes the last tick instant; qip-fastbrain node::step_with records the observe-minus-event age, and fastbrain_objectives/evaluate_fastbrain evaluate it at scrape. stale-book-age-max and market-ingestion-latency SLOs remain defined.",
     "evidence": [
       "backend/crates/libs/qip-observability/src/critical_paths.rs market-data-freshness on names::EDGE_BOOK_AGE_MS, EDGE_NODE_SERVICE",
       "backend/crates/edge/qip-edge/src/cell.rs Cell::work book_age loop over feed_heard",
       "backend/crates/edge/qip-edge/src/telemetry.rs CellMetrics::book_age",
-      "backend/crates/apps/qip-edge-node/tests/pass.rs a_scrape_after_a_pass_evaluates_the_market_data_freshness_objective_from_the_books_age"
+      "backend/crates/apps/qip-edge-node/tests/pass.rs a_scrape_after_a_pass_evaluates_the_market_data_freshness_objective_from_the_books_age",
+      "backend/crates/libs/qip-observability/src/critical_paths.rs fastbrain_objectives and evaluate_fastbrain on names::FASTBRAIN_MARKET_DATA_AGE_MS, FASTBRAIN_SERVICE",
+      "backend/crates/runtime/qip-kernel/src/platform.rs Platform::latest_tick_at",
+      "backend/crates/apps/qip-fastbrain/src/node.rs step_with records market-data age and evaluates the objective",
+      "backend/crates/apps/qip-fastbrain/tests/market_data_freshness.rs::a_fresh_tick_is_measured_and_a_stalled_feed_breaches_the_fast_brains_market_data_freshness, ::on_the_committed_synthetic_feed_the_fast_brain_measures_market_data_age_each_cycle"
     ],
-    "gap": "The measurement is real but vacuous in the only binary that records it: qip-edge-node feeds the cell from the simulated venue, whose feed_heartbeat is stamped at the pass instant, so the age Cell::work reads is zero on every node pass and the objective can only be met. It becomes informative when a feed whose heartbeat can lag the pass (a vendor or venue adapter) is attached, and no such feed exists in a binary. No execution node is deployed either.",
+    "gap": "The fast-brain age can still read zero on the committed synthetic feed: R12-TICK-2074's synthetic 100 ms publication delay is not built, so the default fastbrain cycle records an age by construction; the edge-node simulated feed's heartbeat also stamps at the pass instant. A deployed scrape on a feed whose heartbeat can lag the pass, and on a deployed node (decision 19), is still needed; no execution node is deployed.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -2992,10 +3001,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-edge-node --test pass a_scrape_after_a_pass_evaluates_the_market_data_freshness_objective_from_the_books_age; cargo test -p qip-acceptance --test slo",
+    "verification": "cargo test -p qip-fastbrain --test market_data_freshness; cargo test -p qip-edge-node --test pass a_scrape_after_a_pass_evaluates_the_market_data_freshness_objective_from_the_books_age; cargo test -p qip-acceptance --test slo",
     "work_item": "",
     "size": "S",
-    "notes": "2026-10-18 L22: recording site, rule and test added. Mutations: delete the book_age loop in Cell::work (scrape reads zero observations, test fails); record Duration::ZERO instead of the age (a ten-second-old book consumes no budget, test fails). Kept PARTIAL, not COMPLETE, because an objective that is met by construction on the only feed that can drive it is not evidence about market data."
+    "notes": "2026-10-18 L22: recording site, rule and test added. Mutations: delete the book_age loop in Cell::work (scrape reads zero observations, test fails); record Duration::ZERO instead of the age (a ten-second-old book consumes no budget, test fails). Kept PARTIAL, not COMPLETE, because an objective that is met by construction on the only feed that can drive it is not evidence about market data. 2026-12-26 build batch 4: added FASTBRAIN_MARKET_DATA_AGE_MS, fastbrain_objectives/evaluate_fastbrain, Platform::latest_tick_at and fastbrain step recording; five mutations killed and restored. Reader pass upheld PARTIAL on R12-TICK-2074's synthetic publication delay and the deployed scrape. See review batch-2026-12-26-4."
   },
   {
     "id": "R12-OBS-7124",
@@ -3448,12 +3457,15 @@
   {
     "id": "R12-FABRIC-7142",
     "status": "PARTIAL",
-    "current": "Arbitrage coordination is on qip-mesh links; mirroring refused.",
+    "current": "Arbitrage coordination is on qip-mesh links. Cross-region mirroring policy is async-capable: Mirroring::Async{targets} exists, StreamPolicy admits it on P0/P1 control/outcomes streams only, the catalogue parses \"async\", and qip-fabricd MirrorConfig::from_catalogue reads it; no committed stream declares async and main.rs never constructs a Mirror.",
     "evidence": [
-      "backend/crates/libs/qip-peer/src/lib.rs",
-      "backend/crates/libs/qip-events/src/event_fabric/policy.rs:316-332 StreamPolicy::new refuses replication_factor != 1 (C2) and mirroring != None (C8)"
+      "backend/crates/libs/qip-events/src/event_fabric/policy.rs::StreamPolicy::new, Mirroring::Async{targets} admitted on P0/P1 only",
+      "backend/crates/libs/qip-events/src/event_fabric/catalogue.rs::Catalogue::parse \"async\" mirroring",
+      "backend/crates/apps/qip-fabricd/src/mirror.rs::MirrorConfig::from_catalogue",
+      "backend/crates/libs/qip-events/tests/event_fabric_policy.rs::async_mirroring_is_admitted_on_control_and_outcomes_and_refused_on_p2_to_p4",
+      "backend/crates/apps/qip-fabricd/tests/mirror_catalogue.rs"
     ],
-    "gap": "Already decided by ADR 0119: Cross-region mirroring is decided: an in-tree asynchronous fabric-mirror consumer (ADR 0119, accepted 2026-10-11); the rows' 'C8 refuses mirroring' text is stale and what is left is the build and a second region to deploy into.",
+    "gap": "Still open: no committed stream declares async mirroring and qip-fabricd's main.rs never constructs a Mirror (MirrorConfig::from_catalogue has no production caller); the second-region deployment waits on the owner record superseding ADR 0035 (R12-GCP-10009/R12-GCP-8053) and deployment (decision 39 pause). ADR 0099 C8 is not a blocker: C8 now admits async mirroring on P0/P1 control/outcomes streams.",
     "implemented": true,
     "tested": true,
     "integrated": false,
@@ -3462,11 +3474,11 @@
     "depends_on": [
       "R12-FABRIC-7038"
     ],
-    "blocked_by": "ADR 0099 C8",
-    "verification": "inspection",
+    "blocked_by": "",
+    "verification": "cargo test -p qip-events --test event_fabric_policy; cargo test -p qip-fabricd --test mirror_catalogue",
     "work_item": "",
     "size": "L",
-    "notes": " ADR lane 2026-10-18: gap re-graded against decision E01; gap before it: Mirror."
+    "notes": "ADR lane 2026-10-18: gap re-graded against decision E01; gap before it: Mirror. 2026-12-26 build batch 4: added Mirroring::Async{targets}, P0/P1-only StreamPolicy admission, catalogue \"async\" parsing and MirrorConfig::from_catalogue; four mutations killed and restored. Reader pass upheld PARTIAL and refuted the stale gap/blocker: no async stream or Mirror construction in main.rs, second region waits on the record superseding ADR 0035, and ADR 0099 C8 is no longer a blocker. See review batch-2026-12-26-4."
   },
   {
     "id": "R12-MESH-7143",

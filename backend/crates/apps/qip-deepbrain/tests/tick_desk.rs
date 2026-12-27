@@ -1516,7 +1516,8 @@ fn the_desk_fills_depth_and_imbalance_from_the_replayed_book_into_the_fused_reac
 /// `book_weights`, drop the sign (use `abs`) or the division by equity.
 #[test]
 fn a_book_offered_to_the_desk_is_priced_against_every_live_branch_and_journaled() -> Result<()> {
-    use qip_deepbrain::tick_book::{PortfolioOutcomeRecord, book_weights};
+    use qip_deepbrain::tick_book::PortfolioOutcomeRecord;
+    use qip_twin::futures::book_weights;
     // The weight arithmetic first: a short is negative and the figure is a
     // fraction of equity, so ten units at 100 against 5,000 is 0.2 either way.
     let weights = book_weights(
@@ -1906,5 +1907,131 @@ fn a_tick_rounds_own_mismatch_is_charged_and_journaled_through_the_run_loops_dis
     // And the round's routing is taken, not kept.
     let again = dispatch_mismatches(&mut desk, &mut platform, Some(&mut research), at(400_000))?;
     assert_eq!(again.admission.admitted, 0, "a round was dispatched twice");
+    Ok(())
+}
+
+/// R12-CONTRACT-7072 (ADR 0428 decisions 4-5, owner decision 33.75): a
+/// feature digest delivered to the tick desk gates fusion. Premise: without a
+/// digest the round measures the strike's reaction; a clean digest keeps that
+/// reaction unchanged, while a flagged pack, an unattested pack over applied
+/// events, and a later silent pass each remove the instrument's fusion input
+/// and never raise a weight.
+///
+/// Mutations: make `TickDesk::receive_feature_digest` leave the gate
+/// unset/empty; skip the `fuse_with_market_state` gate in `round_with_fills`;
+/// treat a flagged or unattested digest as clean; or let a flagged pass keep
+/// its reaction.
+#[test]
+fn a_feature_digest_removes_a_flagged_or_unattested_instruments_fusion_input_and_never_raises_it()
+-> Result<()> {
+    use qip_contracts::replay::{FeatureDigest, InstrumentDigest};
+    let digest = |cell: &str, pass: u64, applied: u64, pack: Option<&str>| -> FeatureDigest {
+        let market_state = pack.map(|integrity| {
+            serde_json::from_value(serde_json::json!({
+                "kind": "book",
+                "from": at(100_000),
+                "to": at(300_000),
+                "horizon": Duration::from_secs(200),
+                "feature_lineage": ["reflex.market_event.applied@d"],
+                "integrity": serde_json::from_str::<serde_json::Value>(integrity)
+                    .expect("an integrity fixture parses"),
+            }))
+            .expect("a pack fixture decodes")
+        });
+        FeatureDigest {
+            cell: cell.to_string(),
+            session: "session".to_string(),
+            pass,
+            now_ns: at(400_000).as_nanos(),
+            instruments: vec![InstrumentDigest {
+                subject: "obj-ACME".to_string(),
+                features: Vec::new(),
+            }],
+            ticks: 0,
+            applied,
+            applied_from_ns: if applied > 0 {
+                at(100_000).as_nanos()
+            } else {
+                0
+            },
+            applied_to_ns: if applied > 0 {
+                at(300_000).as_nanos()
+            } else {
+                0
+            },
+            applied_digest: "d".to_string(),
+            market_state,
+        }
+    };
+    let gap = r#"[{"sequence_gap":{"stream":"XLON/itch-a/0","missing":2}}]"#;
+    let new_desk = || -> Result<TickDesk> {
+        let lake = Arc::new(MemoryBlobStore::new());
+        seal_session(&lake, "vendor-depth")?;
+        Ok(TickDesk::new(
+            config(),
+            lake as Arc<dyn BlobStore>,
+            Arc::new(MemoryBlobStore::new()) as Arc<dyn BlobStore>,
+        ))
+    };
+
+    // Premise: the same round without any digest measures the reaction.
+    let control = new_desk()?.round(&graph()?, at(400_000), Vec::new())?;
+    assert!(
+        !control.reactions.is_empty(),
+        "premise: the control round measures ACME's reaction"
+    );
+    assert_eq!(control.market_state_removed, 0);
+
+    // A clean digest leaves the reaction in place and removes nothing.
+    let mut clean = new_desk()?;
+    assert!(clean.market_state_gate().is_none(), "premise: no gate yet");
+    clean.receive_feature_digest(&digest("cell-a", 1, 4, Some("[]")));
+    let clean_round = clean.round(&graph()?, at(400_000), Vec::new())?;
+    assert_eq!(clean_round.market_state_removed, 0);
+    assert!(
+        !clean_round.reactions.is_empty(),
+        "a clean digest removed the instrument"
+    );
+    assert_eq!(clean_round.reactions, control.reactions);
+
+    // A flagged pack removes the input: the event still fuses, but no
+    // reaction, prior or posterior for the flagged instrument survives.
+    let mut flagged = new_desk()?;
+    flagged.receive_feature_digest(&digest("cell-b", 1, 4, Some(gap)));
+    let flagged_round = flagged.round(&graph()?, at(400_000), Vec::new())?;
+    assert_eq!(flagged_round.fused_events, 1, "the event still fused");
+    assert_eq!(flagged_round.market_state_removed, 1);
+    assert!(
+        flagged_round.reactions.is_empty(),
+        "a flagged instrument kept its fusion input"
+    );
+    assert!(flagged.posteriors().is_empty());
+    assert!(flagged.outside_priors().is_empty());
+    let gate = flagged.market_state_gate().unwrap();
+    assert!(
+        gate.input_weight("obj-ACME") <= 1.0,
+        "the gate raised a weight"
+    );
+
+    // An unattested digest (applied events, no pack) is treated as flagged.
+    let mut unattested = new_desk()?;
+    unattested.receive_feature_digest(&digest("cell-c", 1, 4, None));
+    let unattested_round = unattested.round(&graph()?, at(400_000), Vec::new())?;
+    assert_eq!(unattested_round.market_state_removed, 1);
+    assert!(
+        unattested_round.reactions.is_empty(),
+        "an unattested instrument kept its fusion input"
+    );
+
+    // A newer silent pass removes the stale clean input too.
+    let mut silent = new_desk()?;
+    silent.receive_feature_digest(&digest("cell-d", 1, 4, Some("[]")));
+    silent.receive_feature_digest(&digest("cell-d", 2, 0, None));
+    let silent_round = silent.round(&graph()?, at(400_000), Vec::new())?;
+    assert_eq!(silent_round.market_state_removed, 1);
+    assert!(
+        silent_round.reactions.is_empty(),
+        "a stale clean pack survived a silent pass"
+    );
     Ok(())
 }

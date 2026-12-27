@@ -1,0 +1,49 @@
+{
+  "description": "Fixed committed QUBO instance set for the outside-production quantum/classical benchmark lane (R12-OBS-9164, owner decision 33.210). The set is deliberately small so the statevector simulator with the fixed QAOA settings is deterministic and quick; do not generate or resize it at runtime.",
+  "instances": [
+    {
+      "name": "three-bit-all-on",
+      "qubo": {
+        "n": 3,
+        "entries": [
+          [0, 0, -1.0],
+          [1, 1, -0.75],
+          [2, 2, -0.5],
+          [0, 1, 0.25]
+        ],
+        "offset": 0.0
+      }
+    },
+    {
+      "name": "four-bit-balanced",
+      "qubo": {
+        "n": 4,
+        "entries": [
+          [0, 0, -0.6],
+          [1, 1, -0.5],
+          [2, 2, -0.4],
+          [3, 3, -0.3],
+          [0, 1, 0.8],
+          [2, 3, 0.8]
+        ],
+        "offset": 0.0
+      }
+    },
+    {
+      "name": "four-bit-portfolio-tilt",
+      "qubo": {
+        "n": 4,
+        "entries": [
+          [0, 0, -1.0],
+          [1, 1, -0.8],
+          [2, 2, 0.2],
+          [3, 3, 0.1],
+          [0, 1, -0.2],
+          [0, 2, 0.35],
+          [1, 3, 0.25]
+        ],
+        "offset": 0.0
+      }
+    }
+  ]
+}

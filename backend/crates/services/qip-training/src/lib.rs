@@ -155,7 +155,9 @@ pub mod vertex;
 pub use cadence::{AuthorisedUpdate, TrainingCadence, UpdatePayload, UpdateScope};
 pub use conformal::ConformalInterval;
 pub use dataset::TrainingDataset;
-pub use distill::{Distillation, FidelityPolicy, FidelityReport, StudentForm, distil};
+pub use distill::{
+    Distillation, FidelityPolicy, FidelityReport, StudentForm, distil, teacher_mean_absolute_error,
+};
 pub use ensemble::Ensemble;
 pub use job::{
     Capacity, DEFAULT_QUEUE, JobPriority, JobScheduling, JobState, LocalTrainingProvider,

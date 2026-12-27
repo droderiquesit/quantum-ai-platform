@@ -1283,24 +1283,27 @@
   {
     "id": "R12-TICK-2052",
     "status": "PARTIAL",
-    "current": "ClockDiscipline estimates venue offset and bounds it with an uncertainty from observations. Since 2026-10-18 the node's drain runs every applied tick through qip_sequencing::CaptureStream before it reaches the tick lake: LakeSink::deliver disciplines each tick per venue feed and partition (kept or withheld) on the drain thread, off the decision path, and the lake line carries a clock block of its own: normalized_time_ns, uncertainty_ns, the ClockCorrection lineage (offset_estimate, monotonic_floor) and arrival_order beside the raw exchange and capture instants. A tick the discipline refuses is written with the refusal in place of the block, rather than stalling the spool. The bound is published per tick on the lake line, not yet as a gauge, and the time source is the host clock: no PTP/GPS integration.",
+    "current": "ClockDiscipline estimates venue offset and bounds it with an uncertainty from observations. Since 2026-10-18 the node's drain runs every applied tick through qip_sequencing::CaptureStream before it reaches the tick lake: LakeSink::deliver disciplines each tick per venue feed and partition (kept or withheld) on the drain thread, off the decision path, and the lake line carries a clock block of its own: normalized_time_ns, uncertainty_ns, the ClockCorrection lineage (offset_estimate, monotonic_floor) and arrival_order beside the raw exchange and capture instants. A tick the discipline refuses is written with the refusal in place of the block, rather than stalling the spool. The venue half-width is published per tick on the lake line and as the qip_edge_clock_uncertainty{cell,region,venue,feed} gauge from the drain. The time source is the host clock; PTP/GPS stays unjustified under the 2026-11-29 decision.",
     "evidence": [
-      "backend/crates/apps/qip-edge-node/src/event_fabric/drain.rs:645 LakeSink::deliver disciplines every applied tick through CaptureStream",
+      "backend/crates/apps/qip-edge-node/src/event_fabric/drain.rs LakeSink::deliver disciplines every applied tick through CaptureStream",
       "backend/crates/apps/qip-edge-node/tests/decision_loop.rs::a_normalized_time_and_uncertainty_on_the_lake_line_come_from_the_disciplined_clock",
-      "backend/crates/edge/qip-sequencing/src/clock.rs ClockDiscipline"
+      "backend/crates/edge/qip-sequencing/src/clock.rs ClockDiscipline",
+      "backend/crates/apps/qip-edge-node/src/event_fabric/drain.rs LakeSink::with_metrics publishes qip_edge_clock_uncertainty; LakeSink::deliver disciplines ticks",
+      "backend/crates/apps/qip-edge-node/tests/lake_clock.rs::the_clock_uncertainty_gauge_equals_the_latest_lake_lines_bound",
+      "docs/blueprint/lanes/tick-2052-host-clock-error-amendment.md (draft ADR_AMEND for host clock error bound)"
     ],
-    "gap": "PTP/GPS-grade time source and the game-day measurement against a reference need a deployed node; a qip_edge_clock_uncertainty gauge is not yet published (LakeSink::discipline exposes the bound for one).",
+    "gap": "The host clock's own error bound is not yet built: Linux exposes maxerror/esterror only through adjtimex/clock_adjtime, and the draft docs/blueprint/lanes/tick-2052-host-clock-error-amendment.md asks the owner to accept an ADR_AMEND admitting libc (or a safe wrapper) and one narrow unsafe exception; after acceptance the host-clock gauge and mutation-verified test must be built. The game day compares the published bound against the host NTP reference (chronyc tracking System time) on deployed newyork-1 (decision 19), which waits on a deployed node. PTP/GPS is not a gap: the 2026-11-29 decision keeps it unjustified for current strategies.",
     "implemented": true,
     "tested": true,
     "integrated": false,
     "deployable": false,
     "e2e": false,
     "depends_on": [],
-    "blocked_by": "",
-    "verification": "cargo test -p qip-sequencing --test clock; cargo test -p qip-edge-node --test decision_loop a_normalized_time_and_uncertainty_on_the_lake_line_come_from_the_disciplined_clock",
+    "blocked_by": "owner ADR_AMEND acceptance (host clock error bound; draft in docs/blueprint/lanes/tick-2052-host-clock-error-amendment.md)",
+    "verification": "cargo test -p qip-sequencing --test clock; cargo test -p qip-edge-node --test decision_loop a_normalized_time_and_uncertainty_on_the_lake_line_come_from_the_disciplined_clock; cargo test -p qip-edge-node --test lake_clock the_clock_uncertainty_gauge_equals_the_latest_lake_lines_bound",
     "work_item": "",
     "size": "M",
-    "notes": "Re-graded 2026-10-18 by lane L09: ClockDiscipline now has a production caller through CaptureStream on the drain."
+    "notes": "Re-graded 2026-10-18 by lane L09: ClockDiscipline now has a production caller through CaptureStream on the drain. 2026-12-26 build batch 4: verified qip_edge_clock_uncertainty is already implemented and wired in drain.rs and tested (lake_clock; publishing 0.0 mutation killed and restored); added docs/blueprint/lanes/tick-2052-host-clock-error-amendment.md. Reader pass corrected the gap: PTP/GPS is not required, and the remaining code wait is the host clock error bound after owner ADR_AMEND acceptance, plus the deployed game day. Supersedes the earlier note that no gauge exists. See review batch-2026-12-26-4."
   },
   {
     "id": "R12-TICK-2053",
@@ -1814,7 +1817,7 @@
   {
     "id": "R12-TICK-2073",
     "status": "PARTIAL",
-    "current": "PointInTimeView keys bars on close time and TwinMarket::view_at exposes no time-taking accessor; tapes release by known_at and refuse out-of-order known_at. Evaluation is bar-based throughout; no tick-level history replay.",
+    "current": "PointInTimeView admits a bar at max(close_time, release instant); SimulationClock::with_release and TwinMarket::with_release carry release instants. TapeFeed releases by known_at and refuses out-of-order known_at; DataAdapter::poll_released and TapeFeed::poll_released/release_until return each bar's release instant beside it, and qip-deepbrain EvolutionEngine::sense passes the releases to Platform::observe_released, which stores bar_release beside history for all three kernel counterfactual paths. A kernel test with a real TapeFeed proves a closed-but-unreleased bar is unread at its close and read at its release. Evaluation is bar-based throughout; no tick-level history replay.",
     "evidence": [
       "backend/crates/services/qip-twin/src/asof.rs:109 view_at",
       "backend/crates/services/qip-market-ingestion/src/tape.rs:13-30 release by known_at",
@@ -1823,9 +1826,14 @@
       "backend/crates/apps/qip-deepbrain/tests/tick_desk.rs::a_tick_round_replays_the_platforms_own_orders_and_records_fill_versus_assumption_rows",
       "backend/crates/apps/qip-deepbrain/tests/tick_desk.rs::the_run_loop_hands_the_platforms_own_orders_to_the_tick_desk",
       "backend/crates/services/qip-twin/tests/twin.rs::a_decision_view_cannot_read_a_same_day_bar_before_its_close",
-      "a_decision_view_cannot_read_a_same_day_bar_before_its_close"
+      "backend/crates/services/qip-market-ingestion/src/adapter.rs::DataAdapter::poll_released",
+      "backend/crates/services/qip-market-ingestion/src/tape.rs::TapeFeed::poll_released, release_until; ::poll_released_carries_each_bars_known_at_beside_it",
+      "backend/crates/services/qip-simulation-engine/src/clock.rs::SimulationClock::with_release",
+      "backend/crates/services/qip-twin/src/asof.rs::TwinMarket::with_release",
+      "backend/crates/apps/qip-deepbrain/src/evolution.rs::EvolutionEngine::sense passes releases to Platform::observe_released; ::tests::sense_carries_a_tapes_release_instant_into_the_platform_history",
+      "backend/crates/runtime/qip-kernel/src/platform.rs::observe_released, bar_release, counterfactual_market; bar_release_tests::a_closed_but_unreleased_feed_bar_is_not_read_by_the_kernels_counterfactual_view"
     ],
-    "gap": "2026-11-14 (after the drafted change landed; what its author said remains): Named unit proof now a direct test, not yet run or mutation-verified (mutation: key bars on open_time in PointInTimeView::bars). Remaining: tick desk off by default (QIP_DEEPBRAIN_TICK_EVERY unset; no market segments in lake), and no tick-level history replay.",
+    "gap": "Still open: tick desk off by default (QIP_DEEPBRAIN_TICK_EVERY unset; no market segments in lake), no tick-level history replay, and the other tape-fed roots—qip-api's feed route (feed.sense/poll -> observe_fresh) and qip-fastbrain's feed (feed.poll -> SensePath)—still ingest tape bars without the release instant, so their platform histories admit at close. The deep-brain root now carries release instants into kernel counterfactual views.",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -1835,10 +1843,10 @@
       "R12-TICK-2067"
     ],
     "blocked_by": "",
-    "verification": "cargo test -p qip-deepbrain --test tick_desk a_tick_round_replays_the_platforms_own_orders",
+    "verification": "cargo test -p qip-kernel --lib bar_release_tests::a_closed_but_unreleased_feed_bar_is_not_read_by_the_kernels_counterfactual_view; cargo test -p qip-market-ingestion --lib tape; cargo test -p qip-twin --test twin; cargo test -p qip-deepbrain --test tick_desk a_tick_round_replays_the_platforms_own_orders; cargo test -p qip-deepbrain --lib sense_carries_a_tapes_release_instant_into_the_platform_history",
     "work_item": "",
     "size": "M",
-    "notes": "Checked 2026-10-18 against tick_desk.rs maybe_round/round. 2026-10-24 lane L3-DATA (wave580): order handoff landed. Mutation fired: maybe_round_with_orders passing Vec::new() again - 'the replay did not take the platform's own orders: []'. qip-execution-engine moved from qip-deepbrain dev-dependencies to dependencies (the execution engine's allowed-dependents list already names qip-deepbrain). Not promoted; no skeptic run because the row is not claimed COMPLETE. 2026-10-25 lane L3b (wave580): run-loop handoff pin added; mutation fired (node.rs passing an empty order list: 'the run loop handed the desk none of the platform's 1 order(s): [(0, 0), (0, 0)]'), restored by cp + cmp. cargo test -p qip-deepbrain --no-fail-fast: 15 binaries, 331 passed, 0 failed. Not promoted: the desk default stands under the 2066 decision. 2026-11-14: a change for this row was drafted without compiling and kept because a batched local build (clippy -D warnings, the crate tests) passed with it. Its new tests have NOT been mutation-verified, so they are evidence the code runs, not yet proof they can fail; status unchanged."
+    "notes": "Checked 2026-10-18 against tick_desk.rs maybe_round/round. 2026-10-24 lane L3-DATA (wave580): order handoff landed. Mutation fired: maybe_round_with_orders passing Vec::new() again - 'the replay did not take the platform's own orders: []'. qip-execution-engine moved from qip-deepbrain dev-dependencies to dependencies (the execution engine's allowed-dependents list already names qip-deepbrain). Not promoted; no skeptic run because the row is not claimed COMPLETE. 2026-10-25 lane L3b (wave580): run-loop handoff pin added; mutation fired (node.rs passing an empty order list: 'the run loop handed the desk none of the platform's 1 order(s): [(0, 0), (0, 0)]'), restored by cp + cmp. cargo test -p qip-deepbrain --no-fail-fast: 15 binaries, 331 passed, 0 failed. Not promoted: the desk default stands under the 2066 decision. 2026-11-14: a change for this row was drafted without compiling and kept because a batched local build (clippy -D warnings, the crate tests) passed with it. Its new tests have NOT been mutation-verified, so they are evidence the code runs, not yet proof they can fail; status unchanged. 2026-12-26 build batch 4: added poll_released (adapter/TapeFeed), observe_released/bar_release, TwinMarket::with_release use in counterfactual_market, and deep-brain EvolutionEngine::sense release carry; kernel test with a real TapeFeed; two mutations killed and restored. Reader pass upheld PARTIAL; gap keeps the qip-api/qip-fastbrain no-release caveat, tick desk off and no tick-level history replay. Reader pass 2 asked for a deep-brain sense release test; added tests::sense_carries_a_tapes_release_instant_into_the_platform_history. See review batch-2026-12-26-4."
   },
   {
     "id": "R12-TICK-2074",

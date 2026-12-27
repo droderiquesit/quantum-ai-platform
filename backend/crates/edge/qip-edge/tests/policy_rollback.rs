@@ -127,14 +127,14 @@ fn a_rollback_never_releases_a_halt_returns_to_one_or_serves_an_expired_payload(
 
 // --- ARCH-009: global state is the authority for long-horizon knowledge -----
 
-/// A verified payload carrying the centre's knowledge as of `at`.
-fn knowledge(
+/// An unverified payload carrying the centre's knowledge as of `at`.
+fn knowledge_payload(
     sequence: u64,
     at: Timestamp,
     belief: f64,
     edges: &[&str],
     episodes: u64,
-) -> Result<VerifiedPolicy> {
+) -> Result<PolicyPayload> {
     use qip_contracts::policy::{BeliefPriors, CausalDigest, EpisodicDigest};
     let mut payload = PolicyPayload::unproduced(sequence, CELL, at);
     payload.belief_priors = Slot::produced(
@@ -156,6 +156,18 @@ fn knowledge(
         },
         at,
     );
+    Ok(payload)
+}
+
+/// A verified payload carrying the centre's knowledge as of `at`.
+fn knowledge(
+    sequence: u64,
+    at: Timestamp,
+    belief: f64,
+    edges: &[&str],
+    episodes: u64,
+) -> Result<VerifiedPolicy> {
+    let payload = knowledge_payload(sequence, at, belief, edges, episodes)?;
     VerifiedPolicy::verify(payload.signed(KEY)?, KEY, CELL, at)
 }
 
@@ -239,6 +251,82 @@ fn a_regional_copy_that_diverged_from_global_knowledge_is_resolved_to_the_global
             2,
             vec!["episodic_digest".to_string(), "causal_digest".to_string()]
         ))
+    );
+    Ok(())
+}
+
+/// R12-ARCH-1070: a cell has no local writer for long-horizon knowledge. The
+/// only door into the cell is [`Cell::apply_policy`], whose argument can be
+/// built only by [`VerifiedPolicy::verify`] against the centre's shared key;
+/// a peer region's signed copy is refused before it can reach the cell and
+/// changes neither the served knowledge nor the journal. A centre-signed
+/// payload is the one that writes, and the swap names what it reconciled.
+///
+/// Mutation: in `VerifiedPolicy::verify`, skip the keyed signature comparison
+/// so any non-empty signature verifies; the peer-signed payload is accepted
+/// and the refusal assertion fails.
+#[test]
+fn long_horizon_knowledge_is_written_only_by_a_centre_signed_payload() -> Result<()> {
+    let mut cell = cell()?;
+    cell.apply_policy(knowledge(1, t(0), 0.7, &["rates->fx"], 4)?, t(0))?;
+    let applied_before = cell.policy_sequence();
+    let entries_before = cell.journal().entries().len();
+
+    // A peer region's copy: addressed to this cell and internally fresh, but
+    // signed with the peer's key instead of the centre's. Its three
+    // long-horizon items differ from the copy the cell serves, so accepting
+    // it would visibly write all three.
+    const PEER_KEY: &[u8] = b"a-peer-region-key-not-the-centres";
+    let peer_signed =
+        knowledge_payload(2, t(60), 0.2, &["rates->fx", "oil->cad"], 9)?.signed(PEER_KEY)?;
+    let diverged = cell
+        .knowledge_divergence_from(&peer_signed)
+        .iter()
+        .map(|item| item.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        diverged,
+        ["belief_priors", "episodic_digest", "causal_digest"],
+        "premise: the peer payload would change all three long-horizon items"
+    );
+
+    let refused = VerifiedPolicy::verify(peer_signed, KEY, CELL, t(60))
+        .expect_err("a peer-signed knowledge payload was verified as the centre's");
+    assert!(
+        refused
+            .message()
+            .contains("does not verify against this cell's key"),
+        "{refused}"
+    );
+    assert_eq!(
+        cell.policy_sequence(),
+        applied_before,
+        "the refused peer payload changed the policy the cell serves"
+    );
+    assert_eq!(
+        cell.journal().entries().len(),
+        entries_before,
+        "the refused peer payload touched the cell's journal"
+    );
+
+    let global = knowledge(2, t(60), 0.2, &["rates->fx", "oil->cad"], 9)?;
+    cell.apply_policy(global.clone(), t(60))?;
+    assert_eq!(cell.policy_sequence(), Some(2));
+    assert!(
+        cell.knowledge_divergence_from(global.payload()).is_empty(),
+        "after the centre payload the served knowledge still disagrees with it"
+    );
+    assert_eq!(
+        reconciliations(&cell),
+        [(
+            2,
+            1,
+            vec![
+                "belief_priors".to_string(),
+                "episodic_digest".to_string(),
+                "causal_digest".to_string()
+            ]
+        )]
     );
     Ok(())
 }

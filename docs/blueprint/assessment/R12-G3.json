@@ -1793,19 +1793,26 @@
   },
   {
     "id": "R12-DATA-10079",
-    "status": "PARTIAL",
-    "current": "Re-read 2026-10-24: the Cloud Storage wiring exists. qip-fabricd selects its archive target in config.rs (ArchiveTarget::Directory or ArchiveTarget::CloudStorage, which needs an endpoint and one lasting credential) and lib.rs builds a CloudStorageBlobStore with GcpAccess for the bucket target, refusing to start when the bucket cannot be reached. The archiver runs off the commit path and archives sealed segments. The config parse is tested (config.rs::a_bucket_archive_is_accepted_with_an_endpoint_and_one_lasting_credential_and_refused_otherwise); the broker tests archive to a directory, and no fabricd test archives a sealed segment through a bucket store. fabricd is not deployed and event_fabric_broker is null in every environment.",
+    "status": "DEPLOY-READY",
+    "current": "qip-fabricd selects ArchiveTarget::Directory or ArchiveTarget::CloudStorage (endpoint and one lasting credential) in config.rs; lib.rs builds a CloudStorageBlobStore with GcpAccess for the bucket target and refuses to start when the bucket is unreachable; the archiver runs off the commit path and archives sealed segments. The broker test seals segments through a local fake bucket with a worker timeout, and holding state.cursor across archive_sealed fails it. Terraform modules/data defines the regional segment bucket and locked versioned archive with lifecycle rules; fabric.tf wires segment_bucket and archive_bucket through fabricd_segment_writer; infrastructure/images/event-fabric-broker holds the provision script and service unit; the bake workflow and dev wiring wait in protected lane patches. event_fabric_broker remains null in every committed environment and fabricd is not deployed.",
     "evidence": [
       "backend/crates/apps/qip-fabricd/src/archiver.rs:1-20",
       "backend/crates/apps/qip-fabricd/src/config.rs::ArchiveTarget",
       "backend/crates/apps/qip-fabricd/src/lib.rs::open_archive",
-      "backend/crates/apps/qip-fabricd/tests/broker.rs"
+      "backend/crates/apps/qip-fabricd/tests/broker.rs::sealed_segments_reach_a_configured_bucket_once_each_and_a_held_bucket_never_delays_an_append",
+      "infrastructure/terraform/modules/data/main.tf google_storage_bucket.segments and locked versioned archive with lifecycle rules",
+      "infrastructure/terraform/fabric.tf segment_bucket/archive_bucket wiring and fabricd_segment_writer",
+      "infrastructure/images/event-fabric-broker/ provision script and service unit (the bake workflow is added by the protected patch below)",
+      "docs/blueprint/deploy-brief-2026-11-29.md:67 Event-fabric broker package",
+      "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch (.github/workflows/image-broker.yml bake workflow)",
+      "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch (deploy matrix and dev tfvars)",
+      "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-fabric-token-protected.patch; docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch"
     ],
-    "gap": "(1) A fabricd test that seals a segment and finds it in a Cloud Storage target served by a local fake bucket, so the bucket path is exercised end to end and not only parsed. (2) The landing bucket and lifecycle copy in Terraform (R12-FABRIC-8101) and an environment that enables the broker module. (3) Deployment of fabricd. Corrected 2026-10-24.",
+    "gap": "Ready to deploy (decision 29): only deployment acts remain. Deploy brief package tranche 8 Event-fabric broker (qip-fabricd): apply the protected patches wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch (dev tfvars trust_zones[\"control-fabric\"] and event_fabric_broker, deploy matrix) and wave1204-B23-R12-SEC-9128-broker-bake-protected.patch (image-broker bake workflow), with wave1204-B23-R12-SEC-9128-fabric-token-protected.patch and wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch for the broker dev credential and reflex access; plan/apply infra.yml and deploy fabricd (decision 39 owner deployment pause). Post-deploy check: qip-fabricd scrape shows qip_event_fabric_archived_through == qip_event_fabric_high_watermark per stream/partition with qip_event_fabric_archive_lag_segments 0, and sealed objects appear under the configured segment and locked archive prefixes.",
     "implemented": true,
     "tested": true,
-    "integrated": false,
-    "deployable": false,
+    "integrated": true,
+    "deployable": true,
     "e2e": false,
     "depends_on": [
       "R12-DATA-10033"
@@ -1814,7 +1821,7 @@
     "verification": "cargo test -p qip-fabricd --test broker",
     "work_item": "",
     "size": "M",
-    "notes": "The earlier gap 'GCS blob store wiring' described a tree before ArchiveTarget::CloudStorage; the wiring is code-complete and unexercised end to end."
+    "notes": "The earlier gap 'GCS blob store wiring' described a tree before ArchiveTarget::CloudStorage; the wiring is code-complete and unexercised end to end. 2026-12-26 build batch 4: the fake-bucket test seals segments through the bucket path with a five-second worker timeout and kills a mutation holding state.cursor across archive_sealed; Terraform segment/locked archive buckets and wiring are in tree, with the broker provision script and service unit; the bake workflow and dev deploy wiring wait in protected lane patches. Reader pass 1 refuted PARTIAL and required DEPLOY-READY with the tranche 8 deployment step and post-deploy archive watermark check. See review batch-2026-12-26-4."
   },
   {
     "id": "R12-DATA-10080",
@@ -2009,26 +2016,30 @@
   },
   {
     "id": "R12-CICD-10088",
-    "status": "PARTIAL",
-    "current": "deploy.yml signs a Binary Authorization attestation per digest and Makefile has an sbom target; no SLSA provenance attestation is pushed with the image.",
+    "status": "DEPLOY-READY",
+    "current": "deploy.yml signs a Binary Authorization attestation per digest and Makefile has an sbom target; this row's provenance/SBOM and provenance-notes-flag patches are in docs/blueprint/release-patch-order.txt and apply in order. O19 is answered by the 2026-10-31 ruling (decision 14): provenance is a gcloud-only SLSA statement on the pushed digest with Google's own tooling and no third-party action. No dev deploy has yet pushed an attested image.",
     "evidence": [
-      ".github/workflows/deploy.yml:557 sign-and-create attestation",
+      ".github/workflows/deploy.yml:1217 gcloud beta container binauthz attestations sign-and-create",
       "Makefile:123 sbom",
       "backend/crates/tests/qip-acceptance/tests/gitops.rs the_pipeline_no_longer_moves_a_service_and_still_signs_attests_and_refuses_prod",
-      "backend/crates/tests/qip-acceptance/tests/provenance_notes.rs::schema_checker_refuses_a_value_of_the_wrong_type_or_enum"
+      "backend/crates/tests/qip-acceptance/tests/provenance_notes.rs::schema_checker_refuses_a_value_of_the_wrong_type_or_enum",
+      "docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch (digest e41d474f413013c531e65c3321e9f056b93f9f8213a2b8e6436c24ee1b3e0ba8)",
+      "docs/blueprint/release-patch-order.txt; backend/crates/tests/qip-acceptance/tests/release_step_patches.rs::the_whole_release_patch_order_applies_and_every_lane_patch_appears_once",
+      "docs/ops/provenance-notes.md; scripts/create-provenance-notes.sh",
+      "docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch adds .github/provenance/verify-attached.sh"
     ],
-    "gap": "2026-12-23: the container_analysis_schema checker and provenance_notes tests are present and pass (5 passed); the re-cut patch wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch is byte-identical at 0b76ac19e and HEAD (sha256 e41d474f413013c531e65c3321e9f056b93f9f8213a2b8e6436c24ee1b3e0ba8). Remaining: docs/blueprint/release-patch-order.txt and the whole-release chain test (lane B130), then apply the re-cut patch and run the release step.",
+    "gap": "Ready to release (decision 33.526; O19 answered and cleared from blocked_by). Build is closed: docs/blueprint/release-patch-order.txt lists every lane patch once and the whole-release chain test applies the release order including wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch at its canonical position and pins its re-cut added/removed digest e41d474f413013c531e65c3321e9f056b93f9f8213a2b8e6436c24ee1b3e0ba8 (re-cut commit 2a5c49d85 moved only anchors). Remaining owner/release acts in order (decision 33.409; docs/ops/provenance-notes.md): run scripts/create-provenance-notes.sh <build project id>, apply the notes-flag patch, plan/apply infra.yml up, apply the provenance-and-sbom patch and deploy.yml on dev. Post-deploy check: the provenance-and-sbom patch adds .github/provenance/verify-attached.sh; run .github/provenance/verify-attached.sh IMAGE@DIGEST PROJECT for each pushed digest and gcloud artifacts docker images describe <image>@<digest> --show-sbom-references listing the SBOM reference the step attached.",
     "implemented": true,
     "tested": true,
     "integrated": true,
     "deployable": true,
     "e2e": false,
     "depends_on": [],
-    "blocked_by": "owner decision O19 (design-decisions-2026-10-18)",
-    "verification": "cargo test -p qip-acceptance --test gitops",
+    "blocked_by": "",
+    "verification": "cargo test -p qip-acceptance --test gitops; cargo test -p qip-acceptance --test provenance_notes; cargo test -p qip-acceptance --test release_step_patches the_whole_release_patch_order_applies_and_every_lane_patch_appears_once",
     "work_item": "",
     "size": "S",
-    "notes": "ADR lane 2026-10-18: gap re-graded against decision O19; gap before it: Build provenance (SLSA) attached to images. Owner ruling 2026-10-31, second pass (STAY_PARTIAL_DEPLOY): O19 is answered: provenance is a gcloud-only SLSA statement attached to the pushed digest with Google's own tooling, and no third-party action enters the supply chain. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14). 2026-12-06 wave 1204 lane B05 (6200dee): Register: STAY_PARTIAL_DEPLOY; needs a deploy run showing every digest attested. Status unchanged. 2026-12-19 (reader pass on lane B131b's round 6, callers and tests lenses both upheld): wave 1204 lane B131b (b75d3b971) built what the earlier reader asked for. 2026-12-23: confirmed the schema checker work is in the tree; stays PARTIAL/BUILD on the lane B130 whole-release chain test."
+    "notes": "ADR lane 2026-10-18: gap re-graded against decision O19; gap before it: Build provenance (SLSA) attached to images. Owner ruling 2026-10-31, second pass (STAY_PARTIAL_DEPLOY): O19 is answered: provenance is a gcloud-only SLSA statement attached to the pushed digest with Google's own tooling, and no third-party action enters the supply chain. Verbatim ruling, closure and skeptic: docs/blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json (owner-decisions-2026-10-31.md decision 14). 2026-12-06 wave 1204 lane B05 (6200dee): Register: STAY_PARTIAL_DEPLOY; needs a deploy run showing every digest attested. Status unchanged. 2026-12-19 (reader pass on lane B131b's round 6, callers and tests lenses both upheld): wave 1204 lane B131b (b75d3b971) built what the earlier reader asked for. 2026-12-23: confirmed the schema checker work is in the tree; stays PARTIAL/BUILD on the lane B130 whole-release chain test. 2026-12-26 build batch 4: added docs/blueprint/release-patch-order.txt and the whole-release chain test; the notes-flag re-cut applies at its canonical position and its added/removed lines digest is identical at 0b76ac19e and HEAD; three order-test mutations killed and restored. Decision 33.526 returns the row to DEPLOY-READY without a new reader round; reader pass upheld DEPLOY-READY and asked for the stale O19 blocker to be cleared. See review batch-2026-12-26-4."
   },
   {
     "id": "R12-OBS-10089",
@@ -2859,21 +2870,20 @@
   },
   {
     "id": "R12-TICK-10121",
-    "status": "PARTIAL",
-    "current": "qip-twin FutureTree::portfolio_outcomes weights each live branch impact_bps by signed position and renormalised probability into PortfolioOutcome. In the off-by-default tick-desk path, node::tick_pass feeds it the platform's signed weights at cost (tick_book::book_weights) and each open position's venue split from journaled desk fills (Platform::booked_desk_fills -> tick_book::counterparty_splits, pro rata by filled quantity on the position's side; no fill = unattributed), and tick_desk journals PortfolioOutcomeRecord with weights, counterparties and outcomes under portfolio-outcomes/. Platform::tend_futures (the production cycle in qip-kernel) does not yet compute or journal portfolio outcomes.",
+    "status": "COMPLETE",
+    "current": "qip-twin FutureTree::portfolio_outcomes weights each live branch impact_bps by signed position and renormalised probability into PortfolioOutcome; qip_twin::futures::book_weights and counterparty_splits live in qip-twin; tick_book re-exports CounterpartySplits and VenueSplit and wraps counterparty_splits for FillBooked, while node.rs and Platform::tend_futures call qip_twin::futures::book_weights directly. Platform::tend_futures in the qip-kernel production cycle computes signed weights from open positions at cost, attributes each open position to venues pro rata from journaled FillBooked fills on the held side (no fill = unattributed), builds twin outcomes and journals PortfolioOutcomeRecorded under kernel/portfolio-outcomes; Platform::portfolio_outcome_records reads them. The off-by-default tick desk feeds the same helpers and journals its portfolio-outcome record. A kernel cycle test runs an open paper position with a venue fill and asserts the journaled weights, counterparties and outcomes.",
     "evidence": [
-      "backend/crates/services/qip-twin/src/futures.rs",
+      "backend/crates/services/qip-twin/src/futures.rs::book_weights, counterparty_splits, VenueSplit, CounterpartySplits, FillSide, JournaledFill",
       "backend/crates/services/qip-twin/tests/futures.rs",
       "backend/crates/services/qip-simulation-engine",
-      "backend/crates/apps/qip-deepbrain/src/tick_book.rs::book_weights and counterparty_splits",
+      "backend/crates/apps/qip-deepbrain/src/tick_book.rs re-exports CounterpartySplits and VenueSplit and wraps qip_twin::futures::counterparty_splits for FillBooked",
       "backend/crates/apps/qip-deepbrain/src/node.rs tick_pass (set_portfolio_weights, set_counterparty_splits)",
       "backend/crates/apps/qip-deepbrain/src/tick_desk.rs::TickDesk::set_portfolio_weights, set_counterparty_splits, PortfolioOutcomeRecord",
-      "backend/crates/runtime/qip-kernel/src/platform.rs::booked_desk_fills",
-      "backend/crates/apps/qip-deepbrain/tests/tick_desk.rs::a_book_offered_to_the_desk_is_priced_against_every_live_branch_and_journaled",
-      "backend/crates/apps/qip-deepbrain/tests/tick_desk.rs::an_open_paper_position_with_a_venue_fill_carries_a_non_empty_venue_split",
-      "backend/crates/apps/qip-deepbrain/tests/tick_desk.rs::the_run_loop_hands_the_platforms_own_orders_to_the_tick_desk"
+      "backend/crates/runtime/qip-kernel/src/platform.rs::tend_futures, portfolio_outcome_records; PortfolioOutcomeRecorded journal under kernel/portfolio-outcomes",
+      "backend/crates/runtime/qip-kernel/src/platform.rs::a_cycle_with_an_open_paper_position_journals_the_portfolio_distribution_and_its_venue_split",
+      "backend/crates/apps/qip-deepbrain/tests/tick_desk.rs::a_book_offered_to_the_desk_is_priced_against_every_live_branch_and_journaled, ::an_open_paper_position_with_a_venue_fill_carries_a_non_empty_venue_split, ::the_run_loop_hands_the_platforms_own_orders_to_the_tick_desk"
     ],
-    "gap": "2026-10-18 L22: method + test added; kept PARTIAL because no binary calls it. 2026-12-26 (batch 3): added counterparty_splits from journaled FillBooked fills, PortfolioOutcomeRecord.counterparties, TickDesk::set_counterparty_splits and node::tick_pass wiring; test premise is an open paper position with a journaled venue fill. Remaining owner-ruled BUILD (decision of 2026-11-29, wave1130): (1) move tick_book::book_weights into qip-twin; (2) call portfolio_outcomes from Platform::tend_futures (currently only the off-by-default tick desk calls it); (3) attribute each open position to venues pro rata from its journaled fills and journal the distribution and venue split in the platform cycle; (4) test on a cycle with an open paper position that has a venue fill, asserting the premise first; mutation-verify. Tick desk enablement follows decisions 33.274/33.281 (no vendor ADR 0157 licence).",
+    "gap": "",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -2881,10 +2891,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-deepbrain --test tick_desk a_book_offered_to_the_desk; cargo test -p qip-deepbrain --test tick_desk an_open_paper_position_with_a_venue_fill; cargo test -p qip-deepbrain --test tick_desk the_run_loop_hands_the_platforms_own_orders",
+    "verification": "cargo test -p qip-kernel --lib a_cycle_with_an_open_paper_position_journals_the_portfolio_distribution_and_its_venue_split; cargo test -p qip-twin --test futures; cargo test -p qip-deepbrain --test tick_desk a_book_offered_to_the_desk; cargo test -p qip-deepbrain --test tick_desk an_open_paper_position_with_a_venue_fill; cargo test -p qip-deepbrain --test tick_desk the_run_loop_hands_the_platforms_own_orders",
     "work_item": "",
     "size": "L",
-    "notes": "2026-10-18 L22: method + test added; kept PARTIAL because no binary calls it. 2026-12-26 build batch 3: added counterparty_splits from journaled FillBooked fills, PortfolioOutcomeRecord.counterparties, TickDesk::set_counterparty_splits and node::tick_pass wiring; test premise is an open paper position with a journaled venue fill. Mutations fired and restored: portfolio_outcomes call disabled (book test fails), fill-side filter dropped (split test fails), node wiring replaced with empty map (run-loop test fails), weight sign dropped (worker). Readers: callers refuted caller placement — the owner decision requires book_weights moved into qip-twin and portfolio_outcomes called from Platform::tend_futures, not only the off-by-default tick desk; gap corrected. See review batch-2026-12-26-3."
+    "notes": "2026-10-18 L22: method + test added; kept PARTIAL because no binary calls it. 2026-12-26 build batch 3: added counterparty_splits from journaled FillBooked fills, PortfolioOutcomeRecord.counterparties, TickDesk::set_counterparty_splits and node::tick_pass wiring; test premise is an open paper position with a journaled venue fill. Mutations fired and restored: portfolio_outcomes call disabled (book test fails), fill-side filter dropped (split test fails), node wiring replaced with empty map (run-loop test fails), weight sign dropped (worker). Readers: callers refuted caller placement — the owner decision requires book_weights moved into qip-twin and portfolio_outcomes called from Platform::tend_futures, not only the off-by-default tick desk; gap corrected. See review batch-2026-12-26-3. 2026-12-26 build batch 4: moved book_weights/counterparty_splits and the venue-split types into qip-twin (tick_book re-exports the venue-split types); Platform::tend_futures now computes outcomes from the open book, attributes venues from FillBooked, journals PortfolioOutcomeRecorded under kernel/portfolio-outcomes and exposes portfolio_outcome_records(); kernel cycle test added. Five mutations killed and restored. Reader pass upheld COMPLETE; tick-desk enablement no longer blocks this row. See review batch-2026-12-26-4."
   },
   {
     "id": "R12-CAPITAL-10122",
@@ -4237,16 +4247,17 @@
   },
   {
     "id": "R12-FABRIC-10177",
-    "status": "PARTIAL",
-    "current": "Every cross-process asynchronous path is one of ADR 0128's three — the qip-mesh spine, the fabric producer and the peer link — with request/response through `qip_transport`'s HTTP client the synchronous fourth. Since 2026-10-31 `qip-acceptance` scans the production source (test modules stripped) of every crate under apps/, services/, runtime/ and edge/ and refuses `TcpStream::connect`, `TcpStream::connect_timeout`, `UdpSocket`, `UnixStream`, `tokio::net`, the mesh's raw `MeshPublisher` and qip-streaming's `MeshTransport` wrapper, against an allow-list of eight (file, token) sites each asserted live: the two shutdown self-pokes, the spine's publisher in qip-mesh and the cell's uplink, the peer link's `connect_timeout`, and qip-streaming's mesh wrapper in its own two files. A socket-opening token carries its admitted line count, so a second connect beside an admitted one is a finding. libs/ stays with `only_the_named_libraries_open_sockets`. `production_text` now counts braces outside string, raw-string and character literals and skips comment lines inside a test item, so a fixture like `\"{ this is not a limits file\"` (present in three composition roots) no longer strips the rest of the file.",
+    "status": "COMPLETE",
+    "current": "Every cross-process asynchronous path is one of ADR 0128's three — the qip-mesh spine, the fabric producer and the peer link — with request/response through `qip_transport`'s HTTP client the synchronous fourth. qip-streaming's MeshTransport (src/mesh.rs) and the registry mesh arm are deleted. Since 2026-10-31 `qip-acceptance` scans production source (test modules stripped) of every crate under apps/, services/, runtime/ and edge/ and refuses TcpStream::connect/connect_timeout, UdpSocket, UnixStream, UnixDatagram, UnixListener, tokio::net, MeshPublisher, std::process::Command spawns and qip_transport::RemoteSubscriber, against an allow-list of counted (file, token) sites each asserted live (self-pokes, spine publisher, cell uplink, peer-link connect_timeout, admitted HTTP client sites); aliased and grouped imports are flattened so a refused token cannot hide behind a use alias. A socket-opening token carries its admitted line count. libs/ stays with only_the_named_libraries_open_sockets. `production_text` counts braces outside string/raw-string/character literals and skips comment lines inside a test item.",
     "evidence": [
       "backend/crates/tests/qip-acceptance/tests/event_fabric_architecture.rs::no_crate_outside_the_libraries_sends_across_a_process_except_through_the_spine_the_fabric_producer_the_peer_link_or_a_named_synchronous_route",
-      "backend/crates/tests/qip-acceptance/src/lib.rs::production_text (code_braces) and its four unit tests",
+      "backend/crates/tests/qip-acceptance/tests/event_fabric_architecture.rs aliased/grouped-import, Command/RemoteSubscriber, token and HTTP admitted-site scanner tests",
+      "backend/crates/tests/qip-acceptance/src/lib.rs::production_text (code_braces) and its unit tests",
       "backend/crates/libs/qip-events/src/event_fabric/catalogue.rs (the spine frames beside the streams, R12-FABRIC-10077)",
-      "backend/crates/apps/qip-ledgerd/src/consumer.rs (the ledger consumer, no longer a placeholder)",
-      "backend/crates/tests/qip-acceptance/tests/event_fabric_architecture.rs::no_crate_outside_the_libraries_sends_across_a_process_except_through_the_spine_the_fabric_producer_the_peer_link_or_a_named_synchronous_route (RAW_SEND_TOKENS adds UnixDatagram, UnixListener)"
+      "backend/crates/services/qip-streaming/src/registry.rs (mesh arm removed; src/mesh.rs deleted)",
+      "backend/crates/services/qip-streaming/tests/registry.rs"
     ],
-    "gap": "2026-11-14 (after the drafted change landed; what its author said remains): Scan now also refuses UnixDatagram and UnixListener (no current users). Still open: aliased/grouped imports, std::process::Command spawns (qip-edge-node placement.rs spawns taskset), qip_transport::RemoteSubscriber, HttpClient route check or by-design statement, type-name tokens allow-listed by file, dormant MeshTransport decision (ADR owner), owner reading of decision 2.",
+    "gap": "",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -4258,10 +4269,10 @@
       "R12-FABRIC-10027"
     ],
     "blocked_by": "",
-    "verification": "cargo +1.94.1 test -p qip-acceptance --lib --test event_fabric_architecture",
+    "verification": "cargo test -p qip-acceptance --test event_fabric_architecture; cargo test -p qip-streaming --test registry",
     "work_item": "",
     "size": "M",
-    "notes": "ADR lane 2026-10-18: gap re-graded against decision D04. 2026-10-25 lane L1b-fabric: the scan landed. Limits stated: a token scan over `src/` with `#[cfg(test)]` stripped sees names, not behaviour; `ToSocketAddrs` is deliberately not a refused token because qip-cli resolves `--peer` with it and resolution is not a send; the HTTP client is admitted as a seam and the scan does not check which route a request names. Bar part 4 caveat as 10077's. Mutation fired 2026-10-25 and restored (cp+cmp): `let _ = std::net::TcpStream::connect(\"127.0.0.1:1\");` as the first line of qip-api main — the scan names `apps/qip-api/src/main.rs` and `TcpStream::connect`. Earlier run found the scan blind to its own allow-list (the walked path carries an `apps/` prefix); fixed before the mutation. Independent skeptic: REFUTED (gap). The scan stays as the first guard; its holes are named in the gap rather than papered. 2026-10-31 lane L1b-fabric: scan widened to apps/services/runtime/edge, tokens connect_timeout, tokio::net, MeshTransport added, site counts on socket tokens; production_text over-strip fixed (raw strings, char literals, comment lines). Mutations fired and restored byte-for-byte (cp+cmp): raw connect in qip-kernel platform.rs (named); `MeshTransport` named after the test module of qip-api main.rs (named — this mutation survived before the stripper fix and was the proof of the over-strip); peer-link entry dropped (offenders assertion names wire.rs); SCANNED_GROUPS back to apps only (premise names spine.rs); second connect beside ledgerd's self-poke (site count); stripper: naive brace count, state reset per line, raw-string arm deleted, comment skip dropped (each unit test fails). Independent skeptic: HOLDS for PARTIAL with the gap above. 2026-11-14: a change for this row was drafted without compiling and kept because a batched local build (clippy -D warnings, the crate tests) passed with it. Its new tests have NOT been mutation-verified, so they are evidence the code runs, not yet proof they can fail; status unchanged."
+    "notes": "ADR lane 2026-10-18: gap re-graded against decision D04. 2026-10-25 lane L1b-fabric: the scan landed. Limits stated: a token scan over `src/` with `#[cfg(test)]` stripped sees names, not behaviour; `ToSocketAddrs` is deliberately not a refused token because qip-cli resolves `--peer` with it and resolution is not a send; the HTTP client is admitted as a seam and the scan does not check which route a request names. Bar part 4 caveat as 10077's. Mutation fired 2026-10-25 and restored (cp+cmp): `let _ = std::net::TcpStream::connect(\"127.0.0.1:1\");` as the first line of qip-api main — the scan names `apps/qip-api/src/main.rs` and `TcpStream::connect`. Earlier run found the scan blind to its own allow-list (the walked path carries an `apps/` prefix); fixed before the mutation. Independent skeptic: REFUTED (gap). The scan stays as the first guard; its holes are named in the gap rather than papered. 2026-10-31 lane L1b-fabric: scan widened to apps/services/runtime/edge, tokens connect_timeout, tokio::net, MeshTransport added, site counts on socket tokens; production_text over-strip fixed (raw strings, char literals, comment lines). Mutations fired and restored byte-for-byte (cp+cmp): raw connect in qip-kernel platform.rs (named); `MeshTransport` named after the test module of qip-api main.rs (named — this mutation survived before the stripper fix and was the proof of the over-strip); peer-link entry dropped (offenders assertion names wire.rs); SCANNED_GROUPS back to apps only (premise names spine.rs); second connect beside ledgerd's self-poke (site count); stripper: naive brace count, state reset per line, raw-string arm deleted, comment skip dropped (each unit test fails). Independent skeptic: HOLDS for PARTIAL with the gap above. 2026-11-14: a change for this row was drafted without compiling and kept because a batched local build (clippy -D warnings, the crate tests) passed with it. Its new tests have NOT been mutation-verified, so they are evidence the code runs, not yet proof they can fail; status unchanged. 2026-12-26 build batch 4: deleted qip-streaming/src/mesh.rs, MeshTransport and the registry mesh arm; widened the scanner to alias/grouped imports, Command/RemoteSubscriber and counted tokens; tests pass and 17 mutations killed and restored. Reader pass upheld COMPLETE. Supersedes the earlier note that the drafted change was mutation-unverified. See review batch-2026-12-26-4."
   },
   {
     "id": "R12-FABRIC-10178",

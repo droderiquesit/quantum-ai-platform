@@ -3515,18 +3515,17 @@ fn a_gap_the_router_deferred_is_queued_at_the_urgency_of_its_own_deadline_when_a
     );
 }
 
-/// R12-OBS-9164, owner decision 13 of 2026-11-29: the quantum/classical
-/// delta objective is backed by the series `Operations::observe` records.
-/// A harvested quantum answer that ran, better than its baseline and then
-/// worse, is counted `not_worse` and `worse`, and the objective reads
-/// measured at one half. Before this the regrade readers found that no test
-/// failed when the recording site was deleted.
+/// R12-OBS-9164, owner decisions 33.209 and 33.210: a production cycle's
+/// quantum routing records only the job outcome on `QUANTUM_JOBS`. The
+/// quantum/classical delta is sourced from the outside-production benchmark
+/// lane on a fixed committed instance set, so a routing - better or worse
+/// than its baseline - must leave the quantum-classical-delta objective
+/// reading its true unmeasured value.
 ///
-/// Mutation: delete the `QUANTUM_CLASSICAL_CHECKS` count in
-/// `record_quantum_routing` and the objective reads unmeasured.
+/// Mutation: restore a `QUANTUM_CLASSICAL_CHECKS` count in
+/// `record_quantum_routing` and the objective becomes observed here.
 #[test]
-fn a_succeeded_quantum_routing_is_read_against_its_classical_baseline_and_the_delta_objective_reads_measured()
- {
+fn a_production_quantum_routing_counts_job_success_and_leaves_the_benchmark_delta_unmeasured() {
     use qip_observability::critical_paths::evaluate_ai;
     let metrics = qip_observability::metrics::Metrics::new("deepbrain");
     let harvested = QuantumDispatch {
@@ -3550,27 +3549,29 @@ fn a_succeeded_quantum_routing_is_read_against_its_classical_baseline_and_the_de
     assert_eq!(record_quantum_routing(&metrics, &better), Some("succeeded"));
     assert_eq!(record_quantum_routing(&metrics, &worse), Some("succeeded"));
     let snapshot = metrics.snapshot();
+    assert_eq!(
+        snapshot.counter(names::QUANTUM_JOBS, &labels([("outcome", "succeeded")])),
+        2,
+        "the production routing still records job outcomes"
+    );
+    assert_eq!(
+        snapshot.counter_total(names::QUANTUM_CLASSICAL_CHECKS),
+        0,
+        "the production cycle recorded a benchmark delta check"
+    );
     let delta = evaluate_ai(&snapshot)
         .into_iter()
         .find(|status| status.slo.name == "quantum-classical-delta")
         .expect("the delta objective is declared");
-    assert!(delta.is_observed(), "the delta objective reads unmeasured");
-    assert_eq!(
-        snapshot.counter(
-            names::QUANTUM_CLASSICAL_CHECKS,
-            &labels([("outcome", "not_worse")])
-        ),
-        1
+    assert!(
+        !delta.is_observed(),
+        "the delta objective read measured from a production routing; decision 33.210 sources it from the benchmark lane"
     );
-    assert_eq!(
-        snapshot.counter(
-            names::QUANTUM_CLASSICAL_CHECKS,
-            &labels([("outcome", "worse")])
-        ),
-        1
+    assert!(
+        (delta.slo.target - 1.0).abs() < 1e-12,
+        "{}",
+        delta.slo.target
     );
-    assert_eq!(delta.observations, 2);
-    assert!((delta.achieved - 0.5).abs() < 1e-12, "{}", delta.achieved);
 }
 
 /// R12-OBS-7127: the operations round evaluates the `reconciliation` critical

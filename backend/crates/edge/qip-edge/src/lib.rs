@@ -94,7 +94,7 @@ pub use cell::{
     GATE_ENVELOPE_LIQUIDITY, GATE_ENVELOPE_UNBOUNDED, GATE_FILL_DISPERSION, GATE_JUSTIFICATION,
     GATE_LIVE_VENUE, GATE_MASS_CANCEL, GATE_PATH_EXTENSION, GATE_PATH_ROUTER, GATE_QUOTE_BUDGET,
     MAX_OPEN_ORDERS, OpenOrder, PlacedOrder, Placer, PolledHalt, PricingPolicy, RoutedCycle,
-    SettlementReport, WorkReport,
+    SettlementReport, ShortCarry, VenueLastTrade, WorkReport,
 };
 pub use decomposition::{
     Completion, DEFAULT_MINIMUM_VIABLE_FRACTION, Decomposition, DecompositionPolicy, LegSize,
@@ -104,7 +104,7 @@ pub use dropcopy::{CellFill, Discrepancy, DropCopyFill, DropCopyReconciler};
 pub use envelope::{VerifiedEnvelope, sign_payload};
 pub use feasibility::{Granularity, Infeasible, VenueModel};
 pub use fencing::{Fence, FenceStatus, GATE_FENCED};
-pub use funding::{BorrowAvailability, FundingRate, FundingState};
+pub use funding::{BorrowAvailability, FundingRate, FundingState, with_measured_borrow};
 pub use hedge::{GATE_HEDGE_FRAME, GATE_HEDGE_TARGET, VerifiedHedge};
 pub use journal::{Decision, FileMirror, Journal, JournalEntry, MemoryMirror, Mirror, MirrorBatch};
 pub use mesh::{

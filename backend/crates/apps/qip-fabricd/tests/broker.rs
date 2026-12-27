@@ -2787,11 +2787,10 @@ mod fake_bucket {
 /// was code nobody had run. The fake bucket here is a loopback server holding
 /// real state, so what the archiver sent is what is asserted on.
 ///
-/// Mutation (not run: nothing in this change was compiled): in
-/// `Broker::archive_sealed`, hold the partition's produce lock across the
-/// upload — the forty appends below would then wait on the held bucket and
-/// the first `unwrap_or_else` would panic with "append {index} waited on the
-/// held bucket".
+/// Mutation (run, failed, restored): in `Broker::archive_sealed`, hold the
+/// partition's produce lock across the upload — the forty appends below then
+/// block on the held bucket instead of finishing, and the bounded receive
+/// panics with "the forty appends did not finish while the bucket was held".
 #[test]
 fn sealed_segments_reach_a_configured_bucket_once_each_and_a_held_bucket_never_delays_an_append() {
     let bucket = fake_bucket::FakeBucket::start();
@@ -2816,17 +2815,31 @@ fn sealed_segments_reach_a_configured_bucket_once_each_and_a_held_bucket_never_d
     let partition = own_partition(CELL_A);
     let mut producer = fabric.producer(CELL_A, JOURNAL, partition, QosClass::P2MarketJournal);
     producer.init().unwrap();
-    let mut sent = Vec::new();
-    for index in 0..40u8 {
-        let records = vec![vec![index; 1500]];
-        producer
-            .send(batch_of(
+    let (appended, completed) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut sent = Vec::new();
+        let mut failure = None;
+        for index in 0..40u8 {
+            let records = vec![vec![index; 1500]];
+            match producer.send(batch_of(
                 QosClass::P2MarketJournal,
                 &format!("j{index}"),
                 &records,
-            ))
-            .unwrap_or_else(|error| panic!("append {index} waited on the held bucket: {error}"));
-        sent.push(records);
+            )) {
+                Ok(_) => sent.push(records),
+                Err(error) => {
+                    failure = Some(format!("append {index} waited on the held bucket: {error}"));
+                    break;
+                }
+            }
+        }
+        let _ = appended.send((sent, failure));
+    });
+    let (sent, failure) = completed
+        .recv_timeout(StdDuration::from_secs(5))
+        .unwrap_or_else(|_| panic!("the forty appends did not finish while the bucket was held"));
+    if let Some(error) = failure {
+        panic!("{error}");
     }
     wait_until("the archiver has reached the held bucket", || {
         bucket.arrived() > arrived_when_held

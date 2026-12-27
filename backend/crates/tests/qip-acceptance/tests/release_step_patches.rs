@@ -177,6 +177,24 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         // R12-SEC-9064 (decision 33.391): the dev tfvars line sets a variable
         // the root patch declares, so it applies after it.
         "wave1204-B134-R12-SEC-9064-scout-vpc-dev-tfvars-protected.patch" => Some(&[SCOUT_VPC]),
+        // Decision 33.526: GCP-8035's prod-guard follows the prod-regions
+        // patch, which follows the node chain and the B85 peer-mesh patch.
+        "wave1204-B132-R12-GCP-8035-prod-guard-protected.patch" => Some(&[
+            NODE_ENABLE,
+            EXEC_5075,
+            FABRIC_BROKER,
+            PEER_MESH,
+            "docs/blueprint/lanes/wave1204-B132-R12-GCP-8035-prod-regions-protected.patch",
+        ]),
+        // Decision 33.526: the node archive probe and the node ledger read
+        // follow GOV-6120 and the probe, respectively; both wait on a re-cut
+        // today, named in docs/blueprint/release-patch-order.txt.
+        "wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch" => {
+            Some(&["docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch"])
+        }
+        "wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch" => Some(&[
+            "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch",
+        ]),
         _ => None,
     }
 }
@@ -13990,4 +14008,264 @@ fn the_broker_bake_applies_on_the_workflow_sequence_and_not_in_the_dev_chain() {
         policy.contains("\"image-broker.yml\""),
         "the applied policy does not refuse the broker bake workflow to agents"
     );
+}
+
+// --- decision 33.526: one committed release-patch order ---------------------
+
+/// The sections of `docs/blueprint/release-patch-order.txt`, keyed by the
+/// header between `# ===` and `===`. Every non-comment, non-blank line is a
+/// patch path in the section it follows.
+fn release_patch_order() -> std::collections::BTreeMap<String, Vec<String>> {
+    let text = qip_acceptance::read("docs/blueprint/release-patch-order.txt");
+    let mut sections: std::collections::BTreeMap<String, Vec<String>> =
+        std::collections::BTreeMap::new();
+    let mut current = String::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(header) = line
+            .strip_prefix("# ===")
+            .and_then(|s| s.strip_suffix("==="))
+        {
+            current = header.trim().to_string();
+            sections.entry(current.clone()).or_default();
+            continue;
+        }
+        if line.starts_with('#') {
+            continue;
+        }
+        assert!(
+            !current.is_empty(),
+            "a patch line in release-patch-order.txt precedes every section: {line}"
+        );
+        sections
+            .entry(current.clone())
+            .or_default()
+            .push(line.to_string());
+    }
+    sections
+}
+
+/// The SHA-256 of a patch's added and removed lines (not the file headers),
+/// the digest decision 33.526 compares a re-cut against its original by.
+fn patch_added_removed_digest(text: &str) -> String {
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|line| {
+            (line.starts_with('+') && !line.starts_with("+++"))
+                || (line.starts_with('-') && !line.starts_with("---"))
+        })
+        .collect();
+    qip_core::sha256_hex(lines.join("\n").as_bytes())
+}
+
+struct ReleaseOrderScratch {
+    dir: PathBuf,
+    source: PathBuf,
+}
+
+impl Drop for ReleaseOrderScratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl ReleaseOrderScratch {
+    fn new(root: &Path, patches: &[String]) -> Self {
+        let dir = std::env::temp_dir().join(format!(
+            "qip-release-order-{}-{}",
+            std::process::id(),
+            SCRATCHES.fetch_add(1, Ordering::SeqCst)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        assert!(git(&dir, &["init", "-q"]), "git init scratch");
+        let mut files = std::collections::BTreeSet::new();
+        for patch in patches {
+            let text = std::fs::read_to_string(root.join(patch))
+                .unwrap_or_else(|e| panic!("read {patch}: {e}"));
+            for line in text.lines() {
+                if let Some(file) = line.strip_prefix("+++ b/") {
+                    files.insert(file.split('\t').next().unwrap_or(file).to_string());
+                }
+            }
+        }
+        for file in files {
+            let source = root.join(&file);
+            if source.is_file() {
+                let target = dir.join(&file);
+                std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
+                std::fs::copy(&source, &target).unwrap_or_else(|e| panic!("copy {file}: {e}"));
+            }
+        }
+        Self {
+            dir,
+            source: root.to_path_buf(),
+        }
+    }
+
+    fn read(&self, relative: &str) -> String {
+        let scratch = self.dir.join(relative);
+        let path = if scratch.exists() {
+            scratch
+        } else {
+            self.source.join(relative)
+        };
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+    }
+}
+
+/// Decision 33.526: one committed order holds every release patch, and the
+/// whole-release chain test applies it. The release-order section is applied
+/// strictly in sequence to a scratch copy of the tree; every patch in the
+/// waiting section must still fail at its position today, so a re-cut landing
+/// without an update to the order file fails this test; every patch file in
+/// `docs/blueprint/lanes` appears exactly once. The R12-CICD-10088 notes flag
+/// is in the release order at its canonical position and its re-cut has the
+/// same added and removed lines as the original (decision 33.526 item 4).
+///
+/// Mutation: move the notes flag after the scout-VPC patch or drop it from the
+/// release order; remove a patch from the file; move a waiting patch into the
+/// release order or make a waiting patch apply without updating the section.
+#[test]
+fn the_whole_release_patch_order_applies_and_every_lane_patch_appears_once() {
+    if skipped_on_a_landed_release(
+        "the_whole_release_patch_order_applies_and_every_lane_patch_appears_once",
+    ) {
+        return;
+    }
+    let root = repository_root();
+    let sections = release_patch_order();
+    let active = sections
+        .get("release order")
+        .expect("the order file has a release order section");
+    let waiting = sections
+        .get("waiting on a re-cut")
+        .expect("the order file has a waiting-on-a-re-cut section");
+    let in_tree = sections
+        .get("already in the tree")
+        .expect("the order file has an already-in-the-tree section");
+    let superseded = sections
+        .get("superseded")
+        .expect("the order file has a superseded section");
+    assert!(!active.is_empty(), "the release order is empty");
+    assert!(!in_tree.is_empty(), "the landed section is empty");
+
+    // Every patch file in the directory appears exactly once across the
+    // sections, and every line names a file that exists.
+    let mut seen: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for patch in active
+        .iter()
+        .chain(waiting)
+        .chain(in_tree)
+        .chain(superseded)
+    {
+        assert!(
+            root.join(patch).is_file(),
+            "release-patch-order.txt names a patch that is not in the tree: {patch}"
+        );
+        *seen.entry(patch.clone()).or_default() += 1;
+    }
+    for (patch, count) in &seen {
+        assert_eq!(
+            *count, 1,
+            "{patch} is listed {count} times in release-patch-order.txt"
+        );
+    }
+    for entry in std::fs::read_dir(root.join("docs/blueprint/lanes"))
+        .expect("lanes directory")
+        .flatten()
+    {
+        let path = entry.path();
+        if path.extension().is_none_or(|ext| ext != "patch") {
+            continue;
+        }
+        let relative = format!(
+            "docs/blueprint/lanes/{}",
+            path.file_name().expect("name").to_string_lossy()
+        );
+        assert!(
+            seen.contains_key(&relative),
+            "{relative} is not listed in docs/blueprint/release-patch-order.txt"
+        );
+    }
+
+    // R12-CICD-10088: the re-cut notes flag is in the release order after the
+    // root variable it anchors on and the perimeter's first enable, before the
+    // scout-VPC and desk-operations tail appenders, and its added and removed
+    // lines are byte-identical to the original's.
+    let notes = "docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch";
+    let at = |needle: &str| {
+        active
+            .iter()
+            .position(|patch| patch == needle)
+            .unwrap_or_else(|| panic!("release order lacks {needle}"))
+    };
+    let notes_at = at(notes);
+    assert!(
+        at(RESOURCE_LOCATIONS) < notes_at,
+        "notes flag is before GOV-10004"
+    );
+    assert!(
+        at(PERIMETER_FIRST) < notes_at,
+        "notes flag is before SEC-9129's first enable"
+    );
+    assert!(notes_at < at(SCOUT_VPC), "notes flag is after scout-VPC");
+    assert!(
+        notes_at < at(SCOUT_VPC_TFVARS),
+        "notes flag is after scout-vpc-dev-tfvars"
+    );
+    assert!(
+        notes_at < at(DESK_OPERATIONS_STREAM),
+        "notes flag is after desk-operations"
+    );
+    assert_eq!(
+        patch_added_removed_digest(&qip_acceptance::read(notes)),
+        "e41d474f413013c531e65c3321e9f056b93f9f8213a2b8e6436c24ee1b3e0ba8",
+        "the notes-flag patch's added and removed lines changed, not only its anchors"
+    );
+
+    // The whole release order applies, first patch to last, on a scratch copy.
+    let release = ReleaseOrderScratch::new(&root, active);
+    for patch in active {
+        let argument = root.join(patch).display().to_string();
+        assert!(
+            git(&release.dir, &["apply", "--check", &argument]),
+            "{patch} does not apply at its position in release-patch-order.txt; an earlier patch \
+             moved or this patch needs a re-cut"
+        );
+        assert!(git(&release.dir, &["apply", &argument]), "applying {patch}");
+    }
+    assert!(
+        release
+            .read("infrastructure/terraform/variables.tf")
+            .contains("variable \"provenance_notes_exist\" {"),
+        "the whole chain does not apply the provenance-notes flag"
+    );
+    assert!(
+        release
+            .read("infrastructure/terraform/main.tf")
+            .contains("provenance_notes_exist = var.provenance_notes_exist"),
+        "the whole chain does not pass provenance_notes_exist to the module"
+    );
+    assert!(
+        release
+            .read("infrastructure/environments/dev/terraform.tfvars")
+            .contains("provenance_notes_exist = true"),
+        "the whole chain does not turn the notes flag on in dev alone"
+    );
+
+    // Premise of the waiting section: each patch waiting on a re-cut fails at
+    // its canonical position today. If one starts applying, the re-cut landed
+    // and the order file must be updated.
+    for patch in waiting {
+        let argument = root.join(patch).display().to_string();
+        assert!(
+            !git(&release.dir, &["apply", "--check", &argument]),
+            "{patch} now applies after the release order: a re-cut landed, so move it into the \
+             release-order section and check its added and removed lines"
+        );
+    }
 }

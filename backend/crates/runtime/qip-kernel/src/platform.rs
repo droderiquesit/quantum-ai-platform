@@ -638,6 +638,10 @@ pub struct Platform {
     /// them — rather than against a market rebuilt from the float series,
     /// which has no timestamps and would be a fabricated tape.
     bar_history: BTreeMap<String, Vec<Bar>>,
+    /// The instant each bar in `bar_history` was released by its feed, keyed
+    /// by `bar_release_key`, where a feed stated one (R12-TICK-2073). A bar
+    /// without an entry is admitted at its close, today's behaviour.
+    bar_release: BTreeMap<(String, String, Timestamp, Timestamp), Timestamp>,
     /// The publication delay each source has shown (R12-TICK-2087): how long
     /// after a trade or tick was true at the venue it became knowable here,
     /// by the source's own name, bounded to [`PUBLICATION_DELAY_SOURCES`].
@@ -1395,6 +1399,10 @@ pub struct Platform {
     /// resolution the feed carries, and a response readable before the bar
     /// that holds it has closed.
     tick_history: BTreeMap<String, Vec<(Timestamp, f64)>>,
+    /// The newest event instant among the ticks the platform has observed
+    /// (R12-OBS-7123). The fast brain records its market-data age from this
+    /// each cycle, so a stalled feed ages even when no new tick arrives.
+    latest_tick_at: Option<Timestamp>,
     /// Each macro series' past surprises, oldest first, bounded by
     /// [`MACRO_SURPRISE_HISTORY`]: the history a release's surprise is judged
     /// material against (`Self::macro_release_is_material`).
@@ -3723,6 +3731,55 @@ impl EventBody for FutureTreeRecorded {
             self.grown_at.as_nanos(),
             self.observations,
             self.cause
+        ))
+    }
+}
+
+/// The lineage origin the platform cycle's portfolio-outcome records are
+/// journaled under (R12-TICK-10121).
+pub const PORTFOLIO_OUTCOMES_ORIGIN: &str = "kernel/portfolio-outcomes";
+
+/// The portfolio outcome distribution the production cycle computed from its
+/// future tree, journaled beside the tree's own record so a sizing decision's
+/// scenario distribution and each open position's venue split can be
+/// reproduced from the event log alone (R12-TICK-10121).
+///
+/// `positions` are the signed weights at average cost as a fraction of equity
+/// (`qip_twin::futures::book_weights`), `counterparties` attributes each open
+/// position to the venues its journaled `FillBooked` fills were filled at,
+/// pro rata by filled quantity on the held side (no fill = `None`, never a
+/// guessed venue), and `outcomes` is the future tree's live-branch
+/// distribution (`FutureTree::portfolio_outcomes`). The tick desk writes its
+/// own `PortfolioOutcomeRecord` to its output store; this is the production
+/// cycle's journal record.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PortfolioOutcomeRecorded {
+    pub at: Timestamp,
+    pub grown_at: Timestamp,
+    /// The compact state digest of the future tree the outcomes were computed
+    /// from, so a reader can tie the distribution to the tree state.
+    pub tree_state_digest: String,
+    /// The signed weights the outcomes were computed from.
+    pub positions: BTreeMap<String, f64>,
+    /// Each open position's venue split from its journaled fills.
+    #[serde(default)]
+    pub counterparties: qip_twin::futures::CounterpartySplits,
+    /// One entry per live branch, weights summing to one.
+    pub outcomes: Vec<qip_twin::futures::PortfolioOutcome>,
+}
+
+impl EventBody for PortfolioOutcomeRecorded {
+    const TOPIC: Topic = Topic::WorldModelUpdated;
+    const SCHEMA_VERSION: u32 = 1;
+
+    fn idempotency_key(&self) -> Option<String> {
+        Some(format!(
+            "portfolio-outcomes:{}:{}:{}:{}:{}",
+            self.at.as_nanos(),
+            self.grown_at.as_nanos(),
+            self.tree_state_digest,
+            self.positions.len(),
+            self.outcomes.len()
         ))
     }
 }
@@ -7799,6 +7856,7 @@ impl Platform {
             research: qip_learning_engine::research::ResearchLedger::new(),
             cycle_calibration: None,
             bar_history: BTreeMap::new(),
+            bar_release: BTreeMap::new(),
             publication_delays: BTreeMap::new(),
             declined: Vec::new(),
             symbolic_vetoes: BTreeMap::new(),
@@ -7932,6 +7990,7 @@ impl Platform {
             reaction_episodes: Vec::new(),
             entity_instruments: BTreeMap::new(),
             tick_history: BTreeMap::new(),
+            latest_tick_at: None,
             macro_surprises: BTreeMap::new(),
             reactions_resumed: BTreeSet::new(),
             future_tree: None,
@@ -13135,14 +13194,7 @@ impl Platform {
             };
             let path = self.cell_declined.remove(index);
             let priced = self
-                .counterfactual_bars(&path.object_id)
-                .and_then(|bars| {
-                    TwinMarket::new(
-                        bars,
-                        CostModel::liquid_equity(),
-                        COUNTERFACTUAL_IMPACT_WINDOW,
-                    )
-                })
+                .counterfactual_market(&path.object_id, CostModel::liquid_equity())
                 .and_then(|mut market| self.evaluate_cell_refusal(&path, &mut market));
             match priced {
                 Ok(set) => {
@@ -14314,6 +14366,15 @@ impl Platform {
         &self.market_events
     }
 
+    /// The event instant of the latest market tick the platform has observed,
+    /// or `None` until a tick has been admitted (R12-OBS-7123). The fast brain
+    /// reads this as the event end of its observe-minus-event market-data age;
+    /// keeping it across cycles means a stalled feed ages rather than freezing
+    /// at its last reading.
+    pub fn latest_tick_at(&self) -> Option<Timestamp> {
+        self.latest_tick_at
+    }
+
     /// Equity as tracked from realised fills: the configured initial book
     /// plus realised P&L minus costs paid, positions carried at cost.
     ///
@@ -14394,6 +14455,23 @@ impl Platform {
             fills.push(frame.decode::<FillBooked>()?.body);
         }
         Ok(fills)
+    }
+
+    /// Every portfolio-outcome record the production cycle journaled, in log
+    /// order (R12-TICK-10121). Reads the records under
+    /// [`PORTFOLIO_OUTCOMES_ORIGIN`] through [`PortfolioOutcomeRecorded`], so a
+    /// reader can reproduce the scenario distribution and venue split from
+    /// the event log alone.
+    pub fn portfolio_outcome_records(&self) -> Result<Vec<PortfolioOutcomeRecorded>> {
+        let mut records = Vec::new();
+        for event in self.event_log.by_topic(PortfolioOutcomeRecorded::TOPIC) {
+            if event.lineage.producer != PORTFOLIO_OUTCOMES_ORIGIN {
+                continue;
+            }
+            let frame = StreamEnvelope::from_frame(event)?;
+            records.push(frame.decode::<PortfolioOutcomeRecorded>()?.body);
+        }
+        Ok(records)
     }
 
     /// Score resolved theses and recompute the calibration over the window.
@@ -15613,7 +15691,7 @@ impl Platform {
         }
         let unlinked = (records.len() as u64).saturating_sub(linked);
         self.count_lineage(linked, unlinked);
-        self.absorb_records(records)
+        self.absorb_records(records, &[])
     }
 
     /// [`Self::observe`] for a caller with no bus: each record starts its own
@@ -15758,7 +15836,21 @@ impl Platform {
     /// uses [`Self::observe_with_lineage`].
     pub fn observe(&mut self, records: Vec<SensedRecord>) -> usize {
         self.count_lineage(0, records.len() as u64);
-        self.absorb_records(records)
+        self.absorb_records(records, &[])
+    }
+
+    /// [`Self::observe`] for records that arrive with the instant their
+    /// source released each one (R12-TICK-2073). `releases` aligns with
+    /// `records` by index; a missing entry means no release instant. A bar's
+    /// instant is stored beside its history entry and used as the later
+    /// admission key when a kernel twin builds a decision view.
+    pub fn observe_released(
+        &mut self,
+        records: Vec<SensedRecord>,
+        releases: &[Option<Timestamp>],
+    ) -> usize {
+        self.count_lineage(0, records.len() as u64);
+        self.absorb_records(records, releases)
     }
 
     /// [`Self::observe`] for records that arrive under their admission
@@ -15793,13 +15885,18 @@ impl Platform {
 
     /// The body of [`Self::observe`], shared with the lineage path so a
     /// record is counted once, by whichever door it came in.
-    fn absorb_records(&mut self, records: Vec<SensedRecord>) -> usize {
+    fn absorb_records(
+        &mut self,
+        records: Vec<SensedRecord>,
+        releases: &[Option<Timestamp>],
+    ) -> usize {
         let mut absorbed = 0;
         // Bars are batched: history typically arrives newest-first, and one
         // merge per series is linear where per-bar sorted inserts are
         // quadratic in the series they build.
         let mut bars: Vec<Box<Bar>> = Vec::new();
-        for record in records {
+        for (index, record) in records.into_iter().enumerate() {
+            let released = releases.get(index).copied().flatten();
             // Before the record is taken apart by kind: a fact a second
             // source has already stated is measured here, at the seam where
             // the platform learns it, because nothing downstream keeps the
@@ -15857,9 +15954,11 @@ impl Platform {
                         self.volume_history.entry(key.clone()).or_default(),
                         bar.volume.to_f64(),
                     );
-                    push_bounded_bars(
-                        self.bar_history.entry(key.clone()).or_default(),
+                    store_bar_history(
+                        &mut self.bar_history,
+                        &mut self.bar_release,
                         bar.as_ref().clone(),
+                        released,
                     );
                     // §22.1's fallback series: a daily bar is insurance
                     // against the source withdrawing its archive and is kept
@@ -15916,6 +16015,10 @@ impl Platform {
                 }
                 SensedRecord::Tick(tick) => {
                     self.ensure_world_object(tick.object_id.as_str(), tick.at);
+                    self.latest_tick_at = Some(
+                        self.latest_tick_at
+                            .map_or(tick.at, |latest| latest.max(tick.at)),
+                    );
                     // Use capture_time for known_at to preserve bitemporal distinction:
                     // instant_true (when it happened) vs knowable_at (when we found out).
                     let known_at = tick.capture_time;
@@ -16953,6 +17056,79 @@ impl Platform {
             if let Err(error) = self.journal_record(record, FUTURE_TREE_ORIGIN, now) {
                 problems.push(format!(
                     "the future tree was not journaled: {}; a restart will not rebuild it",
+                    error.message()
+                ));
+            }
+        }
+        // R12-TICK-10121: price the worlds against the book the platform
+        // actually holds, and journal the distribution with each open
+        // position's venue split from its journaled fills. The tick desk does
+        // the same through `qip_twin`'s shared pure functions; this is the
+        // production cycle's path. A flat book has no outcome, and a tree no
+        // branch models leaves nothing to state.
+        let portfolio_record = if let Some(tree) = self.future_tree.as_ref() {
+            let positions = self.positions_at_cost();
+            match qip_twin::futures::book_weights(&positions, self.equity()) {
+                Err(error) => {
+                    problems.push(format!(
+                        "the portfolio outcome was not computed from the book: {}",
+                        error.message()
+                    ));
+                    None
+                }
+                Ok(weights) if weights.is_empty() => None,
+                Ok(weights) => match self.booked_desk_fills() {
+                    Err(error) => {
+                        problems.push(format!(
+                            "the portfolio outcome was not computed because the journaled desk fills \
+                             could not be read for venue attribution: {}",
+                            error.message()
+                        ));
+                        None
+                    }
+                    Ok(fills) => {
+                        let journaled: Vec<qip_twin::futures::JournaledFill> = fills
+                            .iter()
+                            .map(|fill| qip_twin::futures::JournaledFill {
+                                instrument: fill.object_id.clone(),
+                                venue: fill.venue.clone(),
+                                side: if fill.side == Side::Buy {
+                                    qip_twin::futures::FillSide::Buy
+                                } else {
+                                    qip_twin::futures::FillSide::Sell
+                                },
+                                quantity: fill.quantity,
+                            })
+                            .collect();
+                        let counterparties =
+                            qip_twin::futures::counterparty_splits(&positions, &journaled);
+                        match tree.portfolio_outcomes(&weights) {
+                            Ok(outcomes) => Some(PortfolioOutcomeRecorded {
+                                at: now,
+                                grown_at: tree.grown_at,
+                                tree_state_digest: tree.state_digest.clone(),
+                                positions: weights,
+                                counterparties,
+                                outcomes,
+                            }),
+                            Err(error) => {
+                                problems.push(format!(
+                                    "the portfolio outcome was not computed: {}",
+                                    error.message()
+                                ));
+                                None
+                            }
+                        }
+                    }
+                },
+            }
+        } else {
+            None
+        };
+        if let Some(record) = portfolio_record {
+            if let Err(error) = self.journal_record(record, PORTFOLIO_OUTCOMES_ORIGIN, now) {
+                problems.push(format!(
+                    "the portfolio outcome was not journaled: {}",
                     error.message()
                 ));
             }
@@ -32999,6 +33175,27 @@ impl Platform {
         &self.counterfactuals
     }
 
+    /// The instant a feed released the bar with this identity, when the
+    /// platform recorded one (R12-TICK-2073). Read-only: a bar admitted
+    /// without a release instant has none, and a bar still unreleased is not
+    /// admitted at all.
+    pub fn bar_release_instant(
+        &self,
+        object_id: &str,
+        venue: &str,
+        open_time: Timestamp,
+        close_time: Timestamp,
+    ) -> Option<Timestamp> {
+        self.bar_release
+            .get(&(
+                object_id.to_string(),
+                venue.to_string(),
+                open_time,
+                close_time,
+            ))
+            .copied()
+    }
+
     /// The bars a counterfactual market over `object_id` is built from: the
     /// instrument's own history, and the menu's hedge instrument's history
     /// where the menu names one and this platform holds it.
@@ -33011,19 +33208,38 @@ impl Platform {
     /// [`Self::evaluate_alternatives`] drops that one arm from the set
     /// (decision 17), so the set has no different-hedge entry rather than an
     /// unhedged figure filed under it, and every other arm is still priced.
-    fn counterfactual_bars(&self, object_id: &ObjectId) -> Result<Vec<Bar>> {
+    fn counterfactual_history(
+        &self,
+        object_id: &ObjectId,
+    ) -> Result<Vec<(Bar, Option<Timestamp>)>> {
+        let released = |bar: &Bar| {
+            (
+                bar.clone(),
+                self.bar_release.get(&bar_release_key(bar)).copied(),
+            )
+        };
         let mut bars = self
             .bar_history
             .get(object_id.as_str())
-            .cloned()
-            .ok_or_else(|| Error::not_found(format!("no bars are held for {object_id}")))?;
+            .ok_or_else(|| Error::not_found(format!("no bars are held for {object_id}")))?
+            .iter()
+            .map(released)
+            .collect::<Vec<_>>();
         if let Some((hedge, _)) = &self.counterfactuals.menu().hedge
             && hedge != object_id
             && let Some(hedge_bars) = self.bar_history.get(hedge.as_str())
         {
-            bars.extend(hedge_bars.iter().cloned());
+            bars.extend(hedge_bars.iter().map(released));
         }
         Ok(bars)
+    }
+
+    /// Build the twin the counterfactual pass prices against from the
+    /// platform's own bar history, admitting each bar at the later of its
+    /// close and the instant its feed released it (R12-TICK-2073).
+    fn counterfactual_market(&self, object_id: &ObjectId, costs: CostModel) -> Result<TwinMarket> {
+        let bars = self.counterfactual_history(object_id)?;
+        TwinMarket::with_release(bars, costs, COUNTERFACTUAL_IMPACT_WINDOW)
     }
 
     /// Price every alternative to one order the platform sent, or to one a
@@ -33246,14 +33462,7 @@ impl Platform {
                 )
             };
             let priced = self
-                .counterfactual_bars(&object_id)
-                .and_then(|bars| {
-                    TwinMarket::new(
-                        bars,
-                        CostModel::liquid_equity(),
-                        COUNTERFACTUAL_IMPACT_WINDOW,
-                    )
-                })
+                .counterfactual_market(&object_id, CostModel::liquid_equity())
                 .and_then(|mut market| self.evaluate_alternatives(&order_id, &mut market));
             // Priced or refused, the path leaves the queue: what it would
             // have earned is now known, or the twin has said it cannot be.
@@ -33409,8 +33618,7 @@ impl Platform {
                 .fill_calibration
                 .cost_model(&CostModel::liquid_equity(), path.venue.as_str());
             let priced = self
-                .counterfactual_bars(&path.object_id)
-                .and_then(|bars| TwinMarket::new(bars, cost_model, COUNTERFACTUAL_IMPACT_WINDOW))
+                .counterfactual_market(&path.object_id, cost_model)
                 .and_then(|mut market| match &path.cell {
                     // A cell's fill has no placement in the capture; it is
                     // priced from the path (R12-RES-7104).
@@ -36339,10 +36547,45 @@ fn slippage_bps(arrival: Decimal, achieved: Decimal, side: Side) -> f64 {
 /// tape it saw unbounded; one fed a hole in the middle would not.
 /// [`push_bounded`] for the bar series, with the same bound and the same
 /// single drain.
-fn push_bounded_bars(series: &mut Vec<Bar>, bar: Bar) {
+fn bar_release_key(bar: &Bar) -> (String, String, Timestamp, Timestamp) {
+    (
+        bar.object_id.as_str().to_string(),
+        bar.venue.clone(),
+        bar.open_time,
+        bar.close_time(),
+    )
+}
+
+/// Append one observed bar to the platform's bar history and keep its release
+/// instant, where the feed stated one, beside the series under the same bound
+/// (R12-TICK-2073). The evicted bar's release entry leaves with it.
+fn store_bar_history(
+    history: &mut BTreeMap<String, Vec<Bar>>,
+    releases: &mut BTreeMap<(String, String, Timestamp, Timestamp), Timestamp>,
+    bar: Bar,
+    release: Option<Timestamp>,
+) {
+    let key = bar.object_id.as_str().to_string();
+    let bar_key = bar_release_key(&bar);
+    if let Some(released) = release {
+        releases.insert(bar_key, released);
+    } else {
+        releases.remove(&bar_key);
+    }
+    let series = history.entry(key).or_default();
     series.push(bar);
     if series.len() > SERIES_HISTORY {
-        series.drain(..series.len() - SERIES_HISTORY);
+        let excess = series.len() - SERIES_HISTORY;
+        let removed: Vec<Bar> = series.drain(..excess).collect();
+        for old in &removed {
+            let old_key = bar_release_key(old);
+            if !series
+                .iter()
+                .any(|remaining| bar_release_key(remaining) == old_key)
+            {
+                releases.remove(&old_key);
+            }
+        }
     }
 }
 
@@ -39237,6 +39480,158 @@ mod decide_tests {
             "a later cycle re-scored the tree over an overlapping span"
         );
         assert_eq!(future_tree_records(&platform).len(), 2);
+    }
+
+    /// R12-TICK-10121: the production cycle prices the future tree against the
+    /// book the platform actually holds. A paper position built by a venue
+    /// fill is weighted as a signed fraction of equity at cost, attributed to
+    /// the venue its journaled `FillBooked` fill names, and the distribution
+    /// and venue split are journaled by `Platform::tend_futures`.
+    ///
+    /// The premise is asserted first: an open paper position, a journaled
+    /// fill that names its venue, and a future tree with live branches. Then
+    /// the cycle's journal record must carry the distribution (one outcome
+    /// per live branch, weights summing to one, some branch moving the book),
+    /// the signed weight, and the non-empty venue split.
+    ///
+    /// Mutations: disable the `portfolio_outcomes` call in `tend_futures` (no
+    /// record); drop the sign or the division by equity in `book_weights`
+    /// (the weight assertion fails); drop the venue split from the record
+    /// (the split assertion fails); remove the `journal_record` call (no
+    /// record).
+    #[test]
+    fn a_cycle_with_an_open_paper_position_journals_the_portfolio_distribution_and_its_venue_split()
+    -> Result<()> {
+        use qip_market::bar::{Bar, Interval};
+        use qip_opportunity_engine::catalyst::MarketEvent;
+        let t0 = Timestamp::from_secs(1_760_000_000);
+        let mut platform = small_book_platform();
+        for _ in 0..3 {
+            platform.run_cycle(t0);
+        }
+        platform.observe_listed_closes(t0);
+        let order = platform.order_for(
+            qip_core::ObjectId::from_string("AAPL"),
+            Side::Buy,
+            Decimal::from_int(5),
+            Decimal::from_int(100),
+            "proposal-10121",
+            vec!["hypothesis-10121".to_string()],
+            t0,
+        )?;
+        platform.submit_order(order, t0)?;
+
+        // Thirty daily bars wiggling around 100, then a jump of eight percent
+        // after the tree's fork, as the future-tree test uses; one held
+        // guidance event grows a tree over AAPL.
+        let bars: Vec<Bar> = (0..40)
+            .map(|day| {
+                let wiggle = ((day * 7919) % 13) as f64 / 13.0 - 0.5;
+                let close = if day <= 29 { 100.0 + wiggle } else { 108.0 };
+                let px = |v: f64| Decimal::from_f64(v).expect("a price");
+                Bar {
+                    object_id: qip_core::ObjectId::from_string("AAPL"),
+                    venue: "XNAS".to_string(),
+                    interval: Interval::Day,
+                    open_time: t0.saturating_add(Duration::from_days(day)),
+                    open: px(close),
+                    high: px(close),
+                    low: px(close),
+                    close: px(close),
+                    volume: Decimal::from_int(1_000),
+                    vwap: None,
+                    trade_count: 1,
+                    quality: qip_financial::quality::DataQuality::default(),
+                }
+            })
+            .collect();
+        platform.bar_history.insert("AAPL".to_string(), bars);
+        let event_at = t0.saturating_add(Duration::from_days(28));
+        platform.market_events.push(
+            MarketEvent::new("ev-10121", "AAPL", "guidance", event_at, event_at)
+                .with_direction(1.0)
+                .with_weight(0.8),
+        );
+
+        // Premises before the measured cycle.
+        let positions = platform.positions_at_cost();
+        let (quantity, average_cost) = *positions
+            .get("AAPL")
+            .expect("premise: an open paper position on AAPL");
+        assert!(quantity.is_positive(), "premise: the position is long");
+        let fills = platform.booked_desk_fills()?;
+        let fill = fills
+            .iter()
+            .find(|fill| fill.object_id.as_str() == "AAPL")
+            .expect("premise: a journaled venue fill built the position");
+        assert!(!fill.venue.is_empty(), "premise: the fill names its venue");
+        let expected_weight = quantity
+            .checked_mul(average_cost)
+            .expect("notional")
+            .checked_div(platform.equity())
+            .expect("weight")
+            .to_f64();
+        assert!(
+            expected_weight > 0.0,
+            "premise: the at-cost weight is positive, {expected_weight}"
+        );
+
+        let grown_at = t0.saturating_add(Duration::from_days(30) + Duration::from_hours(1));
+        platform.run_cycle(grown_at);
+        assert!(
+            platform.capture_problems.is_empty(),
+            "the cycle reported capture problems: {:?}",
+            platform.capture_problems
+        );
+        let tree = platform
+            .future_tree()
+            .expect("premise: the cycle grew a future tree");
+        assert!(
+            tree.live().count() > 1,
+            "premise: the tree has live branches"
+        );
+        let records = platform.portfolio_outcome_records()?;
+        let record = records
+            .iter()
+            .find(|record| record.at == grown_at)
+            .expect("the cycle journaled a portfolio outcome record");
+        assert_eq!(record.grown_at, tree.grown_at);
+        assert_eq!(record.tree_state_digest, tree.state_digest);
+        assert_eq!(
+            record.outcomes.len(),
+            tree.live().count(),
+            "one outcome per live branch"
+        );
+        let mass: f64 = record.outcomes.iter().map(|o| o.weight).sum();
+        assert!(
+            (mass - 1.0).abs() < 1e-9,
+            "the outcome distribution sums to one: {mass}"
+        );
+        assert!(
+            record
+                .outcomes
+                .iter()
+                .any(|outcome| outcome.portfolio_bps.abs() > 1e-12),
+            "premise: some branch moves the open position"
+        );
+        assert_eq!(record.positions.len(), 1, "{:?}", record.positions);
+        let weight = record.positions.get("AAPL").expect("the held weight");
+        assert!(
+            (*weight - expected_weight).abs() < 1e-12,
+            "the signed weight {weight} is not quantity * cost / equity {expected_weight}"
+        );
+        let split = record
+            .counterparties
+            .get("AAPL")
+            .and_then(|split| split.as_ref())
+            .expect("the open position carries its venue split");
+        assert!(!split.is_empty(), "the venue split is empty");
+        assert_eq!(
+            split.get(fill.venue.as_str()),
+            Some(&1.0),
+            "the single venue's fill is the whole split: {split:?}"
+        );
+        Ok(())
     }
 
     /// R12-WORLD-3034: an analyst's distilled procedure is retrieved at its
@@ -51580,5 +51975,129 @@ mod symbolic_contradiction_tests {
             .take_while(|c| c.is_ascii_digit() || *c == '.')
             .collect();
         digits.parse().expect("a number")
+    }
+}
+
+#[cfg(test)]
+mod bar_release_tests {
+    use super::*;
+    use qip_market::bar::Interval;
+    use qip_market_ingestion::adapter::DataAdapter;
+    use qip_market_ingestion::tape::{
+        SCHEMA_VERSION, Tape, TapeDocument, TapeFeed, TapeObservation,
+    };
+    use qip_observability::Telemetry;
+    use qip_risk::limits::LimitSet;
+
+    /// R12-TICK-2073: the kernel's twin reads a bar only once it has both
+    /// closed and been released by its feed, using the `known_at` a tape's
+    /// poll carries beside each bar into the platform's history. A
+    /// closed-but-unreleased tape bar is invisible to a decision view taken
+    /// after its close.
+    ///
+    /// Mutation: in `counterfactual_market`, build with `TwinMarket::new`
+    /// (dropping the release instant), or drop the release write in
+    /// `store_bar_history`; the hour-after view reads 110 instead of 100.
+    #[test]
+    fn a_closed_but_unreleased_feed_bar_is_not_read_by_the_kernels_counterfactual_view() {
+        let start = Timestamp::parse_rfc3339("2025-01-01T00:00:00Z").expect("a start");
+        let object = ObjectId::from_string("OBJ-A");
+        let closed = Timestamp::parse_rfc3339("2025-01-03T00:00:00Z").expect("a close");
+        let release = Timestamp::parse_rfc3339("2025-01-03T06:00:00Z").expect("a release");
+        let observation = |at: &str, known_at: &str, price: &str| {
+            let price = Decimal::parse(price).expect("a price");
+            TapeObservation {
+                object_id: object.as_str().to_string(),
+                venue: "XNYS".to_string(),
+                at: at.to_string(),
+                known_at: known_at.to_string(),
+                open: price,
+                high: price,
+                low: price,
+                close: price,
+                volume: Decimal::from_int(1_000),
+            }
+        };
+        let tape = Tape::from_document(TapeDocument {
+            schema_version: SCHEMA_VERSION,
+            name: "kernel-bar-release".to_string(),
+            description: "two daily bars, the second released six hours after its close"
+                .to_string(),
+            interval: Interval::Day,
+            observations: vec![
+                observation("2025-01-02T00:00:00Z", "2025-01-02T00:00:00Z", "100"),
+                observation("2025-01-03T00:00:00Z", "2025-01-03T06:00:00Z", "110"),
+            ],
+            macro_releases: Vec::new(),
+            alternative_data: Vec::new(),
+            dividend_declarations: Vec::new(),
+            listing_changes: Vec::new(),
+        })
+        .expect("the tape loads");
+        let mut feed = TapeFeed::new(tape);
+        let polled = feed.poll_released(release).expect("the tape polls");
+        let (records, releases): (Vec<SensedRecord>, Vec<Option<Timestamp>>) =
+            polled.into_iter().unzip();
+        assert_eq!(
+            releases,
+            vec![
+                Some(Timestamp::parse_rfc3339("2025-01-02T00:00:00Z").expect("a known_at")),
+                Some(release)
+            ],
+            "premise: the tape carries each bar's known_at beside it"
+        );
+        let assemble = || {
+            let config = PlatformConfig::default();
+            let (context, _clock) = qip_core::Context::deterministic(start, config.seed);
+            Platform::new(
+                config,
+                context,
+                Telemetry::silent(),
+                qip_financial::universe::Universe::new(),
+                LimitSet::conservative_default(),
+            )
+            .expect("the platform assembles")
+        };
+
+        // Premise: with no release instant the same history reads the bar at
+        // its close, so the refusal below is the release instant's doing.
+        let mut control = assemble();
+        control.observe(records.clone());
+        let mut control_market = control
+            .counterfactual_market(&object, CostModel::liquid_equity())
+            .expect("the control twin builds");
+        assert_eq!(
+            control_market
+                .view_at(closed.saturating_add(Duration::from_hours(1)))
+                .expect("the first bar closed")
+                .last_close(&object),
+            Some(Decimal::from_int(110)),
+            "premise: without a release instant the closed bar is visible at its close"
+        );
+
+        let mut platform = assemble();
+        platform.observe_released(records, &releases);
+        let mut before = platform
+            .counterfactual_market(&object, CostModel::liquid_equity())
+            .expect("the twin builds");
+        assert_eq!(
+            before
+                .view_at(closed.saturating_add(Duration::from_hours(1)))
+                .expect("the first bar closed")
+                .last_close(&object),
+            Some(Decimal::from_int(100)),
+            "a bar that had closed but whose feed had not released it was read"
+        );
+        let mut at_release = platform
+            .counterfactual_market(&object, CostModel::liquid_equity())
+            .expect("the twin builds");
+        assert_eq!(
+            at_release
+                .view_at(release)
+                .expect("a bar was released by then")
+                .last_close(&object),
+            Some(Decimal::from_int(110)),
+            "the bar was still unread at its release instant"
+        );
     }
 }

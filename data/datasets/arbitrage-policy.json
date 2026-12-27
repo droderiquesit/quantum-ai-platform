@@ -1,0 +1,56 @@
+{
+  "strategy": "arb-desk",
+  "funding_instrument": "USD",
+  "venues": {
+    "XSIM": {
+      "class": "Exchange",
+      "taker_cost": "0.0010",
+      "simulated": true
+    }
+  },
+  "markets": [
+    {
+      "venue": "XSIM",
+      "market": "NWSC-USD@XSIM",
+      "base": "NWSC",
+      "quote": "USD",
+      "costs": {
+        "tax_duty_fraction": "0.999999999",
+        "logistics_fraction": "0.999999999",
+        "settlement_risk_fraction": "0.999999999",
+        "fill_probability": "0.50",
+        "borrow_rate_annual": "0.10"
+      }
+    },
+    {
+      "venue": "XSIM",
+      "market": "VNTG-NWSC@XSIM",
+      "base": "VNTG",
+      "quote": "NWSC",
+      "costs": {
+        "tax_duty_fraction": "0.999999999",
+        "logistics_fraction": "0.999999999",
+        "settlement_risk_fraction": "0.999999999",
+        "fill_probability": "0.50",
+        "borrow_rate_annual": "0.10"
+      }
+    },
+    {
+      "venue": "XSIM",
+      "market": "VNTG-USD@XSIM",
+      "base": "VNTG",
+      "quote": "USD",
+      "costs": {
+        "tax_duty_fraction": "0.999999999",
+        "logistics_fraction": "0.999999999",
+        "settlement_risk_fraction": "0.999999999",
+        "fill_probability": "0.50",
+        "borrow_rate_annual": "0.10"
+      }
+    }
+  ],
+  "start_sizes": {
+    "NWSC": "1",
+    "VNTG": "1"
+  }
+}

@@ -1,0 +1,277 @@
+# Wave 1210 release patch order (owner decision 33.526).
+# One patch per non-comment line, in the order a person applies it.
+# Sections are marked with '# === name ==='. The chain test reads this
+# file, applies the release-order section in sequence to a scratch copy of
+# the tree, and asserts that every waiting patch still fails at its place
+# today. Every docs/blueprint/lanes/*.patch file appears exactly once.
+
+# === release order ===
+docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch
+docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch
+docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch
+docs/blueprint/lanes/node-enable-newyork-1-protected.patch
+docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch
+docs/blueprint/lanes/wave1204-B21-R12-ASSET-1160-protected.patch
+docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch
+docs/blueprint/lanes/wave1204-B11-R12-GCP-9120-protected.patch
+docs/blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch
+docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch
+docs/blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch
+docs/blueprint/lanes/wave1204-A14-R12-OBS-7127-protected.patch
+docs/blueprint/lanes/wave1204-B23-R12-OBS-9074-deepbrain-journalled-build.patch
+docs/blueprint/lanes/t5-04-R12-REASON-7203.patch
+docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch
+docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch
+docs/blueprint/lanes/l6-sec-7014-bundle-date-protected.patch
+docs/blueprint/lanes/wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch
+docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch
+docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch
+docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-sdp-protected.patch
+docs/blueprint/lanes/wave1204-B130-R12-SEC-9134-dlp-key-decrypt-grant.patch
+docs/blueprint/lanes/wave1204-B12-R12-SEC-10002-protected.patch
+docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-drill-held-crate.patch
+docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-protected.patch
+docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch
+docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch
+docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-fabric-token-protected.patch
+docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch
+docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch
+docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch
+docs/blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch
+docs/blueprint/lanes/wave1204-B20-R12-CICD-9082-protected.patch
+docs/blueprint/lanes/wave1204-B20-R12-CICD-9097-protected.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-9098-sandbox-manifest-path.patch
+docs/blueprint/lanes/wave1204-B20-R12-CICD-9103-protected.patch
+docs/blueprint/lanes/wave1204-B12-R12-FINOPS-8040-protected.patch
+docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch
+docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch
+docs/blueprint/lanes/wave1204-B133-R12-REASON-7203-reflex-path-protected.patch
+docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch
+docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch
+docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch
+docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch
+docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch
+docs/blueprint/lanes/wave1204-B83-R12-RISK-4101-build-set-protected.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-base-registry-substitution.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch
+docs/blueprint/lanes/cicd-9107-protected.patch
+docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-ledger-reads-protected.patch
+docs/blueprint/lanes/wave1204-B136-R12-LEDGER-5022-custody-halt-no-mesh-apps.patch
+docs/blueprint/lanes/wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch
+docs/blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch
+docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch
+docs/blueprint/lanes/wave1204-B29-R12-EXEC-1067-node-arms-book-ownership.patch
+docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch
+docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch
+docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch
+docs/blueprint/lanes/wave1226-R12-RISK-4101-policy-sources-apps.patch
+docs/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch
+docs/blueprint/lanes/wave1204-B83-R12-RES-10127-ledger-lag-apps.patch
+docs/blueprint/lanes/wave1204-B83-R12-RES-10131-uplink-outlook-apps.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-9101-partition-contexts.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-10046-dev-secondary-region.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch
+docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-spanner-egress-protected.patch
+docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-fabric-log-database-protected.patch
+docs/blueprint/lanes/wave1204-B133-R12-DATA-8014-deepbrain-manifest-protected.patch
+docs/blueprint/lanes/wave1204-B133-R12-DATA-8127-warehouse-manifest-protected.patch
+docs/blueprint/lanes/wave1204-B133-R12-OBS-9156-stage-verification-release.patch
+docs/blueprint/lanes/wave1204-B133-R12-OBS-10057-monitoring-egress-protected.patch
+docs/blueprint/lanes/wave1204-B133-R12-OBS-9160-mirror-objectives-apps.patch
+docs/blueprint/lanes/wave1204-B133-R12-OBS-3118-gate-flip-protected.patch
+docs/blueprint/lanes/wave1204-B28-R12-COVERAGE-5104-api-route.patch
+docs/blueprint/lanes/wave1226-R12-LEDGER-8138-obligations-reader-apps.patch
+docs/blueprint/lanes/wave1204-B83-R12-SEC-9129-protected.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch
+docs/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-protected.patch
+docs/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-dev-tfvars-protected.patch
+docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch
+docs/blueprint/lanes/L4-quant-research-families-adr0150.patch
+docs/blueprint/lanes/l5-edge-GOV-9075.patch
+docs/blueprint/lanes/l8-sast-barrier.patch
+docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch
+docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-service-route-template.patch
+docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-desk-ships-to-fabric-dev-protected.patch
+docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch
+docs/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-probe-stream-flag-protected.patch
+docs/blueprint/lanes/wave1204-B130-R12-FABRIC-9182-daemon-partition-boundary.patch
+docs/blueprint/lanes/wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch
+docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch
+docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch
+docs/blueprint/lanes/wave1226-R12-OBS-7115-node-drain-keyed-apps.patch
+docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-operations-pair-protected.patch
+docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-read-peers-protected.patch
+docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-postings-serve-operations-apps.patch
+docs/blueprint/lanes/wave1204-B132-R12-FINOPS-8040-image-nvme-test.patch
+docs/blueprint/lanes/wave1204-B132-R12-GCP-8035-prod-guard-protected.patch
+docs/blueprint/lanes/wave1204-B132-R12-GCP-8035-prod-regions-protected.patch
+docs/blueprint/lanes/wave1204-B135-R12-GOV-6126-fastbrain-ageing-tick-apps.patch
+docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5011-ledgerd-account-id-protected.patch
+docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-fill-events-route.patch
+docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-ledger-export.patch
+docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch
+docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch
+docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-ack-peers-apps.patch
+docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-receipt-check.patch
+docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch
+docs/blueprint/lanes/wave1204-B135-R12-RISK-4116-adr-0685-revision-protected.patch
+docs/blueprint/lanes/wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch
+docs/blueprint/lanes/wave1204-B136-R12-MESH-1166-clock-bound-protected.patch
+docs/blueprint/lanes/wave1204-B136-R12-MESH-1166-venue-tape-protected.patch
+docs/blueprint/lanes/wave1204-B20-R12-GCP-10011-protected.patch
+docs/blueprint/lanes/wave1204-B23-R12-OBS-9074-adr-0683-acceptance-protected.patch
+docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-composition-root-refusal-qip-api.patch
+docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch
+docs/blueprint/lanes/wave1204-B135-R12-RISK-4096-quote-gate-door-test-kernel.patch
+docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch
+docs/blueprint/lanes/wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch
+docs/blueprint/lanes/wave1204-B79-R12-GOV-9067-protected.patch
+docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch
+docs/blueprint/lanes/wave1204-B28-ledgerd-deploy-image-protected.patch
+docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10179-adr-0720-protected.patch
+docs/blueprint/lanes/wave1204-B82-R12-LEDGER-1197-protected.patch
+docs/blueprint/lanes/wave1204-B83-R12-SEC-10055-protected.patch
+docs/blueprint/lanes/wave1204-B83-R12-SEC-9077-protected.patch
+docs/blueprint/lanes/wave1204-B83-R12-SEC-9129-enforce-protected.patch
+docs/blueprint/lanes/wave1204-B83-R12-SEC-9129-foundation-editors.patch
+docs/blueprint/lanes/wave1204-B83-R12-SEC-9132-protected.patch
+docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch
+docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch
+docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch
+docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch
+docs/blueprint/lanes/wave1204-B131-R12-CICD-7116-sast-mesh-anchored.patch
+docs/blueprint/lanes/wave1204-W01-R12-RES-9176-protected.patch
+docs/blueprint/lanes/wave1210-R12-MESH-5055-arbitrage-policy-wiring.patch
+docs/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch
+
+# === waiting on a re-cut ===
+# Owner decision 33.526: a patch in this section does not apply at its
+# canonical position today. If a re-cut lands, this test fails until the
+# patch is moved into the release-order section and re-cut lines checked.
+# error: patch failed: scripts/secrets-reviewed.txt:7
+docs/blueprint/lanes/l6-cicd-8031-secrets-fixtures-protected.patch
+# error: patch failed: scripts/agent-lanes.test.mjs:8
+docs/blueprint/lanes/wave1204-A13-R12-FINOPS-9189-protected.patch
+# error: patch failed: backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs:1558
+docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10016-srv-discovery-guard.patch
+# error: patch failed: docs/ops/runbooks/environment-variables.md:52
+docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch
+# error: patch failed: infrastructure/environments/dev/terraform.tfvars:172
+docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch
+# error: patch failed: infrastructure/environments/dev/terraform.tfvars:374
+docs/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-dev-archive-storage-protected.patch
+# error: patch failed: backend/crates/apps/qip-edge-node/src/lib.rs:48
+docs/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch
+# error: patch failed: infrastructure/terraform/main.tf:787
+docs/blueprint/lanes/wave1204-B130-R12-FINOPS-9186-bigquery-reservations-protected.patch
+# error: patch failed: infrastructure/environments/dev/terraform.tfvars:141
+docs/blueprint/lanes/wave1204-B130-R12-GCP-8056-ncc-star-spokes-tfvars-protected.patch
+# error: patch failed: infrastructure/environments/dev/terraform.tfvars:141
+docs/blueprint/lanes/wave1204-B130-R12-GCP-8057-ncc-latency-spokes-tfvars-protected.patch
+# error: patch failed: backend/crates/apps/qip-edge-node/src/lib.rs:40
+docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch
+# error: patch failed: infrastructure/docker/landing.Dockerfile:19
+docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch
+# error: patch failed: backend/crates/apps/qip-cli/src/lib.rs:30
+docs/blueprint/lanes/wave1204-B133-R12-DATA-8014-manifest-registry-caller-apps.patch
+# error: patch failed: backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs:1589
+docs/blueprint/lanes/wave1204-B133-R12-DATA-8014-registry-env-protected.patch
+# error: patch failed: infrastructure/gitops/envs/dev/api.yaml:74
+docs/blueprint/lanes/wave1204-B133-R12-OBS-3118-metrics-export-protected.patch
+# error: patch failed: backend/crates/apps/qip-cli/src/lib.rs:25
+docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch
+# error: backend/crates/apps/qip-cli/src/ledger_lineage.rs: No such file or directory
+docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch
+# error: patch failed: backend/crates/apps/qip-api/src/main.rs:309
+docs/blueprint/lanes/wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch
+# error: patch failed: backend/crates/apps/qip-api/src/main.rs:426
+docs/blueprint/lanes/wave1204-B25-R12-CAPITAL-9047-declare-treasury-qip-api.patch
+# error: patch failed: backend/crates/apps/qip-api/src/mesh.rs:100
+docs/blueprint/lanes/wave1204-B25-R12-EXEC-1067-books-producer-qip-api.patch
+# error: patch failed: backend/crates/apps/qip-fastbrain/src/main.rs:245
+docs/blueprint/lanes/wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch
+# error: patch failed: docs/adr/README.md:388
+docs/blueprint/lanes/wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch
+# error: patch failed: scripts/secrets-reviewed.txt:6
+docs/blueprint/lanes/wave1204-secrets-reviewed-15d1c4d-protected.patch
+# error: patch failed: backend/crates/apps/qip-api/tests/ledger_obligations.rs:620
+docs/blueprint/lanes/wave1226-R12-CAPITAL-1098-central-treasury-read-apps.patch
+
+# === already in the tree ===
+# Landed patches kept in docs/blueprint/lanes as history; no apply step.
+docs/blueprint/lanes/cicd-9106-protected.patch
+docs/blueprint/lanes/l5b-peer-mesh-root.patch
+docs/blueprint/lanes/l6-arch-9071-protected.patch
+docs/blueprint/lanes/l6-cicd-10203-sha-pins.patch
+docs/blueprint/lanes/l6-res-8026-observability-rule.patch
+docs/blueprint/lanes/l6-sec-10157-protected.patch
+docs/blueprint/lanes/l9-CICD-9083.patch
+docs/blueprint/lanes/l9-P1.patch
+docs/blueprint/lanes/l9-P2.patch
+docs/blueprint/lanes/l9-P3.patch
+docs/blueprint/lanes/l9-P4.patch
+docs/blueprint/lanes/l9-P5.patch
+docs/blueprint/lanes/l9-P6.patch
+docs/blueprint/lanes/l9-P7.patch
+docs/blueprint/lanes/secrets-scan-protected.patch
+docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch
+docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch
+docs/blueprint/lanes/wave1204-B135-R12-GOV-6126-deepbrain-ageing-tick-apps.patch
+docs/blueprint/lanes/wave1204-B21-R12-GOV-6127-proposed.patch
+docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10114-edge-node.patch
+docs/blueprint/lanes/wave1204-B28-R12-LEDGER-10185-edge-node.patch
+
+# === superseded ===
+# Kept as a record; not applied.
+# superseded history (release step workflow list)
+docs/blueprint/lanes/L02-owner-patch-2026-10-19.patch
+# superseded history
+docs/blueprint/lanes/L23-patch-CICD-9072.patch
+# superseded history (release step workflow list)
+docs/blueprint/lanes/l1-commerce-breadth-plan-dev.patch
+# superseded history
+docs/blueprint/lanes/l1-d1-01-R12-CAPITAL-1098-architecture.patch
+# superseded (decision 33.364)
+docs/blueprint/lanes/l1-ledger-5014-chain-opened-wip.patch
+# superseded history
+docs/blueprint/lanes/l6-c1-01-coverage-7170-wip.patch
+# superseded history (release step workflow list)
+docs/blueprint/lanes/l6-cicd-7116-7119-protected.patch
+# superseded history (release step workflow list)
+docs/blueprint/lanes/l6-cicd-9066-protected.patch
+# superseded history (release step workflow list)
+docs/blueprint/lanes/l6-gcp-9120-protected.patch
+# superseded by wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch (release step, lane B130)
+docs/blueprint/lanes/l6-ncc-hubs-parked.patch
+# obsolete; hunks already in dev tfvars (release step)
+docs/blueprint/lanes/l6-node-prereqs-protected.patch
+# superseded history
+docs/blueprint/lanes/l6-res-7106-decision25-wip.patch
+# superseded history (release step workflow list)
+docs/blueprint/lanes/l6-res-9177-secondary-registry.patch
+# not applied; two files already in tree (release step workflow list)
+docs/blueprint/lanes/l9-CICD-10117.patch
+# superseded history (release step workflow list)
+docs/blueprint/lanes/l9-CICD-8032.patch
+# superseded history (release step workflow list)
+docs/blueprint/lanes/l9-CICD-9095.patch
+# superseded history
+docs/blueprint/lanes/sast-unsafe-deserialization-barriers-protected.patch
+# superseded history
+docs/blueprint/lanes/wave1129-batch1-commerce-5090.patch
+# proposed and reverted; not a release patch
+docs/blueprint/lanes/wave1204-B21-R12-GOV-6118-proposed.patch
+# refuted at integration; superseded by R12-MESH-1073 fronting resources
+docs/blueprint/lanes/wave1204-B21-R12-MESH-10112-proposed.patch
+# history; outbox already in tree (release step)
+docs/blueprint/lanes/wave1204-B23-R12-LEDGER-10185-ledgerd-custody-halt-outbox.patch
+# superseded history
+docs/blueprint/lanes/wave1204-B23-R12-RISK-9049-adr-0134-slice-note.patch
+# superseded (decision 33.526); already in tree
+docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-check-held-crate.patch

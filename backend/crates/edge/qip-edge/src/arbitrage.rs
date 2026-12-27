@@ -75,7 +75,7 @@
 //! `Cell::place_cycle`. Only the whitelist graph's scan feeds the send path.
 
 use crate::envelope::VerifiedEnvelope;
-use qip_arbitrage::graph::EdgeKind;
+use qip_arbitrage::graph::{EdgeCosts, EdgeKind};
 use qip_arbitrage::{
     ArbitrageGraph, LiquiditySource, MIN_CYCLE_EDGES, OpportunityScanner, ScanReport, SizePolicy,
 };
@@ -108,6 +108,12 @@ pub struct ArbitrageDesk {
     /// affected-edge filter of blueprint §30.1: a book whose pair has not
     /// moved has not moved, so its edge keeps the rate it holds.
     last_seen: Vec<Option<(Timestamp, u32)>>,
+    /// Each edge's stated costs as the whitelist gave them, before a measured
+    /// funding rate raised the borrow line (R12-MESH-5055, ADR 0681). Kept
+    /// separately so a lower or absent later measurement returns the edge to
+    /// the operator's stated floor rather than ratcheting a past measurement
+    /// upward forever.
+    stated_costs: Vec<EdgeCosts>,
     /// The graph over the operator's market reference, when the payload
     /// carried one (ADR 0502). Searched for reporting only.
     discovery: Option<Discovery>,
@@ -119,6 +125,8 @@ pub struct ArbitrageDesk {
 struct Discovery {
     graph: ArbitrageGraph,
     last_seen: Vec<Option<(Timestamp, u32)>>,
+    /// The discovery graph's costs before measured borrow was laid over them.
+    stated_costs: Vec<EdgeCosts>,
 }
 
 /// A cycle the desk found over the operator's market reference that uses
@@ -228,6 +236,42 @@ impl EdgeRefresh {
     }
 }
 
+/// The new costs each edge needs after a measured funding update, computed
+/// before any edge is changed so an invalid rate leaves the graph whole
+/// (R12-MESH-5055, decision 33.179). A conversion's legs are both its `from`
+/// and `to` holdings, charged the highest measured rate among them.
+fn measured_borrow_updates(
+    graph: &ArbitrageGraph,
+    stated_costs: &[EdgeCosts],
+    funding: &crate::funding::FundingState,
+) -> Result<Vec<(usize, EdgeCosts)>> {
+    let mut updates = Vec::new();
+    for index in 0..graph.edge_count() {
+        let Some(edge) = graph.edge(index) else {
+            continue;
+        };
+        let base = stated_costs
+            .get(index)
+            .cloned()
+            .unwrap_or_else(|| edge.costs.clone());
+        let mut costs = base;
+        for instrument in [edge.from.object.as_str(), edge.to.object.as_str()] {
+            costs = crate::funding::with_measured_borrow(costs, funding, instrument)?;
+        }
+        if costs != edge.costs {
+            updates.push((index, costs));
+        }
+    }
+    Ok(updates)
+}
+
+fn apply_cost_updates(graph: &mut ArbitrageGraph, updates: Vec<(usize, EdgeCosts)>) -> Result<()> {
+    for (index, costs) in updates {
+        graph.set_costs(index, costs)?;
+    }
+    Ok(())
+}
+
 impl ArbitrageDesk {
     /// Assemble a desk, refusing what could not run.
     ///
@@ -311,6 +355,11 @@ impl ArbitrageDesk {
             )));
         }
         let edge_count = graph.edge_count();
+        let stated_costs = graph
+            .edges()
+            .iter()
+            .map(|edge| edge.costs.clone())
+            .collect();
         Ok(Self {
             strategy,
             scanner,
@@ -321,6 +370,7 @@ impl ArbitrageDesk {
             max_cycles_per_pass,
             leg_validity,
             last_seen: vec![None; edge_count],
+            stated_costs,
             discovery: None,
         })
     }
@@ -354,9 +404,15 @@ impl ArbitrageDesk {
             )));
         }
         let edges = graph.edge_count();
+        let stated_costs = graph
+            .edges()
+            .iter()
+            .map(|edge| edge.costs.clone())
+            .collect();
         self.discovery = Some(Discovery {
             graph,
             last_seen: vec![None; edges],
+            stated_costs,
         });
         Ok(self)
     }
@@ -489,6 +545,47 @@ impl ArbitrageDesk {
     /// and [`Self::new`] refused any synthetic.
     pub fn refresh(&mut self, source: &dyn LiquiditySource) -> Result<EdgeRefresh> {
         requote(&mut self.graph, &mut self.last_seen, source)
+    }
+
+    /// Lay the cell's measured funding rates over the stated borrow of every
+    /// conversion (R12-MESH-5055, ADR 0681).
+    ///
+    /// Each conversion is charged the highest measured rate among its two
+    /// legs' instruments, over the stated figure; a lower, negative or absent
+    /// measurement leaves the stated floor in place. The operator's stated
+    /// costs are kept apart from the graph's current costs, so a measurement
+    /// that later falls returns the edge to its stated floor instead of
+    /// ratcheting a past high rate forever. A measured rate at or above 1 is
+    /// refused rather than charged; [`Cell::scan_cycles`] turns that refusal
+    /// into a named gate and scans nothing that pass.
+    ///
+    /// Called from the cell's desk refresh on every pass (R12-MESH-5055).
+    ///
+    /// [`Cell::scan_cycles`]: crate::cell::Cell
+    pub fn refresh_measured_borrow(
+        &mut self,
+        funding: &crate::funding::FundingState,
+    ) -> Result<()> {
+        let Self {
+            graph,
+            stated_costs,
+            discovery,
+            ..
+        } = self;
+        let graph_updates = measured_borrow_updates(graph, stated_costs, funding)?;
+        let discovery_updates = match discovery.as_ref() {
+            Some(discovery) => Some(measured_borrow_updates(
+                &discovery.graph,
+                &discovery.stated_costs,
+                funding,
+            )?),
+            None => None,
+        };
+        apply_cost_updates(graph, graph_updates)?;
+        if let (Some(discovery), Some(updates)) = (discovery.as_mut(), discovery_updates) {
+            apply_cost_updates(&mut discovery.graph, updates)?;
+        }
+        Ok(())
     }
 
     /// Forget which books the desk has read, so the next [`Self::refresh`]

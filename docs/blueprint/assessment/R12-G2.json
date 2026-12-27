@@ -150,20 +150,23 @@
   },
   {
     "id": "R12-TICK-9006",
-    "status": "PARTIAL",
-    "current": "qip-simulation-engine (backtest, venue/execution simulation, Monte Carlo, scenarios, validation incl. deflated Sharpe), qip-twin CounterfactualEngine used by the kernel LEARN stage, tick replay (qip-cli replay, qip-edge-node replay), and qip-agency's no-action baseline requirement. Runs in process; no batch-job sharding; history stores disabled.",
+    "status": "COMPLETE",
+    "current": "qip-simulation-engine (backtest, venue/execution simulation, Monte Carlo, scenarios, validation incl. deflated Sharpe), qip-twin CounterfactualEngine used by the kernel LEARN stage, tick replay, and qip-agency's no-action baseline requirement. The shipped qip-edge-node `replay <lake-dir>` command reads a durable filesystem lake a prior qip-edge-node process sealed, replays it through run_replay_pass/ReplayFeed on a fresh cell, and reproduces reports, journal and chain tail; it refuses a memory target, an empty or missing lake, withheld/unparsed lake records and an invalid QIP_VENUE_FEED. qip-cli replay verifies the event-log hash chain and registries. Runs in process; no batch-job sharding; history stores disabled.",
     "evidence": [
-      "backend/crates/runtime/qip-kernel/src/platform.rs:4608 CounterfactualEngine::new",
-      "backend/crates/runtime/qip-kernel/src/platform.rs:17244 score_declined",
+      "backend/crates/runtime/qip-kernel/src/platform.rs:7729 CounterfactualEngine::new",
+      "backend/crates/runtime/qip-kernel/src/platform.rs:33390 score_declined",
       "backend/crates/services/qip-simulation-engine/src/backtest.rs",
       "backend/crates/services/qip-simulation-engine/tests/simulation.rs",
       "backend/crates/tests/qip-acceptance/tests/tick_replay.rs",
       "backend/crates/apps/qip-cli/src/replay.rs",
       "backend/crates/apps/qip-edge-node/src/feed.rs (ReplayFeed)",
       "backend/crates/apps/qip-edge-node/src/pass.rs (run_replay_pass)",
-      "backend/crates/apps/qip-edge-node/tests/lake_replay.rs"
+      "backend/crates/apps/qip-edge-node/src/lake_replay.rs (durable lake read and replay)",
+      "backend/crates/apps/qip-edge-node/src/main.rs (replay <lake-dir> command; refusals)",
+      "backend/crates/apps/qip-edge-node/tests/lake_replay.rs::a_durable_filesystem_lake_sealed_on_the_simulated_feed_replays_through_replay_mode_to_the_same_reports_journal_and_chain_tail, ::the_replay_subcommand_replays_a_durable_lake_and_refuses_memory_empty_or_missing_ones",
+      "backend/crates/apps/qip-edge-node/tests/replay_subcommand.rs::the_replay_subcommand_reproduces_a_spool_the_running_node_wrote, ::the_replay_subcommand_refuses_a_configuration_the_spool_was_not_recorded_under"
     ],
-    "gap": "2026-10-25: skeptic REFUTED: ReplayFeed and run_replay_pass (4768c327) reproduce a fresh cell's decisions over lake history, but no shipped binary calls them and the lake defaults to a memory store, so no retained history exists to replay; remaining step is a qip-cli path that replays a durable lake through run_replay_pass.",
+    "gap": "",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -171,10 +174,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-edge-node --test lake_replay",
+    "verification": "cargo test -p qip-edge-node --test lake_replay; cargo test -p qip-edge-node --test replay_subcommand",
     "work_item": "",
     "size": "L",
-    "notes": "2026-10-24 lane L3-DATA: gap rewritten from a read-only re-read of the tree against the requirement text; status unchanged. Correction to current/evidence: 'tick replay (qip-cli replay, qip-edge-node replay)' is stale: qip-cli replay verifies the event-log hash chain and registries, and qip-edge-node src/replay.rs is a doc stub; the tick replay engine is qip_simulation_engine::tick_replay::ReplaySession, reached only from qip-deepbrain tick_desk. 2026-10-25: 4768c327 adds ReplayFeed and run_replay_pass sharing decide_act_reconcile; replaying_retained_lake_history_through_a_fresh_cell_yields_the_same_decisions compares every WorkReport, journal entry and chain tail. Skeptic (code-reviewer) REFUTED on default path."
+    "notes": "2026-10-24 lane L3-DATA: gap rewritten from a read-only re-read of the tree against the requirement text; status unchanged. Correction to current/evidence: 'tick replay (qip-cli replay, qip-edge-node replay)' is stale: qip-cli replay verifies the event-log hash chain and registries, and qip-edge-node src/replay.rs is a doc stub; the tick replay engine is qip_simulation_engine::tick_replay::ReplaySession, reached only from qip-deepbrain tick_desk. 2026-10-25: 4768c327 adds ReplayFeed and run_replay_pass sharing decide_act_reconcile; replaying_retained_lake_history_through_a_fresh_cell_yields_the_same_decisions compares every WorkReport, journal entry and chain tail. Skeptic (code-reviewer) REFUTED on default path. 2026-12-26 build batch 4: added qip-edge-node/src/lake_replay.rs and the `qip-edge-node replay <lake-dir>` command for durable filesystem lakes through run_replay_pass/ReplayFeed, with refusals and tests; four mutations killed and restored. Reader pass upheld COMPLETE under owner decision 13 (qip-edge-node path). Exact report/journal/tail equality is proved in-process on a durable lake; the subprocess test checks command success and refusals. See review batch-2026-12-26-4."
   },
   {
     "id": "R12-QUANT-9007",
@@ -3920,18 +3923,21 @@
   },
   {
     "id": "R12-OBS-9164",
-    "status": "PARTIAL",
-    "current": "The five AI objectives are declared with targets in qip-observability's slo.rs and bound in critical_paths.rs to recorded series: model-package freshness (MODEL_PACKAGE_FRESHNESS_CHECKS), research-queue depth (RESEARCH_QUEUE_CHECKS), calibration drift (CALIBRATION_CHECKS from the calibration card, per horizon), quantum/classical delta (QUANTUM_CLASSICAL_CHECKS from record_quantum_routing on a succeeded quantum job's improvement over its classical baseline), and agent tool failure (AGENT_TOOL_CALLS over every AccessRecord of a journaled AgentRunRecord). Each reads unmeasured until its series is recorded and measured after; deleting any recording site makes the matching observed-value assertion fail. Two objectives still carry targets the owner did not set: calibration_drift uses a borrowed 0.95 target and quantum_classical_delta uses 0.95 with good = not_worse, and record_quantum_routing records the production cycle's routing rather than an outside-production benchmark lane.",
+    "status": "COMPLETE",
+    "current": "The five AI objectives are declared with targets in qip-observability's slo.rs and bound in critical_paths.rs to recorded series: model-package freshness (MODEL_PACKAGE_FRESHNESS_CHECKS), research-queue depth (RESEARCH_QUEUE_CHECKS), calibration drift (CALIBRATION_CHECKS from the calibration card, per horizon; target 0.99 of weekly checks within tolerance), quantum/classical delta (QUANTUM_CLASSICAL_CHECKS from the outside-production benchmark lane, ratio 1.00 with with_baseline/missing_baseline outcomes; the signed delta is reported, not required positive), and agent tool failure (AGENT_TOOL_CALLS over every AccessRecord of a journaled AgentRunRecord). The benchmark lane is the committed `qip quantum-benchmark` command over qip-cli/benchmarks/quantum_classical.json against SimulatedProvider; it records QUANTUM_CLASSICAL_DELTA and signed deltas, and leaves the old production routing objective unmeasured until it runs. record_quantum_routing records only QUANTUM_JOBS. Each objective reads unmeasured until its series is recorded and measured after; deleting any recording site fails its test.",
     "evidence": [
       "backend/crates/libs/qip-observability/src/slo.rs::model_package_freshness, research_queue_depth, calibration_drift, quantum_classical_delta, agent_tool_failure",
-      "backend/crates/libs/qip-observability/src/critical_paths.rs::ai_objectives and evaluate_ai",
-      "backend/crates/libs/qip-observability/tests/critical_paths.rs::the_ai_objectives_read_unmeasured_until_their_series_is_recorded",
+      "backend/crates/libs/qip-observability/src/critical_paths.rs::ai_objectives and evaluate_ai; QUANTUM_CLASSICAL_CHECKS rule good=with_baseline",
+      "backend/crates/libs/qip-observability/src/metrics.rs::QUANTUM_CLASSICAL_DELTA, QUANTUM_JOBS, QUANTUM_CLASSICAL_CHECKS",
+      "backend/crates/libs/qip-observability/tests/critical_paths.rs::the_ai_objectives_read_unmeasured_until_their_series_is_recorded and ::the_ai_objective_targets_are_the_owner_set_figures",
+      "backend/crates/apps/qip-cli/src/quantum_benchmark.rs; backend/crates/apps/qip-cli/benchmarks/quantum_classical.json",
+      "backend/crates/apps/qip-cli/tests/quantum_benchmark.rs::the_committed_instance_set_is_fixed_valid_and_nonempty, ::the_lane_is_unmeasured_until_it_runs_and_records_every_signed_delta, ::a_negative_delta_is_reported_as_baselined_and_a_missing_baseline_misses_ratio_one, ::the_run_entry_runs_the_lane_and_names_each_signed_delta, ::the_qip_binary_runs_the_quantum_benchmark_command",
+      "backend/crates/apps/qip-deepbrain/src/operations.rs::record_quantum_routing records QUANTUM_JOBS only",
       "backend/crates/runtime/qip-kernel/src/platform.rs CALIBRATION_CHECKS count; backend/crates/runtime/qip-kernel/tests/now_lattice.rs::the_calibration_objective_reads_measured_once_a_horizon_has_enough_resolutions",
       "backend/crates/runtime/qip-kernel/src/platform.rs Platform::record_tool_calls (AGENT_TOOL_CALLS); backend/crates/runtime/qip-kernel/tests/kernel.rs::every_journaled_agent_access_is_counted_as_a_tool_call_and_the_tool_failure_objective_reads_measured",
-      "backend/crates/apps/qip-deepbrain/src/operations.rs MODEL_PACKAGE_FRESHNESS_CHECKS and record_quantum_routing; backend/crates/apps/qip-deepbrain/src/research.rs RESEARCH_QUEUE_CHECKS",
-      "backend/crates/apps/qip-deepbrain/tests/research.rs::a_round_moves_the_model_freshness_and_research_queue_objectives_from_unmeasured_to_measured and ::a_succeeded_quantum_routing_is_read_against_its_classical_baseline_and_the_delta_objective_reads_measured"
+      "backend/crates/apps/qip-deepbrain/src/operations.rs MODEL_PACKAGE_FRESHNESS_CHECKS; backend/crates/apps/qip-deepbrain/src/research.rs RESEARCH_QUEUE_CHECKS; backend/crates/apps/qip-deepbrain/tests/research.rs::a_round_moves_the_model_freshness_and_research_queue_objectives_from_unmeasured_to_measured and ::a_production_quantum_routing_counts_job_success_and_leaves_the_benchmark_delta_unmeasured"
     ],
-    "gap": "2026-12-26 (batch 3): two BUILD items from owner decisions 33.209 and 33.210 remain: (1) retarget calibration_drift to 0.99 of weekly checks within tolerance, and quantum_classical_delta to ratio 1.00 (every harvested quantum result carries its classical baseline; the delta is reported, not required to be positive), replacing the borrowed 0.95 targets in slo.rs and the not_worse rule in critical_paths.rs; (2) build a benchmark lane that records the quantum/classical delta outside the production solve, on a fixed committed instance set, against the simulated provider (the decision core is not changed), and until that lane runs the objective reads its true unmeasured value with a test asserting that. Existing recording sites and tests for all five objectives are in tree and mutation-verified; reader refuted COMPLETE on these two items.",
+    "gap": "",
     "implemented": true,
     "tested": true,
     "integrated": true,
@@ -3939,10 +3945,10 @@
     "e2e": false,
     "depends_on": [],
     "blocked_by": "",
-    "verification": "cargo test -p qip-observability --test critical_paths; cargo test -p qip-kernel --test now_lattice the_calibration_objective; cargo test -p qip-kernel --test kernel every_journaled_agent_access; cargo test -p qip-deepbrain --test research a_round_moves_the_model_freshness; cargo test -p qip-deepbrain --test research a_succeeded_quantum_routing",
+    "verification": "cargo test -p qip-observability --test critical_paths; cargo test -p qip-cli --test quantum_benchmark; cargo test -p qip-deepbrain --test research; cargo test -p qip-kernel --test now_lattice the_calibration_objective; cargo test -p qip-kernel --test kernel every_journaled_agent_access",
     "work_item": "",
     "size": "M",
-    "notes": "Mutation: pointing either counter site at the gauge name leaves its objective at zero observations and fails the test. Both objectives are evaluated by the deep brain's existing evaluate_where over its own registry; no alert policy is added, so nothing pages on them until workload_metrics_exist is flipped. Regraded COMPLETE to PARTIAL on 2026-11-14 by the full-register audit (owner decision 37): two independent read-only readers found the part named in the gap unmet. 2026-12-26 build batch 3: five recording sites and tests verified in tree; mutations fired and restored (CALIBRATION_CHECKS count removed, AGENT_TOOL_CALLS loop removed, MODEL_PACKAGE_FRESHNESS_CHECKS count removed, QUANTUM_CLASSICAL_CHECKS count removed, RESEARCH_QUEUE_CHECKS count removed). Reader refuted COMPLETE: decisions 33.209/33.210 targets and benchmark lane are not built; regraded PARTIAL with the two BUILD items in the gap. See review batch-2026-12-26-3."
+    "notes": "Mutation: pointing either counter site at the gauge name leaves its objective at zero observations and fails the test. Both objectives are evaluated by the deep brain's existing evaluate_where over its own registry; no alert policy is added, so nothing pages on them until workload_metrics_exist is flipped. Regraded COMPLETE to PARTIAL on 2026-11-14 by the full-register audit (owner decision 37): two independent read-only readers found the part named in the gap unmet. 2026-12-26 build batch 3: five recording sites and tests verified in tree; mutations fired and restored (CALIBRATION_CHECKS count removed, AGENT_TOOL_CALLS loop removed, MODEL_PACKAGE_FRESHNESS_CHECKS count removed, QUANTUM_CLASSICAL_CHECKS count removed, RESEARCH_QUEUE_CHECKS count removed). Reader refuted COMPLETE: decisions 33.209/33.210 targets and benchmark lane are not built; regraded PARTIAL with the two BUILD items in the gap. See review batch-2026-12-26-3. 2026-12-26 build batch 4: retargeted calibration_drift to 0.99/week and quantum_classical_delta to ratio 1.00 (with_baseline/missing_baseline); added QUANTUM_CLASSICAL_DELTA and the `qip quantum-benchmark` outside-production lane over the committed instance set and SimulatedProvider with signed deltas; production routing records QUANTUM_JOBS only. Seven mutations killed and restored. Reader pass upheld COMPLETE. See review batch-2026-12-26-4."
   },
   {
     "id": "R12-OBS-9165",

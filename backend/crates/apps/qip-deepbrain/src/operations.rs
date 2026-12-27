@@ -831,11 +831,12 @@ pub fn quantum_outcome(
 }
 
 /// Record one cycle's quantum routing on `metrics`, as [`Operations::observe`]
-/// does each iteration: the job's outcome on `QUANTUM_JOBS`, and for a
-/// quantum answer that ran, its reading against the classical baseline
-/// solved beside it on `QUANTUM_CLASSICAL_CHECKS` (R12-OBS-9164, ADR 0006).
-/// A negative improvement means the baseline was the better answer. Returns
-/// the outcome, or `None` for a routing with no resolved job.
+/// does each iteration: the job's outcome on `QUANTUM_JOBS`. The
+/// quantum/classical delta is not recorded here: owner decision 33.210 rules
+/// its source as an outside-production benchmark lane on a fixed committed
+/// instance set against the simulated provider (R12-OBS-9164), so the
+/// delta objective reads its true unmeasured value until that lane runs.
+/// Returns the outcome, or `None` for a routing with no resolved job.
 ///
 /// Its own function so the recording site is reachable by a test: no cycle
 /// on committed configuration harvests a quantum job, because the value of
@@ -846,17 +847,6 @@ pub fn record_quantum_routing(
 ) -> Option<&'static str> {
     let outcome = quantum_outcome(routing)?;
     metrics.count(names::QUANTUM_JOBS, labels([("outcome", outcome)]));
-    if outcome == "succeeded" {
-        let delta = if routing.improvement_over_classical < 0.0 {
-            "worse"
-        } else {
-            "not_worse"
-        };
-        metrics.count(
-            names::QUANTUM_CLASSICAL_CHECKS,
-            labels([("outcome", delta)]),
-        );
-    }
     Some(outcome)
 }
 

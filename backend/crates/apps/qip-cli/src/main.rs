@@ -68,6 +68,17 @@ fn main() {
         "registrations" => registrations_command(&arguments[1..]),
         "replay" => replay_command(&arguments[1..]),
         "simulate" => simulate_command(&arguments[1..]).map(|()| OK),
+        // R12-OBS-9164: the outside-production quantum/classical benchmark
+        // lane on its fixed committed instance set; records the delta and
+        // baseline-ratio series without touching the production solve.
+        "quantum-benchmark" => {
+            qip_cli::quantum_benchmark::run(&arguments[1..]).map(|(lines, code)| {
+                for line in lines {
+                    println!("{line}");
+                }
+                code
+            })
+        }
         "blueprint" => blueprint_command(&arguments[1..]),
         // R12-GCP-9120: infra.yml runs this on the saved plan before `up`.
         // R12-FINOPS-10141: the billing export read that feeds the detector.
@@ -194,6 +205,11 @@ fn print_help() {
     println!("                    against rebuilt books (queue, latency, fees, impact);");
     println!("                    --shard replays only the instruments whose stable hash");
     println!("                    lands in shard k of n, so n jobs together replay the set");
+    println!("  quantum-benchmark");
+    println!("                    run the outside-production quantum/classical benchmark");
+    println!("                    lane on its fixed committed instance set against the");
+    println!("                    simulated provider; records signed deltas and exits 3");
+    println!("                    if the ratio-1.00 baseline objective is not met");
     println!("  blueprint render|check [--root <path>]");
     println!("                    render the blueprint registers from their JSON sources,");
     println!("                    or exit 3 if a committed view is stale");
