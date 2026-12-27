@@ -1339,6 +1339,22 @@ impl EvolutionEngine {
         &self.priors
     }
 
+    /// Posteriors whose key names no subject in this engine's assembled
+    /// universe (R12-TICK-2085). Reported rather than silently dropped: a
+    /// watch-graph key that does not resolve to a subject changes no round and
+    /// an operator should see that it did not.
+    pub fn posteriors_naming_no_subject(&self, posteriors: &BTreeMap<String, f64>) -> Vec<String> {
+        posteriors
+            .keys()
+            .filter(|key| {
+                self.universe
+                    .get(&ObjectId::from_string(key.as_str()))
+                    .is_none()
+            })
+            .cloned()
+            .collect()
+    }
+
     /// Whether a search round is due on `cycle`. The one statement of the
     /// cadence, read by [`Self::maybe_turn`] and by the run loop when it
     /// holds a due round in the research backlog instead (ADR 0214): two

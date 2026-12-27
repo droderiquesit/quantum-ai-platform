@@ -1,8 +1,9 @@
 # R12-FABRIC-1027, R12-FABRIC-8092, decision 33.273: the broker's archive target
 # is rendered into its environment file, with the proxy the broker reaches
-# Cloud Storage through. Planned rather than read. With no archive the file names
-# no archive setting and qip-fabricd refuses to start, which is the restrictive
-# outcome; with one, the landing and the retention-locked bucket are two names.
+# Cloud Storage through. Planned rather than read. With no bucket archive the
+# file names the directory target on the journal disk (R12-FABRIC-7034) so
+# qip-fabricd still has exactly one archive target; with one, the landing and
+# the retention-locked bucket are two names.
 
 mock_provider "google" {}
 
@@ -65,12 +66,17 @@ run "an_archive_is_rendered_as_the_landing_bucket_the_locked_bucket_and_the_prox
   }
 }
 
-run "no_archive_renders_no_archive_setting" {
+run "no_bucket_archive_renders_the_directory_archive_target" {
   command = plan
 
   assert {
-    condition     = !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "QIP_EVENT_FABRIC_ARCHIVE_BUCKET") && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "QIP_EVENT_FABRIC_LOCKED_ARCHIVE_BUCKET")
-    error_message = "a broker with no archive is still told where to archive"
+    condition = alltrue([
+      for line in [
+        "\nQIP_EVENT_FABRIC_DATA_DIR=/var/lib/qip/journal/data\n",
+        "\nQIP_EVENT_FABRIC_ARCHIVE_DIR=/var/lib/qip/journal/archive\n",
+      ] : strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], line)
+    ]) && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "QIP_EVENT_FABRIC_ARCHIVE_BUCKET") && !strcontains(google_compute_instance_template.event_fabric_broker[0].metadata["startup-script"], "QIP_EVENT_FABRIC_LOCKED_ARCHIVE_BUCKET")
+    error_message = "a broker with no bucket archive has no directory archive target or was given two archive targets"
   }
 }
 

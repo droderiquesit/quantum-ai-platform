@@ -150,6 +150,9 @@ pub struct StepOutcome {
     /// (`tick_desk.rs`): the replay of recorded market history and every
     /// label, model, fusion and future grown from it.
     pub tick: Option<crate::tick_desk::TickRound>,
+    /// Posteriors handed to the engine whose key names no subject in its
+    /// universe (R12-TICK-2085), counted and reported on the cycle line.
+    pub tick_posteriors_without_subject: Vec<String>,
     /// What the cognition gate did (ADR 0214): whether the AI platform was
     /// lost, which due rounds it held and queued, and which held cycles it
     /// drained once the platform returned.
@@ -242,6 +245,7 @@ pub fn step(platform: &mut Platform, now: Timestamp, interval: Duration) -> Step
         warehouse: None,
         operations: None,
         tick: None,
+        tick_posteriors_without_subject: Vec::new(),
         cognition: crate::cognition::CognitionRound::default(),
         side_failures: Vec::new(),
     }
@@ -830,7 +834,8 @@ pub fn run_with(
         // between cycles for the same reason the archive writes there: a
         // round's backtests are work the cycle's budget never promised.
         if let Some(engine) = evolution.as_deref_mut() {
-            hand_posteriors(engine, loops.tick.as_deref());
+            outcome.tick_posteriors_without_subject =
+                hand_posteriors(engine, loops.tick.as_deref());
             // Held rounds first, on the cycle they were due, so each runs
             // exactly as it would have.
             for work in &drained {
@@ -1288,10 +1293,14 @@ pub fn hand_outside_priors(
 pub fn hand_posteriors(
     engine: &mut crate::evolution::EvolutionEngine,
     desk: Option<&crate::tick_desk::TickDesk>,
-) {
-    if let Some(desk) = desk {
-        engine.set_priors(desk.posteriors().clone());
-    }
+) -> Vec<String> {
+    let Some(desk) = desk else {
+        return Vec::new();
+    };
+    let posteriors = desk.posteriors().clone();
+    let unmatched = engine.posteriors_naming_no_subject(&posteriors);
+    engine.set_priors(posteriors);
+    unmatched
 }
 
 #[cfg(test)]
@@ -1440,14 +1449,21 @@ mod tests {
             "STALE".to_string(),
             1.0,
         )]));
-        hand_posteriors(&mut engine, None);
+        assert!(hand_posteriors(&mut engine, None).is_empty());
         assert_eq!(engine.priors().len(), 1, "no desk leaves the priors alone");
 
-        hand_posteriors(&mut engine, Some(&desk));
+        assert!(hand_posteriors(&mut engine, Some(&desk)).is_empty());
         assert!(
             engine.priors().is_empty(),
             "the desk's posteriors replaced the stale prior"
         );
+        // A posterior whose key names no subject is counted and reported
+        // rather than silently changing no round (R12-TICK-2085).
+        let unmatched = engine.posteriors_naming_no_subject(&std::collections::BTreeMap::from([(
+            "ghost-subject".to_string(),
+            0.7,
+        )]));
+        assert_eq!(unmatched, vec!["ghost-subject".to_string()]);
     }
 
     fn start() -> Timestamp {

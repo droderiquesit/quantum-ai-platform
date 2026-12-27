@@ -10,8 +10,10 @@
 //! research desk asks of a fused record: did a mismatch surface, was the
 //! answer bitemporally honest, and does a replay reproduce it byte for byte.
 //!
-//! The production caller is `qip-deepbrain`'s `tick_desk`, not
-//! `Platform`'s UNDERSTAND stage; the register row records that.
+//! The production callers are `Platform`'s UNDERSTAND stage, which calls
+//! `understand_fusion` and journals the fused state read-only every cycle,
+//! and `qip-deepbrain`'s `tick_desk` (off unless QIP_DEEPBRAIN_TICK_EVERY is
+//! set, waiting on ADR 0157 licensed data); the register row records both.
 
 #![allow(clippy::panic_in_result_fn)]
 

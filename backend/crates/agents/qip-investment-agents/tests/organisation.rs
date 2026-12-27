@@ -432,6 +432,8 @@ fn desk_with(claims: Vec<qip_world_model::CausalEdge>, holding: bool) -> Arc<Des
             Held::Nothing
         },
         qip_investment_agents::desk::BookPurpose::default(),
+        false,
+        true,
     )
 }
 
@@ -448,6 +450,8 @@ fn desk_with_purpose(
     claims: Vec<qip_world_model::CausalEdge>,
     holding: Held,
     purpose: qip_investment_agents::desk::BookPurpose,
+    suppliers: bool,
+    curve: bool,
 ) -> Arc<Desk> {
     let mut universe = Universe::new();
     universe.insert(equity("ACME", "100")).unwrap();
@@ -519,24 +523,26 @@ fn desk_with_purpose(
         // and volatility the FX analyst reads. Until these existed both
         // analysts returned no-data on every desk in this file, so their
         // observed stamps compiled without ever being dispatched.
-        for (name, description) in [
-            ("front_month_price", "front-month settlement"),
-            ("deferred_month_price", "deferred-month settlement"),
-            ("deferred_tenor_months", "months from front to deferred"),
-        ] {
-            features.define(Feature::new(name, description, "curve-provider"));
-        }
-        // Backwardated: the deferred contract is below the front.
-        for (name, value) in [
-            ("front_month_price", 80.0),
-            ("deferred_month_price", 78.0),
-            ("deferred_tenor_months", 3.0),
-        ] {
-            features.record(
-                name,
-                object("WTI").as_str(),
-                FeatureValue::new(value, curve_valid_at(), curve_known_at()),
-            );
+        if curve {
+            for (name, description) in [
+                ("front_month_price", "front-month settlement"),
+                ("deferred_month_price", "deferred-month settlement"),
+                ("deferred_tenor_months", "months from front to deferred"),
+            ] {
+                features.define(Feature::new(name, description, "curve-provider"));
+            }
+            // Backwardated: the deferred contract is below the front.
+            for (name, value) in [
+                ("front_month_price", 80.0),
+                ("deferred_month_price", 78.0),
+                ("deferred_tenor_months", 3.0),
+            ] {
+                features.record(
+                    name,
+                    object("WTI").as_str(),
+                    FeatureValue::new(value, curve_valid_at(), curve_known_at()),
+                );
+            }
         }
         for (name, description) in [
             ("base_rate", "base leg policy rate"),
@@ -559,6 +565,23 @@ fn desk_with_purpose(
     }
     for claim in claims {
         world.claim_causal(claim).unwrap();
+    }
+    if suppliers {
+        world.graph_mut().assert_fact(
+            qip_world_model::graph::Fact::new(
+                qip_world_model::relationship::Relationship::new(
+                    "SUPPLIER-WTI",
+                    object("WTI").as_str(),
+                    qip_world_model::relationship::RelationshipKind::Supplies,
+                    1.0,
+                    "fixture",
+                ),
+                now(),
+                now(),
+                1.0,
+            )
+            .unwrap(),
+        );
     }
     // One clean claim in the evidence fabric, so the poisoning detector has
     // something to scan and reports a scan rather than an empty fabric.
@@ -2759,7 +2782,13 @@ fn the_portfolio_asset_brain_reports_horizons_hedges_and_driver_allocation() -> 
         purpose
     };
     let finding_for = |purpose: BookPurpose| -> Result<qip_agents::finding::AgentFinding> {
-        let mut org = organisation(desk_with_purpose(Vec::new(), Held::Flagged, purpose))?;
+        let mut org = organisation(desk_with_purpose(
+            Vec::new(),
+            Held::Flagged,
+            purpose,
+            false,
+            true,
+        ))?;
         let report = org.dispatch(&brief(), now(), &lineage());
         Ok(report
             .findings
@@ -2861,6 +2890,8 @@ fn the_portfolio_asset_brain_counts_a_position_being_divested() -> Result<()> {
         Vec::new(),
         Held::Unwinding,
         qip_investment_agents::desk::BookPurpose::default(),
+        false,
+        true,
     );
     let mut org = organisation(desk)?;
     let report = org.dispatch(&brief(), now(), &lineage());
@@ -4134,6 +4165,128 @@ fn the_supply_chain_read_counts_weather_and_ignores_late_and_misdirected_claims(
     assert!(
         (exposure - 0.2).abs() < 1e-9,
         "only the weather claim counts: 0.4 at 0.5 confidence is 0.2, not {exposure}"
+    );
+    Ok(())
+}
+
+/// R12-REASON-3016, owner decision 33.226. A default commodity cycle with no
+/// Logistics or Weather claim and no supplier link names the missing arm
+/// instead of stating an exposure of zero and claiming SupplyChain covered.
+///
+/// Mutation: state `supply_chain_exposure` unconditionally (drop the
+/// `supply_chain_read` guard) and the missing-input and coverage assertions
+/// fail; always cover `Scope::SupplyChain` for the commodities analyst and the
+/// coverage assertion fails.
+#[test]
+fn the_default_commodity_cycle_leaves_supply_chain_uncovered_without_a_claim_or_supplier()
+-> Result<()> {
+    let desk = populated_desk();
+    let brief = AgentBrief::new("is WTI backwardated", now(), Duration::from_days(30))
+        .about_objects(vec![object("WTI")]);
+    let mut org = organisation(desk)?;
+    let report = org.dispatch(&brief, now(), &lineage());
+    let finding = report
+        .findings
+        .iter()
+        .find(|f| f.agent_id == ids::COMMODITIES)
+        .expect("premise: the standard organisation runs the commodities analyst on a commodity");
+    assert_eq!(fact_value(finding, "supply_chain_exposure"), None);
+    assert_eq!(fact_value(finding, "supplier_links"), None);
+    assert!(
+        finding
+            .missing_inputs
+            .iter()
+            .any(|input| input.contains("supply-chain")),
+        "the arm is named as a missing input: {:?}",
+        finding.missing_inputs
+    );
+    assert!(
+        !report.covered_scopes().contains(&Scope::SupplyChain),
+        "nothing stated supply-chain exposure: {:?}",
+        report.covered_scopes()
+    );
+    Ok(())
+}
+
+/// R12-REASON-3016, owner decision 33.226: the actual no-curve path (the
+/// default platform state with no front price, deferred price or tenor) must
+/// still name the uncovered supply-chain arm in missing_inputs and state no
+/// exposure.
+///
+/// Mutation: drop the `with_missing_inputs` line from the no-curve `no_data`
+/// branch and the missing-input assertion fails.
+#[test]
+fn the_no_curve_cycle_names_the_supply_chain_arm_as_missing_and_leaves_it_uncovered() -> Result<()>
+{
+    let desk = desk_with_purpose(
+        Vec::new(),
+        Held::Nothing,
+        qip_investment_agents::desk::BookPurpose::default(),
+        false,
+        false,
+    );
+    let brief = AgentBrief::new("is WTI backwardated", now(), Duration::from_days(30))
+        .about_objects(vec![object("WTI")]);
+    let mut org = organisation(desk)?;
+    let report = org.dispatch(&brief, now(), &lineage());
+    let finding = report
+        .findings
+        .iter()
+        .find(|f| f.agent_id == ids::COMMODITIES)
+        .expect("premise: the standard organisation runs the commodities analyst on a commodity");
+    assert_eq!(fact_value(finding, "supply_chain_exposure"), None);
+    assert_eq!(fact_value(finding, "supplier_links"), None);
+    assert!(
+        finding
+            .missing_inputs
+            .iter()
+            .any(|input| input.contains("supply-chain")),
+        "the no-curve cycle names the uncovered arm: {:?}",
+        finding.missing_inputs
+    );
+    assert!(
+        !report.covered_scopes().contains(&Scope::SupplyChain),
+        "nothing stated supply-chain exposure: {:?}",
+        report.covered_scopes()
+    );
+    Ok(())
+}
+
+/// R12-REASON-3016, owner decision 33.226. A supplier link alone is a read of
+/// the supply chain: the finding states the zero claim exposure beside the
+/// link count and covers the arm. This path was named untested in the gap.
+///
+/// Mutation: count only `!supply_claims.is_empty()` for `supply_chain_read`
+/// and this test finds neither fact and a missing input instead.
+#[test]
+fn a_supplier_link_alone_states_supply_chain_exposure_and_covers_the_arm() -> Result<()> {
+    let desk = desk_with_purpose(
+        Vec::new(),
+        Held::Nothing,
+        qip_investment_agents::desk::BookPurpose::default(),
+        true,
+        true,
+    );
+    let brief = AgentBrief::new("is WTI backwardated", now(), Duration::from_days(30))
+        .about_objects(vec![object("WTI")]);
+    let mut org = organisation(desk)?;
+    let report = org.dispatch(&brief, now(), &lineage());
+    let finding = report
+        .findings
+        .iter()
+        .find(|f| f.agent_id == ids::COMMODITIES)
+        .expect("premise: the standard organisation runs the commodities analyst on a commodity");
+    assert_eq!(fact_value(finding, "supply_chain_exposure"), Some(0.0));
+    assert_eq!(fact_value(finding, "supplier_links"), Some(1.0));
+    assert!(
+        finding.missing_inputs.is_empty(),
+        "a link was read, so nothing is missing: {:?}",
+        finding.missing_inputs
+    );
+    assert!(
+        report.covered_scopes().contains(&Scope::SupplyChain),
+        "the arm is stated: {:?}",
+        report.covered_scopes()
     );
     Ok(())
 }

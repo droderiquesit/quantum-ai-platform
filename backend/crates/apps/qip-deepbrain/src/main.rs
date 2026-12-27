@@ -1289,6 +1289,13 @@ fn run() -> Result<()> {
             if let Some(round) = &outcome.tick {
                 println!("  {}", round.describe());
             }
+            if !outcome.tick_posteriors_without_subject.is_empty() {
+                println!(
+                    "  tick posteriors naming no subject: {} ({})",
+                    outcome.tick_posteriors_without_subject.len(),
+                    outcome.tick_posteriors_without_subject.join(", ")
+                );
+            }
             if let Some(round) = &outcome.research {
                 println!("  {}", round.describe());
                 if let Some(publisher) = ambient_tasks.as_mut() {

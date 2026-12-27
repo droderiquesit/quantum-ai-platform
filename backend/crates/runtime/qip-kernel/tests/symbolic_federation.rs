@@ -652,6 +652,8 @@ fn a_derivation_records_what_the_subject_would_have_done_had_its_abduced_cause_s
         horizon: Duration::from_days(5),
         moves: BTreeMap::from([("kestrel".to_string(), -0.05)]),
         settlement: None,
+        venue: None,
+        position_stage: None,
         subject_class: Some("equity".into()),
         lot_headroom: None,
         cash_headroom: None,
@@ -962,6 +964,15 @@ fn a_journaled_timeline_that_does_not_rebuild_from_its_recorded_instants_is_refu
         derivation.temporal.links
     );
     assert_eq!(
+        derivation
+            .temporal
+            .inputs
+            .as_ref()
+            .and_then(|inputs| inputs.venue.as_deref()),
+        Some("XNYS"),
+        "the platform handed the subject's venue with its settlement convention"
+    );
+    assert_eq!(
         derivation.temporal.anomaly_to_hypothesis,
         qip_reasoning_engine::temporal::Order::Before
     );
@@ -1214,6 +1225,8 @@ fn the_symbolic_stage_types_its_subject_against_the_ontology_and_records_an_unty
             horizon: Duration::from_days(5),
             moves: std::collections::BTreeMap::new(),
             settlement: None,
+            venue: None,
+            position_stage: None,
             subject_class: None,
             lot_headroom: None,
             cash_headroom: None,

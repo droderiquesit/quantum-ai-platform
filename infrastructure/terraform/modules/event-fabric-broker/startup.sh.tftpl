@@ -212,6 +212,11 @@ if ! mountpoint -q "$journal_mount"; then
   mount -o noatime "$journal_device" "$journal_mount"
 fi
 mountpoint -q "$journal_mount" || { echo "refusing to start: $journal_mount is not mounted" >&2; exit 1; }
+# The broker's data directory and its directory archive target are siblings on
+# the journal disk, never nested: qip-fabricd refuses an archive inside its data
+# directory. R12-FABRIC-7034: with no bucket archive the broker still needs a
+# target it can archive sealed segments to before retention deletes them.
+install -d -m 0700 "$journal_mount/data" "$journal_mount/archive"
 
 # Configuration as files, readable by root alone, and an environment file
 # naming them for the unit. Neither carries a credential: the catalogue and
@@ -290,7 +295,7 @@ systemctl enable --now qip-egress.service
 # it, and the Ops Agent scrapes it below. The comment sits above the heredoc,
 # not inside it, so the environment file holds only assignments.
 cat > /etc/qip/fabricd.env <<EOF
-QIP_EVENT_FABRIC_DATA_DIR=$journal_mount
+QIP_EVENT_FABRIC_DATA_DIR=$journal_mount/data
 QIP_EVENT_FABRIC_CATALOGUE=/etc/qip/events.json
 QIP_EVENT_FABRIC_LISTEN=$internal_ip:${broker_port}
 QIP_EVENT_FABRIC_PARTITIONS=${partitions}
@@ -320,8 +325,7 @@ QIP_GCP_METADATA_SERVER=1
 %{ endif ~}
 %{ if archive_bucket != "" ~}
 # Where sealed segments go (R12-FABRIC-1027, decision 33.273): the landing
-# bucket, exactly one archive target. With neither this nor a directory the
-# broker refuses to start, which is the restrictive outcome.
+# bucket, exactly one archive target.
 QIP_EVENT_FABRIC_ARCHIVE_BUCKET=${archive_bucket}
 %{ if archive_prefix != "" ~}
 QIP_EVENT_FABRIC_ARCHIVE_PREFIX=${archive_prefix}
@@ -329,6 +333,12 @@ QIP_EVENT_FABRIC_ARCHIVE_PREFIX=${archive_prefix}
 # The retention-locked copy, written and read back before a segment counts as
 # archived (R12-DATA-8125). Always a different bucket from the landing one.
 QIP_EVENT_FABRIC_LOCKED_ARCHIVE_BUCKET=${archive_locked_bucket}
+%{ else ~}
+# R12-FABRIC-7034, owner ruling 2026-11-29: with no bucket archive configured,
+# the broker's fabricd.env still carries exactly one archive target: the
+# directory sibling of DATA_DIR on the journal disk. Without it qip-fabricd
+# parses no archive target and refuses to start.
+QIP_EVENT_FABRIC_ARCHIVE_DIR=$journal_mount/archive
 %{ endif ~}
 %{ if managed_log_database != "" ~}
 QIP_EVENT_FABRIC_INSTANCE=$instance_name

@@ -549,16 +549,22 @@ pub fn hot_window(class: qip_events::RetentionClass, keep_batches: u64) -> u64 {
     }
 }
 
-/// [`hot_window`] when the operator may have configured no window at all:
-/// a class retained nowhere beyond its ring still keeps exactly one batch,
-/// because that bound is the class's own and needs no operator figure, and
-/// every other class has a batch window only if the operator gave one.
-pub fn policy_window(class: qip_events::RetentionClass, keep_batches: Option<u64>) -> Option<u64> {
-    match keep_batches {
-        Some(keep) => Some(hot_window(class, keep)),
-        None if class.retention() == qip_events::Retention::Never => Some(1),
-        None => None,
+/// [`hot_window`] bounded by the stream's `lag_limit` (R12-FABRIC-7034,
+/// owner ruling 2026-11-29): a checkpointed group never trails past its lag
+/// limit, whether by trim or by producer refusal, so keeping `lag_limit` hot
+/// serves every permitted reader whatever the operator's window says. A class
+/// retained nowhere beyond its ring still keeps exactly one batch, because
+/// that bound is the class's own and is narrower than any lag limit.
+pub fn policy_window(
+    class: qip_events::RetentionClass,
+    keep_batches: Option<u64>,
+    lag_limit: u64,
+) -> u64 {
+    if class.retention() == qip_events::Retention::Never {
+        return 1;
     }
+    let lag_limit = lag_limit.max(1);
+    keep_batches.map_or(lag_limit, |keep| keep.min(lag_limit))
 }
 
 /// The age past which a stream's class lets go of a sealed segment, for the
@@ -2061,12 +2067,14 @@ impl Broker {
     /// hydrate is history lost; and it stops each partition's boundary at the
     /// first segment that is not both archived and indexed, so a segment
     /// archived before the index existed is kept rather than orphaned.
-    /// Each stream's window comes from its retention class
-    /// ([`hot_window`]): a stream whose class retains nothing beyond its
+    /// Each stream's window comes from its retention class and its lag limit
+    /// ([`policy_window`]): a stream whose class retains nothing beyond its
     /// ring keeps only the batch the next produce chains to, and every other
-    /// class keeps `keep_batches`. One global window applied the operator's
-    /// figure to a stream whose policy says its records are gone in seconds,
-    /// so the log held what the policy had already let go.
+    /// class keeps the operator's window bounded by `lag_limit`, so no
+    /// checkpointed group can trail past what its policy allows. One global
+    /// window applied the operator's figure to a stream whose policy says its
+    /// records are gone in seconds, so the log held what the policy had
+    /// already let go.
     pub fn retain_hot(&self, keep_batches: u64) -> Result<u64> {
         if keep_batches == 0 {
             return Err(Error::invalid(
@@ -2078,18 +2086,18 @@ impl Broker {
     }
 
     /// [`Self::retain_hot`] with no operator window: every stream is trimmed
-    /// by what its own retention class says and by nothing else
-    /// (FABRIC-7034).
+    /// by what its own retention class and `lag_limit` say (FABRIC-7034).
     ///
     /// A class retained nowhere beyond its ring keeps the one batch the next
-    /// produce chains to; a class whose retention is a span ([`age_limit`])
-    /// lets go of every leading sealed segment older than that span, once it
-    /// is archived and indexed; and a class bounded by neither (permanent,
-    /// a series, a manifest, a fixed in-memory size) keeps every segment,
-    /// because its policy names no bound this broker could apply without
-    /// inventing one. Retention used to run only when the operator set a
-    /// batch window, and no deployment set one, so a broker's disk held raw
-    /// ticks and ninety-day-old book state for as long as it had room.
+    /// produce chains to; every other class keeps its `lag_limit` batches
+    /// hot, the most a checkpointed group can trail by policy; and a class
+    /// whose retention is a span ([`age_limit`]) also lets go of every leading
+    /// sealed segment older than that span, once it is archived and indexed.
+    /// A group with no checkpoint reads an archive-required class from the
+    /// archive, so its local copy is bounded too. Retention used to run only
+    /// when the operator set a batch window, and no deployment set one, so a
+    /// broker's disk held raw ticks and ninety-day-old book state for as long
+    /// as it had room.
     pub fn retain_by_policy(&self) -> Result<u64> {
         self.retain(None)
     }
@@ -2112,7 +2120,11 @@ impl Broker {
                         name.clone(),
                         d.partition_count,
                         d.policy.archive_required(),
-                        policy_window(d.policy.retention(), window),
+                        Some(policy_window(
+                            d.policy.retention(),
+                            window,
+                            d.policy.lag_limit(),
+                        )),
                         age_limit(d.policy.retention()),
                     )
                 })

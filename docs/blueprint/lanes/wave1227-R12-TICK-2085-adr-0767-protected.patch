@@ -1,0 +1,108 @@
+diff --git a/docs/adr/0767-the-fused-posteriors-asset-consumer-is-the-foundrys-per-subject-search-and-its-risk-consumer-is-reasons-narrowing-seam.md b/docs/adr/0767-the-fused-posteriors-asset-consumer-is-the-foundrys-per-subject-search-and-its-risk-consumer-is-reasons-narrowing-seam.md
+new file mode 100644
+--- /dev/null
++++ b/docs/adr/0767-the-fused-posteriors-asset-consumer-is-the-foundrys-per-subject-search-and-its-risk-consumer-is-reasons-narrowing-seam.md
+@@ -0,0 +1,95 @@
++# ADR 0767: The fused posterior's Asset consumer is the foundry's per-subject search and its Risk consumer is REASON's narrowing seam; Capital and the specialist brains read no posterior
++
++- **Status**: Proposed 2026-12-27, for the owner. Drafted under decision 14
++  of 2026-10-31 and the owner ruling of 2026-11-29 on R12-TICK-2085.
++  Numbered 0767 because 0765 is claimed and 0766 is the real-money option
++  draft. The new file and its `docs/adr/README.md` index row are the
++  protected lane patch
++  `docs/blueprint/lanes/wave1227-R12-TICK-2085-adr-0767-protected.patch`
++  for the owner. This record adds no figure, licence, credential, vendor,
++  service or capital read.
++- **Date**: 2026-12-27
++- **Supersedes**: nothing.
++- **Related**: ADR 0151 (an outside prior may only narrow REASON; decision
++  3), ADR 0468 (the Portfolio/Asset Brain reports mandates, exposures and
++  allocations), decision 7 of 2026-10-25 (nothing new is sized), decision
++  14 of 2026-10-31, the owner ruling of 2026-11-29 on R12-TICK-2085, and
++  requirement R12-TICK-2085.
++
++## Context
++
++`qip_kernel::fusion::fuse` produces a `FusedState` with posteriors over
++subjects from knowledge-graph events and knowable tick traces. The owner
++ruling of 2026-10-31 decision 14 settled which brains consume that fused
++posterior: the Asset, Capital and Risk brains are not new components. The
++Asset brain is the foundry's per-subject search, and a posterior may change
++only how many candidates a round proposes, each one charged to the trial
++ledger. The Risk brain is REASON's `OutsidePrior` seam, which only narrows
++(ADR 0151 decision 3). Capital does not read a fused posterior because
++nothing new is sized under decision 7 of 2026-10-25. That clause and the
++specialist brains' clause stay unmet and are written down as unmet.
++
++The owner ruling of 2026-11-29 asked for this ADR file. It names the
++foundry search as the Asset consumer, notes that ADR 0468's reporting brain
++reads no posterior, keeps Capital and the specialist brains unmet, and adds
++no narrowing Capital read. ADR 0468 is a reporting record: its Portfolio/Asset
++Brain allocates and reports the book, and it reads no fused posterior.
++
++## Decision
++
++1. **Asset consumer.** The fused posterior's Asset consumer is the foundry's
++   per-subject search (`StrategyFoundry::search_with_prior`). A posterior
++   changes only the number of candidates a round proposes
++   (`count * (0.5 + posterior)`); a neutral prior reproduces the plain
++   search, and each proposed candidate is charged to the trial ledger.
++2. **Risk consumer.** The fused posterior's Risk consumer is REASON's
++   `OutsidePrior` seam, which may only narrow (ADR 0151 decision 3). It
++   admits no widening and adds no position size.
++3. **Capital reads none.** Capital does not read a fused posterior, because
++   nothing new is sized under decision 7 of 2026-10-25. The clause stays
++   unmet and no narrowing Capital read is added by this record.
++4. **Specialist brains read none.** No separate Asset, Capital or Risk brain
++   type is created. The specialist brains' clause stays unmet under
++   decision 7 of 2026-10-25.
++5. **ADR 0468's reporting brain reads no posterior.** The Portfolio/Asset
++   Brain's reporting path in ADR 0468 allocates and reports the book from
++   mandates, horizons, exposures, hedges and factor loadings, and reads no
++   fused posterior.
++6. **No new capability.** This record creates no reader, service, figure,
++   credential or capital authority. It records the consumer boundary and
++   leaves R12-TICK-2085 PARTIAL while the tick desk is off by default
++   (`QIP_DEEPBRAIN_TICK_EVERY` unset), production tick history waits on
++   ADR 0157 licensed data, and deployment waits on decision 39.
++
++## Check
++
++The existing tests support the boundary without adding a new reader:
++
++- `qip-kernel`'s foundry test shows a higher prior proposes more candidates
++  and a neutral prior reproduces the plain search; a deletion or neutral
++  mutation fails it.
++- `qip-deepbrain`'s run-loop hand-off test shows non-empty desk priors reach
++  the platform and the desk's posteriors reach the engine's `set_priors`;
++  deleting either hand-off or `set_priors` fails the test.
++- `qip-deepbrain` counts and reports posteriors whose key names no subject
++  in the engine's universe on the cycle line
++  (`StepOutcome::tick_posteriors_without_subject`).
++- The REASON `OutsidePrior` narrowing test rejects a widening prior.
++
++The row stays PARTIAL until the desk is enabled and the remaining unmet
++Capital and specialist clauses have an owner decision; the consumer
++boundary itself is the decision recorded here.
++
++## What it costs
++
++Nothing new in money, service count, storage or dependencies. No new reader
++is added. The cost is one of omission: Capital and the specialist brains do
++not read a fused posterior until a later owner ruling and ADR name a
++consumer and a sizing decision.
++
++## Reopening
++
++A new consumer of the fused posterior reopens only through a later ADR that
++names the consumer, its authority and a measured need. A Capital read reopens
++only if decision 7 of 2026-10-25 changes and the owner accepts an ADR that
++names the read and its bounds; this record adds none.
+diff --git a/docs/adr/README.md b/docs/adr/README.md
+--- a/docs/adr/README.md
++++ b/docs/adr/README.md
+@@ -388,3 +388,4 @@
+ | [0725](0725-an-ambient-brain-covers-a-scope-only-through-a-finding-the-deep-brain-composes-from-its-sweep-the-brain-registry-records-and-does-not-cover-and-the-desks-scopes-keep-their-tests.md) | *Accepted 2026-11-23 by the owner, who merged pull request #288* — An ambient brain covers a scope only through a finding the deep brain composes from its sweep; the brain registry records and does not cover; the desk's scopes keep their tests |
+ | [0747](0747-a-blind-spot-halves-the-graded-weight-the-self-model-states-its-uncertainty-and-the-capability-boundary-is-drawn-per-instrument.md) | *Proposed 2026-11-28, for the owner* — A blind spot halves the graded weight, the self-model states its uncertainty and journals it as a change record, and the capability boundary is drawn per instrument |
+ | [0748](0748-on-memory-storage-the-fast-brains-log-is-bounded-at-a-quarter-of-its-container-and-replays-from-a-checkpoint-not-from-genesis.md) | *Proposed 2026-11-28, for the owner* — On memory storage the fast brain's log is bounded at a quarter of its container (512 MiB of 2 GiB), releases its oldest records as whole ranges, and replays from a checkpoint, not from genesis |
++| [0767](0767-the-fused-posteriors-asset-consumer-is-the-foundrys-per-subject-search-and-its-risk-consumer-is-reasons-narrowing-seam.md) | *Proposed 2026-12-27, for the owner; written under the 2026-11-29 ruling* — The fused posterior's Asset consumer is the foundry's per-subject search (candidate count only, each charged to the trial ledger) and its Risk consumer is REASON's OutsidePrior narrowing seam; Capital and the specialist brains read no posterior, and ADR 0468's reporting brain reads none |

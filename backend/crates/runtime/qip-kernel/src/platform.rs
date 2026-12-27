@@ -22468,27 +22468,54 @@ impl Platform {
                     // not calendar days (REASON-3055): a Thursday T+2 claim
                     // settles on the Monday, and a claim due on the Sunday
                     // is refused as resolving before its trade could
-                    // settle. The calendar is the one the pre-positioning
-                    // planner quotes on, so the two cannot disagree about
-                    // which days settle. Only where no calendar answers is
-                    // the lag the calendar-day count, which is a lower
-                    // bound: it can admit too much, never refuse too much.
-                    crate::asset_class_registry::ClassSettlement::Exchange(convention) => Some((
-                        convention.as_str().to_string(),
-                        self.settlement_book()
-                            .calendar_of(&CapitalRegion::new(HOME_REGION))
-                            .and_then(|calendar| {
-                                calendar
-                                    .after_settlement_days(hypothesis.formed_at, convention.days())
-                                    .ok()
-                            })
-                            .map_or_else(
-                                || Duration::from_days(i64::from(convention.days())),
+                    // settle. Since 2026-11-29 a day counts only when the
+                    // home calendar and the subject venue's assigned
+                    // jurisdiction calendar are both open; an unassigned
+                    // venue falls back to the home calendar, and where no
+                    // calendar answers the lag is the calendar-day count, a
+                    // lower bound that can admit too much, never refuse too
+                    // much. Holiday sets stay empty: no holiday dates are
+                    // invented, and real sets are external data.
+                    crate::asset_class_registry::ClassSettlement::Exchange(convention) => {
+                        let home = self
+                            .settlement_book()
+                            .calendar_of(&CapitalRegion::new(HOME_REGION));
+                        let venue_calendar =
+                            self.instrument_venues
+                                .get(subject.as_str())
+                                .and_then(|venue| {
+                                    let venue_id = VenueId::new(venue);
+                                    let region =
+                                        self.settlement_book().jurisdiction_of(&venue_id)?;
+                                    self.settlement_book().calendar_for(&venue_id, region).ok()
+                                });
+                        let settles = match (home, venue_calendar) {
+                            (Some(home), Some(venue)) => home.after_settlement_days_with(
+                                venue,
+                                hypothesis.formed_at,
+                                convention.days(),
+                            ),
+                            (Some(home), None) => {
+                                home.after_settlement_days(hypothesis.formed_at, convention.days())
+                            }
+                            _ => Err(qip_core::Error::unavailable(
+                                "no settlement calendar is declared for the home jurisdiction",
+                            )),
+                        };
+                        Some((
+                            convention.as_str().to_string(),
+                            settles.map_or_else(
+                                |_| Duration::from_days(i64::from(convention.days())),
                                 |settles| settles.since(hypothesis.formed_at),
                             ),
-                    )),
+                        ))
+                    }
                     crate::asset_class_registry::ClassSettlement::PeriodicStatement => None,
                 }),
+            venue: self.instrument_venues.get(subject.as_str()).cloned(),
+            position_stage: self
+                .position_lifecycle(subject.as_str())
+                .map(|stage| stage.as_str().to_string()),
             subject_class: self
                 .asset_classes
                 .get(subject.as_str())
