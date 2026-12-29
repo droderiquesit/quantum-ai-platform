@@ -4608,12 +4608,13 @@
   {
     "id": "R12-REFLEX-1189",
     "status": "COMPLETE",
-    "current": "qip-edge's closure excludes qip-storage (tested); the edge-node source scan now refuses every Lake reader — read_canonical, materialize, Materialized, read_market_history, list_market_history, pin_market_history, and Lake::verify in any module naming Lake — and only drain.rs and main.rs may name the lake module at all.",
+    "current": "qip-edge's closure excludes qip-storage (tested); the edge-node source scan now refuses every Lake reader — read_canonical, materialize, Materialized, read_market_history, list_market_history, pin_market_history, and Lake::verify in any module naming Lake — and only drain.rs and main.rs may name the lake module at all. The one exception is lake_replay.rs, the `qip-edge-node replay <lake-dir>` subcommand of R12-TICK-9006: it is reached only from the subcommand's dispatch and never by the running node, which a second test holds.",
     "evidence": [
       "backend/crates/edge/qip-edge/Cargo.toml dependencies exclude qip-storage",
       "backend/crates/apps/qip-edge-node/Cargo.toml:24 qip-storage (journal)",
       "backend/crates/tests/qip-acceptance/tests/lane0_tick_lake.rs:42 LAKE_READS",
-      "backend/crates/tests/qip-acceptance/tests/lane0_tick_lake.rs:189 no_edge_node_module_reads_the_tick_lake_and_only_the_drain_and_root_name_it",
+      "backend/crates/tests/qip-acceptance/tests/lane0_tick_lake.rs::no_running_edge_node_module_reads_the_tick_lake_and_only_the_drain_and_root_name_it",
+      "backend/crates/tests/qip-acceptance/tests/lane0_tick_lake.rs::the_lake_replay_is_reached_only_by_its_subcommand_and_never_by_the_running_node",
       "backend/crates/libs/qip-storage/src/lake_history.rs:211,257,268 the three history readers; lake.rs:424 verify"
     ],
     "gap": "",
@@ -4627,7 +4628,7 @@
     "verification": "cd backend && cargo +1.94.1 test -p qip-acceptance --test lane0_tick_lake",
     "work_item": "",
     "size": "S",
-    "notes": "Closed 2026-10-18 (lane L02). Mutations: a drain.rs line naming read_market_history failed the scan ('event_fabric/drain.rs: read_market_history'); a drain.rs call to l.verify(..) failed it ('event_fabric/drain.rs: Lake::verify'); both restored byte-for-byte. verify is judged only in a module that names Lake, so a signature verify elsewhere in the node does not fire."
+    "notes": "Closed 2026-10-18 (lane L02). Mutations: a drain.rs line naming read_market_history failed the scan ('event_fabric/drain.rs: read_market_history'); a drain.rs call to l.verify(..) failed it ('event_fabric/drain.rs: Lake::verify'); both restored byte-for-byte. verify is judged only in a module that names Lake, so a signature verify elsewhere in the node does not fire. 2026-12-29: the scan was renamed and narrowed to the running node when R12-TICK-9006 put the offline lake replay in the node binary."
   },
   {
     "id": "R12-MESH-1190",
