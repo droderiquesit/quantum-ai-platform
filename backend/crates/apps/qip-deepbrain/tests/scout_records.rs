@@ -4,6 +4,9 @@
 //! that do not describe themselves are absent and never registered, and no
 //! other production path queues a manifest without the keep step.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+// A test that returns `Result` so it can use `?` still has to assert, and the
+// abort is the reporting mechanism rather than a defect.
+#![allow(clippy::panic_in_result_fn)]
 
 use qip_core::error::{Error, Result};
 use qip_core::{Decimal, Duration, ObjectId, Timestamp};

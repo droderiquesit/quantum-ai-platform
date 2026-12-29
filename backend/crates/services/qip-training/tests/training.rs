@@ -2193,7 +2193,8 @@ fn the_teacher_error_bar_is_measured_from_the_teacher_on_the_same_holdout() -> R
     );
 
     let policy = FidelityPolicy::default().with_maximum_mean_gap(measured)?;
-    assert_eq!(policy.maximum_mean_gap, measured);
+    // Bit equality on purpose: the policy stores the measured bar, it does not recompute it.
+    assert_eq!(policy.maximum_mean_gap.to_bits(), measured.to_bits());
     let passing = qip_training::distill::FidelityReport {
         probe_samples: 200,
         mean_absolute_gap: measured,

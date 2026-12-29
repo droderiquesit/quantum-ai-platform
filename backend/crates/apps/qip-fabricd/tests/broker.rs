@@ -1693,7 +1693,7 @@ fn archived_segment_manifests_carry_the_entitlement_and_a_replay_index() {
             .send(batch_of(
                 QosClass::P2MarketJournal,
                 &format!("manifest-{index}"),
-                &[payload.clone()],
+                std::slice::from_ref(&payload),
             ))
             .unwrap();
         sent.push(payload);

@@ -6,7 +6,11 @@
 //! the committed local catalogue, in process; no deployed loop starts the
 //! consumer while the tick desk stays off (ADR 0723).
 
-#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+// integration tests may unwrap: a panic is the failure report
+// The gate's weights are the literals 0.0 and 1.0, never computed, so exact
+// equality is the property under test.
+#![allow(clippy::float_cmp)]
 
 use std::path::PathBuf;
 use std::sync::Arc;

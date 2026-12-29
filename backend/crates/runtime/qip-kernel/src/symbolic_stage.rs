@@ -2541,6 +2541,8 @@ mod tests {
     /// for any stage — the refused assertion fails; drop `position_stage`
     /// from `temporal()` — the replay assertion reads `None`.
     #[test]
+    // An assertion is this test's failure report; `?` keeps its fixture readable.
+    #[allow(clippy::panic_in_result_fn)]
     fn a_position_stage_is_posed_through_the_position_lifecycle_and_an_illegal_one_is_refused()
     -> Result<()> {
         let mut held = input();

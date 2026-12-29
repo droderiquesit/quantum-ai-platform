@@ -17125,13 +17125,13 @@ impl Platform {
         } else {
             None
         };
-        if let Some(record) = portfolio_record {
-            if let Err(error) = self.journal_record(record, PORTFOLIO_OUTCOMES_ORIGIN, now) {
-                problems.push(format!(
-                    "the portfolio outcome was not journaled: {}",
-                    error.message()
-                ));
-            }
+        if let Some(record) = portfolio_record
+            && let Err(error) = self.journal_record(record, PORTFOLIO_OUTCOMES_ORIGIN, now)
+        {
+            problems.push(format!(
+                "the portfolio outcome was not journaled: {}",
+                error.message()
+            ));
         }
         self.capture_problems.extend(problems);
     }
@@ -39527,6 +39527,8 @@ mod decide_tests {
     /// (the split assertion fails); remove the `journal_record` call (no
     /// record).
     #[test]
+    // An assertion is this test's failure report; `?` keeps its fixture readable.
+    #[allow(clippy::panic_in_result_fn)]
     fn a_cycle_with_an_open_paper_position_journals_the_portfolio_distribution_and_its_venue_split()
     -> Result<()> {
         use qip_market::bar::{Bar, Interval};

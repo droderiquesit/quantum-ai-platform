@@ -1230,6 +1230,17 @@ impl std::fmt::Debug for LearningDesk {
 /// artifact came back, and those that did not, each with why.
 pub type ArtifactRestore = (Vec<String>, Vec<(String, String)>);
 
+/// What one fit hands back: the model's registration, its distillate or the
+/// reason there is none, the distillate's evaluation, and the model class the
+/// evaluator chose.
+type Fitted = (
+    ModelRegistration,
+    Option<Distillation>,
+    Option<String>,
+    Option<DistillationEvaluation>,
+    ClassChoice,
+);
+
 impl LearningDesk {
     pub fn new(config: LearningConfig, seed: u64) -> Self {
         Self {
@@ -2988,13 +2999,7 @@ impl LearningDesk {
         regime: &str,
         now: Timestamp,
         entitlement: &str,
-    ) -> Result<(
-        ModelRegistration,
-        Option<Distillation>,
-        Option<String>,
-        Option<DistillationEvaluation>,
-        ClassChoice,
-    )> {
+    ) -> Result<Fitted> {
         let targets = next_bar_returns(bars);
         let audited_rows = audit_features_as_of(bars, columns)?;
         let times: Vec<Timestamp> = bars
@@ -3118,7 +3123,7 @@ impl LearningDesk {
         require_calibrated_baseline(&self.registry, &baseline_registration.reference)?;
         // Every card this round registers names the source window and the
         // code its features came from (MODEL-029).
-        let lineage = FeatureLineage::of(bars, now, &entitlement)?.audited(audited_rows);
+        let lineage = FeatureLineage::of(bars, now, entitlement)?.audited(audited_rows);
         let provenance = self.provenance.clone();
         if self
             .registry

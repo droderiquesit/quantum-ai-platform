@@ -1160,6 +1160,8 @@ mod tests {
     /// above its universe minimum lot, or remove one market from the policy:
     /// the matching assertion below fails.
     #[test]
+    // An assertion is this test's failure report; `?` keeps its fixture readable.
+    #[allow(clippy::panic_in_result_fn)]
     fn the_committed_dev_policy_states_the_delegated_costs_on_a_simulated_triangle() -> Result<()> {
         use std::collections::BTreeSet;
         use std::fs;

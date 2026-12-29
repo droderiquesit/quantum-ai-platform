@@ -429,7 +429,7 @@ fn the_catalogue_must_be_mounted_when_the_fabric_url_is_set() {
         "{}",
         error.message()
     );
-    assert_eq!(read_fabric(&|_| None).unwrap().is_none(), true);
+    assert!(read_fabric(&|_| None).unwrap().is_none());
 }
 
 #[test]

@@ -1304,7 +1304,7 @@ fn the_microstructure_models_fitted_through_a_replay_session_pin_their_digest() 
             best_ask: ask.price.to_f64(),
             bid_size: bid.size.to_f64(),
             ask_size: ask.size.to_f64(),
-            unreliable: session.is_unreliable(&tick.message.object_id.as_str().to_string()),
+            unreliable: session.is_unreliable(tick.message.object_id.as_str()),
         });
     }
     assert!(

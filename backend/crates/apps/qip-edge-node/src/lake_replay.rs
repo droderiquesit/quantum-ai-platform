@@ -164,10 +164,11 @@ fn find_lake_root(dir: &Path) -> Option<PathBuf> {
     if dir.join("lake/lake/class=market").is_dir() {
         return Some(dir.join("lake"));
     }
-    if dir.file_name().is_some_and(|name| name == "lake") && dir.join("class=market").is_dir() {
-        if let Some(parent) = dir.parent() {
-            return Some(parent.to_path_buf());
-        }
+    if dir.file_name().is_some_and(|name| name == "lake")
+        && dir.join("class=market").is_dir()
+        && let Some(parent) = dir.parent()
+    {
+        return Some(parent.to_path_buf());
     }
     None
 }

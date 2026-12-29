@@ -1497,7 +1497,8 @@ fn guarded_files_with_patch() -> Vec<(String, String)> {
         std::fs::copy(root.join(file), &to).unwrap_or_else(|error| panic!("copy {file}: {error}"));
     }
     let patch_arg = patch.to_string_lossy().into_owned();
-    let patch_text = std::fs::read_to_string(&patch).expect("read the protected patch");
+    let patch_text = std::fs::read_to_string(&patch)
+        .unwrap_or_else(|error| panic!("read the protected patch: {error}"));
     let landed = qip_acceptance::patch_added_lines_hold(&patch_text, None, |file| {
         std::fs::read_to_string(scratch.join(file)).ok()
     });

@@ -893,7 +893,7 @@ fn a_stale_opportunity_manifest_activates_no_strategy_the_plan_names() -> Result
         "premise: the strategy has one entry rule to name"
     );
     let dir = scratch("manifest-stale");
-    let (path, digest, count) = plan_file(&dir, &[named.clone()]);
+    let (path, digest, count) = plan_file(&dir, std::slice::from_ref(&named));
     let (mut node, _gateway, _feed) = node_with_feed()?;
     let mut installer = StrategyInstaller::new(Some(path), Some(PricingPolicy::Marketable));
     installer.offer(grant(STRATEGY)?)?;

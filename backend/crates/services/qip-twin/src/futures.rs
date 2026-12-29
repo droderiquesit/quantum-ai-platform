@@ -460,7 +460,7 @@ pub fn counterparty_splits(
                     && fill.quantity.is_positive()
             }) {
                 let entry = by_venue.entry(fill.venue.as_str()).or_insert(Decimal::ZERO);
-                *entry = *entry + fill.quantity;
+                *entry += fill.quantity;
             }
             let total = by_venue
                 .values()

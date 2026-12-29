@@ -469,7 +469,7 @@ pub fn teacher_mean_absolute_error(
     teacher: &TrainedTeacher,
     holdout: &TrainingDataset,
 ) -> Result<f64> {
-    if holdout.len() == 0 {
+    if holdout.is_empty() {
         return Err(Error::invalid(
             "a teacher's mean absolute error needs at least one holdout row",
         ));
