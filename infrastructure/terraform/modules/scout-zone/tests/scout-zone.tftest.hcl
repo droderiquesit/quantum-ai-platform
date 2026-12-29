@@ -3,7 +3,8 @@
 # The structural isolation is checked without a real project: one scout VPC,
 # no peering, VPN or custom route resource anywhere in the module, only the
 # proxy subnet attached to Cloud NAT, a manually allocated static egress
-# address, and a logging sink for the fetch audit record.
+# address, egress denied by default and admitted one named source at a time,
+# and a logging sink for the fetch audit record.
 
 mock_provider "google" {}
 
@@ -42,14 +43,85 @@ run "scout_zone_has_one_isolated_network_and_static_egress" {
   }
 
   assert {
-    condition     = google_compute_firewall.crawler_deny_egress.direction == "EGRESS" && google_compute_firewall.crawler_deny_egress.priority == 65534
-    error_message = "The crawler subnet needs a default-deny egress rule."
+    condition     = google_compute_firewall.scout_deny_egress.direction == "EGRESS" && google_compute_firewall.scout_deny_egress.priority == 65534 && google_compute_firewall.scout_deny_egress.target_tags == null
+    error_message = "The scout network needs a default-deny egress rule over every instance in it."
   }
 
   assert {
-    condition     = google_logging_project_sink.fetch_audit.unique_writer_identity == true
-    error_message = "The fetch audit sink must use its own writer identity."
+    condition     = length(google_compute_firewall.policy_proxy_egress) == 0
+    error_message = "A zone given no source has a rule that lets the proxy out."
   }
+
+  assert {
+    condition     = google_logging_project_bucket_config.fetch_audit.retention_days == 30 && google_logging_project_bucket_config.fetch_audit.location == "us-east4"
+    error_message = "The fetch audit record needs a stated retention in the zone's own region."
+  }
+}
+
+run "a_named_source_is_the_only_thing_the_proxy_may_reach" {
+  command = plan
+
+  variables {
+    source_egress = {
+      "sec-edgar" = { cidr = "192.0.2.0/24", port = 443, note = "A documentation range standing for a published one." }
+    }
+  }
+
+  assert {
+    condition     = length(google_compute_firewall.policy_proxy_egress) == 1
+    error_message = "One source did not make one rule."
+  }
+
+  assert {
+    condition     = google_compute_firewall.policy_proxy_egress["sec-edgar"].destination_ranges == toset(["192.0.2.0/24"]) && google_compute_firewall.policy_proxy_egress["sec-edgar"].direction == "EGRESS" && google_compute_firewall.policy_proxy_egress["sec-edgar"].priority < google_compute_firewall.scout_deny_egress.priority
+    error_message = "The rule for a named source does not admit exactly that source above the deny."
+  }
+}
+
+run "the_whole_internet_is_not_a_source" {
+  command = plan
+
+  variables {
+    source_egress = {
+      "everything" = { cidr = "0.0.0.0/0", port = 443, note = "Every destination there is." }
+    }
+  }
+
+  expect_failures = [var.source_egress]
+}
+
+run "a_range_broader_than_a_24_is_not_a_source" {
+  command = plan
+
+  variables {
+    source_egress = {
+      "too-wide" = { cidr = "192.0.0.0/16", port = 443, note = "Chosen for convenience." }
+    }
+  }
+
+  expect_failures = [var.source_egress]
+}
+
+run "a_source_nobody_can_trace_is_refused" {
+  command = plan
+
+  variables {
+    source_egress = {
+      "untraced" = { cidr = "192.0.2.0/24", port = 443, note = " " }
+    }
+  }
+
+  expect_failures = [var.source_egress]
+}
+
+run "an_unbounded_audit_retention_is_refused" {
+  command = plan
+
+  variables {
+    fetch_audit_retention_days = 0
+  }
+
+  expect_failures = [var.fetch_audit_retention_days]
 }
 
 run "scout_zone_has_no_route_to_the_rest_of_the_platform" {

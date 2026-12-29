@@ -18,19 +18,9 @@ output "static_egress_ip" {
   description = "The reserved static egress address every fetch presents."
 }
 
-output "crawler_service_account" {
-  value       = google_service_account.crawler.email
-  description = "The static crawler fleet identity."
-}
-
-output "egress_proxy_service_account" {
-  value       = google_service_account.egress_proxy.email
-  description = "The policy proxy identity."
-}
-
 output "fetch_audit_bucket" {
-  value       = google_storage_bucket.fetch_audit.name
-  description = "The bucket receiving the fetch flow audit record."
+  value       = google_logging_project_bucket_config.fetch_audit.id
+  description = "The Cloud Logging bucket receiving the fetch flow audit record."
 }
 
 output "fetch_audit_sink" {

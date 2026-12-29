@@ -16252,16 +16252,20 @@ fn a_blanked_contract_field_is_found_by_the_scan() {
 /// workloads declared by modules, and every managed store `modules/data` can
 /// create. Same entry shape and same four fields as `cloud_run_catalogue`.
 const OUTSIDE_CATALOGUE_START: &str = "outside_catalogue_service_contracts = {";
+/// The file that map is in. Beside the catalogue and not inside it: a text that
+/// describes the execution node cannot sit in the file `workload_identity.rs`
+/// refuses the node's name to.
+const SERVICE_CONTRACTS: &str = "infrastructure/terraform/service-contracts.tf";
 
-/// Every service in `catalogue.tf`'s outside-catalogue contract map, as
+/// Every service in the outside-catalogue contract map, as
 /// `(name, body)`, comments stripped. The parser is the same brittle shape as
 /// `catalogue_workloads` on purpose: a reformatted map returns nothing and the
 /// assertion below names the services it failed to find.
 fn outside_catalogue_services() -> Vec<(String, String)> {
-    let text = without_comments(&read(CATALOGUE));
+    let text = without_comments(&read(SERVICE_CONTRACTS));
     let start = text
         .find(OUTSIDE_CATALOGUE_START)
-        .expect("catalogue.tf declares local.outside_catalogue_service_contracts");
+        .expect("service-contracts.tf declares local.outside_catalogue_service_contracts");
     let mut entries: Vec<(String, String)> = Vec::new();
     let mut current: Option<(String, Vec<&str>)> = None;
     for line in text[start..].lines().skip(1) {

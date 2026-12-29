@@ -83,4 +83,18 @@ fn adding_a_peering_vpn_route_or_weakened_nat_to_the_scout_zone_is_refused() {
         !scout_zone_violations(&crawler_nat).is_empty(),
         "attaching the crawler subnet directly to NAT was accepted"
     );
+    // The deny once named the crawler's tag alone, which left the proxy under
+    // Google's implied allow: an allow-list for it would have bounded nothing.
+    let tagged_deny = sources.replace(
+        "  destination_ranges = [\"0.0.0.0/0\"]\n",
+        "  destination_ranges = [\"0.0.0.0/0\"]\n  target_tags        = [\"crawler\"]\n",
+    );
+    assert_ne!(
+        tagged_deny, sources,
+        "the default-deny egress line must exist to mutate"
+    );
+    assert!(
+        !scout_zone_violations(&tagged_deny).is_empty(),
+        "a default-deny egress rule that covers one tag only was accepted"
+    );
 }

@@ -231,7 +231,7 @@ run "a_node_with_no_venue_tape_or_register_content_writes_no_file" {
   }
 
   assert {
-    condition = !strcontains(google_compute_instance_template.node.metadata["startup-script"], "base64 -d >'/etc/qip/venue-tape.jsonl'") && !strcontains(google_compute_instance_template.node.metadata["startup-script"], "base64 -d >'/etc/qip/listing-register.json'")
+    condition     = !strcontains(google_compute_instance_template.node.metadata["startup-script"], "base64 -d >'/etc/qip/venue-tape.jsonl'") && !strcontains(google_compute_instance_template.node.metadata["startup-script"], "base64 -d >'/etc/qip/listing-register.json'")
     error_message = "A node with no venue tape or listing register content wrote a file."
   }
 }
