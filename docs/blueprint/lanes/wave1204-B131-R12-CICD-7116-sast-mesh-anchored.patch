@@ -177,11 +177,33 @@ index 0000000..0000000 100644
              class: ArtefactClass::ModelPack,
              key_version: KEY_VERSION.to_string(),
              public_key: signer.public_key_hex(),
+diff --git a/backend/crates/apps/qip-deepbrain/tests/reflex_consumer.rs b/backend/crates/apps/qip-deepbrain/tests/reflex_consumer.rs
+index 5026f26..16c1c0a 100644
+--- a/backend/crates/apps/qip-deepbrain/tests/reflex_consumer.rs
++++ b/backend/crates/apps/qip-deepbrain/tests/reflex_consumer.rs
+@@ -11,7 +11,7 @@ use qip_contracts::reflex_package::{
+     Condition, PublishedReflexPackage, ReflexPackage, ReflexPackageDraft, ReflexPackageFields,
+     ReflexRule,
+ };
+-use qip_contracts::trust::{ArtefactClass, Publication, TrustBundle, TrustedKey, sign_artefact};
++use qip_contracts::trust::{ArtefactClass, BundleKey, Publication, TrustBundle, sign_artefact};
+ use qip_core::Timestamp;
+ use qip_deepbrain::reflex_consumer::{
+     PACKAGES_DIR_VARIABLE, TRUST_BUNDLE_VARIABLE, verify_from_lookup,
+@@ -74,7 +74,7 @@ fn new_signer() -> LocalSigner {
+ 
+ fn bundle(signer: &LocalSigner) -> TrustBundle {
+     TrustBundle::new(
+-        vec![TrustedKey {
++        vec![BundleKey {
+             class: ArtefactClass::ModelPack,
+             key_version: KEY_VERSION.to_string(),
+             public_key: signer.public_key_hex(),
 diff --git a/backend/crates/apps/qip-deepbrain/tests/research_market.rs b/backend/crates/apps/qip-deepbrain/tests/research_market.rs
-index 46f8af4..d7d4614 100644
+index 2486582..847b2f2 100644
 --- a/backend/crates/apps/qip-deepbrain/tests/research_market.rs
 +++ b/backend/crates/apps/qip-deepbrain/tests/research_market.rs
-@@ -16,7 +16,7 @@ use qip_contracts::reflex_package::{
+@@ -17,7 +17,7 @@ use qip_contracts::reflex_package::{
      MAX_ADJUSTMENT_BPS, PackageSigner, PackageVerifier, PublishedReflexPackage, ReflexInput,
      ReflexPackageDraft, SignedReflexPackage,
  };
@@ -189,8 +211,8 @@ index 46f8af4..d7d4614 100644
 +use qip_contracts::trust::{ArtefactClass, BundleKey, Publication, TrustBundle, sign_artefact};
  use qip_core::error::{Error, Result};
  use qip_core::{Context, Decimal, Duration, Timestamp};
- use qip_deepbrain::research::{
-@@ -269,7 +269,7 @@ fn without_a_signer_a_compiled_package_is_held_and_nothing_is_published() {
+ use qip_deepbrain::ambient_journal::{AmbientJournal, AmbientRecord, JournalDestination, records};
+@@ -272,7 +272,7 @@ fn without_a_signer_a_compiled_package_is_held_and_nothing_is_published() {
      let key = LocalSigner::generate(ArtefactClass::ModelPack, "model-pack/1").unwrap();
      let bundle = BundleVerifier::new(
          TrustBundle::new(
@@ -199,7 +221,7 @@ index 46f8af4..d7d4614 100644
                  class: ArtefactClass::ModelPack,
                  key_version: "model-pack/1".to_string(),
                  public_key: key.public_key_hex(),
-@@ -324,7 +324,7 @@ fn a_draft_the_deep_brain_writes_loads_only_once_the_two_person_model_pack_publi
+@@ -327,7 +327,7 @@ fn a_draft_the_deep_brain_writes_loads_only_once_the_two_person_model_pack_publi
      let signer = LocalSigner::generate(ArtefactClass::ModelPack, KEY_VERSION).unwrap();
      let trusted = BundleVerifier::new(
          TrustBundle::new(

@@ -33,13 +33,13 @@ index 7bdeeb819..09708969e 100644
      println!("  survival:         {survival_banner}");
      // Where a promoted model's artifact goes (ADR 0083 §5): the registry is
 diff --git a/backend/crates/apps/qip-fastbrain/src/main.rs b/backend/crates/apps/qip-fastbrain/src/main.rs
-index 873681227..7bc337dff 100644
+index f972d9b5f..8ca607bbf 100644
 --- a/backend/crates/apps/qip-fastbrain/src/main.rs
 +++ b/backend/crates/apps/qip-fastbrain/src/main.rs
-@@ -245,6 +245,12 @@ fn run() -> Result<()> {
-     )?;
-     // The deep brain serves the strategic rows (ADR 0714 d3, R12-WORLD-9025).
-     qip_fastbrain::node::assemble_lattice(&mut platform);
+@@ -247,6 +247,12 @@ fn run() -> Result<()> {
+     // The call consumes the platform and returns it inside the proof token;
+     // without the binding there is no platform for the rest of this function.
+     let mut platform = qip_fastbrain::node::assemble_lattice(platform);
 +    // R12-RISK-4116 (decision 33.361): the generated joint tail world raises
 +    // the survival reserve and steers hedge selection here, as it does in
 +    // every deployed root. Off, it was advisory only and the reserve was held

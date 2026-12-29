@@ -3430,3 +3430,38 @@ brain; a person commits the first exported draft at
 with `kind=reflex-package`; run `PACKAGES_DIR=... TRUST_BUNDLE=...
 scripts/post-deploy/reflex-packages.sh` after the deploy. Add the two
 `READ_BUT_NOT_SET` entries for qip-deepbrain in the same change.
+
+## The release order repaired after the v13 batches (2026-12-29)
+
+The v13 batches edited files that later patches in
+`docs/blueprint/release-patch-order.txt` anchor on, and the order stopped
+applying part-way. A release step that halts between two patches leaves a tree
+nobody reviewed, so the order was replayed end to end and each stale patch
+re-cut at its own position.
+
+- `wave1204-B131-R12-CICD-7116-sast-mesh-anchored.patch`: the deep brain's
+  `research_market.rs` had gained imports beside the renamed line. The patch
+  also renames the type in `reflex_consumer.rs`, a test file added after the
+  patch was cut; without that the released tree still names a type that no
+  longer exists.
+- `wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch`: the fast
+  brain's root now builds its platform through `assemble_lattice`, which takes
+  the platform and returns it, so the reserve is applied after that binding.
+- `wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch`: the test's
+  `Fabric` holds more fields; the spool directory is added after them.
+- `wave1204-B80-R12-SEC-10157-drill-held-crate.patch` and
+  `wave1204-B135-R12-LEDGER-5018-receipt-check.patch`: the reviewed non-Rust
+  list grew by `scripts/post-deploy/clock-bound.py`, so the counts these two
+  carry moved by one. Nothing else in them changed.
+- `wave1227-R12-TICK-2085-adr-0767-protected.patch` was in the directory and
+  in no section of the order. It is listed now, and its index row goes between
+  0766 and 0768 instead of at the end of the table, where
+  `wave1204-B21-R12-ASSET-1160-protected.patch` appends its own.
+
+Four patches that waited on a re-cut apply at their places again and moved into
+the release order: the joint-tail reserve after the operator-presence wiring,
+`ledger-lineage` before the ledger export, the journal-export walk after it,
+and the paper-borrow roots patch after the `api_boundary` reviews. Apart from
+the two moved counts and the two renames in `reflex_consumer.rs`, every re-cut
+adds and removes the lines the original did. The replay applies 148 of 148, and
+none of the 20 patches still waiting applies.

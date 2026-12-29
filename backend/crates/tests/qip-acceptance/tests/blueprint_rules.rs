@@ -127,7 +127,7 @@ fn every_source_file_in_the_backend_workspace_is_written_in_rust() {
 /// Sorted, repository-relative, and exactly what the walk reports, so that a
 /// diff to this array is a diff a reviewer can read against the failure
 /// message.
-const ACCEPTED_NON_RUST_TOOLING: [&str; 58] = [
+const ACCEPTED_NON_RUST_TOOLING: [&str; 59] = [
     ".claude/hooks/format-rust-after-edit.py",
     ".claude/hooks/guard-dangerous-command.py",
     // Tests the guard above, the hook the harness runs before every Bash
@@ -216,6 +216,16 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 58] = [
     "scripts/game-day/ambient-storm.mjs",
     "scripts/game-day/ambient-storm.spec.mjs",
     "scripts/post-deploy/verify-node-disk.spec.mjs",
+    // The peer mesh clock bound (R12-MESH-1166, owner decisions 33.336 and
+    // 33.353): an operator runs it once, beside the `gcloud` probes that
+    // recorded its samples, to turn a day of clock offsets into one number for
+    // a protected tfvars patch. Rust could do the arithmetic; it is Python
+    // because that operator holds `gcloud`, which needs Python, and not a Rust
+    // toolchain, and because the number is judged again where it is used:
+    // `qip-edge-node` refuses a bound outside 1..=1000 ms, and
+    // `mesh_1166_venue_and_clock.rs` re-runs this file over the committed
+    // samples and holds the patch to what it prints. Not on a workflow path.
+    "scripts/post-deploy/clock-bound.py",
     // The guard-suite refusal self-check (R12-ARCH-9071): it calls
     // `agent-guard.mjs`'s own `judgeChange`, so it must be the same language
     // as the judge it asks. `agent-boundary.yml` runs it (the protected

@@ -139,28 +139,28 @@ index a567ac11..77f20afa 100644
      };
      match outcome {
 diff --git a/backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs b/backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs
-index ec6e5aaf..fd3e38f3 100644
+index c0dc04c62..9199e45f7 100644
 --- a/backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/vertical_slice_cell_ledger.rs
-@@ -240,6 +240,8 @@ struct Fabric {
-     mirror: Recording,
-     // Held so the writer's heartbeat has a gauge to beat.
-     _gauge: PressureGauge,
+@@ -262,6 +262,8 @@ struct Fabric {
+     telemetry: Arc<OutboxTelemetry>,
+     // The drain's handle, passed once into Drain::open.
+     drain_publisher: Option<DrainPublisher>,
 +    /// The spool's directory, for a test that reads it the way an operator does.
 +    dir: PathBuf,
  }
  
  #[derive(Debug)]
-@@ -281,6 +283,7 @@ fn fabric(label: &str) -> Fabric {
-             seen: Vec::new(),
-         },
-         _gauge: gauge,
+@@ -314,6 +316,7 @@ fn fabric(label: &str) -> Fabric {
+         spool,
+         telemetry,
+         drain_publisher: Some(drain_publisher),
 +        dir,
      }
  }
  
-@@ -1276,3 +1279,224 @@ fn a_balance_change_walks_back_to_its_intent_and_the_intent_forward_through_sett
-     );
+@@ -1658,3 +1661,224 @@ fn a_fill_journaled_at_the_node_is_booked_by_the_real_ledger_over_the_fabric_bro
+     let _ = std::fs::remove_dir_all(&ledger_dir);
      Ok(())
  }
 +

@@ -67,6 +67,7 @@ docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch
 docs/blueprint/lanes/wave1204-B29-R12-EXEC-1067-node-arms-book-ownership.patch
 docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch
 docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch
+docs/blueprint/lanes/wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch
 docs/blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch
 docs/blueprint/lanes/wave1226-R12-RISK-4101-policy-sources-apps.patch
 docs/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch
@@ -113,8 +114,10 @@ docs/blueprint/lanes/wave1204-B132-R12-GCP-8035-prod-guard-protected.patch
 docs/blueprint/lanes/wave1204-B132-R12-GCP-8035-prod-regions-protected.patch
 docs/blueprint/lanes/wave1204-B135-R12-GOV-6126-fastbrain-ageing-tick-apps.patch
 docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5011-ledgerd-account-id-protected.patch
+docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch
 docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-fill-events-route.patch
 docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-ledger-export.patch
+docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch
 docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch
 docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch
 docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-ack-peers-apps.patch
@@ -131,6 +134,7 @@ docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patc
 docs/blueprint/lanes/wave1204-B135-R12-RISK-4096-quote-gate-door-test-kernel.patch
 docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch
 docs/blueprint/lanes/wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch
+docs/blueprint/lanes/wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch
 docs/blueprint/lanes/wave1204-B79-R12-GOV-9067-protected.patch
 docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch
 docs/blueprint/lanes/wave1204-B28-ledgerd-deploy-image-protected.patch
@@ -149,6 +153,7 @@ docs/blueprint/lanes/wave1204-B131-R12-CICD-7116-sast-mesh-anchored.patch
 docs/blueprint/lanes/wave1204-W01-R12-RES-9176-protected.patch
 docs/blueprint/lanes/wave1210-R12-MESH-5055-arbitrage-policy-wiring.patch
 docs/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch
+docs/blueprint/lanes/wave1227-R12-TICK-2085-adr-0767-protected.patch
 
 # === waiting on a re-cut ===
 # Owner decision 33.526: a patch in this section does not apply at its
@@ -184,18 +189,10 @@ docs/blueprint/lanes/wave1204-B133-R12-DATA-8014-manifest-registry-caller-apps.p
 docs/blueprint/lanes/wave1204-B133-R12-DATA-8014-registry-env-protected.patch
 # error: patch failed: infrastructure/gitops/envs/dev/api.yaml:74
 docs/blueprint/lanes/wave1204-B133-R12-OBS-3118-metrics-export-protected.patch
-# error: patch failed: backend/crates/apps/qip-cli/src/lib.rs:25
-docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch
-# error: backend/crates/apps/qip-cli/src/ledger_lineage.rs: No such file or directory
-docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch
-# error: patch failed: backend/crates/apps/qip-api/src/main.rs:309
-docs/blueprint/lanes/wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch
 # error: patch failed: backend/crates/apps/qip-api/src/main.rs:426
 docs/blueprint/lanes/wave1204-B25-R12-CAPITAL-9047-declare-treasury-qip-api.patch
 # error: patch failed: backend/crates/apps/qip-api/src/mesh.rs:100
 docs/blueprint/lanes/wave1204-B25-R12-EXEC-1067-books-producer-qip-api.patch
-# error: patch failed: backend/crates/apps/qip-fastbrain/src/main.rs:245
-docs/blueprint/lanes/wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch
 # error: patch failed: docs/adr/README.md:388
 docs/blueprint/lanes/wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch
 # error: patch failed: scripts/secrets-reviewed.txt:6
