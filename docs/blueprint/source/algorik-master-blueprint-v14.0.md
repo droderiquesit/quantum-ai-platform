@@ -9,7 +9,7 @@
 | Status | Owner-directed. It sets the target. It switches nothing on |
 | Source of record | This file (`docs/blueprint/source/algorik-master-blueprint-v14.0.md`), SHA-256 in `docs/blueprint/README.md` |
 | Carries forward | v13.0, v12.0 and GCP v3.0, except where §44.3 says otherwise |
-| Adds | §44 Purpose, §45 Five Locks, §46 Zero to First Capital, §47 Ways to Earn, §48 Trading, §49 Treasury, §50 Company, Law and Taxes, §51 Learning, §52 Own Intelligence, §53 Own Language, §54 Building Itself, §55 Healing Itself, §56 Quantum, §57 Running Itself, §58 Architecture, §59 Four Doors, §60 Build Order, §61 Scoreboard, §62 Invariants, §63 Honest Odds, §64 Final Definition, and the addendum of 2026-12-29: §65 Intelligence Stack, §66 Risk Intelligence, §67 Autonomy Ladder, §68 Advancing Itself, §69 Running a Business, §70 Accounts and Access, §71 Nervous System |
+| Adds | §44 Purpose, §45 Five Locks, §46 Zero to First Capital, §47 Ways to Earn, §48 Trading, §49 Treasury, §50 Company, Law and Taxes, §51 Learning, §52 Own Intelligence, §53 Own Language, §54 Building Itself, §55 Healing Itself, §56 Quantum, §57 Running Itself, §58 Architecture, §59 Four Doors, §60 Build Order, §61 Scoreboard, §62 Invariants, §63 Honest Odds, §64 Final Definition, and the addendum of 2026-12-29: §65 Intelligence Stack, §66 Risk Intelligence, §67 Autonomy Ladder, §68 Advancing Itself, §69 Running a Business, §70 Accounts and Access, §71 Nervous System, §72 Sources of Edge |
 | Decision record | [ADR 0768](../../adr/0768-the-blueprint-targets-real-money-earned-before-it-is-traded-through-four-doors-only-the-owner-opens-and-five-locks-stay.md), proposed |
 
 > **What changes.** The target is real money. v13.0 counted success in a paper
@@ -1776,6 +1776,83 @@ uses its fast layers to act cheaply and stop quickly.
 - Cutting S4 off for an hour leaves S1 to S3 running inside their envelopes.
 - At least ten decisions that S4 once made are now made by S2, at the same
   quality and lower cost.
+
+---
+
+## 72. Sources of Edge
+
+§65 says how the system thinks. This section lists what it can think about: the
+places where a price can be wrong for a reason the system can name. Each source
+is a lane (§65.6). It starts in shadow and climbs the proof ladder (§48.4) like
+any other strategy.
+
+### 72.1 Information most do not read
+
+| Source | What it is | Why it can pay |
+|---|---|---|
+| E1 Filings as text | Changes in wording between a company's filings, insider transaction forms, court and patent records | Few read every filing the day it lands |
+| E2 Alternative data | Shipping, job postings, app rankings, web traffic, public prices | It moves before the reported numbers do |
+| E3 On-chain data | Wallet flows, exchange reserves, liquidation levels | It is public and most traders do not model it |
+| E4 Graphs | Supplier, ownership and lending networks | A shock to one firm reaches the next one late |
+
+### 72.2 Market structure
+
+| Source | What it is | Why it can pay |
+|---|---|---|
+| E5 Forced flows | Index rebalances, month-end, option expiry, tax-loss selling | The trader has no choice, and the date is known |
+| E6 Carry and basis | Funding rates, futures against spot, the term structure | It pays for holding a hedged position that others will not |
+| E7 Volatility | What options imply against what the system forecasts | Fear is often priced above what happens |
+| E8 Cross-asset lead and lag | Rates, credit, currencies and commodities against equities | One market reads the news before another |
+| E9 Order book | Queue imbalance and short-term pressure | Cheaper execution. It is not used to race |
+
+### 72.3 Behaviour
+
+| Source | What it is | Why it can pay |
+|---|---|---|
+| E10 Crowding | How many others hold the same trade | Crowded trades unwind together, so the system sizes down or stays out |
+| E11 Attention | Spikes in public attention | They tend to reverse |
+| E12 Other machines | How automated traders react to its orders | It avoids being read, and avoids trading against a faster one |
+
+### 72.4 The shape of the portfolio
+
+| Source | What it is | Why it can pay |
+|---|---|---|
+| E13 Many horizons | Bets over minutes, days and months at once | Bets that do not move together compound better than one good bet |
+| E14 Tax | Loss harvesting, holding periods, choice of lot | It adds return with no forecast at all |
+| E15 Idle cash | Treasury bills on everything not at risk (§49.2) | Interest that needs no skill |
+| E16 Its own work | Selling the data, forecasts and tools it builds for itself (§47, P8 and P9) | It pays before trading does, and needs no capital |
+
+### 72.5 Where to start
+
+A small, slow, well-read system starts with E1, E5, E6, E14, E15 and E16. They
+reward reading and patience. E2 at scale, E9 and E12 need money or speed it will
+not have early, and they wait.
+
+### 72.6 What it leaves alone
+
+- Information that is not public and was not lawfully obtained.
+- Any order meant to mislead: spoofing, layering, wash trades, painting a price.
+- Data taken against its terms (I11).
+- A venue whose terms forbid automated trading from the owner's jurisdiction.
+
+These are Lock 1. An edge that needs one of them is not an edge. It is a way to
+lose the accounts.
+
+### 72.7 Rules
+
+- Every source has a written reason the price is wrong and a test that would
+  show the reason has stopped being true.
+- Every source is scored after all costs (§65.6) and against the market's own
+  price (I17).
+- When a source stops paying it goes back to shadow. Its lesson is kept.
+- The list is open. The system adds a source the same way it adds a strategy
+  (§47.4).
+
+### 72.8 Done when
+
+- Six sources run in shadow with a scored record each.
+- At least one source has been retired by its own test.
+- At least one source on the list was found by the system.
 
 ---
 
