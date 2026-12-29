@@ -92,3 +92,9 @@ for series in $MUST_BE_ABSENT; do
   fi
   pass "$type: none in the window"
 done
+
+# Named on every run: output that is all "ok" lines reads as the whole set, and
+# these two are gated alert policies nothing has proved a point for.
+for series in $NOT_READ_BACK; do
+  echo "NOT READ BACK: ${PREFIX}${series}: written only by a stateful event, see the comment above"
+done

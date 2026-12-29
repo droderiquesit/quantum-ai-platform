@@ -516,15 +516,15 @@ fn an_unmeasured_cost_is_estimated_conservatively_and_never_zero() {
             at(11),
         )
         .expect_err("a negative cost is refused");
-    CostEstimates::conservative_default()
+    CostEstimates::pessimistic()
         .with_estimate(CostCategory::ModelInference, Decimal::ZERO)
         .expect_err("a zero estimate is refused");
-    CostEstimates::conservative_default()
+    CostEstimates::pessimistic()
         .validate()
         .expect("defaults cover every class");
 
     // Estimates are configurable, and the engine uses the configured value.
-    let estimates = CostEstimates::conservative_default()
+    let estimates = CostEstimates::pessimistic()
         .with_estimate(CostCategory::ModelInference, d("99"))
         .expect("positive estimate");
     let mut custom = MoneyEngine::new()

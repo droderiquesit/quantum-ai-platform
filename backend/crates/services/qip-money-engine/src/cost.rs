@@ -125,7 +125,12 @@ impl CostEstimates {
     /// A positive estimate for every cost class. The figures are deliberately
     /// pessimistic placeholders: an estimated cost must be high enough that it
     /// cannot turn a losing strategy into a profitable one by omission.
-    pub fn conservative_default() -> Self {
+    ///
+    /// Not called `conservative_default`: that is the shipped *risk limit* set's
+    /// name, and `security.rs` finds the code that picks its own limits by that
+    /// name. A cost table that shared it would have to be excused there, and the
+    /// excuse would cover a real limit set written in this file later.
+    pub fn pessimistic() -> Self {
         let mut by_category = BTreeMap::new();
         for (category, amount) in [
             (CostCategory::DataLicence, 25),
@@ -187,7 +192,7 @@ impl CostEstimates {
 
 impl Default for CostEstimates {
     fn default() -> Self {
-        Self::conservative_default()
+        Self::pessimistic()
     }
 }
 

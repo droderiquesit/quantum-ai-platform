@@ -68,12 +68,12 @@ pub struct MoneyEngine {
 
 impl MoneyEngine {
     /// A fresh engine with eight independent books, an empty ledger and the
-    /// conservative default cost estimates.
+    /// pessimistic cost estimates.
     pub fn new() -> Self {
         Self {
             books: CentreBooks::new(),
             ledger: Ledger::new(),
-            estimates: CostEstimates::conservative_default(),
+            estimates: CostEstimates::pessimistic(),
             cost_postings: BTreeMap::new(),
             next_entry: 0,
         }

@@ -78,8 +78,9 @@ pass "an undated body is refused (400)"
 status="$(post "$operator_token" '{"occurred":true,"outcome_at":1}' "$work/declared")"
 settled=0
 if [ "$status" = "200" ]; then
-  grep -q '"declared_by"' "$work/declared" && grep -q '"payoff"' "$work/declared" \
-    || fail "the 200 body is not an EventContractSettled record"
+  if ! grep -q '"declared_by"' "$work/declared" || ! grep -q '"payoff"' "$work/declared"; then
+    fail "the 200 body is not an EventContractSettled record"
+  fi
   pass "the operator declaration returned EventContractSettled"
   settled=1
 else
