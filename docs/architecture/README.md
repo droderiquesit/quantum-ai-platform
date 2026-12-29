@@ -142,7 +142,8 @@ This document is the shape of the system. Two companions carry the rest:
    with `ls docs/adr/ | grep -c '^0[0-9][0-9][0-9]-'` rather than trusting a
    number written here.
 2. **`../blueprint/README.md` — the blueprint of record.** Master Blueprint
-   v13.0 (which carries v12.0 and GCP v3.0), its sources, hashes and register.
+   v14.0 (which carries v13.0, v12.0 and GCP v3.0), its sources, hashes and
+   register. v14.0 sets a target; it opens no fence this page describes.
    **Score new work there, and nowhere else.**
 
 This list held seven entries until 2026-09-07. Five of them were separate

@@ -6,8 +6,9 @@ that lists what is inside it. Read the map first, then the folder you need.
 ## Start here
 
 1. [`blueprint/README.md`](blueprint/README.md) — the blueprint of record
-   (Master Blueprint v13.0, which carries v12.0 and GCP v3.0), its source
-   hashes, the requirement register and the rendered views.
+   (Master Blueprint v14.0, which sets a real-money target and carries v13.0,
+   v12.0 and GCP v3.0), its source hashes, the requirement register and the
+   rendered views.
 2. [`MASTER_ROADMAP.md`](MASTER_ROADMAP.md) — the phases of work that take the
    register to COMPLETE.
 3. [`architecture/README.md`](architecture/README.md) — how the system fits

@@ -1,9 +1,24 @@
 # The blueprint of record
 
-Master Blueprint **v13.0** (2026-12-23, owner-directed additive edition),
-Master Blueprint **v12.0** and GCP Full Platform Blueprint **v3.0**, held here
-so that every requirement can be traced to a page or section someone else can
-open. Adoption is the subject of ADR 0101 and ADR 0107.
+Master Blueprint **v14.0** (2026-12-29, owner-directed), Master Blueprint
+**v13.0** (2026-12-23, owner-directed additive edition), Master Blueprint
+**v12.0** and GCP Full Platform Blueprint **v3.0**, held here so that every
+requirement can be traced to a page or section someone else can open. Adoption
+is the subject of ADR 0101 and ADR 0107, and of the proposed
+[ADR 0768](../adr/0768-the-blueprint-targets-real-money-earned-before-it-is-traded-through-four-doors-only-the-owner-opens-and-five-locks-stay.md)
+for v14.0.
+
+**v14.0 changes the target from a paper ledger to real money.** It describes a
+system that starts with nothing, earns before it trades, learns, builds and
+repairs itself, and runs its own money and taxes. It adds §44–§64. Three things
+are true of it at once:
+
+- It is a target. ADR 0768 is proposed and none of its four doors is open. The
+  code, the rules files and every fence still refuse live orders, real payments
+  and action on the outside world.
+- It is not permission. A session that reaches a closed door stops there.
+- It is not in the register yet. No requirement row cites v14.0, so no session can
+  pick up v14.0 work from the register until those rows are written.
 
 v13.0 is written in-repo as Markdown and carries v12.0 §1–§33 and GCP v3.0 by
 reference. It deletes no section and adds §34 Money Engine, §35 Worldwide Data
@@ -34,11 +49,12 @@ assessment decomposed from them. They are in git history at `f65c2c48`.
 | `source/algorik-master-blueprint-v12.0.txt` | `pdftotext -layout` of the v12.0 PDF, with `=== page N ===` markers | 51 | `a2ff5d8a6cb63039fc543e8b6d740e41cbc9b4b87eb62548f087396d53cc9ee7` |
 | `source/algorik-gcp-platform-blueprint-v3.0.txt` | The same for the GCP v3.0 PDF | 30 | `e9e39b673e6be4e3ed605bcd92c2c4e41dcfa9f3b0b58c50752e817aea4f238e` |
 | `source/algorik-master-blueprint-v13.0.md` | Master Blueprint v13.0, "Financial Money Engine, Worldwide Data Ingestion, Quantum and Frontier AI" — owner-directed additive edition written in-repo, 2026-12-23, with §42 and §43 addenda | — | `d7aaab26caeb71082a8fb060cbb69417ef9877b21f503ff78df1171613a61d1e` |
+| `source/algorik-master-blueprint-v14.0.md` | Master Blueprint v14.0, "A Self-Running, Self-Building System That Makes Real Money" — owner-directed edition written in-repo, 2026-12-29; a target that opens nothing (ADR 0768, proposed) | — | `027d3b544c267b32711754ba4f9fe34e8793d9847cb00d0e0b3151d74fac6c2c` |
 
 The `.txt` files exist so that requirements can be cited by page and found
 with `grep`. They are derived from the PDFs mechanically. If a `.txt` and its
-PDF ever disagree, the PDF is the source. The v13.0 source is Markdown and is
-cited by section. `qip-acceptance`'s
+PDF ever disagree, the PDF is the source. The v13.0 and v14.0 sources are
+Markdown and are cited by section. `qip-acceptance`'s
 `every_blueprint_source_is_listed_once_and_has_the_hash_the_readme_records`
 holds this table to the bytes on disk, in both directions.
 
@@ -50,22 +66,25 @@ only there; the conformance tests in `qip-data-finder` and
 
 ## Precedence
 
-1. v13.0 governs **what** the system does where it adds or restates (it
+1. v14.0 states the target. What its §44.3 replaces takes effect when the owner
+   accepts ADR 0768, and what a door in its §59 opens takes effect only when the
+   owner accepts that door. Until then the next line governs.
+2. v13.0 governs **what** the system does where it adds or restates (it
    carries v12.0 and GCP v3.0 forward); v12.0 governs the sections v13.0 does
    not touch.
-2. GCP v3.0 governs **where and how** it runs on Google Cloud. Where it is more
+3. GCP v3.0 governs **where and how** it runs on Google Cloud. Where it is more
    specific about a v12.0 requirement, the specific statement is the
    requirement.
-3. The diagram is an index to the other two and adds edges (who talks to whom,
+4. The diagram is an index to the other two and adds edges (who talks to whom,
    synchronously or not) that the PDFs describe only in prose.
-4. The rules files and the paper-trading layers outrank all of them. A
+5. The rules files and the paper-trading layers outrank all of them. A
    blueprint requirement that needs live capital or external action is scored
    `BLOCKED`, not built (ADR 0099, "The paper-trading boundary").
 
 ## What lives here
 
-- `source/` — the six files above. Never add another file here; the README
-table and the files on disk must match exactly.
+- `source/` — the seven files above. A new edition is added together with its row:
+  the README table and the files on disk must match exactly.
 - [`v12-delta-master.md`](v12-delta-master.md) and
   [`v12-delta-gcp.md`](v12-delta-gcp.md) — what v12.0 and v3.0 add to the
   editions before them, page by page. The starting point for the v12.0
