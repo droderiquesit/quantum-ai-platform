@@ -49,7 +49,7 @@ assessment decomposed from them. They are in git history at `f65c2c48`.
 | `source/algorik-master-blueprint-v12.0.txt` | `pdftotext -layout` of the v12.0 PDF, with `=== page N ===` markers | 51 | `a2ff5d8a6cb63039fc543e8b6d740e41cbc9b4b87eb62548f087396d53cc9ee7` |
 | `source/algorik-gcp-platform-blueprint-v3.0.txt` | The same for the GCP v3.0 PDF | 30 | `e9e39b673e6be4e3ed605bcd92c2c4e41dcfa9f3b0b58c50752e817aea4f238e` |
 | `source/algorik-master-blueprint-v13.0.md` | Master Blueprint v13.0, "Financial Money Engine, Worldwide Data Ingestion, Quantum and Frontier AI" — owner-directed additive edition written in-repo, 2026-12-23, with §42 and §43 addenda | — | `d7aaab26caeb71082a8fb060cbb69417ef9877b21f503ff78df1171613a61d1e` |
-| `source/algorik-master-blueprint-v14.0.md` | Master Blueprint v14.0, "A Self-Running, Self-Building System That Makes Real Money" — owner-directed edition written in-repo, 2026-12-29; a target that opens nothing (ADR 0768, proposed) | — | `027d3b544c267b32711754ba4f9fe34e8793d9847cb00d0e0b3151d74fac6c2c` |
+| `source/algorik-master-blueprint-v14.0.md` | Master Blueprint v14.0, "A Self-Running, Self-Building System That Makes Real Money" — owner-directed edition written in-repo, 2026-12-29; a target that opens nothing (ADR 0768, proposed), with the §65 to §72 addendum on layered intelligence, risk, autonomy, running a business, accounts, speed and sources of edge | — | `f6dcc65c351b1b190d8d555c3894db2eea283b10a338d5805fbdcd87f5f174dc` |
 
 The `.txt` files exist so that requirements can be cited by page and found
 with `grep`. They are derived from the PDFs mechanically. If a `.txt` and its

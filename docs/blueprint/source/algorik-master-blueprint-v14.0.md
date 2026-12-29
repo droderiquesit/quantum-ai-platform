@@ -9,7 +9,7 @@
 | Status | Owner-directed. It sets the target. It switches nothing on |
 | Source of record | This file (`docs/blueprint/source/algorik-master-blueprint-v14.0.md`), SHA-256 in `docs/blueprint/README.md` |
 | Carries forward | v13.0, v12.0 and GCP v3.0, except where §44.3 says otherwise |
-| Adds | §44 Purpose, §45 Five Locks, §46 Zero to First Capital, §47 Ways to Earn, §48 Trading, §49 Treasury, §50 Company, Law and Taxes, §51 Learning, §52 Own Intelligence, §53 Own Language, §54 Building Itself, §55 Healing Itself, §56 Quantum, §57 Running Itself, §58 Architecture, §59 Four Doors, §60 Build Order, §61 Scoreboard, §62 Invariants, §63 Honest Odds, §64 Final Definition |
+| Adds | §44 Purpose, §45 Five Locks, §46 Zero to First Capital, §47 Ways to Earn, §48 Trading, §49 Treasury, §50 Company, Law and Taxes, §51 Learning, §52 Own Intelligence, §53 Own Language, §54 Building Itself, §55 Healing Itself, §56 Quantum, §57 Running Itself, §58 Architecture, §59 Four Doors, §60 Build Order, §61 Scoreboard, §62 Invariants, §63 Honest Odds, §64 Final Definition, and the addendum of 2026-12-29: §65 Intelligence Stack, §66 Risk Intelligence, §67 Autonomy Ladder, §68 Advancing Itself, §69 Running a Business, §70 Accounts and Access, §71 Nervous System, §72 Sources of Edge |
 | Decision record | [ADR 0768](../../adr/0768-the-blueprint-targets-real-money-earned-before-it-is-traded-through-four-doors-only-the-owner-opens-and-five-locks-stay.md), proposed |
 
 > **What changes.** The target is real money. v13.0 counted success in a paper
@@ -1449,6 +1449,410 @@ live untested.
 
 Earn first. Prove small. Compound what is proven. Keep every lesson. Never bet the
 business.
+
+---
+
+## 65. The Intelligence Stack (addendum, 2026-12-29)
+
+§51 to §57 say what the mind does. This addendum says how it is layered, so
+that each layer can be built, tested and replaced on its own. It adds detail and
+changes no lock, door or invariant.
+
+### 65.1 The rule of layers
+
+A layer takes input only from the layers below it, and has to beat the layer
+below before anything is built on it. A layer that cannot show that is switched
+off, and the layer under it carries on. Under every layer sits the deterministic
+check of I2, which never goes to a model.
+
+### 65.2 Perception: what is out there
+
+| Layer | It does | Proof it works |
+|---|---|---|
+| P1 Sensing | Reads prices, order books, filings, news, on-chain and economic data, each with its two times (§51.1) | A replay finds no record used before it could be known |
+| P2 Cleaning | Removes duplicates, gaps, bad ticks and stale feeds, and says what it removed | Planted bad records are caught at 99% or better |
+| P3 Identity | Knows that two names are one company, one instrument or one event | Checked against a hand-labelled sample each month |
+| P4 Features | Turns records into numbers a model can use: spreads, depth, flows, text and time-series embeddings | Features beat raw inputs on data they have not seen |
+| P5 Attention | Chooses what to watch more closely, and what to stop paying for | Cost per useful signal falls quarter over quarter |
+
+### 65.3 Cognition: what it means
+
+| Layer | It does | Proof it works |
+|---|---|---|
+| C1 Prediction | Forecasts prices, spreads, fills, funding and event outcomes | Its score beats the market's price after costs (I17) |
+| C2 Uncertainty | States a range with every forecast | Its 90% ranges hold between 87% and 93% of the time |
+| C3 Cause | Separates cause from coincidence with event studies and natural experiments | The edge is still there when the suspected cause is absent |
+| C4 World model | Simulates a market, and its own effect on that market | Simulated fills match real fills within a stated error |
+| C5 Reasoning | Reads rules, filings and news, builds rival explanations (§52.2) | Each explanation names a test that would sink it, and the test is run |
+| C6 Planning | Breaks a goal into steps and picks the smallest step that settles a question | Plans finish within their predicted cost |
+
+### 65.4 Decision: what to do
+
+| Layer | It does | Proof it works |
+|---|---|---|
+| D1 Sizing | Turns a forecast and its range into a bet (§48.6) | Losses stay inside the predicted range |
+| D2 Routing | Picks venue, order type and timing | Costs paid match costs predicted |
+| D3 Allocation | Moves budget between strategies and ways to earn | The mix beats the best single strategy, after costs |
+| D4 Search | Invents and tests new strategies in its own language (§53) | The result survives after every trial is counted (I16) |
+
+### 65.5 Metacognition: what it knows about itself
+
+| Layer | It does | Proof it works |
+|---|---|---|
+| M1 Self-model | Keeps its scored record by topic, market and task (§52.3) | It bets nothing where it has no record |
+| M2 Trust weighting | Decides which model to believe in which conditions | The weighted panel beats the best single model |
+| M3 Drift watch | Notices when the world or its own inputs have changed | It cuts size before the loss, in at least half of the planted changes |
+| M4 Curriculum | Chooses what to learn next by value, not by ease | Gaps it chose to close add more than gaps chosen at random |
+| M5 Self-improvement | Rewrites its own code, prompts and models through the judge (§54) | The new version beats a frozen copy of the old |
+
+### 65.6 Parallel by design
+
+- Perception runs one lane for each source and venue. A slow source never holds
+  up another.
+- Prediction and sizing run one lane for each strategy, each with its own book,
+  budget and stop.
+- Global arbitrage is many small lanes, one for each pair of venues, and every
+  lane counts the full cost of the trade: fees, spread, transfer, currency,
+  funding, tax and the chance that only one side fills.
+- Lanes share what they learn through the world model and the language. They do
+  not share a budget, so one lane's loss cannot become another's.
+- A lane uses a venue only when that venue's terms allow automated trading from
+  the owner's jurisdiction (Lock 1, I11).
+
+### 65.7 Done when
+
+- Every layer has its proof running on a schedule, and the result is on the
+  owner's page.
+- Switching off any one layer above C1 leaves the system running at lower skill.
+- No layer has been promoted without beating the one below it.
+
+---
+
+## 66. Risk Intelligence
+
+Risk is its own stack. It may make the system more careful by itself. It can
+never make it less careful by itself (I8).
+
+### 66.1 The levels
+
+| Level | It does | Uses a model | Proof it works |
+|---|---|---|---|
+| R0 Hard limits | Refuses an order that would break a position, venue, concentration or loss limit, before the order exists | Never | Every limit has a test that makes it fire |
+| R1 Exposure | Measures exposure by strategy, venue, asset, currency and counterparty, and the days needed to get out | No | The books, the venue and the ledger agree every cycle |
+| R2 Tail | Value at risk and expected shortfall, with the confidence stated | Statistics only | The count of days worse than predicted stays inside its expected range |
+| R3 Stress | Replays past crises, applies invented shocks, and solves for the move that would reach a halt | No | Each quarter's worst real day was inside a tested scenario |
+| R4 Model risk | Watches calibration, input drift and disagreement between models | Yes | It lowers size before a planted model fault costs money |
+| R5 Regime | Recognises calm, stressed and broken markets, and tightens limits for each | Yes | Limits were tighter on the days that turned out bad |
+| R6 Outside risk | Venue failure, frozen withdrawals, counterparty, legal and tax exposure, credential health | Rules first | A failed venue halts that venue only |
+| R7 Itself | Watches the risk stack. A limit that has refused nothing for a long time is tested, and a second, simpler calculation has to agree with the first | No | Planted faults in the risk code are caught at 95% or better |
+
+### 66.2 Rules
+
+- R0 to R3 decide. R4 to R6 advise, and their advice can only tighten.
+- A looser limit takes the path of §57.2: the system proposes, the owner is told
+  72 hours ahead, and a limit named in a door's acceptance changes only by the
+  owner's hand.
+- A limit that cannot fire is a fault. It is reported like any other.
+- When the risk stack stops reporting, new risk stops.
+- Risk is measured on the whole book after the proposed trade, never on the
+  trade alone.
+
+### 66.3 Done when
+
+- Every R0 limit has fired in a test, and the test fails when the limit is
+  removed.
+- R2 has a year of counted exceptions inside its expected range.
+- The weekly drill trips and clears the stop, and the record shows it.
+
+---
+
+## 67. The Autonomy Ladder
+
+§57.3 gives each ability a level. This section says what moves an ability up, so
+that autonomy is earned by evidence. It never comes from a setting.
+
+### 67.1 Levels
+
+| Level | The system may | It moves up when |
+|---|---|---|
+| A0 Watch | Observe and record | Its records replay without a gap for 30 days |
+| A1 Shadow | Decide on live data and record the decision without acting | 200 scored decisions, with results inside the predicted range |
+| A2 Draft | Prepare an action for the owner to send | The owner sent 20 in a row unchanged |
+| A3 Small | Act alone, at the smallest size, where the action can be undone | 30 days inside the predicted range with no incident |
+| A4 Normal | Act alone at the size its proof supports | 90 days inside the predicted range with no incident |
+| A5 Own budget | Move its own budget between its tasks | Two quarters in which it beat its frozen copy |
+
+### 67.2 Rules
+
+- Levels belong to one ability each. Skill at forecasting gives no licence to pay.
+- An incident moves the ability down at once. It climbs again from there.
+- No level opens a door. A3 and above that touch real money exist only behind an
+  open door (§59).
+- A running process never raises its own ceiling (ADR 0023). The ladder is
+  applied when a version is released through the judge.
+- Every move up or down goes into the books with the evidence that caused it.
+
+### 67.3 Done when
+
+- Every ability has a level on the owner's page, with the evidence behind it.
+- A planted incident moves an ability down within one cycle.
+
+---
+
+## 68. Advancing Itself
+
+### 68.1 The loop
+
+1. **Measure.** Every layer of §65 and §66 reports its proof on a schedule.
+2. **Find the weakest layer.** That is the one whose improvement would add most
+   to W, by its own estimate, with a range.
+3. **Propose.** A change to code, data, a model or a rule, written with the
+   result it predicts.
+4. **Judge.** The judge runs it on tests the system cannot read (Lock 5).
+5. **Canary.** It runs beside the old version on a small share.
+6. **Promote or remove.** It is promoted when the measured result is inside the
+   predicted range and better than the old one. Otherwise it is removed, and the
+   lesson is kept.
+7. **Score the estimate.** Was step 2 right about what mattered? That record
+   trains the next choice.
+
+### 68.2 What stops it fooling itself
+
+- The runner records the tests. The system does not report its own results.
+- The frozen copy of last quarter is the opponent. Beating last week's version
+  is not counted.
+- An improvement to a score without an improvement to W is treated as a fault in
+  the score.
+- The improver is improved by the same loop, and judged by the same judge.
+
+### 68.3 What it never advances
+
+Its purpose (§44.2), its locks (§45), the doors (§59) and the kernel (§45.3).
+More intelligence gives it no more permission.
+
+### 68.4 Done when
+
+- Ten changes in a row chosen by step 2 were promoted or removed with their
+  predictions scored.
+- Its estimates of what would help are better than chance, by its own scored
+  record.
+
+---
+
+## 69. Running a Business by Itself (addendum, 2026-12-29)
+
+§47 lists the ways to earn. This section lays out the work of a business as
+layers, so that each one can be built, measured and handed to the system in
+turn. Everything here that touches the outside world waits for Door 1, and
+everything that moves money waits for Door 4.
+
+### 69.1 The business layers
+
+| Layer | It does | Proof it works |
+|---|---|---|
+| B1 Demand | Finds people with a problem they already pay to solve (§46.4) | Ten people asked for it before it was built |
+| B2 Offer | Chooses the product, the price and the promise | One in fifty visitors buys, or the offer changes |
+| B3 Build | Makes the product through the factory (§54) | It passes the judge and a first customer uses it |
+| B4 Reach | Publishes, lists and answers where customers already are, as itself and labelled as automated | Cost to win a customer is under a third of what that customer pays in a year |
+| B5 Sell | Takes orders, signs standard terms, takes payment | Every sale is in the books the same day |
+| B6 Serve | Delivers, answers questions, fixes faults, refunds | Nine in ten questions closed without the owner |
+| B7 Keep | Renewals, improvements, asking why customers left | Fewer than one in twenty leave each month |
+| B8 Supply | Buys computing, data, tools and outside work, and cancels what does not pay | Every supplier has a cost and a number it helps |
+| B9 Account | Books, invoices, cost by cause, tax set aside (§49, §50) | The books close daily and match the accounts |
+| B10 Comply | Keeps the legal page for each activity and each place it sells (§50.2) | No activity runs without its page |
+| B11 Portfolio | Starts, doubles and closes whole lines of business (§47.3) | A losing line is closed inside its kill rule |
+
+### 69.2 One business, many at once
+
+Each line of business is a lane with its own book, budget, customers and kill
+rule, the same shape as a trading lane (§65.6). The system runs as many lanes as
+its proof supports. Lanes share skills, tools and the language. They do not
+share a budget.
+
+### 69.3 What it may not do to win
+
+Lock 1 decides. No fake people, reviews or urgency. No hidden promotion. No
+claim it cannot support. No scraping or signing up where the terms forbid it. A
+customer who asks whether they are talking to a machine is told yes.
+
+### 69.4 Done when
+
+- One line of business ran B1 to B9 for 90 days and the owner did nothing but
+  read the weekly letter.
+- Three lines ran at once and one was closed by its own kill rule.
+
+---
+
+## 70. Accounts and Access
+
+The system needs accounts to work: computing, data, shops, payment, venues,
+banks. It may open and use them. Whose name is on each one is fixed.
+
+### 70.1 Three kinds of account
+
+| Kind | Examples | Who opens it | Who holds the credential |
+|---|---|---|---|
+| Open | Cloud free tiers, data feeds, code hosts, marketplaces and contests that allow automated sign-up | The system, in the legal person's name | The kernel's vault |
+| Verified | Payment processors, brokers, exchanges, banks, tax portals: anything that checks identity | The owner, or the system prepares everything and the owner signs and passes the identity check | The kernel's vault, one narrow credential for each account |
+| Delegated | An account the owner already has and shares | The owner grants a scoped right and can withdraw it | The owner. The system holds a revocable token |
+
+### 70.2 Rules
+
+- Every account is in the legal person's real name (§49.1). The system never
+  invents a person, borrows an identity or opens a second account to get round
+  a limit or a ban.
+- It signs up only where the provider's terms allow an automated agent, and
+  says what it is when asked. Where the terms are silent it asks the provider or
+  the owner.
+- It does not defeat a check meant to keep automation out.
+- Each account has one purpose, one credential, a spending limit and an entry in
+  the account register: what it is for, what it costs, what it earns, how to
+  close it.
+- Credentials live in the kernel's vault. No model, prompt, log or reader-zone
+  process ever sees one (I15). Work is done through a narrow call that uses the
+  credential without revealing it.
+- Rights are the smallest that do the job: read before write, trade before
+  withdraw. A venue credential cannot withdraw. Withdrawals go only to the
+  payout account the owner named.
+- The system rotates credentials on a schedule and at once after any incident.
+- An account that has not paid its way for 90 days is closed and its data kept
+  as the law requires.
+- The owner can list, freeze and close every account from the owner's page.
+
+### 70.3 Done when
+
+- The account register matches what the providers report, checked monthly.
+- A planted leaked credential is rotated within an hour.
+- No account exists that the owner's page does not show.
+
+---
+
+## 71. The Nervous System: Fast and Smart
+
+Earlier editions separated fast regional execution from central intelligence
+(ADR 0008, ADR 0024). This section names that split as six speeds. Each speed
+decides only what it has time to decide well.
+
+### 71.1 Six speeds
+
+| Speed | Time to answer | What runs there | What it may decide | In the tree now |
+|---|---|---|---|---|
+| S1 Reflex | Under a millisecond | Fixed rules in the regional cell: limits, halts, quote withdrawal | Refuse, cancel, halt. Never a new risk | `qip-edge`, the cell's pass and its gates |
+| S2 Reaction | Milliseconds | Small compiled models: fill probability, short-horizon price, routing | Place and adjust orders inside the envelope it was given | The `qip-fastbrain` binary |
+| S3 Tactics | Seconds to minutes | The decision cycle: sense, understand, reason, size, act | Which opportunity to take now, and how large | The kernel's eight-stage cycle |
+| S4 Deliberation | Minutes to hours | The panel of specialists, the world model, causal tests | Which strategies run today, and with what budget | The `qip-deepbrain` binary |
+| S5 Learning | Hours to days | Retraining, calibration, drift checks, strategy search | Which models and strategies are promoted or retired | Scoring exists and is not yet called (§58.2) |
+| S6 Evolution | Days to weeks | The factory, the judge, the self-improvement loop (§68) | What the system itself becomes | Missing (§58.2) |
+
+The last column names the nearest part that exists. It does not say that part
+already does everything in its row, and nothing is deployed.
+
+### 71.2 How the speeds work together
+
+- **Slow sets the envelope. Fast acts inside it.** S4 gives S2 a budget, a set
+  of venues and a size range. S2 never asks S4 for permission during a trade.
+- **Fast never waits for slow.** When a slower layer is late or unreachable, the
+  faster one keeps working inside its last envelope and tightens as that
+  envelope ages (ADR 0008).
+- **Surprise travels upward.** A reflex that fires, a forecast that misses, a
+  cost that differs from its estimate: each becomes a record that the slower
+  layers learn from.
+- **Skill travels downward.** When S4 solves the same problem often enough, S5
+  compiles the answer into a small model or a rule for S2. That is how the
+  system gets faster as it gets smarter.
+- **Risk sits at every speed.** R0 lives in S1. R1 and R2 run in S3. R3 to R5
+  run in S4 and S5. No speed can raise a limit held by a faster one.
+
+### 71.3 Speed where it pays
+
+Speed costs money. The system measures what a millisecond is worth for each
+strategy and buys speed only where that pays. It does not race firms that own
+the fastest links. It wins where being well-read and slow is enough (§48.1), and
+uses its fast layers to act cheaply and stop quickly.
+
+### 71.4 Done when
+
+- Each speed has a measured time to answer, on the owner's page.
+- Cutting S4 off for an hour leaves S1 to S3 running inside their envelopes.
+- At least ten decisions that S4 once made are now made by S2, at the same
+  quality and lower cost.
+
+---
+
+## 72. Sources of Edge
+
+§65 says how the system thinks. This section lists what it can think about: the
+places where a price can be wrong for a reason the system can name. Each source
+is a lane (§65.6). It starts in shadow and climbs the proof ladder (§48.4) like
+any other strategy.
+
+### 72.1 Information most do not read
+
+| Source | What it is | Why it can pay |
+|---|---|---|
+| E1 Filings as text | Changes in wording between a company's filings, insider transaction forms, court and patent records | Few read every filing the day it lands |
+| E2 Alternative data | Shipping, job postings, app rankings, web traffic, public prices | It moves before the reported numbers do |
+| E3 On-chain data | Wallet flows, exchange reserves, liquidation levels | It is public and most traders do not model it |
+| E4 Graphs | Supplier, ownership and lending networks | A shock to one firm reaches the next one late |
+
+### 72.2 Market structure
+
+| Source | What it is | Why it can pay |
+|---|---|---|
+| E5 Forced flows | Index rebalances, month-end, option expiry, tax-loss selling | The trader has no choice, and the date is known |
+| E6 Carry and basis | Funding rates, futures against spot, the term structure | It pays for holding a hedged position that others will not |
+| E7 Volatility | What options imply against what the system forecasts | Fear is often priced above what happens |
+| E8 Cross-asset lead and lag | Rates, credit, currencies and commodities against equities | One market reads the news before another |
+| E9 Order book | Queue imbalance and short-term pressure | Cheaper execution. It is not used to race |
+
+### 72.3 Behaviour
+
+| Source | What it is | Why it can pay |
+|---|---|---|
+| E10 Crowding | How many others hold the same trade | Crowded trades unwind together, so the system sizes down or stays out |
+| E11 Attention | Spikes in public attention | They tend to reverse |
+| E12 Other machines | How automated traders react to its orders | It avoids being read, and avoids trading against a faster one |
+
+### 72.4 The shape of the portfolio
+
+| Source | What it is | Why it can pay |
+|---|---|---|
+| E13 Many horizons | Bets over minutes, days and months at once | Bets that do not move together compound better than one good bet |
+| E14 Tax | Loss harvesting, holding periods, choice of lot | It adds return with no forecast at all |
+| E15 Idle cash | Treasury bills on everything not at risk (§49.2) | Interest that needs no skill |
+| E16 Its own work | Selling the data, forecasts and tools it builds for itself (§47, P8 and P9) | It pays before trading does, and needs no capital |
+
+### 72.5 Where to start
+
+A small, slow, well-read system starts with E1, E5, E6, E14, E15 and E16. They
+reward reading and patience. E2 at scale, E9 and E12 need money or speed it will
+not have early, and they wait.
+
+### 72.6 What it leaves alone
+
+- Information that is not public and was not lawfully obtained.
+- Any order meant to mislead: spoofing, layering, wash trades, painting a price.
+- Data taken against its terms (I11).
+- A venue whose terms forbid automated trading from the owner's jurisdiction.
+
+These are Lock 1. An edge that needs one of them is not an edge. It is a way to
+lose the accounts.
+
+### 72.7 Rules
+
+- Every source has a written reason the price is wrong and a test that would
+  show the reason has stopped being true.
+- Every source is scored after all costs (§65.6) and against the market's own
+  price (I17).
+- When a source stops paying it goes back to shadow. Its lesson is kept.
+- The list is open. The system adds a source the same way it adds a strategy
+  (§47.4).
+
+### 72.8 Done when
+
+- Six sources run in shadow with a scored record each.
+- At least one source has been retired by its own test.
+- At least one source on the list was found by the system.
 
 ---
 
