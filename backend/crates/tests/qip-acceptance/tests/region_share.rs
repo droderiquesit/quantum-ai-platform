@@ -836,6 +836,12 @@ fn each_cell_places_within_its_share_and_a_cell_driven_past_its_share_is_refused
     // region table has less than one pass left, so the next order would
     // have crossed the share and — the shares being disjoint and summing
     // to the grant — the grant.
+    //
+    // The centre signs a fresh payload each cycle, and a cell refuses a pass
+    // outside its payload's own window (R12-REFLEX-7061), so every pass runs
+    // under one signed at its instant. It carries the same share, and what
+    // the cell already spent stays spent: a payload that refilled the share
+    // would let the loop run past the grant, which the assertion below sees.
     let mut passes = 1u32;
     let refused = loop {
         passes += 1;
@@ -843,7 +849,16 @@ fn each_cell_places_within_its_share_and_a_cell_driven_past_its_share_is_refused
             passes < 10_000,
             "the second cell was never refused inside {passes} passes"
         );
-        let report = second.work(at(60 * i64::from(passes)), &mut gateway)?;
+        let now = at(60 * i64::from(passes));
+        let spent = charged(&second);
+        let (_, fresh) = signed_cycle(&mut centre.platform, &membership, now)?;
+        apply(&mut second, &fresh[SECOND_CELL], now)?;
+        assert_eq!(
+            charged(&second),
+            spent,
+            "a fresh payload carrying the same share changed what the cell had spent"
+        );
+        let report = second.work(now, &mut gateway)?;
         assert!(
             charged(&first) + charged(&second) <= grant,
             "after pass {passes} the two cells together committed more than the grant"
@@ -884,7 +899,10 @@ fn each_cell_places_within_its_share_and_a_cell_driven_past_its_share_is_refused
     );
     // The first cell's share is its own: the second cell spending all of
     // its own changed nothing about what the first may still send.
-    let again = first.work(at(60 * i64::from(passes) + 30), &mut gateway)?;
+    let later = at(60 * i64::from(passes) + 30);
+    let (_, fresh) = signed_cycle(&mut centre.platform, &membership, later)?;
+    apply(&mut first, &fresh[FIRST_CELL], later)?;
+    let again = first.work(later, &mut gateway)?;
     assert_eq!(
         again.orders.len(),
         1,

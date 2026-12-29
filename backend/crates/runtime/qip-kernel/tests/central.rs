@@ -7618,6 +7618,96 @@ fn a_recall_order_on_a_report_recalls_the_grants_funding_at_the_ledger_once() ->
     Ok(())
 }
 
+/// A grant's id is its strategy, its cell and the second it was granted in,
+/// so a pair of signatures repeated inside one second issues the same grant.
+/// The platform once funded it twice: one operation id reached the ledger
+/// under two digests, which the ledger refuses, and since the internal
+/// funding was added (R12-CAPITAL-1098) the second issue failed after its
+/// records were already in the log. It is one grant and has one funding.
+///
+/// Mutation: make `Platform::grant_already_funded` return `Ok(false)` — the
+/// second issue fails on the internal funding it finds already recorded.
+#[test]
+fn a_grant_issued_twice_within_one_second_is_funded_once() -> Result<()> {
+    let id = strategy();
+    let mut platform = platform_at_pilot(&id)?;
+    let at = start();
+    issue_through_platform(&mut platform, &id, at, at)?;
+    let funded = grant_operations(&platform);
+    assert_eq!(funded.len(), 1, "premise: the grant funded its book once");
+    let lent = platform
+        .treasury()
+        .internal_funding()
+        .receivable(qip_kernel::platform::CENTRAL_TREASURY);
+    assert!(lent.is_positive(), "premise: the treasury lent the capital");
+
+    issue_through_platform(&mut platform, &id, at, at)?;
+    assert_eq!(
+        grant_operations(&platform),
+        funded,
+        "the same grant was funded at the ledger a second time"
+    );
+    assert_eq!(
+        platform
+            .treasury()
+            .internal_funding()
+            .receivable(qip_kernel::platform::CENTRAL_TREASURY),
+        lent,
+        "the same grant was lent a second time"
+    );
+    Ok(())
+}
+
+/// The other half: a grant funded and recalled inside one second cannot be
+/// issued again in that second, because its id is spent at the ledger. The
+/// refusal is made before the plane signs, so the recalled envelope is not
+/// replaced by one no funding backs, and the next second issues normally.
+///
+/// Mutation: in `Platform::issue_capital`, drop the `grant_already_funded`
+/// call from the pre-flight — the refusal then comes after the plane signed,
+/// and the journalled outcome reads `issued` instead of `refused`.
+#[test]
+fn a_grant_recalled_in_the_second_it_was_funded_is_not_issued_again_until_the_next() -> Result<()> {
+    let id = strategy();
+    let mut platform = platform_at_pilot(&id)?;
+    let at = start();
+    issue_through_platform(&mut platform, &id, at, at)?;
+    let ingestion = platform.ingest_cell_report(
+        CellReport::new(CELL, at).with_positions(vec![position(
+            CELL,
+            &id,
+            INSTRUMENT,
+            dec!("1000"),
+        )]),
+        at,
+    )?;
+    assert_eq!(ingestion.recalls.len(), 1, "premise: the plane recalled it");
+    assert_eq!(recalls_queued(&platform).len(), 1);
+    let before = grant_operations(&platform);
+
+    let refused = issue_through_platform(&mut platform, &id, at, at)
+        .expect_err("a grant id already spent at the ledger was funded again");
+    assert!(
+        refused.message().contains("later second"),
+        "refused for another reason: {}",
+        refused.message()
+    );
+    assert_eq!(
+        grant_records(&platform)?
+            .last()
+            .map(|entry| entry.outcome.clone())
+            .as_deref(),
+        Some("refused"),
+        "the refusal came after the plane had already signed the grant"
+    );
+    assert_eq!(grant_operations(&platform), before);
+
+    let next = at.saturating_add(Duration::from_secs(1));
+    issue_through_platform(&mut platform, &id, next, next)?;
+    assert!(book_funded(&platform, CELL, &id).is_positive());
+    Ok(())
+}
+
 /// ADR 0123, Amendment 1: renewing a book's grant inside the old window
 /// recalls the old funding (cause `superseded`) and funds the new one, in
 /// that order, so the book's deployable capital at the ledger is the new

@@ -82,6 +82,9 @@ pub fn slot(builds: &BuildSet, now: Timestamp) -> Slot<BuildSet> {
 }
 
 #[cfg(test)]
+// The workspace denies `panic_in_result_fn` for production code; in a test an
+// assertion is the failure report, and `?` keeps the fixture readable.
+#[allow(clippy::panic_in_result_fn)]
 mod tests {
     use super::*;
 
@@ -128,10 +131,9 @@ mod tests {
 
     #[test]
     fn an_unreadable_file_is_refused_and_its_path_is_named() {
-        let path = std::env::temp_dir().join(format!(
-            "qip-acceptable-builds-missing-{}",
-            std::process::id()
-        ));
+        // A name inside this crate that nothing creates, so the test reads no
+        // process environment to find somewhere to look.
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("qip-acceptable-builds-missing");
         let error = read_file(&path).expect_err("a missing file");
         assert!(
             error.message().contains("cannot be read") && error.message().contains("missing"),

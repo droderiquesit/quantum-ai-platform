@@ -163,7 +163,10 @@ pub fn export_draft(
     })?;
     let key = draft_key(package_id)?;
     let out = reviewed_out_path(required(arguments, "--out")?)?;
+    // A cache is refused here as in every other root (ARCH-054): a draft read
+    // from one could be the copy that outlived the store it was written to.
     let settings = StorageSettings::from_env(lookup)
+        .and_then(StorageSettings::require_authoritative)
         .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
     let store = settings.blobs(REFLEX_PACKAGE_DRAFTS_NAMESPACE)?;
     let bytes = store.get(&key)?.ok_or_else(|| {

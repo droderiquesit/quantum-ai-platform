@@ -48,6 +48,7 @@ use qip_contracts::signal::StrategyId;
 use qip_contracts::venue::VenueId;
 use qip_core::deployment::{COMPUTE_ENGINE_PRODUCT_FILE, Deployment, DeploymentMarkers};
 use qip_core::error::{Error, Result};
+use qip_core::secret::FILE_SUFFIX;
 use qip_core::{Clock, Decimal, Duration, ManualClock, SystemClock, Timestamp};
 use qip_edge::cell::{CellConfig, Placer, PricingPolicy};
 use qip_edge::fencing::Fence;
@@ -119,6 +120,11 @@ use std::sync::Arc;
 /// The file holding this build's own identity (ADR 0155 section 14), written
 /// by the unit that starts the process.
 const BUILD_IDENTITY_VARIABLE: &str = "QIP_BUILD_IDENTITY_FILE";
+
+/// The shared envelope key a node without a trust bundle verifies grants
+/// under. Its `_FILE` form is built from this name and [`FILE_SUFFIX`], so the
+/// source holds one literal the committed name list can be checked against.
+const ENVELOPE_KEY_VARIABLE: &str = "QIP_CAPITAL_ENVELOPE_KEY";
 
 /// Exit code for a configuration problem, matching `sysexits.h`.
 ///
@@ -349,9 +355,9 @@ impl NodeConfig {
         // neither. Read here, through the `_FILE` indirection, so the refusal
         // names the variable rather than a path.
         let shared_key = qip_core::secret::resolve_from(
-            "QIP_CAPITAL_ENVELOPE_KEY",
-            lookup("QIP_CAPITAL_ENVELOPE_KEY"),
-            lookup(concat!("QIP_CAPITAL_ENVELOPE_KEY", "_FILE")),
+            ENVELOPE_KEY_VARIABLE,
+            lookup(ENVELOPE_KEY_VARIABLE),
+            lookup(&format!("{ENVELOPE_KEY_VARIABLE}{FILE_SUFFIX}")),
         )
         .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?
         .filter(|value| !value.trim().is_empty())
@@ -2079,14 +2085,11 @@ mod tests {
             ("QIP_VENUES".to_string(), "simulated-1".to_string()),
             ("QIP_REGION_ALLOCATION".to_string(), "1000000".to_string()),
             (
-                concat!("QIP_CAPITAL_ENVELOPE_KEY", "_FILE").to_string(),
+                format!("{ENVELOPE_KEY_VARIABLE}{FILE_SUFFIX}"),
                 key.display().to_string(),
             ),
-            ("QIP_STORAGE_TARGET".to_string(), "engine".to_string()),
-            (
-                "QIP_STORAGE_ROOT".to_string(),
-                journal.display().to_string(),
-            ),
+            (TARGET_VARIABLE.to_string(), "engine".to_string()),
+            (ROOT_VARIABLE.to_string(), journal.display().to_string()),
             ("QIP_HEALTH_PORT".to_string(), "0".to_string()),
             ("QIP_VENUE_FEED".to_string(), "simulated".to_string()),
             (TAPE_VARIABLE.to_string(), tape.display().to_string()),
@@ -2158,8 +2161,8 @@ mod tests {
             ("QIP_DEPLOYMENT".to_string(), "local".to_string()),
             ("QIP_VENUES".to_string(), "simulated-1".to_string()),
             ("QIP_REGION_ALLOCATION".to_string(), "1000000".to_string()),
-            ("QIP_STORAGE_TARGET".to_string(), "engine".to_string()),
-            ("QIP_STORAGE_ROOT".to_string(), "/tmp".to_string()),
+            (TARGET_VARIABLE.to_string(), "engine".to_string()),
+            (ROOT_VARIABLE.to_string(), "/tmp".to_string()),
             (
                 TAPE_VARIABLE.to_string(),
                 "/etc/qip/venue-tape.jsonl".to_string(),

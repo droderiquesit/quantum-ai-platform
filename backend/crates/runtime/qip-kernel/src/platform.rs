@@ -11931,6 +11931,11 @@ impl Platform {
                                     preview.cell,
                                     now.as_secs()
                                 );
+                                // The same grant issued again inside its
+                                // second draws nothing more down.
+                                if self.grant_already_funded(&grant_id, preview.gross_limit)? {
+                                    return Ok(());
+                                }
                                 self.preflight_grant_source(
                                     &grant_id,
                                     strategy.as_str(),
@@ -32723,6 +32728,9 @@ impl Platform {
             .unwrap_or(UNKNOWN_REGION)
             .to_string();
         let grant = capital_grant_of(envelope, &issued.allocation().venue, region)?;
+        if self.grant_already_funded(&grant.grant_id, grant.amount)? {
+            return Ok(());
+        }
         // Before the ledger is asked to fund it, the treasury names where the
         // capital comes from (R12-CAPITAL-1098, decision 33.33).
         self.name_grant_source(
@@ -32772,6 +32780,31 @@ impl Platform {
             funding_amount,
         )?;
         Ok(())
+    }
+
+    /// Whether this log already holds the funding of `grant_id` at `amount`.
+    ///
+    /// A grant's id is its strategy, its cell and the second it was granted
+    /// in, so the same book granted twice within one second is one grant.
+    /// Funding it again would send the ledger one operation id under two
+    /// digests, which the ledger refuses, and would record a second loan
+    /// between the platform's books that nobody made. So the second issue
+    /// funds nothing: the first funding is the grant's.
+    ///
+    /// A same-second issue the first funding does not cover — another amount,
+    /// or a grant already recalled — is refused, and refused at the
+    /// pre-flight, before the plane signs an envelope no funding backs.
+    fn grant_already_funded(&self, grant_id: &str, amount: Decimal) -> Result<bool> {
+        match self.treasury.internal_funding().outstanding(grant_id) {
+            None => Ok(false),
+            Some(owed) if owed == amount => Ok(true),
+            Some(owed) => Err(Error::denied(format!(
+                "capital grant {grant_id} was already funded and {owed} of that funding is \
+                 outstanding, not the {amount} this issue would need; a grant is identified by \
+                 its strategy, its cell and the second it was granted in, so issue this one in a \
+                 later second"
+            ))),
+        }
     }
 
     /// Recall, at the ledger, the deployable capital of a grant this log
@@ -32938,8 +32971,8 @@ impl Platform {
     /// same book: the renewal seam of ADR 0123, Amendment 1. The replaced
     /// grant is the outstanding funding for the issued envelope's cell and
     /// strategy with a different identity; a funding under the issued
-    /// grant's own identity is not a renewal and is left for
-    /// [`Self::fund_capital_grant`] to re-state.
+    /// grant's own identity is not a renewal, and it stands as the grant's
+    /// one funding ([`Self::grant_already_funded`]).
     fn recall_superseded_capital_grant(
         &mut self,
         issued: &crate::central::plane::IssuedCapital,

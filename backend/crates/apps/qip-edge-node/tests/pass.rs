@@ -207,8 +207,11 @@ fn node_with_feed(
 ) -> Result<(NodeAssembly, SimulatedGateway, SimulatedFeed)> {
     let (mut node, gateway, feed) = unfunded_node_with_feed(pricing)?;
     let named = grant()?.signature().to_string();
+    // Issued before the first pass any test here runs (R12-REFLEX-7061: a pass
+    // earlier than its payload's own `issued_at` is refused, as a pass past
+    // `valid_for` is).
     node.cell
-        .apply_policy(share_policy(CELL, 1, t(5), vec![named])?, t(5))?;
+        .apply_policy(share_policy(CELL, 1, t(1), vec![named])?, t(1))?;
     Ok((node, gateway, feed))
 }
 
@@ -2170,8 +2173,10 @@ fn budgeted_node(
         PricingPolicy::rest_at_mid(Duration::from_secs(600))?,
     )?;
     let named = grant()?.signature().to_string();
+    // Issued at the epoch these tests count milliseconds from, so every pass
+    // below is inside the payload's own window (R12-REFLEX-7061).
     node.cell
-        .apply_policy(share_policy(CELL, 1, t(5), vec![named])?, t(5))?;
+        .apply_policy(share_policy(CELL, 1, t(0), vec![named])?, t(0))?;
     permit_seeding(&mut gateway, &[&object()])?;
     gateway.seed_touch(&object(), Side::Buy, dec!("99"), dec!("500"), t(1))?;
     gateway.seed_touch(&object(), Side::Sell, dec!("101"), dec!("400"), t(1))?;
@@ -3168,15 +3173,20 @@ fn in_code(source: &str, needle: &str) -> bool {
 #[test]
 fn the_binary_reads_the_quote_limits_variable_and_applies_it_to_the_cell_it_assembles() {
     // `main.rs` is a binary no test can call, so this is the narrow claim a
-    // source check can honestly make: the variable is read by its constant
-    // and what was read is applied to the configuration. That applying it
-    // changes what the cell refuses is the three tests above.
+    // source check can honestly make: the variable is looked up by its
+    // constant, what it is looked up in is the process environment, and what
+    // was read is applied to the configuration. That applying it changes what
+    // the cell refuses is the three tests above.
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/main.rs");
     let source = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     assert!(
-        in_code(&source, "std::env::var(QUOTE_LIMITS_VARIABLE)"),
+        in_code(&source, "lookup(QUOTE_LIMITS_VARIABLE)"),
         "main.rs does not read {QUOTE_LIMITS_VARIABLE}"
+    );
+    assert!(
+        in_code(&source, "Self::read(&|name| std::env::var(name).ok())"),
+        "the lookup main.rs reads {QUOTE_LIMITS_VARIABLE} through is not the process environment"
     );
     // What was read reaches the cell configuration: `main.rs` hands it to
     // `qip_edge_node::cell_configuration` (moved out of the binary on
@@ -3888,8 +3898,17 @@ fn the_node_binary_runs_its_pass_inside_the_golden_signal_meter() {
         1,
         "a second call to run_pass in the decision loop would be a pass nothing times"
     );
+    // The binary's own unit tests drive a pass by hand, so the count is over
+    // the shipped half of the file: everything before its one test module.
+    let (shipped, tests) = main
+        .split_once("#[cfg(test)]")
+        .expect("premise: main.rs keeps its unit tests in one module at its end");
+    assert!(
+        shipped.contains("DecisionLoop::new(") && !tests.contains("#[cfg(test)]"),
+        "premise: the shipped half holds the loop and there is one test module"
+    );
     assert_eq!(
-        main.matches("run_pass(").count(),
+        shipped.matches("run_pass(").count(),
         0,
         "main.rs runs a pass of its own beside the decision loop's, which nothing times"
     );
