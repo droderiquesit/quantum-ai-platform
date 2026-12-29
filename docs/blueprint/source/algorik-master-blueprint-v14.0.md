@@ -9,7 +9,7 @@
 | Status | Owner-directed. It sets the target. It switches nothing on |
 | Source of record | This file (`docs/blueprint/source/algorik-master-blueprint-v14.0.md`), SHA-256 in `docs/blueprint/README.md` |
 | Carries forward | v13.0, v12.0 and GCP v3.0, except where §44.3 says otherwise |
-| Adds | §44 Purpose, §45 Five Locks, §46 Zero to First Capital, §47 Ways to Earn, §48 Trading, §49 Treasury, §50 Company, Law and Taxes, §51 Learning, §52 Own Intelligence, §53 Own Language, §54 Building Itself, §55 Healing Itself, §56 Quantum, §57 Running Itself, §58 Architecture, §59 Four Doors, §60 Build Order, §61 Scoreboard, §62 Invariants, §63 Honest Odds, §64 Final Definition |
+| Adds | §44 Purpose, §45 Five Locks, §46 Zero to First Capital, §47 Ways to Earn, §48 Trading, §49 Treasury, §50 Company, Law and Taxes, §51 Learning, §52 Own Intelligence, §53 Own Language, §54 Building Itself, §55 Healing Itself, §56 Quantum, §57 Running Itself, §58 Architecture, §59 Four Doors, §60 Build Order, §61 Scoreboard, §62 Invariants, §63 Honest Odds, §64 Final Definition, and the addendum of 2026-12-29: §65 Intelligence Stack, §66 Risk Intelligence, §67 Autonomy Ladder, §68 Advancing Itself |
 | Decision record | [ADR 0768](../../adr/0768-the-blueprint-targets-real-money-earned-before-it-is-traded-through-four-doors-only-the-owner-opens-and-five-locks-stay.md), proposed |
 
 > **What changes.** The target is real money. v13.0 counted success in a paper
@@ -1449,6 +1449,193 @@ live untested.
 
 Earn first. Prove small. Compound what is proven. Keep every lesson. Never bet the
 business.
+
+---
+
+## 65. The Intelligence Stack (addendum, 2026-12-29)
+
+§51 to §57 say what the mind does. This addendum says how it is layered, so
+that each layer can be built, tested and replaced on its own. It adds detail and
+changes no lock, door or invariant.
+
+### 65.1 The rule of layers
+
+A layer takes input only from the layers below it, and has to beat the layer
+below before anything is built on it. A layer that cannot show that is switched
+off, and the layer under it carries on. Under every layer sits the deterministic
+check of I2, which never goes to a model.
+
+### 65.2 Perception: what is out there
+
+| Layer | It does | Proof it works |
+|---|---|---|
+| P1 Sensing | Reads prices, order books, filings, news, on-chain and economic data, each with its two times (§51.1) | A replay finds no record used before it could be known |
+| P2 Cleaning | Removes duplicates, gaps, bad ticks and stale feeds, and says what it removed | Planted bad records are caught at 99% or better |
+| P3 Identity | Knows that two names are one company, one instrument or one event | Checked against a hand-labelled sample each month |
+| P4 Features | Turns records into numbers a model can use: spreads, depth, flows, text and time-series embeddings | Features beat raw inputs on data they have not seen |
+| P5 Attention | Chooses what to watch more closely, and what to stop paying for | Cost per useful signal falls quarter over quarter |
+
+### 65.3 Cognition: what it means
+
+| Layer | It does | Proof it works |
+|---|---|---|
+| C1 Prediction | Forecasts prices, spreads, fills, funding and event outcomes | Its score beats the market's price after costs (I17) |
+| C2 Uncertainty | States a range with every forecast | Its 90% ranges hold between 87% and 93% of the time |
+| C3 Cause | Separates cause from coincidence with event studies and natural experiments | The edge is still there when the suspected cause is absent |
+| C4 World model | Simulates a market, and its own effect on that market | Simulated fills match real fills within a stated error |
+| C5 Reasoning | Reads rules, filings and news, builds rival explanations (§52.2) | Each explanation names a test that would sink it, and the test is run |
+| C6 Planning | Breaks a goal into steps and picks the smallest step that settles a question | Plans finish within their predicted cost |
+
+### 65.4 Decision: what to do
+
+| Layer | It does | Proof it works |
+|---|---|---|
+| D1 Sizing | Turns a forecast and its range into a bet (§48.6) | Losses stay inside the predicted range |
+| D2 Routing | Picks venue, order type and timing | Costs paid match costs predicted |
+| D3 Allocation | Moves budget between strategies and ways to earn | The mix beats the best single strategy, after costs |
+| D4 Search | Invents and tests new strategies in its own language (§53) | The result survives after every trial is counted (I16) |
+
+### 65.5 Metacognition: what it knows about itself
+
+| Layer | It does | Proof it works |
+|---|---|---|
+| M1 Self-model | Keeps its scored record by topic, market and task (§52.3) | It bets nothing where it has no record |
+| M2 Trust weighting | Decides which model to believe in which conditions | The weighted panel beats the best single model |
+| M3 Drift watch | Notices when the world or its own inputs have changed | It cuts size before the loss, in at least half of the planted changes |
+| M4 Curriculum | Chooses what to learn next by value, not by ease | Gaps it chose to close add more than gaps chosen at random |
+| M5 Self-improvement | Rewrites its own code, prompts and models through the judge (§54) | The new version beats a frozen copy of the old |
+
+### 65.6 Parallel by design
+
+- Perception runs one lane for each source and venue. A slow source never holds
+  up another.
+- Prediction and sizing run one lane for each strategy, each with its own book,
+  budget and stop.
+- Global arbitrage is many small lanes, one for each pair of venues, and every
+  lane counts the full cost of the trade: fees, spread, transfer, currency,
+  funding, tax and the chance that only one side fills.
+- Lanes share what they learn through the world model and the language. They do
+  not share a budget, so one lane's loss cannot become another's.
+- A lane uses a venue only when that venue's terms allow automated trading from
+  the owner's jurisdiction (Lock 1, I11).
+
+### 65.7 Done when
+
+- Every layer has its proof running on a schedule, and the result is on the
+  owner's page.
+- Switching off any one layer above C1 leaves the system running at lower skill.
+- No layer has been promoted without beating the one below it.
+
+---
+
+## 66. Risk Intelligence
+
+Risk is its own stack. It may make the system more careful by itself. It can
+never make it less careful by itself (I8).
+
+### 66.1 The levels
+
+| Level | It does | Uses a model | Proof it works |
+|---|---|---|---|
+| R0 Hard limits | Refuses an order that would break a position, venue, concentration or loss limit, before the order exists | Never | Every limit has a test that makes it fire |
+| R1 Exposure | Measures exposure by strategy, venue, asset, currency and counterparty, and the days needed to get out | No | The books, the venue and the ledger agree every cycle |
+| R2 Tail | Value at risk and expected shortfall, with the confidence stated | Statistics only | The count of days worse than predicted stays inside its expected range |
+| R3 Stress | Replays past crises, applies invented shocks, and solves for the move that would reach a halt | No | Each quarter's worst real day was inside a tested scenario |
+| R4 Model risk | Watches calibration, input drift and disagreement between models | Yes | It lowers size before a planted model fault costs money |
+| R5 Regime | Recognises calm, stressed and broken markets, and tightens limits for each | Yes | Limits were tighter on the days that turned out bad |
+| R6 Outside risk | Venue failure, frozen withdrawals, counterparty, legal and tax exposure, credential health | Rules first | A failed venue halts that venue only |
+| R7 Itself | Watches the risk stack. A limit that has refused nothing for a long time is tested, and a second, simpler calculation has to agree with the first | No | Planted faults in the risk code are caught at 95% or better |
+
+### 66.2 Rules
+
+- R0 to R3 decide. R4 to R6 advise, and their advice can only tighten.
+- A looser limit takes the path of §57.2: the system proposes, the owner is told
+  72 hours ahead, and a limit named in a door's acceptance changes only by the
+  owner's hand.
+- A limit that cannot fire is a fault. It is reported like any other.
+- When the risk stack stops reporting, new risk stops.
+- Risk is measured on the whole book after the proposed trade, never on the
+  trade alone.
+
+### 66.3 Done when
+
+- Every R0 limit has fired in a test, and the test fails when the limit is
+  removed.
+- R2 has a year of counted exceptions inside its expected range.
+- The weekly drill trips and clears the stop, and the record shows it.
+
+---
+
+## 67. The Autonomy Ladder
+
+§57.3 gives each ability a level. This section says what moves an ability up, so
+that autonomy is earned by evidence. It never comes from a setting.
+
+### 67.1 Levels
+
+| Level | The system may | It moves up when |
+|---|---|---|
+| A0 Watch | Observe and record | Its records replay without a gap for 30 days |
+| A1 Shadow | Decide on live data and record the decision without acting | 200 scored decisions, with results inside the predicted range |
+| A2 Draft | Prepare an action for the owner to send | The owner sent 20 in a row unchanged |
+| A3 Small | Act alone, at the smallest size, where the action can be undone | 30 days inside the predicted range with no incident |
+| A4 Normal | Act alone at the size its proof supports | 90 days inside the predicted range with no incident |
+| A5 Own budget | Move its own budget between its tasks | Two quarters in which it beat its frozen copy |
+
+### 67.2 Rules
+
+- Levels belong to one ability each. Skill at forecasting gives no licence to pay.
+- An incident moves the ability down at once. It climbs again from there.
+- No level opens a door. A3 and above that touch real money exist only behind an
+  open door (§59).
+- A running process never raises its own ceiling (ADR 0023). The ladder is
+  applied when a version is released through the judge.
+- Every move up or down goes into the books with the evidence that caused it.
+
+### 67.3 Done when
+
+- Every ability has a level on the owner's page, with the evidence behind it.
+- A planted incident moves an ability down within one cycle.
+
+---
+
+## 68. Advancing Itself
+
+### 68.1 The loop
+
+1. **Measure.** Every layer of §65 and §66 reports its proof on a schedule.
+2. **Find the weakest layer.** That is the one whose improvement would add most
+   to W, by its own estimate, with a range.
+3. **Propose.** A change to code, data, a model or a rule, written with the
+   result it predicts.
+4. **Judge.** The judge runs it on tests the system cannot read (Lock 5).
+5. **Canary.** It runs beside the old version on a small share.
+6. **Promote or remove.** It is promoted when the measured result is inside the
+   predicted range and better than the old one. Otherwise it is removed, and the
+   lesson is kept.
+7. **Score the estimate.** Was step 2 right about what mattered? That record
+   trains the next choice.
+
+### 68.2 What stops it fooling itself
+
+- The runner records the tests. The system does not report its own results.
+- The frozen copy of last quarter is the opponent. Beating last week's version
+  is not counted.
+- An improvement to a score without an improvement to W is treated as a fault in
+  the score.
+- The improver is improved by the same loop, and judged by the same judge.
+
+### 68.3 What it never advances
+
+Its purpose (§44.2), its locks (§45), the doors (§59) and the kernel (§45.3).
+More intelligence gives it no more permission.
+
+### 68.4 Done when
+
+- Ten changes in a row chosen by step 2 were promoted or removed with their
+  predictions scored.
+- Its estimates of what would help are better than chance, by its own scored
+  record.
 
 ---
 
