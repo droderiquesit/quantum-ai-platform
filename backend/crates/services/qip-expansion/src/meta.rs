@@ -27,8 +27,9 @@
 //!   spent or the next unit's value per cost falls below the floor.
 //! * A QPU unit is never granted alone: its classical baseline is charged
 //!   to the CPU budget at the same instant (ADR 0006), and a QPU grant whose
-//!   baseline the CPU budget cannot pay is declined. Every QPU grant carries
-//!   a validated [`ComputePlan`] naming the baseline.
+//!   baseline the CPU budget cannot pay is declined. Every grant carries a
+//!   validated [`ComputePlan`] naming the classical baseline and the selected
+//!   backend (CPU, GPU, TPU or QPU).
 //! * Bids that share a subject are redundant: only the most valuable is
 //!   priced, and the rest are declined naming it.
 //! * Work retired for persistent unproductivity is declined.
@@ -438,7 +439,8 @@ pub struct Grant {
     pub clearing_bp_per_unit_cost: f64,
     /// Compute units charged, including a QPU grant's baseline.
     pub charged: BTreeMap<ComputeResourceType, Decimal>,
-    /// The hybrid plan, for a QPU grant (ADR 0006).
+    /// The hybrid plan issued for the grant (ADR 0006): the classical
+    /// baseline candidate and the selected backend candidate.
     pub plan: Option<ComputePlan>,
 }
 
@@ -841,8 +843,7 @@ impl MetaIntelligence {
                 .checked_mul(count)
                 .ok_or_else(|| Error::numeric("a grant's cost overflowed"))?;
             charged.insert(bid.resource, own);
-            let mut plan = None;
-            if bid.resource == ComputeResourceType::Qpu {
+            let baseline = if bid.resource == ComputeResourceType::Qpu {
                 let baseline = bid
                     .classical_baseline_cost
                     .unwrap_or(Decimal::ZERO)
@@ -851,13 +852,16 @@ impl MetaIntelligence {
                 // A QPU bid's own resource is the QPU, so the CPU slot is
                 // the baseline's alone.
                 charged.insert(ComputeResourceType::Cpu, baseline);
-                let stated = agent_budgets.get(&bid.reputation).copied();
-                let ceiling = ceilings
-                    .and_then(|c| c.get(&bid.reputation))
-                    .copied()
-                    .unwrap_or(MAX_SEVERITY_BP);
-                plan = Some(self.plan_for(bid, own, baseline, stated, ceiling)?);
-            }
+                baseline
+            } else {
+                Decimal::ZERO
+            };
+            let stated = agent_budgets.get(&bid.reputation).copied();
+            let ceiling = ceilings
+                .and_then(|c| c.get(&bid.reputation))
+                .copied()
+                .unwrap_or(MAX_SEVERITY_BP);
+            let plan = Some(self.plan_for(bid, own, baseline, stated, ceiling)?);
             for (resource, amount) in &charged {
                 let slot = round.spent.entry(*resource).or_insert(Decimal::ZERO);
                 *slot = slot
@@ -927,38 +931,53 @@ impl MetaIntelligence {
     fn plan_for(
         &mut self,
         bid: &WorkBid,
-        qpu: Decimal,
+        own: Decimal,
         baseline: Decimal,
         stated: Option<Decimal>,
         ceiling_bp: u32,
     ) -> Result<ComputePlan> {
         self.plans_issued = self.plans_issued.saturating_add(1);
-        let budget = qpu
+        let budget = own
             .checked_add(baseline)
             .ok_or_else(|| Error::numeric("a plan's budget overflowed"))?;
+        let baseline_id = format!("{}:classical", bid.work_id);
+        let selected_backend = match bid.resource {
+            ComputeResourceType::Cpu => ComputeBackend::Cpu,
+            ComputeResourceType::Gpu => ComputeBackend::Gpu,
+            ComputeResourceType::Tpu => ComputeBackend::Tpu,
+            ComputeResourceType::Qpu => ComputeBackend::Qpu,
+        };
+        let baseline_cost = if bid.resource == ComputeResourceType::Cpu {
+            own
+        } else {
+            baseline
+        };
+        let mut candidates = vec![ComputeCandidate {
+            id: baseline_id.clone(),
+            backend: ComputeBackend::Cpu,
+            solver: "classical-baseline".to_string(),
+            estimated_cost: baseline_cost,
+            estimated_latency: Duration::ZERO,
+        }];
+        // A CPU grant's selected backend is its classical baseline; naming
+        // the same candidate twice would fail the contract's unique-id check.
+        if bid.resource != ComputeResourceType::Cpu {
+            candidates.push(ComputeCandidate {
+                id: format!("{}:{}", bid.work_id, resource_str(bid.resource)),
+                backend: selected_backend,
+                solver: resource_str(bid.resource).to_string(),
+                estimated_cost: own,
+                estimated_latency: Duration::ZERO,
+            });
+        }
+        // A zero-cost baseline still needs a positive budget to validate;
+        // the grant's own cost is positive by `WorkBid::validate`.
         ComputePlan::new(ComputePlanFields {
             schema_version: 1,
             plan_id: format!("meta-plan-{:06}", self.plans_issued),
             task: bid.work_id.clone(),
-            classical_baseline: format!("{}:classical", bid.work_id),
-            candidates: vec![
-                ComputeCandidate {
-                    id: format!("{}:classical", bid.work_id),
-                    backend: ComputeBackend::Cpu,
-                    solver: "classical-baseline".to_string(),
-                    estimated_cost: baseline,
-                    estimated_latency: Duration::ZERO,
-                },
-                ComputeCandidate {
-                    id: format!("{}:qpu", bid.work_id),
-                    backend: ComputeBackend::Qpu,
-                    solver: "qpu".to_string(),
-                    estimated_cost: qpu,
-                    estimated_latency: Duration::ZERO,
-                },
-            ],
-            // A zero-cost baseline still needs a positive budget to validate;
-            // the QPU's own cost is positive by `WorkBid::validate`.
+            classical_baseline: baseline_id,
+            candidates,
             budget,
             verifier: "the objective re-evaluated classically against the baseline".to_string(),
             agent_lines: vec![AgentLine {

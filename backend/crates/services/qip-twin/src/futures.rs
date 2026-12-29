@@ -45,7 +45,7 @@
 
 use qip_core::error::{Error, Result};
 use qip_core::hash::sha256_hex;
-use qip_core::{Duration, Timestamp};
+use qip_core::{Decimal, Duration, Timestamp};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -363,6 +363,121 @@ pub struct PortfolioOutcome {
     /// Hypothesised portfolio move over the horizon, in basis points of net
     /// asset value.
     pub portfolio_bps: f64,
+}
+
+/// One open position's venue split: venue -> share of the position's quantity.
+pub type VenueSplit = BTreeMap<String, f64>;
+
+/// Every open position's venue split. `None` means no journaled fill on the
+/// position's side built it, so its counterparty is unattributed.
+pub type CounterpartySplits = BTreeMap<String, Option<VenueSplit>>;
+
+/// The side of a journaled fill, as the venue attribution needs it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FillSide {
+    Buy,
+    Sell,
+}
+
+/// One journaled fill, reduced to what venue attribution reads: the
+/// instrument and venue it filled for, its side, and the quantity filled.
+#[derive(Clone, Debug, PartialEq)]
+pub struct JournaledFill {
+    pub instrument: String,
+    pub venue: String,
+    pub side: FillSide,
+    pub quantity: Decimal,
+}
+
+/// Signed weights of the open book, as a fraction of equity
+/// (R12-TICK-10121).
+///
+/// Moved here from the deep brain's `tick_book` because the kernel's own cycle
+/// needs it, not only the off-by-default tick desk. The book holds signed
+/// quantity at average cost, because the platform holds no marks. A weight is
+/// therefore `quantity * average_cost / equity`, signed, a fraction of net
+/// asset value at cost. That is the honest figure available, and it is stated
+/// on the record so nobody reads it as a mark-to-market exposure.
+///
+/// Refuses non-positive equity rather than dividing by it or flooring it: a
+/// book whose equity is gone has no meaningful weight, and a clamped figure
+/// would size the next round against a portfolio that does not exist. A flat
+/// book is not an error; it has no positions and so no outcome.
+pub fn book_weights(
+    positions: &BTreeMap<String, (Decimal, Decimal)>,
+    equity: Decimal,
+) -> Result<BTreeMap<String, f64>> {
+    if positions.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    if !equity.is_positive() {
+        return Err(Error::invalid(format!(
+            "the book has {} open position(s) but equity {equity}, so no weight can be stated; \
+             a portfolio outcome is not computed against an exhausted book",
+            positions.len()
+        )));
+    }
+    let mut weights = BTreeMap::new();
+    for (instrument, (quantity, average_cost)) in positions {
+        if quantity.is_zero() {
+            continue;
+        }
+        let notional = quantity
+            .checked_mul(*average_cost)
+            .ok_or_else(|| Error::numeric(format!("position {instrument} notional overflows")))?;
+        let weight = notional
+            .checked_div(equity)
+            .ok_or_else(|| Error::numeric(format!("position {instrument} weight overflows")))?;
+        // The money-to-statistic crossing: a weight is a ratio fed to the
+        // twin's f64 arithmetic, and no amount crosses back.
+        weights.insert(instrument.clone(), weight.to_f64());
+    }
+    Ok(weights)
+}
+
+/// Each open position's venue split from the journaled fills that built it,
+/// pro rata by filled quantity on the side the position is held on
+/// (R12-TICK-10121, owner decision 13 of 2026-11-29). A position with no
+/// journaled fill on that side is `None` — unattributed, never given a venue
+/// nobody filled at. Fills with no positive quantity are ignored.
+pub fn counterparty_splits(
+    positions: &BTreeMap<String, (Decimal, Decimal)>,
+    fills: &[JournaledFill],
+) -> CounterpartySplits {
+    positions
+        .iter()
+        .filter(|(_, (quantity, _))| !quantity.is_zero())
+        .map(|(instrument, (quantity, _))| {
+            let side = if quantity.is_positive() {
+                FillSide::Buy
+            } else {
+                FillSide::Sell
+            };
+            let mut by_venue: BTreeMap<&str, Decimal> = BTreeMap::new();
+            for fill in fills.iter().filter(|fill| {
+                fill.instrument.as_str() == instrument.as_str()
+                    && fill.side == side
+                    && fill.quantity.is_positive()
+            }) {
+                let entry = by_venue.entry(fill.venue.as_str()).or_insert(Decimal::ZERO);
+                *entry += fill.quantity;
+            }
+            let total = by_venue
+                .values()
+                .copied()
+                .fold(Decimal::ZERO, |sum, filled| sum + filled);
+            let split = total.is_positive().then(|| {
+                by_venue
+                    .iter()
+                    .map(|(venue, filled)| {
+                        let share = filled.checked_div(total).unwrap_or(Decimal::ZERO).to_f64();
+                        ((*venue).to_string(), share)
+                    })
+                    .collect()
+            });
+            (instrument.clone(), split)
+        })
+        .collect()
 }
 
 /// One scenario family's live branches as a distribution of its own

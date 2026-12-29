@@ -129,6 +129,12 @@ pub struct SymbolicInput {
     /// the asset-class record the platform registered it under; `None` for
     /// a class with no delivery cycle or a subject with no record.
     pub settlement: Option<(String, Duration)>,
+    /// The subject's venue (R12-REASON-3055), so the timeline's record names
+    /// which venue calendar the settlement days were checked against.
+    pub venue: Option<String>,
+    /// The subject's position stage, where the book holds one (R12-REASON-3055).
+    /// Judged against [`position_lifecycle`] before the timeline admits it.
+    pub position_stage: Option<String>,
     /// The asset class the platform registered the subject under, as
     /// `AssetClass::as_str` spells it; `None` for a subject with no record.
     /// What the subject is typed against in [`platform_ontology`].
@@ -296,6 +302,14 @@ pub struct TemporalInputs {
     /// Absent on a record written before the field existed.
     #[serde(default)]
     pub settlement: Option<(String, Duration)>,
+    /// The subject's venue (R12-REASON-3055). No holiday dates are invented:
+    /// the holiday sets stay empty unless an outside calendar supplies them.
+    #[serde(default)]
+    pub venue: Option<String>,
+    /// The subject's position stage (R12-REASON-3055), posed against
+    /// [`position_lifecycle`] in the timeline. Absent when no position is held.
+    #[serde(default)]
+    pub position_stage: Option<String>,
 }
 
 /// The temporal part.
@@ -951,6 +965,58 @@ pub fn physical_lifecycle() -> Lifecycle {
     }
 }
 
+/// The position lifecycle as data (R12-REASON-3055), read off
+/// `PositionLifecycle::transition`'s own table so there is one table and not
+/// two. A stage the timeline cannot reach from `opened` is refused.
+pub fn position_lifecycle() -> Lifecycle {
+    use qip_portfolio::PositionLifecycle;
+    let states = [
+        PositionLifecycle::Opened,
+        PositionLifecycle::Held,
+        PositionLifecycle::Flagged,
+        PositionLifecycle::Unwinding,
+        PositionLifecycle::Orphaned,
+        PositionLifecycle::Closed,
+    ];
+    let transitions = states
+        .iter()
+        .flat_map(|from| {
+            states
+                .iter()
+                .filter(move |to| from.transition(**to).is_ok())
+                .map(move |to| (from.as_str().to_string(), to.as_str().to_string()))
+        })
+        .collect();
+    Lifecycle {
+        name: POSITION_LIFECYCLE.to_string(),
+        version: POSITION_LIFECYCLE_VERSION,
+        initial: BTreeSet::from([PositionLifecycle::Opened.as_str().to_string()]),
+        transitions,
+    }
+}
+
+/// A legal path from `from` to `to` through the lifecycle's transitions, or
+/// `None` when no sequence of legal moves reaches `to`.
+fn position_transition_path(lifecycle: &Lifecycle, from: &str, to: &str) -> Option<Vec<String>> {
+    let mut queue = vec![vec![from.to_string()]];
+    let mut seen = BTreeSet::from([from.to_string()]);
+    while !queue.is_empty() {
+        let path = queue.remove(0);
+        let last = path.last()?;
+        if last == to {
+            return Some(path);
+        }
+        for (cause, effect) in &lifecycle.transitions {
+            if cause == last && seen.insert(effect.clone()) {
+                let mut next = path.clone();
+                next.push(effect.clone());
+                queue.push(next);
+            }
+        }
+    }
+    None
+}
+
 /// The physical lifecycle as graph facts: each stage an instance of
 /// `physical_stage`, each permitted move an `advances_to` edge. The relation
 /// is transitive, so the closure entails every stage reachable from another.
@@ -987,6 +1053,10 @@ pub const KNOWLEDGE_GRAPH_VERSION: u32 = 2;
 /// between being bought and being delivered, and the moves between them.
 pub const PHYSICAL_LIFECYCLE: &str = "reason/physical-lifecycle";
 pub const PHYSICAL_LIFECYCLE_VERSION: u32 = 1;
+/// The position lifecycle's name and version (R12-REASON-3055): the moves
+/// `qip_portfolio::PositionLifecycle` allows, posed by the timeline.
+pub const POSITION_LIFECYCLE: &str = "reason/position-lifecycle";
+pub const POSITION_LIFECYCLE_VERSION: u32 = 1;
 
 /// A physical unit's stages: bought but not yet moved, moving, held in a
 /// warehouse, and handed over.
@@ -1230,6 +1300,8 @@ fn temporal(input: &SymbolicInput, now: Timestamp) -> TemporalDerivation {
             horizon: input.horizon,
             catalyst: input.catalyst.clone(),
             settlement: input.settlement.clone(),
+            venue: input.venue.clone(),
+            position_stage: input.position_stage.clone(),
         },
         now,
     )
@@ -1283,6 +1355,39 @@ fn timeline_of(hypothesis_id: &str, input: TemporalInputs, now: Timestamp) -> Te
             input.formed_at,
         ));
         chain.push((settlement, deadline_id.clone()));
+    }
+    // Position-state transitions (R12-REASON-3055): judged against the
+    // position lifecycle, not a second table in this module. A stage reachable
+    // from `opened` is posed as the legal path's links; a stage no sequence of
+    // legal moves reaches is refused on the timeline rather than admitted.
+    if let Some(stage) = &input.position_stage {
+        let lifecycle = position_lifecycle();
+        match position_transition_path(&lifecycle, "opened", stage) {
+            Some(path) => {
+                for state in &path {
+                    recorded.push(record(
+                        &mut timeline,
+                        &format!("position:{state}"),
+                        input.formed_at,
+                        input.formed_at,
+                    ));
+                }
+                for pair in path.windows(2) {
+                    chain.push((
+                        format!("position:{}", pair[0]),
+                        format!("position:{}", pair[1]),
+                    ));
+                }
+            }
+            None => links.push(LinkClaim {
+                cause: "position:opened".to_string(),
+                effect: format!("position:{stage}"),
+                admitted: Step::Refused(format!(
+                    "position lifecycle cannot reach `{stage}` from `opened`; the transition is \
+                     not legal"
+                )),
+            }),
+        }
     }
     for result in recorded {
         if let Err(error) = result {
@@ -2123,6 +2228,8 @@ mod tests {
             formed_at: at(10),
             horizon: Duration::from_days(1),
             settlement: None,
+            venue: None,
+            position_stage: None,
             moves: BTreeMap::new(),
             subject_class: Some("equity".into()),
             lot_headroom: Some(5_000),
@@ -2422,6 +2529,90 @@ mod tests {
         assert!(
             matches!(admitted.admitted, Step::Derived(())),
             "{admitted:?}"
+        );
+    }
+
+    /// R12-REASON-3055, owner ruling 2026-11-29: a position stage is posed
+    /// through the position lifecycle's own legal edges, and a stage no legal
+    /// sequence reaches is refused on the timeline. The stage is kept on
+    /// `TemporalInputs` so replay rebuilds the same links.
+    ///
+    /// Mutation: skip the `position_transition_path` check and admit a link
+    /// for any stage — the refused assertion fails; drop `position_stage`
+    /// from `temporal()` — the replay assertion reads `None`.
+    #[test]
+    // An assertion is this test's failure report; `?` keeps its fixture readable.
+    #[allow(clippy::panic_in_result_fn)]
+    fn a_position_stage_is_posed_through_the_position_lifecycle_and_an_illegal_one_is_refused()
+    -> Result<()> {
+        let mut held = input();
+        held.position_stage = Some("flagged".into());
+        let derived = derive(held.clone(), &CausalGraph::default(), at(20));
+        let admitted = |cause: &str, effect: &str| {
+            derived.temporal.links.iter().any(|link| {
+                link.cause == cause
+                    && link.effect == effect
+                    && matches!(link.admitted, Step::Derived(()))
+            })
+        };
+        assert!(
+            admitted("position:opened", "position:held"),
+            "{:?}",
+            derived.temporal.links
+        );
+        assert!(
+            admitted("position:held", "position:flagged"),
+            "{:?}",
+            derived.temporal.links
+        );
+        let inputs = derived
+            .temporal
+            .inputs
+            .clone()
+            .expect("the timeline kept its inputs");
+        assert_eq!(inputs.position_stage.as_deref(), Some("flagged"));
+        assert_eq!(
+            timeline_of(&derived.hypothesis_id, inputs, derived.at),
+            derived.temporal,
+            "the timeline rebuilt from its recorded stage is the journaled one"
+        );
+
+        let mut illegal = input();
+        illegal.position_stage = Some("withdrawn".into());
+        let refused = derive(illegal, &CausalGraph::default(), at(20));
+        let link = refused
+            .temporal
+            .links
+            .iter()
+            .find(|link| link.effect == "position:withdrawn")
+            .expect("the illegal stage was posed");
+        assert!(
+            matches!(link.admitted, Step::Refused(_)),
+            "an illegal position transition was admitted: {link:?}"
+        );
+        Ok(())
+    }
+
+    /// R12-REASON-3055: the subject's venue travels on `TemporalInputs` so
+    /// replay rebuilds the timeline with the same venue. Holiday sets stay
+    /// empty; no dates are invented here.
+    ///
+    /// Mutation: clear `venue` in `temporal()` — the record reads `None`.
+    #[test]
+    fn the_timeline_records_the_subject_venue_and_rebuilds_with_it() {
+        let mut with_venue = input();
+        with_venue.venue = Some("XNYS".into());
+        with_venue.settlement = Some(("T+2".into(), Duration::from_days(2)));
+        let derived = derive(with_venue, &CausalGraph::default(), at(20));
+        let inputs = derived
+            .temporal
+            .inputs
+            .clone()
+            .expect("the timeline kept its inputs");
+        assert_eq!(inputs.venue.as_deref(), Some("XNYS"));
+        assert_eq!(
+            timeline_of(&derived.hypothesis_id, inputs, derived.at),
+            derived.temporal
         );
     }
 

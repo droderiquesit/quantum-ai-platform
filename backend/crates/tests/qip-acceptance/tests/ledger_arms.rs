@@ -49,25 +49,16 @@ const UNARMED: [(&str, &str); 3] = [
 ];
 
 /// Arms a patch adds. Unarmed on the committed configuration by decision
-/// 33.442 and 33.438: a person provisions the bucket and key, or the listener's
-/// port is chosen, before anything sets them.
-const UNARMED_AFTER_PATCHES: [(&str, &str); 3] = [
-    (
-        "QIP_LEDGER_EXPORT_BUCKET",
-        "decision 33.442: the signed export loop (R12-LEDGER-8141) stays unarmed until a person \
-         provisions its locked bucket and signing key; nothing here writes either",
-    ),
-    (
-        "QIP_LEDGER_EXPORT_KEY_FILE",
-        "decision 33.442: the export signing key is a secret a person provisions; the module writes no \
-         path to a key that does not exist",
-    ),
-    (
-        "QIP_LEDGER_EXPORT_INTERVAL_SECS",
-        "decision 33.442: part of the unarmed export arm; the interval has a default and means nothing \
-         without the bucket",
-    ),
-];
+/// 33.438: the listener's port is chosen before anything sets it; and the
+/// export interval is optional, with a default no deployment has reason to
+/// change (R12-LEDGER-8141: the module now writes the export bucket and
+/// key-file path, so those two are read-after-patch below instead).
+const UNARMED_AFTER_PATCHES: [(&str, &str); 1] = [(
+    "QIP_LEDGER_EXPORT_INTERVAL_SECS",
+    "optional: the signed export loop's interval (R12-LEDGER-8141) has a default of one hour \
+     that no deployment has reason to change; unarmed in the sense that nothing sets it, \
+     harmless in effect",
+)];
 
 /// Variables the script writes that no Rust source names, each with why. Empty
 /// since decision 33.448 removed `QIP_LEDGER_ACCOUNT_ID`, which this test
@@ -77,8 +68,15 @@ const WRITTEN_BUT_UNREAD: [(&str, &str); 0] = [];
 
 /// Variables the module writes that a pending patch makes the binary read:
 /// tolerated unread until it lands, and then they need no entry (the test
-/// below does not require them to stay listed).
-const READ_AFTER_PATCHES: [&str; 1] = ["QIP_LEDGER_METRICS_LISTEN"];
+/// below does not require them to stay listed). QIP_LEDGER_METRICS_LISTEN is
+/// R12-OBS-9162's listener patch and the export pair is R12-LEDGER-8141's
+/// export job (`wave1204-B27-R12-LEDGER-8141-export-job.patch`), which the
+/// module's startup script already names.
+const READ_AFTER_PATCHES: [&str; 3] = [
+    "QIP_LEDGER_METRICS_LISTEN",
+    "QIP_LEDGER_EXPORT_BUCKET",
+    "QIP_LEDGER_EXPORT_KEY_FILE",
+];
 
 fn read(relative: &str) -> String {
     fs::read_to_string(qip_acceptance::repository_root().join(relative))

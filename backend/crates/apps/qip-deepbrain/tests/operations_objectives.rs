@@ -568,12 +568,9 @@ fn an_incident_with_no_replay_fixture_withholds_the_runbook_and_counts_it() {
 
 /// The run loop hands the operations loop the research sweep's own anomaly
 /// count, so a data-quality signal reaches the graph from `node::run_with`
-/// with no fact built by a test.
-///
-/// What this does not hold: the model-drift half of the same facts. A
-/// drifted model needs a learning round with a registered, drifting model,
-/// which this fixture does not stage; `drifted_references` reaching the
-/// graph through `run_with` is asserted by no test.
+/// with no fact built by a test. The model-drift half of the same facts is
+/// held by `the_run_loop_hands_a_drifting_models_reference_from_a_learning_round_to_the_operations_graph`
+/// below.
 ///
 /// Mutation: in `node::run_with`, build the facts with `anomalies: None` —
 /// no data-quality signal is recorded and the assertion fails.
@@ -636,6 +633,7 @@ fn the_run_loop_hands_the_sweeps_anomaly_count_to_the_operations_loop() {
             agency: None,
             warehouse: None,
             backlog: None,
+            scout_records: None,
         },
         |outcome| swept += usize::from(outcome.research.is_some()),
     )
@@ -648,4 +646,258 @@ fn the_run_loop_hands_the_sweeps_anomaly_count_to_the_operations_loop() {
     );
     assert!(classes.contains(&SignalClass::Infrastructure));
     assert!(classes.contains(&SignalClass::Application));
+}
+
+fn model_bars(calm: bool, from: Timestamp) -> Vec<Bar> {
+    use qip_core::rng::{Rng, Xoshiro256};
+    let price = |v: f64| Decimal::from_f64(v).unwrap_or(Decimal::ONE);
+    let object = ObjectId::from_string("OBJ0000000000000000000AAA".to_string());
+    let mut bars = Vec::with_capacity(400);
+    if calm {
+        let mut rng = Xoshiro256::seeded(0x1EA2);
+        let mut level = 100.0_f64;
+        let mut previous = 0.0_f64;
+        for i in 0..400i64 {
+            let shock = rng.uniform(-0.004, 0.004);
+            let ret = 0.6 * previous + shock;
+            previous = ret;
+            level *= 1.0 + ret;
+            bars.push(Bar {
+                object_id: object.clone(),
+                venue: "XNYS".to_string(),
+                interval: Interval::Minute,
+                open_time: from.saturating_add(Duration::from_mins(i)),
+                open: price(level * (1.0 - ret / 2.0)),
+                high: price(level * 1.001),
+                low: price(level * 0.999),
+                close: price(level),
+                volume: price(1_000.0 * (1.0 + rng.uniform(-0.2, 0.2))),
+                trade_count: 100,
+                vwap: Some(price(level)),
+                quality: DataQuality::default(),
+            });
+        }
+    } else {
+        let mut level = 100.0_f64;
+        for i in 0..400i64 {
+            level *= if i % 2 == 0 { 1.06 } else { 0.945 };
+            bars.push(Bar {
+                object_id: object.clone(),
+                venue: "XNYS".to_string(),
+                interval: Interval::Minute,
+                open_time: from
+                    .saturating_add(Duration::from_mins(400))
+                    .saturating_add(Duration::from_mins(i)),
+                open: price(level * 0.99),
+                high: price(level * 1.05),
+                low: price(level * 0.95),
+                close: price(level),
+                volume: price(if i % 2 == 0 { 40_000.0 } else { 120.0 }),
+                trade_count: 100,
+                vwap: Some(price(level)),
+                quality: DataQuality::default(),
+            });
+        }
+    }
+    bars
+}
+
+#[derive(Debug)]
+struct TwoRegimeAdapter {
+    calm: Vec<Bar>,
+    shocked: Vec<Bar>,
+    polls: usize,
+}
+
+impl qip_market_ingestion::adapter::DataAdapter for TwoRegimeAdapter {
+    fn descriptor(&self) -> qip_market_ingestion::adapter::SourceDescriptor {
+        qip_market_ingestion::adapter::SourceDescriptor {
+            name: "two-regime-test".to_string(),
+            provider: "test".to_string(),
+            licensing: qip_financial::quality::LicensingClass::Synthetic,
+            topics: Vec::new(),
+            expected_latency: Duration::ZERO,
+            production_requirement: None,
+        }
+    }
+
+    fn poll(&mut self, _until: Timestamp) -> qip_core::error::Result<Vec<SensedRecord>> {
+        let bars = match self.polls {
+            0 => &self.calm,
+            1 => &self.shocked,
+            _ => return Ok(Vec::new()),
+        };
+        self.polls += 1;
+        Ok(bars
+            .iter()
+            .cloned()
+            .map(|bar| SensedRecord::Bar(Box::new(bar)))
+            .collect())
+    }
+}
+
+/// The model-drift half of the run-loop facts: a learning round registers a
+/// model on calm bars, the next round measures it past its drift threshold
+/// on shocked bars, and `node::run_with` hands the reference through
+/// `drifted_references` to `Operations::observe`, which records model health
+/// on the model and on the deployment. No fact is built by the test inside
+/// the operations loop.
+///
+/// Mutation: in `Operations::observe`, skip the `for reference in facts.drifted`
+/// loop — the model health signal is never recorded and the assertions fail;
+/// in `node::run_with` emptying `drifted` would fail the same way.
+#[test]
+fn the_run_loop_hands_a_drifting_models_reference_from_a_learning_round_to_the_operations_graph() {
+    use qip_deepbrain::evolution::{CardProvenance, EvolutionConfig, EvolutionEngine};
+    use qip_deepbrain::learning::LearningConfig;
+
+    let now = start().saturating_add(Duration::from_days(2));
+    let manual = Arc::new(ManualClock::new(now));
+    let clock: Arc<dyn Clock> = manual.clone();
+    let platform_config = PlatformConfig::default();
+    let context = Context::new(clock.clone(), platform_config.seed);
+    let mut platform = Platform::new(
+        platform_config,
+        context,
+        Telemetry::silent(),
+        Universe::new(),
+        LimitSet::conservative_default(),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let engine_config = EvolutionConfig {
+        every_cycles: 0,
+        history_cap: 400,
+        learning: LearningConfig {
+            every_cycles: 1,
+            minimum_bars: 64,
+            ..LearningConfig::default()
+        },
+        ..EvolutionConfig::default()
+    };
+    let adapter = TwoRegimeAdapter {
+        calm: model_bars(true, now.saturating_sub(Duration::from_mins(1_500))),
+        shocked: model_bars(false, now.saturating_sub(Duration::from_mins(1_500))),
+        polls: 0,
+    };
+    let mut engine = EvolutionEngine::new(
+        engine_config,
+        Box::new(adapter),
+        CardProvenance::Synthetic,
+        7,
+        Universe::new(),
+    )
+    .unwrap_or_else(|e| panic!("the two-regime engine assembles: {e}"));
+    let node_config = DeepBrainConfig {
+        cycle_interval: Duration::from_millis(1),
+        max_cycles: Some(2),
+        ..DeepBrainConfig::default()
+    };
+    let roster = qip_deepbrain::roster::clear(start()).unwrap_or_else(|e| panic!("{e}"));
+    let status = Arc::new(Mutex::new(NodeStatus::opening(
+        &roster,
+        &node_config,
+        start(),
+    )));
+    let archive = ChainArchive::open(Arc::new(MemoryKeyValueStore::default()))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut operations = Operations::new(start()).unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        operations.graph().classes_for(&deployment()).is_empty(),
+        "premise: no signal of any class before the loop runs"
+    );
+    let mut registered = None;
+    let mut drift_above = Vec::new();
+    let mut cycles = 0;
+    node::run_with(
+        &mut platform,
+        &archive,
+        &node_config,
+        &status,
+        &Arc::new(AtomicBool::new(false)),
+        &clock,
+        0,
+        Some(&mut engine),
+        Loops {
+            operations: Some(&mut operations),
+            ..Loops::default()
+        },
+        |outcome| {
+            if let Some(round) = outcome.learning.as_ref() {
+                if registered.is_none()
+                    && let Some(registration) = round.registration.as_ref()
+                {
+                    registered = Some(registration.reference.clone());
+                }
+                for observation in &round.drift {
+                    if observation.above_threshold {
+                        drift_above.push(observation.reference.clone());
+                    }
+                }
+            }
+            cycles += 1;
+            manual.advance(Duration::from_mins(5));
+        },
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(cycles, 2, "premise: two cycles ran");
+    let reference = registered.expect("premise: the first learning round registered a model");
+    assert!(
+        drift_above.contains(&reference),
+        "premise: the second round measured the registered model past its drift threshold: \
+         drifted={drift_above:?}, registered={reference}"
+    );
+    let model = EntityKey::new("model", reference.as_str());
+    let classes = operations.graph().classes_for(&model);
+    assert!(
+        classes.contains(&SignalClass::ModelHealth),
+        "the drifted model did not reach the operations graph: {classes:?}"
+    );
+    let deployment_classes = operations.graph().classes_for(&deployment());
+    assert!(
+        deployment_classes.contains(&SignalClass::ModelHealth),
+        "model health is not attached to the deployment: {deployment_classes:?}"
+    );
+}
+
+/// Two implicated venues inside the incident window: the owner is the most
+/// implicated one, not the last one in the ranking. With one venue the
+/// `implicated.first()`/`.last()` choice is unobservable.
+///
+/// Mutation: in `qip_observability::aiops::triage`, replace `implicated.first()`
+/// with `implicated.last()` — the owner becomes XNYS and this fails.
+#[test]
+fn the_owner_is_the_most_implicated_entity_when_two_venues_are_implicated() {
+    let platform = platform();
+    let mut ops = Operations::new(start()).unwrap_or_else(|e| panic!("{e}"));
+    let loud = 4.0 * VENUE_BEHAVIOUR_BPS;
+    let xlon = EntityKey::new("venue", "XLON");
+    let xnys = EntityKey::new("venue", "XNYS");
+    assert!(
+        ops.graph().classes_for(&xlon).is_empty() && ops.graph().classes_for(&xnys).is_empty(),
+        "premise: neither venue is known to the graph before the fills"
+    );
+    ops.observe_fills(
+        &[
+            ("XLON".to_string(), loud, start()),
+            ("XLON".to_string(), loud, start()),
+            ("XNYS".to_string(), loud, start()),
+        ],
+        start(),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let (incidents, _) = shift_from(&platform, &mut ops, start());
+    assert_eq!(incidents.len(), 1, "premise: one shift, one incident");
+    let triage = &incidents[0].triage;
+    assert_eq!(
+        triage.implicated.len(),
+        2,
+        "premise: both venues are implicated: {triage:?}"
+    );
+    assert_eq!(triage.implicated[0].entity, xlon);
+    assert_eq!(triage.implicated[0].signals, 2);
+    assert_eq!(triage.implicated[1].entity, xnys);
+    assert_eq!(
+        triage.owner, xlon,
+        "the owner is not the most implicated entity: {triage:?}"
+    );
 }

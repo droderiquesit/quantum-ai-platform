@@ -308,6 +308,105 @@ fn direction_of(text: Option<&String>) -> f64 {
     }
 }
 
+/// The market-state attestation the fusion may consume (ADR 0428 decision 5,
+/// R12-CONTRACT-7072): a downgrade-only gate built from the edge passes'
+/// `FeatureDigest` records, carried on `reflex.feature_digested`.
+///
+/// A flag or an unattested digest (no pack over applied events, or a pass
+/// that applied none) removes the instrument's input weight; it can never
+/// raise one. The weight is exactly 1.0 for an attested instrument and 0.0
+/// otherwise, so the only operation is removal. A later digest for the same
+/// cell supersedes the previous one only when its pass is strictly newer: a
+/// stale or duplicate pass cannot re-admit an instrument a newer pass
+/// flagged, and a silent pass (nothing applied) removes its instruments
+/// rather than leaving a stale clean pack standing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MarketStateGate {
+    observed: bool,
+    cells: BTreeMap<String, CellAttestation>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CellAttestation {
+    pass: u64,
+    clean: bool,
+    subjects: BTreeSet<String>,
+}
+
+impl MarketStateGate {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Whether any digest has reached this gate. Before one does, the gate
+    /// admits nothing: a consumer with no attestation has no clean tape to
+    /// trust.
+    pub const fn observed(&self) -> bool {
+        self.observed
+    }
+
+    /// Apply one pass digest. `applied > 0` with a pack carrying no integrity
+    /// flag is clean; an absent pack over applied events, a flagged pack, or
+    /// a pass that applied no event is unattested or flagged. Both remove
+    /// every subject the digest names. Only a strictly newer pass for a cell
+    /// replaces that cell's verdict; an equal pass can degrade but never
+    /// raise, and an older pass is ignored.
+    pub fn observe(&mut self, digest: &qip_contracts::replay::FeatureDigest) {
+        self.observed = true;
+        let clean = digest.applied > 0
+            && digest
+                .market_state
+                .as_ref()
+                .is_some_and(|pack| pack.integrity().is_empty());
+        let entry = CellAttestation {
+            pass: digest.pass,
+            clean,
+            subjects: digest
+                .instruments
+                .iter()
+                .map(|instrument| instrument.subject.clone())
+                .collect(),
+        };
+        match self.cells.get(&digest.cell) {
+            Some(existing) if digest.pass < existing.pass => {}
+            Some(existing) if digest.pass == existing.pass => {
+                // A duplicate pass is a redelivery; if it disagrees, the
+                // downgrade wins so no delivery can raise a weight.
+                if existing.clean && !clean {
+                    self.cells.insert(digest.cell.clone(), entry);
+                }
+            }
+            _ => {
+                self.cells.insert(digest.cell.clone(), entry);
+            }
+        }
+    }
+
+    /// Whether `instrument` is attested clean by every pass that names it and
+    /// by at least one pass. An instrument no digest names is unattested.
+    pub fn admits(&self, instrument: &str) -> bool {
+        if !self.observed {
+            return false;
+        }
+        let mut listed = false;
+        for cell in self.cells.values() {
+            if cell.subjects.contains(instrument) {
+                listed = true;
+                if !cell.clean {
+                    return false;
+                }
+            }
+        }
+        listed
+    }
+
+    /// The instrument's fusion input weight: 1.0 when attested, 0.0 when
+    /// flagged or unattested. Never above 1.0, and no path here raises one.
+    pub fn input_weight(&self, instrument: &str) -> f64 {
+        if self.admits(instrument) { 1.0 } else { 0.0 }
+    }
+}
+
 fn last_at_or_before(points: &[&TracePoint], at: Timestamp) -> Option<usize> {
     let end = points.partition_point(|p| p.at <= at);
     end.checked_sub(1)
@@ -368,7 +467,40 @@ pub fn fuse(
     as_of: Timestamp,
     config: &FusionConfig,
 ) -> Result<FusedState> {
+    fuse_inner(graph, traces, None, as_of, config)
+}
+
+/// [`fuse`] with the downgrade-only market-state gate from ADR 0428 decision 5
+/// (R12-CONTRACT-7072). With a gate, an instrument whose input weight is zero
+/// (flagged, unattested, or absent from every pass) contributes no trace, no
+/// watched entry, no prior, no reaction and no belief; an attested instrument
+/// is unchanged. The gate can only remove, never raise.
+pub fn fuse_with_market_state(
+    graph: &KnowledgeGraph,
+    traces: &[MarketTrace],
+    gate: Option<&MarketStateGate>,
+    as_of: Timestamp,
+    config: &FusionConfig,
+) -> Result<FusedState> {
+    fuse_inner(graph, traces, gate, as_of, config)
+}
+
+fn fuse_inner(
+    graph: &KnowledgeGraph,
+    traces: &[MarketTrace],
+    gate: Option<&MarketStateGate>,
+    as_of: Timestamp,
+    config: &FusionConfig,
+) -> Result<FusedState> {
     config.validate()?;
+    // The only side input is a removal: a trace whose instrument has zero
+    // weight is dropped before fusion reads it, never scaled up.
+    let admitted_traces: Vec<MarketTrace> = traces
+        .iter()
+        .filter(|trace| gate.is_none_or(|gate| gate.input_weight(&trace.instrument) > 0.0))
+        .cloned()
+        .collect();
+    let traces = admitted_traces.as_slice();
     // Market side, knowable points only, in time order.
     let mut market: BTreeMap<&str, (BTreeSet<String>, Vec<&TracePoint>)> = BTreeMap::new();
     for trace in traces {
@@ -439,6 +571,9 @@ pub fn fuse(
             };
             for (node, hops, path, confidence) in exposures {
                 let key = instrument_key(graph, &node);
+                if gate.is_some_and(|gate| gate.input_weight(&key) <= 0.0) {
+                    continue;
+                }
                 let venues = market
                     .get(key.as_str())
                     .map(|(v, _)| v.clone())

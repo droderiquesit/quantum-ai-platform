@@ -142,6 +142,22 @@ pub const PROBE_RECORDED: TopicBinding = TopicBinding {
     qos_class: QosClass::P3Research,
 };
 
+/// The research-tasks stream (R12-AMBIENT-10108): where the deep brain's
+/// ambient models publish activated research and opportunity tasks. A P3
+/// research stream, declared in the broker's catalogue with a produce grant
+/// for the deep brain's identity; the binding is held here so the publisher
+/// and any receiving brain name the same stream and class.
+pub const RESEARCH_TASKS_STREAM: &str = "research.local";
+
+/// `Topic::ResearchTaskPublished` on the P3 research class. Not in [`ALL`]:
+/// it is not one of ADR 0100 §1's reflex topics and no cell's pass writes it;
+/// the deep brain's ambient task publisher does.
+pub const RESEARCH_TASK_PUBLISHED: TopicBinding = TopicBinding {
+    topic: Topic::ResearchTaskPublished,
+    schema_version: 1,
+    qos_class: QosClass::P3Research,
+};
+
 /// Every reflex binding, in declaration order.
 pub const ALL: [TopicBinding; 7] = [
     REFLEX_PASS_MARKED,
@@ -186,5 +202,24 @@ mod tests {
             assert_eq!(binding.qos_class, class, "{topic} bound to the wrong class");
         }
         assert!(binding_for(Topic::MarketTick).is_none());
+    }
+
+    /// R12-AMBIENT-10108: the research-task topic has one registered binding,
+    /// on the P3 research stream, and is not one of the reflex topics.
+    #[test]
+    fn research_task_published_is_bound_to_the_p3_research_stream() {
+        assert_eq!(
+            Topic::ResearchTaskPublished.name(),
+            "research.task_published"
+        );
+        assert_eq!(
+            Topic::ResearchTaskPublished.pclass(),
+            Some(QosClass::P3Research)
+        );
+        assert_eq!(RESEARCH_TASKS_STREAM, "research.local");
+        assert_eq!(RESEARCH_TASK_PUBLISHED.topic, Topic::ResearchTaskPublished);
+        assert_eq!(RESEARCH_TASK_PUBLISHED.schema_version, 1);
+        assert_eq!(RESEARCH_TASK_PUBLISHED.qos_class, QosClass::P3Research);
+        assert!(binding_for(Topic::ResearchTaskPublished).is_none());
     }
 }

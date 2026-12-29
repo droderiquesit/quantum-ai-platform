@@ -6,12 +6,12 @@ index 80088392f..ca695c3ed 100644
  /// Sorted, repository-relative, and exactly what the walk reports, so that a
  /// diff to this array is a diff a reviewer can read against the failure
  /// message.
--const ACCEPTED_NON_RUST_TOOLING: [&str; 60] = [
-+const ACCEPTED_NON_RUST_TOOLING: [&str; 64] = [
+-const ACCEPTED_NON_RUST_TOOLING: [&str; 61] = [
++const ACCEPTED_NON_RUST_TOOLING: [&str; 65] = [
      ".claude/hooks/format-rust-after-edit.py",
      ".claude/hooks/guard-dangerous-command.py",
      // Tests the guard above, the hook the harness runs before every Bash
-@@ -212,6 +212,10 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 60] = [
+@@ -212,6 +212,10 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 61] = [
      // `harness.test.mjs`.
      "scripts/game-day/ledger-lineage-check.mjs",
      "scripts/game-day/ledger-lineage-check.spec.mjs",

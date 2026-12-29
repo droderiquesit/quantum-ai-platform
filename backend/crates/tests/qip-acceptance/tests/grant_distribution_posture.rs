@@ -277,34 +277,105 @@ fn a_price_input_planted_in_a_locals_after_the_catalogue_is_found() {
 /// `apply_corporate_action` in `platform.rs` (the writer set no longer equals
 /// the list); remove the `.insert(` match from the scan (the real writer
 /// `apply_corporate_action` is not found). Each fails it.
-#[test]
-fn every_write_to_the_platforms_price_history_is_in_a_reviewed_function_reached_only_through_the_reviewed_doors()
- {
+/// The check behind the door test, over any source text: the writers equal
+/// the reviewed list, the public feeds reaching the writer are `observe...`
+/// only, and the corporate-action rewriter is reached by `run_cycle` alone.
+/// Returned as an error so a planted source can be shown to fail it.
+fn price_history_door_violation(source: &str) -> Result<(), String> {
     use qip_acceptance::price_inputs::{price_history_writers, public_functions_reaching};
     const REVIEWED_WRITERS: [&str; 2] = ["absorb_records", "apply_corporate_action"];
-    let source = std::fs::read_to_string(
-        qip_acceptance::repository_root().join("backend/crates/runtime/qip-kernel/src/platform.rs"),
-    )
-    .expect("platform.rs is committed");
-    let writers = price_history_writers(&source);
+    let writers = price_history_writers(source);
     let reviewed: std::collections::BTreeSet<String> = REVIEWED_WRITERS
         .iter()
         .map(|name| name.to_string())
         .collect();
-    assert_eq!(
-        writers, reviewed,
-        "the functions that write the price history are not the reviewed list: a new writer \
-         is a new way a price reaches a platform, and qip-api's dormancy scan has not reviewed it"
-    );
-    let feeds = public_functions_reaching(&source, "absorb_records");
+    if writers != reviewed {
+        return Err(format!(
+            "the functions that write the price history are not the reviewed list ({writers:?}): \
+             a new writer is a new way a price reaches a platform, and qip-api's dormancy scan \
+             has not reviewed it"
+        ));
+    }
+    let feeds = public_functions_reaching(source, "absorb_records");
+    if !(feeds.contains("observe") && feeds.iter().all(|name| name.starts_with("observe"))) {
+        return Err(format!(
+            "a public function that is not observe... reaches the feed writer: {feeds:?}"
+        ));
+    }
+    let corporate = public_functions_reaching(source, "apply_corporate_action");
+    if corporate != std::collections::BTreeSet::from(["run_cycle".to_string()]) {
+        return Err(format!(
+            "the corporate-action rewriter is reached from outside by something other than the \
+             cycle: {corporate:?}"
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn every_write_to_the_platforms_price_history_is_in_a_reviewed_function_reached_only_through_the_reviewed_doors()
+ {
+    let source = std::fs::read_to_string(
+        qip_acceptance::repository_root().join("backend/crates/runtime/qip-kernel/src/platform.rs"),
+    )
+    .expect("platform.rs is committed");
+    if let Err(failure) = price_history_door_violation(&source) {
+        panic!("{failure}");
+    }
+}
+
+/// R12-RISK-4112, reader r122: a new public method that feeds the price history
+/// through a path-qualified call (`Platform::absorb_records`) or a function
+/// reference handed on (`.for_each(Self::absorb_records)`) must fail the door
+/// check, though it is neither a dot call nor named `observe...`.
+///
+/// Mutation: restore the `.name(`/`Self::name(`-only reach in
+/// `public_functions_reaching` and the planted method is no longer reported, so
+/// `expect_err` finds no violation and this test fails.
+#[test]
+fn a_planted_public_feed_under_another_name_fails_the_price_history_door_check() {
+    let source = std::fs::read_to_string(
+        qip_acceptance::repository_root().join("backend/crates/runtime/qip-kernel/src/platform.rs"),
+    )
+    .expect("platform.rs is committed");
+    let anchor = "impl Platform {\n";
+    for planted in [
+        "impl Platform {\n    pub fn warm(&mut self, records: Vec<SensedRecord>) {\n        Platform::absorb_records(self, records);\n    }\n",
+        "impl Platform {\n    pub fn warm(&mut self, batches: Vec<Vec<SensedRecord>>) {\n        batches.into_iter().for_each(Self::absorb_records);\n    }\n",
+    ] {
+        let changed = source.replacen(anchor, planted, 1);
+        assert_ne!(
+            changed, source,
+            "premise: platform.rs has an `impl Platform {{` block"
+        );
+        let failure = price_history_door_violation(&changed)
+            .expect_err("a public feed under another name must fail the door check");
+        assert!(
+            failure.contains("warm"),
+            "the failure names the planted feed: {failure}"
+        );
+    }
+}
+
+/// R12-RISK-4114: the reach scan counts a path-qualified call with any prefix
+/// (`Platform::`, `Self::`) and a bare function reference handed on, not only
+/// `.name(` and `Self::name(`. A module segment or a longer identifier is not a
+/// caller.
+///
+/// Mutation: restore the `.name(`/`Self::name(`-only rule and the two planted
+/// callers go missing while `alias` stays absent.
+#[test]
+fn the_reach_scan_sees_path_qualified_calls_and_function_references() {
+    use qip_acceptance::price_inputs::public_functions_reaching;
+    let planted = "impl P {\n    pub fn warm(&mut self, r: R) {\n        Platform::absorb_records(self, r);\n    }\n    pub fn each(&mut self, sets: Vec<R>) {\n        sets.into_iter().for_each(Self::absorb_records);\n    }\n    pub fn alias(&self) -> usize {\n        crate::absorb_records::other() + other::absorb_records_extra()\n    }\n    fn absorb_records(&mut self, r: R) {}\n}\n";
+    let found = public_functions_reaching(planted, "absorb_records");
     assert!(
-        feeds.contains("observe") && feeds.iter().all(|name| name.starts_with("observe")),
-        "a public function that is not observe... reaches the feed writer: {feeds:?}"
+        found.contains("warm") && found.contains("each"),
+        "a path-qualified call or a function reference was not seen: {found:?}"
     );
-    assert_eq!(
-        public_functions_reaching(&source, "apply_corporate_action"),
-        std::collections::BTreeSet::from(["run_cycle".to_string()]),
-        "the corporate-action rewriter is reached from outside by something other than the cycle"
+    assert!(
+        !found.contains("alias"),
+        "a module segment or a longer name was read as a call: {found:?}"
     );
 }
 
@@ -319,6 +390,16 @@ fn the_writer_scan_finds_a_seeder_under_any_name_and_not_a_read() {
         "impl P {\n    pub fn restore(&mut self, h: H) {\n        self.price_history = h;\n    }\n}\n",
         "impl P {\n    pub fn lend(&mut self) {\n        hand_to(&mut self.price_history);\n    }\n}\n",
         "impl P {\n    pub fn trim(&mut self) {\n        self.price_history\n            .retain(|_, v| !v.is_empty());\n    }\n}\n",
+        // A `&mut` borrow through a receiver other than `self`, and one split
+        // across a line (reader r122).
+        "impl P {\n    pub fn lend_other(p: &mut P) {\n        hand_to(&mut p.price_history);\n    }\n}\n",
+        "impl P {\n    pub fn lend_split(&mut self) {\n        hand_to(&mut self\n            .price_history);\n    }\n}\n",
+        // Methods that yield a mutable borrow or entry handle.
+        "impl P {\n    pub fn span_mut(&mut self) {\n        self.price_history.range_mut(..);\n    }\n}\n",
+        "impl P {\n    pub fn occupy(&mut self) {\n        self.price_history.first_entry();\n    }\n}\n",
+        // Destructuring binds the field: by name in a pattern, or as `ref mut`.
+        "impl P {\n    pub fn take(p: P) {\n        let P { price_history: h, .. } = p;\n        let _ = h;\n    }\n}\n",
+        "impl P {\n    pub fn bind(p: &mut P) {\n        let P { ref mut price_history, .. } = *p;\n        price_history.clear();\n    }\n}\n",
     ] {
         assert_eq!(
             price_history_writers(planted).len(),
@@ -331,6 +412,12 @@ fn the_writer_scan_finds_a_seeder_under_any_name_and_not_a_read() {
         "impl P {\n    pub fn note(&self) {\n        // self.price_history.insert(o, c);\n        let s = \"self.price_history.insert(o, c)\";\n    }\n}\n",
         "impl P {\n    pub fn same(&self) -> bool {\n        self.price_history == other\n    }\n}\n",
         "impl P {\n    pub fn keys(&self) -> usize {\n        self.price_history.keys().count()\n    }\n}\n",
+        // Read-only map methods on the allow-list are not writes.
+        "impl P {\n    pub fn bounds(&self) -> Option<(&String, &Vec<f64>)> {\n        self.price_history.first_key_value()\n    }\n}\n",
+        "impl P {\n    pub fn span(&self) -> bool {\n        self.price_history.range(\"a\".to_string()..\"b\".to_string()).next().is_some()\n    }\n}\n",
+        // A struct literal constructs a new platform; it does not write the
+        // history of an existing one.
+        "impl P {\n    pub fn fresh() -> P {\n        P { price_history: BTreeMap::new(), other: 0 }\n    }\n}\n",
     ] {
         assert!(
             price_history_writers(harmless).is_empty(),

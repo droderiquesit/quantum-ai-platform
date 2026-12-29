@@ -221,6 +221,52 @@ test("the spend command refuses an over-budget lane and a missing ledger", () =>
   }
 });
 
+// R12-CICD-9082: a lane that commits its model-spend ledger with git add -f is
+// admitted by the committed manifest and by check-diff, and the tooling lane's
+// budget is nonzero so the spend step can meter it. Mutation: remove
+// '.worker-spend.jsonl' from r3-agents-tooling owns and both outsideOwnership
+// and check-diff refuse it.
+test("the committed round-3 manifest owns the model-spend ledger and a metered budget", () => {
+  const manifest = JSON.parse(readFileSync(new URL("./lanes/round-3.json", import.meta.url), "utf8"));
+  const tooling = manifest.lanes.find((l) => l.id === "r3-agents-tooling");
+  assert.ok(tooling, "premise: the tooling lane is in the committed manifest");
+  assert.ok(tooling.owns.includes(".worker-spend.jsonl"), "the tooling lane does not own its committed spend ledger");
+  assert.deepEqual(outsideOwnership(tooling, [".worker-spend.jsonl"]), []);
+  assert.ok(tooling.budget.tokens > 0 && tooling.budget.usd > 0, "the tooling lane's budget is zero");
+  assert.deepEqual(validate(manifest, POLICY).problems, []);
+  // The dispatch recipe's two ledgers (docs/ops/runbooks/development-agent-controls.md):
+  // one inside the lane's budget and one over both limits.
+  const ledgerLine = (fields) => JSON.stringify({ agent: "r3-agents-tooling", billed: true, model: "google/gemini-2.5-flash-lite", ...fields });
+  const within = judgeSpend(tooling, `${ledgerLine({ prompt_tokens: 1000, completion_tokens: 1000 })}\n`);
+  assert.deepEqual(within.problems, []);
+  assert.equal(within.tokens, 2000);
+  const over = judgeSpend(tooling, `${ledgerLine({ prompt_tokens: 200000, completion_tokens: 12500000 })}\n`);
+  const overProblems = over.problems.join("; ");
+  assert.match(overProblems, /spent 12700000 model tokens; its budget is 200000/);
+  assert.match(overProblems, /USD on models; its budget is 5/);
+  // The role exemption is narrow: another root file stays outside the role's grant.
+  const widened = structuredClone(manifest);
+  widened.lanes.find((l) => l.id === "r3-agents-tooling").owns.push("CLAUDE.md");
+  assert.match(validate(widened, POLICY).problems.join("\n"), /owns CLAUDE\.md, which the cloud-platform-engineer role may not edit/);
+  // check-diff over the committed manifest and lane admits the ledger and a
+  // manifest path inside the lane, and refuses a path outside it.
+  const dir = mkdtempSync(join(tmpdir(), "agent-lanes-9082-"));
+  try {
+    const policy = new URL("./agent-policy.json", import.meta.url).pathname;
+    const manifestPath = new URL("./lanes/round-3.json", import.meta.url).pathname;
+    const inside = join(dir, "inside.txt");
+    const outside = join(dir, "outside.txt");
+    writeFileSync(inside, ".worker-spend.jsonl\nscripts/lanes/round-3.json\n");
+    writeFileSync(outside, ".worker-spend.jsonl\ninfrastructure/terraform/main.tf\n");
+    const quiet = { out: () => {}, err: () => {} };
+    const args = (files) => ["check-diff", "--policy", policy, "--manifest", manifestPath, "--lane", "r3-agents-tooling", "--files", files];
+    assert.equal(main(args(inside), quiet), 0);
+    assert.equal(main(args(outside), quiet), 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // CICD-9082/9083: the round's committed plan is valid under the policy the
 // merge enforces. Mutation: give a lane a path its role may not edit, or
 // drop the ordering between the two lanes sharing docs/adr/README.md.

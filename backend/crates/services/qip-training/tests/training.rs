@@ -2161,6 +2161,79 @@ fn each_fidelity_bar_alone_refuses_a_student_that_misses_only_it() {
     }
 }
 
+/// R12-MODEL-4005: the bar a deep brain round sets on its student is the
+/// teacher's own mean absolute error on the same holdout, measured from the
+/// teacher's outputs against the holdout labels, and a student is refused
+/// when its mean gap exceeds that measured figure even if every other bar
+/// passes.
+///
+/// Mutation: return `0.0` from `teacher_mean_absolute_error` or ignore the
+/// bound in `FidelityPolicy::with_maximum_mean_gap`; the equality and the
+/// just-over-the-bar refusal below fail.
+#[test]
+fn the_teacher_error_bar_is_measured_from_the_teacher_on_the_same_holdout() -> Result<()> {
+    let training = linear_dataset("teacher-error-training", 300, 0.25, &[1.5, -0.75], 0.05, 71)?;
+    let teacher = fit(ModelFamily::Linear { ridge: 0.0 }, &training)?;
+    let holdout = linear_dataset("teacher-error-holdout", 200, 0.25, &[1.5, -0.75], 0.05, 73)?;
+    let predicted = teacher.predict_all(&holdout)?;
+    let independent: f64 = predicted
+        .iter()
+        .zip(holdout.targets())
+        .map(|(prediction, target)| (prediction - target).abs())
+        .sum::<f64>()
+        / predicted.len() as f64;
+    assert!(
+        independent.is_finite() && independent > 0.0,
+        "premise: a noisy holdout gives the teacher a positive error, got {independent}"
+    );
+    let measured = qip_training::distill::teacher_mean_absolute_error(&teacher, &holdout)?;
+    assert!(
+        approx_eq(measured, independent, 1e-12),
+        "{measured} vs {independent}"
+    );
+
+    let policy = FidelityPolicy::default().with_maximum_mean_gap(measured)?;
+    // Bit equality on purpose: the policy stores the measured bar, it does not recompute it.
+    assert_eq!(policy.maximum_mean_gap.to_bits(), measured.to_bits());
+    let passing = qip_training::distill::FidelityReport {
+        probe_samples: 200,
+        mean_absolute_gap: measured,
+        maximum_absolute_gap: measured,
+        agreement_r2: 0.99,
+        rank_correlation: 0.99,
+        decision_agreement: 0.99,
+        decision_threshold: 0.0,
+        student_cost: 4,
+        parameter_bytes: 128,
+        failure_modes: 0,
+    };
+    assert!(
+        policy.shortfalls(&passing).is_empty(),
+        "premise: a report at the measured bar passes: {:?}",
+        policy.shortfalls(&passing)
+    );
+    let over = qip_training::distill::FidelityReport {
+        mean_absolute_gap: measured + 1e-6,
+        maximum_absolute_gap: measured + 1e-6,
+        ..passing
+    };
+    let shortfalls = policy.shortfalls(&over);
+    assert_eq!(shortfalls.len(), 1, "{shortfalls:?}");
+    assert!(shortfalls[0].contains("mean gap"), "{shortfalls:?}");
+
+    assert!(
+        FidelityPolicy::default()
+            .with_maximum_mean_gap(f64::INFINITY)
+            .is_err()
+    );
+    assert!(
+        FidelityPolicy::default()
+            .with_maximum_mean_gap(-0.1)
+            .is_err()
+    );
+    Ok(())
+}
+
 fn member(name: &str, family: ModelFamily, data: &TrainingDataset) -> Result<TrainedTeacher> {
     LocalTrainer::new().fit(&spec(name, family), data, fitted_at())
 }

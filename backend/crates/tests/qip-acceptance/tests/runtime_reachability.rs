@@ -9,8 +9,10 @@
 //! transitive `[dependencies]` closure of some crate under `crates/apps/`. A
 //! crate outside it cannot execute in any deployed process whatever its tests
 //! say. The only exemptions are named in `NOT_A_RUNTIME_CRATE`, each with a
-//! reason; an exemption that has become reachable fails too, so the list can
-//! only shrink.
+//! reason; an exemption that has become reachable fails too, and so does a
+//! register row that calls an exempt crate's code integrated or deployable.
+//! An exemption therefore costs the register its claim, and cannot be used to
+//! keep one.
 //!
 //! **Part B, symbol level (ratchet, best effort).** A crate can be linked and
 //! still never call the thing a requirement is about. `PROBES` names
@@ -52,6 +54,41 @@ const NOT_A_RUNTIME_CRATE: &[(&str, &str)] = &[
     // A test-suite crate: it depends on everything in `[dev-dependencies]` so
     // it can assert across seams, and nothing may depend on it.
     ("qip-acceptance", "cross-cutting test suite; never shipped"),
+    // The v13.0 engines, added 2026-12-23: decision logic with its own tests
+    // and no caller. Each needs an app to link it and call it, and the day one
+    // does, `the_exemption_list_holds_only_crates_that_are_still_unreachable`
+    // makes it leave this list. Until then its register rows may not say
+    // `integrated` or `deployable`, which
+    // `no_register_row_calls_an_unlinked_crate_integrated_or_deployable` holds.
+    (
+        "qip-daily-mandate",
+        "v13.0 daily mandate: no app runs its clock, hunt or daily report yet",
+    ),
+    (
+        "qip-frontier-ai",
+        "v13.0 frontier AI: no app admits a model or routes a call through it yet",
+    ),
+    (
+        "qip-ingest-fabric",
+        "v13.0 ingestion fabric: no app fetches through it, and the scout zone it describes is \
+         in no root",
+    ),
+    (
+        "qip-money-engine",
+        "v13.0 Money Engine: no app books a profit centre in it yet",
+    ),
+    (
+        "qip-quantum-profit",
+        "v13.0 quantum for profit: no app qualifies or costs a quantum job through it yet",
+    ),
+    (
+        "qip-release-assurance",
+        "v13.0 release evidence: only its own tests read the committed candidate",
+    ),
+    (
+        "qip-web-trust",
+        "v13.0 web trust: no app passes a scraped claim through it yet",
+    ),
 ];
 
 struct CrateInfo {
@@ -204,6 +241,133 @@ fn the_exemption_list_holds_only_crates_that_are_still_unreachable() {
             "{name} is now reachable from an app; remove it from NOT_A_RUNTIME_CRATE"
         );
     }
+}
+
+/// `(row id, crate)` for every row that cites one of `unlinked`'s own files as
+/// evidence and still says `integrated` or `deployable`.
+///
+/// Read from the evidence and not from the row's prose: a row may mention a
+/// crate it does not rest on, but the evidence is what it is scored from.
+fn overclaimed(
+    rows: &[serde_json::Value],
+    unlinked: &BTreeMap<String, String>,
+) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for row in rows {
+        let claims = ["integrated", "deployable"]
+            .iter()
+            .any(|flag| row[flag].as_bool() == Some(true));
+        if !claims {
+            continue;
+        }
+        let evidence: Vec<&str> = row["evidence"]
+            .as_array()
+            .map(|cited| cited.iter().filter_map(|e| e.as_str()).collect())
+            .unwrap_or_default();
+        for (name, directory) in unlinked {
+            if evidence.iter().any(|cited| cited.contains(directory)) {
+                let id = row["id"].as_str().unwrap_or("<no id>").to_string();
+                found.push((id, name.clone()));
+            }
+        }
+    }
+    found
+}
+
+/// The failure this prevents has happened: on 2026-12-29 sixty-two v13.0 rows
+/// said `integrated: true` and `deployable: true` for seven crates no binary
+/// linked, so the register reported a money engine that nothing ran.
+///
+/// Mutation: set `integrated` back to true on `R13-CAPITAL-11001` (this fails
+/// naming it), or drop the evidence match in `overclaimed` (the fixture fails).
+#[test]
+fn no_register_row_calls_an_unlinked_crate_integrated_or_deployable() {
+    let root = crates_root();
+    let crates = load_crates(&root);
+    let unlinked: BTreeMap<String, String> = NOT_A_RUNTIME_CRATE
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| *name != "qip-acceptance")
+        .map(|name| {
+            let info = crates
+                .get(name)
+                .unwrap_or_else(|| panic!("{name} is exempt but no such crate exists"));
+            let inside = info
+                .dir
+                .strip_prefix(&root)
+                .expect("a workspace crate is under backend/crates");
+            (
+                name.to_string(),
+                format!("backend/crates/{}/", inside.to_string_lossy()),
+            )
+        })
+        .collect();
+
+    // The rule on fixtures, so it holds on the day the list is empty.
+    let fixture: BTreeMap<String, String> = BTreeMap::from([(
+        "qip-x".to_string(),
+        "backend/crates/services/qip-x/".to_string(),
+    )]);
+    let row = |integrated: bool, deployable: bool, evidence: &str| {
+        serde_json::json!({
+            "id": "R0", "integrated": integrated, "deployable": deployable,
+            "evidence": [evidence],
+        })
+    };
+    let cited = "backend/crates/services/qip-x/src/lib.rs";
+    for claim in [row(true, false, cited), row(false, true, cited)] {
+        assert_eq!(
+            overclaimed(&[claim], &fixture),
+            [("R0".to_string(), "qip-x".to_string())]
+        );
+    }
+    let neighbour = "backend/crates/services/qip-xy/src/lib.rs";
+    assert!(
+        overclaimed(
+            &[row(false, false, cited), row(true, true, neighbour)],
+            &fixture
+        )
+        .is_empty(),
+        "a row that claims nothing, or that rests on a crate with a longer name, was refused"
+    );
+
+    let directory = root.join("../../docs/blueprint/assessment");
+    let mut rows: Vec<serde_json::Value> = Vec::new();
+    for entry in fs::read_dir(&directory)
+        .expect("the assessment directory is readable")
+        .flatten()
+    {
+        let path = entry.path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "json")
+        {
+            let text = fs::read_to_string(&path).expect("an assessment file is readable");
+            let parsed: Vec<serde_json::Value> = serde_json::from_str(&text)
+                .unwrap_or_else(|error| panic!("{} does not parse: {error}", path.display()));
+            rows.extend(parsed);
+        }
+    }
+    assert!(
+        rows.len() > 1500,
+        "premise: the register's rows were read, found {}",
+        rows.len()
+    );
+    for (name, directory) in &unlinked {
+        assert!(
+            rows.iter()
+                .any(|row| row["evidence"].as_array().is_some_and(|cited| cited
+                    .iter()
+                    .any(|e| e.as_str().is_some_and(|e| e.contains(directory))))),
+            "premise: no register row cites {directory}, so nothing here was checked for {name}"
+        );
+    }
+    let overclaimed = overclaimed(&rows, &unlinked);
+    assert!(
+        overclaimed.is_empty(),
+        "register rows call code that no app links integrated or deployable: {overclaimed:?}. \
+         Link the crate from an app and take it off NOT_A_RUNTIME_CRATE, or set both flags false"
+    );
 }
 
 /// The binaries the Cloud Run catalogue deploys, read from its `binary =`

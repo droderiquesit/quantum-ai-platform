@@ -12,6 +12,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic_in_result_fn)] // integration tests may unwrap: a panic is the failure report
 
+use qip_contracts::control::{ComputeBackend, ComputePlan};
 use qip_contracts::reflex_package::{
     MAX_ADJUSTMENT_BPS, PackageSigner, PackageVerifier, PublishedReflexPackage, ReflexInput,
     ReflexPackageDraft, SignedReflexPackage,
@@ -19,6 +20,7 @@ use qip_contracts::reflex_package::{
 use qip_contracts::trust::{ArtefactClass, Publication, TrustBundle, TrustedKey, sign_artefact};
 use qip_core::error::{Error, Result};
 use qip_core::{Context, Decimal, Duration, Timestamp};
+use qip_deepbrain::ambient_journal::{AmbientJournal, AmbientRecord, JournalDestination, records};
 use qip_deepbrain::research::{
     FillObservation, META_MARGINAL_VALUE, PromotionLane, ResearchConfig, ResearchLoop,
 };
@@ -35,6 +37,7 @@ use qip_transport::trust::{BundleVerifier, LocalSigner};
 use qip_world_model::evidence::{META_ATTRIBUTE, META_SUBJECT, META_VALUE};
 use qip_world_model::{EvidenceFabric, EvidenceRecord};
 use std::collections::{BTreeMap, BTreeSet};
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 const VENUE: &str = "XSIM";
@@ -843,4 +846,191 @@ fn a_research_round_journals_the_agent_budgets_and_model_weights_it_allocated_on
             .any(|(work, reason)| work.contains(VENUE) && reason == "over_agent_budget"),
         "the bound's decline is on the record with its reason: {market:?}"
     );
+}
+
+/// R12-CONTRACT-6113: the default deep brain research sweep issues a
+/// validated ComputePlan for every grant, not only a QPU grant, and the
+/// ambient journal carries each plan with the grant it describes. Mutation:
+/// delete `plan: grant.plan.clone()` in `ResearchLoop::run_market` — the
+/// journaled grants carry no plan and this test fails.
+#[test]
+fn a_default_research_sweep_journals_a_compute_plan_for_every_non_qpu_grant() {
+    let platform = platform();
+    let mut research = ResearchLoop::new(ResearchConfig::default(), BTreeMap::new()).unwrap();
+    let round = research
+        .sweep_over(&platform, &fills(0), &[], t0(), &set(&[]), &set(&["US"]))
+        .unwrap();
+    assert!(
+        round.units_granted >= 1,
+        "premise: the default sweep granted compute: {round:?}"
+    );
+    let mut journal = AmbientJournal::open(&JournalDestination::InMemory).unwrap();
+    journal.record(1, &round, t0()).unwrap();
+    let market = records(journal.log())
+        .unwrap()
+        .into_iter()
+        .find_map(|record| match record {
+            AmbientRecord::Market { market, .. } => Some(market),
+            _ => None,
+        })
+        .expect("the default sweep journals its market");
+    assert!(!market.grants.is_empty(), "{market:?}");
+    assert!(
+        market.grants.iter().any(|grant| grant.resource != "qpu"),
+        "premise: the default sweep grants a non-QPU item: {market:?}"
+    );
+    for grant in &market.grants {
+        let plan = grant
+            .plan
+            .as_ref()
+            .unwrap_or_else(|| panic!("grant {} carries no ComputePlan: {grant:?}", grant.work_id));
+        assert_eq!(plan.task, grant.work_id);
+        assert!(plan.budget.is_positive(), "{plan:?}");
+        assert_eq!(plan.agent_lines.len(), 1, "{plan:?}");
+        let baseline = plan
+            .candidates
+            .iter()
+            .find(|candidate| candidate.id == plan.classical_baseline)
+            .unwrap_or_else(|| panic!("plan names no baseline candidate: {plan:?}"));
+        assert_eq!(baseline.backend, ComputeBackend::Cpu);
+        let selected = match grant.resource.as_str() {
+            "cpu" => ComputeBackend::Cpu,
+            "gpu" => ComputeBackend::Gpu,
+            "tpu" => ComputeBackend::Tpu,
+            "qpu" => ComputeBackend::Qpu,
+            other => panic!("unknown compute resource `{other}`"),
+        };
+        assert!(
+            plan.candidates
+                .iter()
+                .any(|candidate| candidate.backend == selected),
+            "grant {} on {} has no selected {:?} candidate: {plan:?}",
+            grant.work_id,
+            grant.resource,
+            selected
+        );
+    }
+}
+
+/// R12-CONTRACT-6113 through the shipped binary: one default cycle of
+/// `qip-deepbrain` composes `ResearchLoop::new_for_node` and journals the
+/// ambient Market record; every default-sweep grant carries a ComputePlan that
+/// decodes and validates as the qip-contracts ComputePlan, and at least one
+/// non-QPU grant is present. Mutation: delete `plan: grant.plan.clone()` in
+/// `ResearchLoop::run_market` — the journaled grants carry no plan and this
+/// test fails.
+#[test]
+fn the_deep_brain_binary_journals_a_validated_compute_plan_for_every_default_sweep_grant() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+    let dir = std::env::temp_dir().join(format!(
+        "qip-deepbrain-research-binary-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let journal = dir.join("ambient.jsonl");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_qip-deepbrain"))
+        .current_dir(&root)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("HOME", std::env::var_os("HOME").unwrap_or_default())
+        .env("QIP_DEPLOYMENT", "local")
+        .env(
+            "QIP_UNIVERSE_PATH",
+            root.join("data/datasets/universe.json"),
+        )
+        .env("QIP_STORAGE_TARGET", "memory")
+        .env("QIP_DEEPBRAIN_EVENT_LOG", dir.join("events.jsonl"))
+        .env("QIP_DEEPBRAIN_AMBIENT_JOURNAL", &journal)
+        .env("QIP_DEEPBRAIN_HEALTH_ADDRESS", "127.0.0.1:0")
+        .env("QIP_DEEPBRAIN_MAX_CYCLES", "1")
+        .env("QIP_DEEPBRAIN_CYCLE_INTERVAL_SECS", "1")
+        .env("QIP_DEEPBRAIN_RESEARCH_EVERY", "1")
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("qip-deepbrain starts");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(90);
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("waitable") {
+            break Some(status);
+        }
+        if std::time::Instant::now() > deadline {
+            let _killed = child.kill();
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    let output = child.wait_with_output().expect("collected");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let status = status.unwrap_or_else(|| panic!("the deep brain did not stop: {stderr}"));
+    assert_eq!(status.code(), Some(0), "{stderr}");
+    let text = std::fs::read_to_string(&journal).expect("ambient journal written");
+    let mut saw_market = false;
+    let mut saw_non_qpu = false;
+    let mut checked = 0usize;
+    for line in text.lines() {
+        let record: serde_json::Value = serde_json::from_str(line).expect("ambient line is JSON");
+        let payload = &record["event"]["payload"];
+        if payload["entry"] != "market" {
+            continue;
+        }
+        saw_market = true;
+        let grants = payload["market"]["grants"]
+            .as_array()
+            .expect("market grants is an array");
+        assert!(
+            !grants.is_empty(),
+            "premise: the default sweep granted compute: {payload}"
+        );
+        for grant in grants {
+            let work_id = grant["work_id"].as_str().expect("work_id");
+            let resource = grant["resource"].as_str().expect("resource");
+            if resource != "qpu" {
+                saw_non_qpu = true;
+            }
+            let plan_value = grant
+                .get("plan")
+                .filter(|value| !value.is_null())
+                .unwrap_or_else(|| panic!("grant {work_id} carries no ComputePlan: {grant}"));
+            let plan: ComputePlan =
+                serde_json::from_value(plan_value.clone()).unwrap_or_else(|error| {
+                    panic!("grant {work_id} carries an invalid ComputePlan: {error}")
+                });
+            assert_eq!(plan.task, work_id);
+            assert!(plan.budget.is_positive(), "{plan:?}");
+            assert!(!plan.agent_lines.is_empty(), "{plan:?}");
+            let baseline = plan
+                .candidates
+                .iter()
+                .find(|candidate| candidate.id == plan.classical_baseline)
+                .unwrap_or_else(|| panic!("plan names no baseline candidate: {plan:?}"));
+            assert_eq!(baseline.backend, ComputeBackend::Cpu);
+            let selected = match resource {
+                "cpu" => ComputeBackend::Cpu,
+                "gpu" => ComputeBackend::Gpu,
+                "tpu" => ComputeBackend::Tpu,
+                "qpu" => ComputeBackend::Qpu,
+                other => panic!("unknown compute resource `{other}`"),
+            };
+            assert!(
+                plan.candidates
+                    .iter()
+                    .any(|candidate| candidate.backend == selected),
+                "grant {work_id} on {resource} has no selected {selected:?} candidate: {plan:?}"
+            );
+            checked += 1;
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        saw_market,
+        "the binary wrote no ambient Market record: {}",
+        &text[..text.len().min(500)]
+    );
+    assert!(
+        saw_non_qpu,
+        "premise: the default sweep granted a non-QPU item"
+    );
+    assert!(checked >= 1, "no grant plan was checked");
 }

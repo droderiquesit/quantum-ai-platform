@@ -4,9 +4,12 @@
 #![allow(clippy::panic_in_result_fn, clippy::float_cmp)]
 
 use qip_ai::registry::ModelCard;
+use qip_contracts::replay::{FeatureDigest, InstrumentDigest};
 use qip_core::error::Result;
 use qip_core::{Duration, ModelId, Timestamp};
-use qip_kernel::fusion::{FusionConfig, MarketTrace, Mismatch, TracePoint, fuse};
+use qip_kernel::fusion::{
+    FusionConfig, MarketStateGate, MarketTrace, Mismatch, TracePoint, fuse, fuse_with_market_state,
+};
 use qip_world_model::graph::{EntityKind, Fact, KnowledgeGraph, Node, NodeKind};
 use qip_world_model::relationship::{Relationship, RelationshipKind};
 use std::collections::BTreeSet;
@@ -894,5 +897,209 @@ fn each_world_market_mismatch_reaches_its_one_paper_only_consumer() -> Result<()
     );
     assert_eq!(book.proposed().len(), 1);
     assert_eq!(book.proposed()[0].status, HypothesisStatus::Proposed);
+    Ok(())
+}
+
+/// R12-CONTRACT-7072 (ADR 0428 decision 5): a MarketStatePack that is flagged
+/// or unattested removes that instrument's input weight from fusion, and the
+/// gate never raises any weight. Premise: the clean control fuses the
+/// instrument with a measured reaction and posterior. The flagged, unattested
+/// and silent-pass digests remove only the instruments they name; a stale or
+/// duplicate clean digest cannot restore a weight a newer pass removed.
+///
+/// Mutations: make `MarketStateGate::input_weight` return 2.0 for admitted
+/// instruments (the `<= 1.0` assertion fails); ignore `digest.applied == 0` or
+/// the integrity flags (flagged/silent instrument keeps its reaction); drop
+/// the trace/prior filter in `fuse_with_market_state`; or allow an older pass
+/// to replace a newer one (stale clean digest re-admits ACME).
+#[test]
+fn a_flagged_or_unattested_market_state_pack_removes_only_that_instruments_weight() -> Result<()> {
+    let (graph, traces) = episode()?;
+    let control = fuse(&graph, &traces, at(600), &config())?;
+    assert!(
+        control.events.iter().any(|event| event
+            .reactions
+            .iter()
+            .any(|reaction| reaction.instrument == "obj-GAMA")),
+        "premise: the clean control measures GAMA's reaction"
+    );
+    let clean_acme = control
+        .events
+        .iter()
+        .flat_map(|event| event.priors.iter())
+        .find(|prior| prior.instrument == "obj-ACME")
+        .expect("premise: the control holds ACME's prior")
+        .probability;
+    let acme_posterior = control.posteriors()["obj-ACME"];
+
+    let digest = |cell: &str,
+                  pass: u64,
+                  subject: &str,
+                  applied: u64,
+                  integrity: Option<&str>|
+     -> FeatureDigest {
+        let market_state = match integrity {
+            Some(integrity) if applied > 0 => Some(
+                serde_json::from_value(serde_json::json!({
+                    "kind": "book",
+                    "from": at(100),
+                    "to": at(200),
+                    "horizon": Duration::from_secs(100),
+                    "feature_lineage": ["reflex.market_event.applied@d"],
+                    "integrity": serde_json::from_str::<serde_json::Value>(integrity)
+                        .expect("any integrity fixture parses"),
+                }))
+                .expect("a pack fixture decodes"),
+            ),
+            _ => None,
+        };
+        FeatureDigest {
+            cell: cell.to_string(),
+            session: "session".to_string(),
+            pass,
+            now_ns: at(200).as_nanos(),
+            instruments: vec![InstrumentDigest {
+                subject: subject.to_string(),
+                features: Vec::new(),
+            }],
+            ticks: 0,
+            applied,
+            applied_from_ns: if applied > 0 { at(100).as_nanos() } else { 0 },
+            applied_to_ns: if applied > 0 { at(200).as_nanos() } else { 0 },
+            applied_digest: "d".to_string(),
+            market_state,
+        }
+    };
+    let gap = r#"[{"sequence_gap":{"stream":"XLON/itch-a/0","missing":2}}]"#;
+
+    let mut gate = MarketStateGate::new();
+    assert!(
+        !gate.observed() && !gate.admits("obj-ACME"),
+        "premise: an empty gate attests nothing"
+    );
+    gate.observe(&digest("cell-a", 1, "obj-ACME", 4, Some("[]")));
+    gate.observe(&digest("cell-b", 1, "obj-GAMA", 4, Some(gap)));
+    // BETA and DELT are named by no digest, so they are unattested.
+    // DELT also gets an explicit unattested pass: applied events, no pack.
+    gate.observe(&digest("cell-c", 1, "obj-DELT", 4, None));
+
+    // Weights are 1.0 for the clean instrument and 0.0 for flagged or
+    // unattested ones, and no weight can exceed 1.0.
+    for instrument in ["obj-ACME", "obj-BETA", "obj-GAMA", "obj-DELT"] {
+        let weight = gate.input_weight(instrument);
+        assert!(
+            (0.0..=1.0).contains(&weight),
+            "{instrument} has a weight outside [0, 1]: {weight}"
+        );
+        assert_eq!(
+            weight,
+            if instrument == "obj-ACME" { 1.0 } else { 0.0 },
+            "{instrument} weight"
+        );
+    }
+
+    let gated = fuse_with_market_state(&graph, &traces, Some(&gate), at(600), &config())?;
+    let acme_event = gated
+        .events
+        .iter()
+        .find(|event| event.event == "evt-strike")
+        .expect("the ACME event fuses");
+    assert!(
+        acme_event
+            .reactions
+            .iter()
+            .any(|reaction| reaction.instrument == "obj-ACME"),
+        "the attested instrument lost its reaction"
+    );
+    assert_eq!(
+        acme_event
+            .priors
+            .iter()
+            .find(|prior| prior.instrument == "obj-ACME")
+            .expect("ACME keeps its prior")
+            .probability,
+        clean_acme,
+        "the gate changed an attested instrument's prior"
+    );
+    assert_eq!(
+        gated.posteriors().get("obj-ACME"),
+        Some(&acme_posterior),
+        "the gate raised or lowered ACME's posterior"
+    );
+    assert!(
+        gated.events.iter().all(|event| event
+            .watch
+            .instruments
+            .keys()
+            .all(|instrument| instrument == "obj-ACME")),
+        "a flagged or unattested instrument remained watched"
+    );
+    assert!(
+        gated.events.iter().all(|event| event
+            .priors
+            .iter()
+            .all(|prior| prior.instrument == "obj-ACME")),
+        "a flagged or unattested instrument kept its prior"
+    );
+    for instrument in ["obj-BETA", "obj-GAMA", "obj-DELT"] {
+        assert!(
+            !gated.posteriors().contains_key(instrument),
+            "flagged/unattested {instrument} kept a posterior"
+        );
+        assert!(
+            gated
+                .outside_priors()
+                .iter()
+                .all(|prior| prior.subject() != instrument),
+            "flagged/unattested {instrument} kept an outside prior"
+        );
+        assert!(
+            gated.events.iter().all(|event| event
+                .reactions
+                .iter()
+                .all(|reaction| reaction.instrument != instrument)),
+            "flagged/unattested {instrument} kept a reaction"
+        );
+    }
+
+    // A newer flagged pass removes ACME, and neither a stale clean digest nor
+    // a duplicate disagreeing digest can raise the weight back.
+    gate.observe(&digest("cell-a", 2, "obj-ACME", 4, Some(gap)));
+    assert_eq!(
+        gate.input_weight("obj-ACME"),
+        0.0,
+        "flagged ACME kept its weight"
+    );
+    gate.observe(&digest("cell-a", 1, "obj-ACME", 4, Some("[]")));
+    assert_eq!(
+        gate.input_weight("obj-ACME"),
+        0.0,
+        "a stale clean digest raised ACME's weight"
+    );
+    gate.observe(&digest("cell-a", 2, "obj-ACME", 4, Some("[]")));
+    assert_eq!(
+        gate.input_weight("obj-ACME"),
+        0.0,
+        "a duplicate clean digest raised ACME's weight"
+    );
+
+    // A newer silent pass (nothing applied) removes the stale clean pack too.
+    let mut quiet = MarketStateGate::new();
+    quiet.observe(&digest("cell-q", 1, "obj-ACME", 4, Some("[]")));
+    assert_eq!(quiet.input_weight("obj-ACME"), 1.0);
+    quiet.observe(&digest("cell-q", 2, "obj-ACME", 0, None));
+    assert_eq!(
+        quiet.input_weight("obj-ACME"),
+        0.0,
+        "a silent pass left a stale clean pack standing"
+    );
+    let quiet_state = fuse_with_market_state(&graph, &traces, Some(&quiet), at(600), &config())?;
+    assert!(
+        quiet_state
+            .events
+            .iter()
+            .all(|event| event.watch.instruments.is_empty() && event.priors.is_empty()),
+        "a silent pass kept a fusion input"
+    );
     Ok(())
 }

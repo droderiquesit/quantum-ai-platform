@@ -27,6 +27,13 @@
 # It writes one row under the source `qip-post-deploy-probe`, keyed by the
 # instant, so a re-run is a new original and never a revision of the last.
 #
+# What it proves, and what it does not. The probe row is not an ingested
+# source: no connector arm runs on the committed configuration
+# (`deepbrain_connector` stays null, decision 33.101). A pass shows the
+# deployed instance, the table and the deep brain's own identity admit a
+# write and a read by canonical URI through the adapter; it does not show a
+# manifest the deep brain registered from an ingestion arm.
+#
 # Usage:
 #   QIP_BIN=./qip PROJECT=<project> INSTANCE=qip-dev-global DATABASE=positions \
 #   QIP_GCP_ENDPOINT=http://127.0.0.1:9101 \

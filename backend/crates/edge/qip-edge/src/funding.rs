@@ -12,7 +12,9 @@
 //! after the node processes them. They are exposed to the feasibility gate so
 //! that sizing and risk decisions account for the actual carry and borrow costs.
 
+use qip_arbitrage::graph::EdgeCosts;
 use qip_core::Decimal;
+use qip_core::error::{Error, Result};
 use std::collections::BTreeMap;
 
 /// The funding rate (as a decimal percentage per time period) for an instrument.
@@ -113,6 +115,47 @@ impl FundingState {
     pub fn all_borrow_availability(&self) -> &BTreeMap<String, BorrowAvailability> {
         &self.borrow_availability
     }
+}
+
+/// `stated` with its borrow rate raised to the rate `funding` holds for
+/// `instrument`, when that is higher (R12-MESH-5055, ADR 0681). An instrument
+/// the funding state does not know leaves `stated` as it was.
+///
+/// The higher of the two is charged. A stated rate is the operator's signed
+/// floor and a measured rate is evidence the cost is at least that; taking the
+/// lower would let a stale or missing measurement relax a signed cost, which
+/// is the unrestrictive direction. A measured rate below the stated one
+/// therefore changes nothing.
+///
+/// A measured rate of one or more (100% a year), read as a fraction, is far
+/// more likely a percentage figure than a real borrow cost; it is refused
+/// rather than charged, because a net edge priced on a mislabelled unit would
+/// reject every path. A negative measured rate (the holder is paid) is not a
+/// borrow cost, and [`EdgeCosts`] refuses a negative one, so it leaves the
+/// stated figure in place.
+pub fn with_measured_borrow(
+    stated: EdgeCosts,
+    funding: &FundingState,
+    instrument: &str,
+) -> Result<EdgeCosts> {
+    let Some(measured) = funding.funding_rate(instrument) else {
+        return Ok(stated);
+    };
+    let rate = measured.rate();
+    if rate >= Decimal::ONE {
+        return Err(Error::invalid(format!(
+            "the funding rate measured for {instrument} is {rate}, which as an annual fraction \
+             is a borrow of 100% or more; it is probably stated as a percentage. Report it as \
+             a fraction, for example 0.04 for 4%"
+        )));
+    }
+    if rate <= stated.borrow_rate_annual {
+        return Ok(stated);
+    }
+    Ok(EdgeCosts {
+        borrow_rate_annual: rate,
+        ..stated
+    })
 }
 
 #[cfg(test)]

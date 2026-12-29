@@ -77,11 +77,22 @@ for entry in $NODES; do
   fi
   pass "${cell}: round trip ${rtt} ms served"
 
-  # Epoch figures, printed and not judged. On the committed configuration the
-  # simulated venue holds no book (nothing seeds it), so no epoch can be
-  # originated; and until clock_bound_ms is written under decision 33.336 the
-  # 5 ms default refuses a cross-region epoch. These become checks only then.
-  echo "$health" | jq -c '{cell: .cell, cycles_originated: .peer_mesh.cycles_originated, reservations: .peer_mesh.reservations, fires: .peer_mesh.fires, declines: .peer_mesh.declines, fills: .peer_mesh.fills, unwinds: .peer_mesh.unwinds}'
+  # R12-MESH-1166: with the venue seeded from the committed tape and the
+  # clock bound written under decisions 33.336 and 33.353, the epoch figures
+  # are judged on each node. A node that offers no book, or whose bound
+  # refuses the crossing, originates nothing and fails here rather than
+  # printing a zero nobody reads.
+  echo "$health" | jq -e '.peer_mesh.cycles_originated >= 1' >/dev/null \
+    || fail "${cell}: .peer_mesh.cycles_originated is below 1; no epoch was originated"
+  echo "$health" | jq -e '.peer_mesh.reservations >= 1' >/dev/null \
+    || fail "${cell}: .peer_mesh.reservations is below 1; no leg was reserved"
+  echo "$health" | jq -e '.peer_mesh.fires >= 1' >/dev/null \
+    || fail "${cell}: .peer_mesh.fires is below 1; no epoch fired"
+  echo "$health" | jq -e '.peer_mesh.fills >= 1' >/dev/null \
+    || fail "${cell}: .peer_mesh.fills is below 1; no leg filled"
+  echo "$health" | jq -e '.peer_mesh.unwinds >= 1' >/dev/null \
+    || fail "${cell}: .peer_mesh.unwinds is below 1; no cycle unwound"
+  pass "${cell}: originated, reserved, fired, filled and unwound at least one epoch"
 done
 
 # R12-MESH-1072: an unauthenticated peer is refused. From the first node,

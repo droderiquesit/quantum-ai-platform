@@ -2161,3 +2161,32 @@ fn a_thursday_t_plus_two_settles_on_monday_and_a_declared_holiday_moves_it_a_day
     assert_eq!(calendar.after_settlement_days(thursday(), 0)?, thursday());
     Ok(())
 }
+
+/// R12-REASON-3055, owner ruling 2026-11-29: a day settles only when both
+/// the home calendar and the subject venue's calendar are open. No holiday
+/// dates are committed; this declares a venue holiday only in the fixture.
+///
+/// Mutation: ignore the venue calendar in `after_settlement_days_with` (use
+/// `settlement_day_at_or_after` alone) — the Friday venue holiday is skipped
+/// and the settlement reads Friday instead of Monday.
+#[test]
+fn a_venue_holiday_holds_settlement_until_both_calendars_are_open() -> Result<()> {
+    let home = SettlementCalendar::weekday(SettlementConvention::T1)?;
+    let friday = thursday().saturating_add(Duration::from_days(1));
+    let venue = SettlementCalendar::weekday(SettlementConvention::T1)?.with_holiday(friday);
+    assert!(
+        home.is_settlement_day(friday) && !venue.is_settlement_day(friday),
+        "premise: the home calendar settles on Friday and the venue calendar does not"
+    );
+    assert_eq!(
+        home.after_settlement_days(thursday(), 1)?,
+        thursday().saturating_add(Duration::from_days(1)),
+        "premise: the home calendar alone settles on Friday"
+    );
+    assert_eq!(
+        home.after_settlement_days_with(&venue, thursday(), 1)?,
+        monday_morning(),
+        "a venue holiday on Friday moves T+1 settlement to Monday"
+    );
+    Ok(())
+}

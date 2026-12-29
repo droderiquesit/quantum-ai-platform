@@ -1,0 +1,380 @@
+diff --git a/backend/crates/apps/qip-api/src/lib.rs b/backend/crates/apps/qip-api/src/lib.rs
+index db3c0ce16..8787567a2 100644
+--- a/backend/crates/apps/qip-api/src/lib.rs
++++ b/backend/crates/apps/qip-api/src/lib.rs
+@@ -53,6 +53,7 @@ pub mod missing;
+ pub mod openapi;
+ pub mod openobserve;
+ pub mod paper_ledger;
++pub mod policy_sources;
+ pub mod presence;
+ pub mod registration_views;
+ pub mod routes;
+diff --git a/backend/crates/apps/qip-api/src/main.rs b/backend/crates/apps/qip-api/src/main.rs
+index fda666088..9904d4ed8 100644
+--- a/backend/crates/apps/qip-api/src/main.rs
++++ b/backend/crates/apps/qip-api/src/main.rs
+@@ -421,6 +421,18 @@ fn run() -> Result<()> {
+     let survival_banner = apply_survival_policy(&mut platform)?;
+     println!("  survival:         {survival_banner}");
+ 
++    // The operator's declared build set and credential schedule (R12-RISK-4101,
++    // ADR 0155 sections 14 and 15, decision 33.445). Read at start-up and
++    // declared once, so every policy payload this process signs carries them;
++    // unset leaves each slot unproduced and a named unreadable file stops the
++    // process before anything is served.
++    let (acceptable_builds_banner, venue_credentials_banner) =
++        qip_api::policy_sources::declare_policy_sources(&mut platform, &|name| {
++            std::env::var(name).ok()
++        })?;
++    println!("  acceptable builds: {acceptable_builds_banner}");
++    println!("  venue credentials: {venue_credentials_banner}");
++
+     // A tape must end before the roster's authorisation does, and the
+     // assembled organisation is asked directly. See
+     // `ApiFeed::refuse_tape_beyond_authorisation` for the run that showed why.
+diff --git a/backend/crates/apps/qip-api/src/mesh.rs b/backend/crates/apps/qip-api/src/mesh.rs
+index 5c955bf4a..ab63f4fd1 100644
+--- a/backend/crates/apps/qip-api/src/mesh.rs
++++ b/backend/crates/apps/qip-api/src/mesh.rs
+@@ -927,6 +927,11 @@ pub fn pending_policy(
+         let mut payload = PolicyPayload::unproduced(sequence, &cell, now);
+         payload.halted = halted;
+         payload.decision = decision.clone();
++        // R12-RISK-4101: the centre's build set and credential schedule, from
++        // the operator's declared files. Each ships unproduced until its file
++        // was declared at start-up, which changes nothing at a cell.
++        payload.acceptable_builds = platform.acceptable_builds_slot(now);
++        payload.venue_credentials = platform.venue_credentials_slot(now);
+         match manifests
+             .as_ref()
+             .and_then(|decided| decided.for_cell(&cell))
+diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+index 0000000..0000000 100644
+--- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
++++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
+@@ -1588,7 +1588,28 @@ const NO_SIGNED_REFLEX_PACKAGE_IS_PUBLISHED_YET: &str = "The deep brain reads \
+      directory to point at. The entry ends when the owner applies the signing keys and \
+      the first reviewed pack is committed and published.";
+ 
++/// The operator's declared build set and credential schedule (R12-RISK-4101).
++const NO_ACCEPTABLE_BUILD_SET_OR_CREDENTIAL_SCHEDULE_IS_DECLARED: &str = "Unset because \
++     qip-api reads the operator's declared build set and credential schedule from files \
++     the environment names (the owner's ruling of 2026-10-31 and decision 33.445), and no \
++     deployment can name either file until one exists: the build_identity is the digest the \
++     attested image payload records and the operator states each venue's expiry. Unset, \
++     acceptable_builds and venue_credentials ship unproduced, which changes nothing at a \
++     cell; a named but unreadable or malformed file stops qip-api. The entries end when the \
++     release step writes the declared files and the catalogue sets both variables from root \
++     variables.";
+ const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
++    (
++        "qip-api",
++        "QIP_ACCEPTABLE_BUILDS_PATH",
++        NO_ACCEPTABLE_BUILD_SET_OR_CREDENTIAL_SCHEDULE_IS_DECLARED,
++    ),
++    (
++        "qip-api",
++        "QIP_VENUE_CREDENTIALS_PATH",
++        NO_ACCEPTABLE_BUILD_SET_OR_CREDENTIAL_SCHEDULE_IS_DECLARED,
++    ),
++
+     (
+         "qip-deepbrain",
+         "QIP_MANIFEST_SPANNER_INSTANCE",
+diff --git a/backend/crates/apps/qip-api/src/policy_sources.rs b/backend/crates/apps/qip-api/src/policy_sources.rs
+new file mode 100644
+--- /dev/null
++++ b/backend/crates/apps/qip-api/src/policy_sources.rs
+@@ -0,0 +1,90 @@
++//! The operator's declared policy sources (R12-RISK-4101, ADR 0155 sections
++//! 14 and 15).
++//!
++//! Two policy slots have a producer only where an operator has recorded the
++//! fact they state. The build set is the SHA-256 of each `qip-edge-node`
++//! binary the centre accepts a cell to run; the credential schedule is the
++//! lead and each venue's expiry. Both are declared files whose paths the
++//! environment names (the owner's ruling of 2026-10-31 and decision 33.445):
++//!
++//! * unset, the slot ships unproduced and changes nothing at a cell;
++//! * named but unreadable, undecodable or empty, the file stops this process
++//!   before anything is served, rather than leaving the slot silently
++//!   unproduced while the operator believes it is in force.
++//!
++//! Nothing here mints a credential or a build identity: the files carry
++//! facts the bake and the operator already hold.
++
++use std::path::PathBuf;
++
++use qip_core::error::{Error, Result};
++use qip_kernel::Platform;
++
++/// The variable naming the declared build-set file: one 64-character SHA-256
++/// digest of a `qip-edge-node` binary per line (R12-RISK-4101).
++pub const ACCEPTABLE_BUILDS_PATH_VARIABLE: &str = "QIP_ACCEPTABLE_BUILDS_PATH";
++
++/// The variable naming the declared credential-schedule file: JSON
++/// `{"lead_secs": <seconds>, "not_after": {"<venue>": <unix seconds>}}`
++/// (R12-RISK-4101, decision 33.445).
++pub const VENUE_CREDENTIALS_PATH_VARIABLE: &str = "QIP_VENUE_CREDENTIALS_PATH";
++
++/// The path `lookup` names for `variable`, `None` when unset or blank.
++fn declared_path(
++    lookup: &dyn Fn(&str) -> Option<String>,
++    variable: &str,
++) -> Option<PathBuf> {
++    lookup(variable)
++        .map(|value| value.trim().to_string())
++        .filter(|value| !value.is_empty())
++        .map(PathBuf::from)
++}
++
++/// Read the two declared files through `lookup` and declare them on
++/// `platform` for every policy payload it produces. Returns one start-up
++/// banner per source. Unset leaves that slot unproduced; a named file that
++/// cannot be read or parsed stops the process, naming the variable.
++pub fn declare_policy_sources(
++    platform: &mut Platform,
++    lookup: &dyn Fn(&str) -> Option<String>,
++) -> Result<(String, String)> {
++    let builds_banner = match declared_path(lookup, ACCEPTABLE_BUILDS_PATH_VARIABLE) {
++        None => format!(
++            "unproduced ({ACCEPTABLE_BUILDS_PATH_VARIABLE} is unset); a cell reads the slot as \
++             unproduced and nothing narrows on its build"
++        ),
++        Some(path) => {
++            let builds = qip_kernel::acceptable_builds::read_file(&path).map_err(|error| {
++                Error::invalid(format!(
++                    "configuration: {ACCEPTABLE_BUILDS_PATH_VARIABLE}: {}",
++                    error.message()
++                ))
++            })?;
++            let count = builds.builds.len();
++            platform.declare_acceptable_builds(builds);
++            format!("{count} build identity(ies) declared from {}", path.display())
++        }
++    };
++    let credentials_banner = match declared_path(lookup, VENUE_CREDENTIALS_PATH_VARIABLE) {
++        None => format!(
++            "unproduced ({VENUE_CREDENTIALS_PATH_VARIABLE} is unset); a cell reads the slot as \
++             unproduced and its credential gauge stays absent"
++        ),
++        Some(path) => {
++            let schedule = qip_kernel::venue_credentials::read_file(&path).map_err(|error| {
++                Error::invalid(format!(
++                    "configuration: {VENUE_CREDENTIALS_PATH_VARIABLE}: {}",
++                    error.message()
++                ))
++            })?;
++            let venues = schedule.not_after.len();
++            let lead = schedule.lead_secs;
++            platform.declare_venue_credentials(schedule);
++            format!(
++                "{venues} venue expiry instant(s) declared from {} (lead {lead}s)",
++                path.display()
++            )
++        }
++    };
++    Ok((builds_banner, credentials_banner))
++}
+diff --git a/backend/crates/apps/qip-api/tests/policy_sources.rs b/backend/crates/apps/qip-api/tests/policy_sources.rs
+new file mode 100644
+--- /dev/null
++++ b/backend/crates/apps/qip-api/tests/policy_sources.rs
+@@ -0,0 +1,196 @@
++//! R12-RISK-4101: the centre reads the operator's declared build set and
++//! credential schedule at start-up, declares them on the platform, and every
++//! policy payload it builds carries them; unset leaves both slots unproduced,
++//! and a named file that is unreadable or malformed stops start-up.
++
++#![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
++
++use qip_api::policy_sources::{
++    ACCEPTABLE_BUILDS_PATH_VARIABLE, VENUE_CREDENTIALS_PATH_VARIABLE, declare_policy_sources,
++};
++use qip_core::error::Result;
++use qip_core::{Context, Timestamp};
++use qip_kernel::Platform;
++use qip_kernel::PlatformConfig;
++use qip_observability::Telemetry;
++use qip_risk::limits::LimitSet;
++
++const CELL: &str = "london-1";
++
++fn start() -> Timestamp {
++    Timestamp::from_secs(1_760_000_000)
++}
++
++fn assembled_platform() -> Result<Platform> {
++    let config = PlatformConfig::default();
++    let (context, _clock) = Context::deterministic(start(), config.seed);
++    Platform::new(
++        config,
++        context,
++        Telemetry::silent(),
++        qip_financial::universe::Universe::new(),
++        LimitSet::conservative_default(),
++    )
++}
++
++fn lookup(pairs: Vec<(&'static str, String)>) -> impl Fn(&str) -> Option<String> {
++    move |name| {
++        pairs
++            .iter()
++            .find(|(key, _)| *key == name)
++            .map(|(_, value)| value.clone())
++    }
++}
++
++fn temp_dir(tag: &str) -> std::path::PathBuf {
++    let directory = std::env::temp_dir().join(format!(
++        "qip-api-policy-sources-{tag}-{}-{}",
++        std::process::id(),
++        start().as_nanos()
++    ));
++    let _ = std::fs::remove_dir_all(&directory);
++    std::fs::create_dir_all(&directory).expect("create test dir");
++    directory
++}
++
++/// Mutation: drop `platform.declare_acceptable_builds(builds);` from
++/// `declare_policy_sources` — the payload's acceptable_builds slot ships
++/// unproduced and the assertion fails; drop
++/// `platform.declare_venue_credentials(schedule);` — the credential slot
++/// assertion fails.
++#[test]
++fn declared_files_become_produced_slots_in_the_payload_and_unset_leaves_them_unproduced() -> Result<()>
++{
++    let mut platform = assembled_platform()?;
++    let unset = lookup(vec![]);
++    let (builds_banner, credentials_banner) =
++        declare_policy_sources(&mut platform, &unset)?;
++    assert!(builds_banner.contains("unproduced"), "{builds_banner}");
++    assert!(
++        credentials_banner.contains("unproduced"),
++        "{credentials_banner}"
++    );
++    let at = start();
++    assert!(platform.acceptable_builds_slot(at).is_unproduced());
++    assert!(platform.venue_credentials_slot(at).is_unproduced());
++
++    let directory = temp_dir("declared");
++    let digest = "a".repeat(64);
++    let builds_path = directory.join("accepted-builds.txt");
++    std::fs::write(&builds_path, format!("# attested bake\n{digest}\n")).unwrap();
++    let schedule_path = directory.join("venue-credentials.json");
++    std::fs::write(
++        &schedule_path,
++        r#"{"lead_secs": 3600, "not_after": {"XNYS": 1767225600}}"#,
++    )
++    .unwrap();
++    let set = lookup(vec![
++        (
++            ACCEPTABLE_BUILDS_PATH_VARIABLE,
++            builds_path.display().to_string(),
++        ),
++        (
++            VENUE_CREDENTIALS_PATH_VARIABLE,
++            schedule_path.display().to_string(),
++        ),
++    ]);
++    let (builds_banner, credentials_banner) =
++        declare_policy_sources(&mut platform, &set)?;
++    assert!(builds_banner.contains("1 build identity"), "{builds_banner}");
++    assert!(
++        credentials_banner.contains("1 venue expiry"),
++        "{credentials_banner}"
++    );
++    let builds = platform
++        .acceptable_builds()
++        .cloned()
++        .expect("the declared build set was not recorded");
++    assert!(builds.builds.contains(&digest));
++    let schedule = platform
++        .venue_credentials()
++        .cloned()
++        .expect("the declared credential schedule was not recorded");
++    assert_eq!(schedule.lead_secs, 3600);
++
++    let pending = qip_api::mesh::pending_policy(
++        &mut platform,
++        [CELL.to_string()].into_iter(),
++        None,
++        at,
++    );
++    assert_eq!(pending.payloads.len(), 1, "one cell, one payload");
++    let (cell, payload) = &pending.payloads[0];
++    assert_eq!(cell, CELL);
++    assert_eq!(
++        payload.acceptable_builds.value(),
++        Some(&builds),
++        "the declared build set did not reach the signed payload"
++    );
++    assert_eq!(
++        payload.venue_credentials.value(),
++        Some(&schedule),
++        "the declared credential schedule did not reach the signed payload"
++    );
++    assert_eq!(payload.acceptable_builds.produced_at(), Some(at));
++    assert_eq!(payload.venue_credentials.produced_at(), Some(at));
++    Ok(())
++}
++
++/// Mutation: make `read_file` failures fall back to `unproduced` instead of
++/// propagating — both `expect_err` assertions fail.
++#[test]
++fn a_named_unreadable_or_malformed_file_stops_start_up_and_leaves_the_slot_unproduced() -> Result<()>
++{
++    let directory = temp_dir("bad");
++    let missing = directory.join("no-such-builds.txt");
++    let mut platform = assembled_platform()?;
++    let unreadable = lookup(vec![(
++        ACCEPTABLE_BUILDS_PATH_VARIABLE,
++        missing.display().to_string(),
++    )]);
++    let error = declare_policy_sources(&mut platform, &unreadable)
++        .expect_err("an unreadable build-set file was accepted");
++    assert!(
++        error.message().contains(ACCEPTABLE_BUILDS_PATH_VARIABLE)
++            && error.message().contains("cannot be read"),
++        "{}",
++        error.message()
++    );
++    assert!(platform.acceptable_builds().is_none());
++
++    let malformed = directory.join("venue-credentials.json");
++    std::fs::write(&malformed, r#"{"lead_secs": 0, "not_after": {"XNYS": 1}}"#).unwrap();
++    let mut platform = assembled_platform()?;
++    let bad = lookup(vec![(
++        VENUE_CREDENTIALS_PATH_VARIABLE,
++        malformed.display().to_string(),
++    )]);
++    let error =
++        declare_policy_sources(&mut platform, &bad).expect_err("a zero lead was accepted");
++    assert!(
++        error.message().contains(VENUE_CREDENTIALS_PATH_VARIABLE)
++            && error.message().contains("lead of zero"),
++        "{}",
++        error.message()
++    );
++    assert!(platform.venue_credentials().is_none());
++    Ok(())
++}
++
++/// The declarations are per platform and do not leak into a platform nobody
++/// declared them for.
++#[test]
++fn an_undeclared_platform_ships_both_slots_unproduced() -> Result<()> {
++    let mut platform = assembled_platform()?;
++    let at = start();
++    let pending = qip_api::mesh::pending_policy(
++        &mut platform,
++        [CELL.to_string()].into_iter(),
++        None,
++        at,
++    );
++    let (_, payload) = &pending.payloads[0];
++    assert!(payload.acceptable_builds.is_unproduced());
++    assert!(payload.venue_credentials.is_unproduced());
++    Ok(())
++}

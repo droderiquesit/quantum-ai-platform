@@ -40,7 +40,7 @@ use qip_edge::envelope::{VerifiedEnvelope, sign_payload};
 use qip_edge::policy::VerifiedPolicy;
 use qip_edge_node::allocation::RegionCapital;
 use qip_edge_node::assemble;
-use qip_edge_node::event_fabric::drain::{LakeSink, Sink, default_retention};
+use qip_edge_node::event_fabric::drain::{LakeSink, Sink, default_retention, deployed_lake_sink};
 use qip_edge_node::feed::{ReplayFeed, SIMULATED_DATASET, SimulatedFeed};
 use qip_edge_node::gateway::SimulatedGateway;
 use qip_edge_node::pass::{PassOutcome, PassStats, run_pass, run_replay_pass};
@@ -54,11 +54,12 @@ use qip_execution_engine::creation::{
 use qip_execution_engine::order::Side;
 use qip_feature_dag::engine::FeatureEngine;
 use qip_feature_dag::state::MarketState;
+use qip_observability::metrics::Metrics;
 use qip_orderbook::venue::VenueState;
 use qip_storage::lake::Lake;
 use qip_storage::lake_codec::SegmentCodec;
 use qip_storage::lake_history::HistoryQuery;
-use qip_storage::{BlobStore, MemoryBlobStore};
+use qip_storage::{BlobStore, FileBlobStore, MemoryBlobStore};
 use qip_strategy::catalogue::FeatureCatalogue;
 use qip_strategy::compile::StrategyCompiler;
 use qip_strategy::ir::{Expr, Rule, StrategySpec};
@@ -120,16 +121,14 @@ fn grant() -> Result<VerifiedEnvelope> {
 /// and the price it decides depends on the book. The clock is a fixed
 /// manual one, so nothing the cell stamps can differ between two builds.
 fn cell() -> Result<Cell> {
+    cell_at(Arc::new(ManualClock::new(t(0))))
+}
+
+fn cell_at(clock: Arc<ManualClock>) -> Result<Cell> {
     let config = CellConfig::new(CELL, REGION).with_venue(venue());
     let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
     let allocation = RegionCapital::read(Some("1000000000"))?;
-    let node = assemble(
-        config,
-        features,
-        Arc::new(ManualClock::new(t(0))),
-        allocation,
-        None,
-    )?;
+    let node = assemble(config, features, clock, allocation, None)?;
     let mut cell = node.cell;
     let mut compiler = StrategyCompiler::new(FeatureCatalogue::new());
     let spec = StrategySpec::new(StrategyId::new(STRATEGY), object(), Duration::from_secs(30))
@@ -692,5 +691,319 @@ fn a_recorded_tick_another_venue_published_is_refused_before_it_reaches_the_cell
     let mut here = elsewhere;
     here.origin.venue = venue();
     assert_eq!(feed.publish(&mut cell, &[here], t(10))?.messages, 1);
+    Ok(())
+}
+
+/// R12-TICK-9006 (owner decision 13 of 2026-11-29): the shipped durable-lake
+/// replay path reads a filesystem lake sealed by a node pass on the
+/// simulated feed and, on a fresh cell and fresh simulated venue, yields the
+/// same reports, journal and chain tail.
+///
+/// The original session is a node pass loop over `SimulatedFeed` whose
+/// applied ticks the production `LakeSink` seals into a `FileBlobStore` on
+/// disk. The replay is `qip_edge_node::lake_replay::replay_history`: it
+/// opens the durable lake, builds `ReplayFeed` over the retained ticks and
+/// runs `run_replay_pass` on a fresh `Cell` and `SimulatedGateway` assembled
+/// identically. The venue is seeded only by the same initial touch as the
+/// original; it is the fill model, not a market view.
+///
+/// Mutation: skip the `run_replay_pass` loop in
+/// `lake_replay::replay_history` (the reports comparison fails); replace the
+/// journal tail with a wrong digest (the chain-tail assertion fails); perturb
+/// `ReplayFeed::publish` (reports or journal differ); replace the fresh
+/// cell's gateway with another seed (fills and journal differ).
+#[test]
+fn a_durable_filesystem_lake_sealed_on_the_simulated_feed_replays_through_replay_mode_to_the_same_reports_journal_and_chain_tail()
+-> Result<()> {
+    let root = std::env::temp_dir().join(format!("qip-lake-replay-mode-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root)?;
+    let store: Arc<dyn BlobStore> = Arc::new(FileBlobStore::open(&root)?);
+    let (original, sealed) = original_durable(&store)?;
+    assert!(
+        original.orders > 0,
+        "premise: the original simulated-feed session placed orders"
+    );
+    assert!(
+        original
+            .journal
+            .iter()
+            .any(|entry| entry.contains("OrderSent")),
+        "premise: the original cell journaled orders it sent"
+    );
+    assert!(sealed > 0, "premise: the passes sealed ticks ({sealed})");
+
+    let history = qip_edge_node::lake_replay::read_durable_lake(&root)?;
+    assert_eq!(
+        history.root, root,
+        "the lake reader did not open the durable lake root"
+    );
+    assert_eq!(
+        history.tick_count, sealed,
+        "premise: the durable lake retained every tick the passes applied"
+    );
+    assert!(
+        history.pass_count() > 1,
+        "premise: more than one pass has retained ticks ({})",
+        history.pass_count()
+    );
+    assert!(
+        history.segments > 0,
+        "premise: the lake holds sealed segments"
+    );
+
+    let clock = Arc::new(ManualClock::new(t(0)));
+    let mut fresh_cell = cell_at(Arc::clone(&clock))?;
+    let mut fresh_gateway = simulated_venue()?;
+    let report = qip_edge_node::lake_replay::replay_history(
+        &history,
+        &mut fresh_cell,
+        &mut fresh_gateway,
+        None,
+        &clock,
+    )?;
+    assert_eq!(report.ticks, history.tick_count);
+    assert_eq!(
+        report.reports.len(),
+        original.decisions.len(),
+        "replay passes {} vs original passes {}",
+        report.reports.len(),
+        original.decisions.len()
+    );
+    let first_diff = report
+        .reports
+        .iter()
+        .zip(&original.decisions)
+        .enumerate()
+        .find(|(_, (left, right))| left != right)
+        .map(|(index, (left, right))| {
+            format!("pass {index}:\n  replay: {left}\n  original: {right}")
+        });
+    if let Some(diff) = first_diff {
+        panic!("the replay mode reported a different pass outcome: {diff}");
+    }
+    assert_eq!(
+        report.journal, original.journal,
+        "the replay mode journaled different decisions"
+    );
+    assert_eq!(
+        report.journal_tail, original.journal_digest,
+        "the replay mode's chain tail is not the original's"
+    );
+    assert_eq!(
+        report.reports_digest,
+        sha256_hex(report.reports.join("\n").as_bytes()),
+        "the report digest does not name the reports it returned"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+    Ok(())
+}
+
+/// The original node pass loop over `SimulatedFeed`, sealing each pass's
+/// applied ticks into a durable lake store with the production `LakeSink`.
+/// The venue is seeded once, as the deployed node seeds it from its tape;
+/// every later venue change comes from the cell's own orders and fills, so
+/// a fresh gateway with the same seed and touch is the same fill model.
+fn original_durable(store: &Arc<dyn BlobStore>) -> Result<(Run, usize)> {
+    let clock = Arc::new(ManualClock::new(t(0)));
+    let mut cell = cell_at(Arc::clone(&clock))?;
+    let mut gateway = simulated_venue()?;
+    let mut feed = SimulatedFeed::new(venue());
+    feed.attach(&mut cell)?;
+    // The production deployed lake sink: metered and batched at the deployed
+    // bounds. The test seals its held history at the end of the run, as a
+    // node's drain does on the age bound or when it drains out.
+    let mut sink = deployed_lake_sink(
+        LakeSink::new(
+            Arc::clone(store),
+            CELL,
+            REGION,
+            default_retention(),
+            SegmentCodec::Identity,
+        )?,
+        Arc::new(Metrics::new("qip-edge-node-test")),
+    );
+    let mut stats = PassStats::default();
+    let mut decisions = Vec::new();
+    let mut orders = 0usize;
+    let mut sealed = 0usize;
+    let mut normalized = Vec::new();
+    // The ten-to-thirty-two run is the interval before the strategy's conduct
+    // window has accumulated its unfilled cancels; every pass in it changes
+    // the venue's book and so leaves at least one tick in the lake. The
+    // replay reads passes from retained ticks, so this is the session whose
+    // every pass the durable lake can schedule.
+    for second in 10..33 {
+        clock.set(t(second));
+        let outcome = run_pass(
+            &mut cell,
+            &mut gateway,
+            &mut feed,
+            None,
+            &mut stats,
+            t(second),
+        )?;
+        if let PassOutcome::Ran { report, .. } = &outcome {
+            orders += report.orders.len();
+        }
+        decisions.push(decided(&outcome));
+        normalized.extend(feed.take_normalized());
+        let applied = feed.take_captured();
+        if !applied.is_empty() {
+            sealed += applied.len();
+            sink.deliver(
+                second as u64,
+                QosClass::P2MarketJournal,
+                &batch_of(&applied, second)?,
+            )?;
+        }
+    }
+    sink.seal()?;
+    Ok((Run::of(&cell, decisions, orders, normalized), sealed))
+}
+
+/// The shipped `qip-edge-node replay <lake-dir>` entry point replays a
+/// durable lake through the production lake reader and `run_replay_pass`,
+/// and refuses a memory lake, an empty lake, a missing lake and an invalid
+/// `QIP_VENUE_FEED` without opening a venue feed.
+///
+/// Mutation: make `replay_command` always call `replay_once` (the spool
+/// path) and a valid lake is refused as a spool; drop the memory check in
+/// `lake_replay_command` and a memory configuration replays; drop the
+/// empty-listing refusal in `lake_replay::read_durable_lake` and an empty
+/// lake is no longer refused for holding no market segment; skipping
+/// `run_replay_pass` fails the durable replay's reports comparison.
+#[test]
+fn the_replay_subcommand_replays_a_durable_lake_and_refuses_memory_empty_or_missing_ones()
+-> Result<()> {
+    use std::process::{Command, Stdio};
+
+    let base = std::env::temp_dir().join(format!("qip-lake-replay-cli-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base)?;
+    let lake = base.join("lake-root");
+    std::fs::create_dir_all(&lake)?;
+    let store: Arc<dyn BlobStore> = Arc::new(FileBlobStore::open(&lake)?);
+    let (_original, sealed) = original_durable(&store)?;
+    assert!(sealed > 0, "premise: the durable lake holds sealed ticks");
+    let key = base.join("capital-envelope-key");
+    std::fs::write(&key, "a-cell-envelope-key-for-tests")?;
+    let journal = base.join("journal");
+    std::fs::create_dir_all(&journal)?;
+
+    let command = |args: &[&str], storage_target: &str, root: Option<&std::path::Path>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_qip-edge-node"));
+        command
+            .env_clear()
+            .env("QIP_CELL_ID", CELL)
+            .env("QIP_CELL_REGION", REGION)
+            .env("QIP_DEPLOYMENT", "local")
+            .env("QIP_VENUES", VENUE)
+            .env("QIP_REGION_ALLOCATION", "1000000000")
+            .env("QIP_CAPITAL_ENVELOPE_KEY_FILE", &key)
+            .env("QIP_STORAGE_TARGET", storage_target)
+            .env("QIP_HEALTH_PORT", "0")
+            .env("QIP_VENUE_FEED", qip_edge_node::feed::SIMULATED_FEED)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if let Some(root) = root {
+            command.env("QIP_STORAGE_ROOT", root);
+        }
+        command
+    };
+
+    let lake_arg = lake.to_string_lossy().to_string();
+    let output = command(&["replay", &lake_arg], "engine", Some(&journal))
+        .output()
+        .map_err(|error| qip_core::error::Error::io(format!("binary did not run: {error}")))?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "lake replay exited {:?}: {stdout} {stderr}",
+        output.status
+    );
+    assert!(stdout.contains("REPLAYED"), "{stdout}");
+    assert!(stdout.contains("lake replay:"), "{stdout}");
+    assert!(
+        stdout.contains("tick(s)"),
+        "the lake replay report did not name the ticks it replayed: {stdout}"
+    );
+
+    // Empty lake: an existing directory with no market segment is refused by
+    // name before any pass runs.
+    let empty = base.join("empty-lake");
+    // A lake directory with its market prefix present but no sealed
+    // segment exercises the reader's empty-listing refusal, not only the
+    // root finder's.
+    std::fs::create_dir_all(empty.join("lake/class=market"))?;
+    let empty_arg = empty.to_string_lossy().to_string();
+    let refused = command(&["replay", &empty_arg], "engine", Some(&journal))
+        .output()
+        .map_err(|error| qip_core::error::Error::io(format!("binary did not run: {error}")))?;
+    let refused_err = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        !refused.status.success(),
+        "an empty lake replayed: {refused_err}"
+    );
+    assert!(
+        refused_err.contains("holds no market segment") && refused_err.contains("empty lake"),
+        "an empty lake was not refused by name for holding no market segment: {refused_err}"
+    );
+
+    // Missing lake: a path with no directory is refused, never created.
+    let missing = base.join("missing-lake");
+    let missing_arg = missing.to_string_lossy().to_string();
+    let refused = command(&["replay", &missing_arg], "engine", Some(&journal))
+        .output()
+        .map_err(|error| qip_core::error::Error::io(format!("binary did not run: {error}")))?;
+    let refused_err = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        !refused.status.success(),
+        "a missing lake replayed: {refused_err}"
+    );
+    assert!(
+        refused_err.contains("no lake"),
+        "a missing lake was not refused by name: {refused_err}"
+    );
+    assert!(
+        !missing.exists(),
+        "the replay command created the missing lake directory"
+    );
+
+    // A memory storage configuration is refused: it has no retained history.
+    let refused = command(&["replay", &lake_arg], "memory", None)
+        .output()
+        .map_err(|error| qip_core::error::Error::io(format!("binary did not run: {error}")))?;
+    let refused_err = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        !refused.status.success(),
+        "a memory lake configuration replayed: {refused_err}"
+    );
+    assert!(
+        refused_err.contains("memory lake holds no retained history"),
+        "the memory refusal did not name the memory lake: {refused_err}"
+    );
+
+    // QIP_VENUE_FEED's refusal is unchanged: a value that is not simulated
+    // is refused by the same configuration reader, before the lake is read.
+    let mut bad_feed = command(&["replay", &empty_arg], "engine", Some(&journal));
+    bad_feed.env("QIP_VENUE_FEED", "live");
+    let refused = bad_feed
+        .output()
+        .map_err(|error| qip_core::error::Error::io(format!("binary did not run: {error}")))?;
+    let refused_err = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        !refused.status.success(),
+        "an invalid QIP_VENUE_FEED replayed: {refused_err}"
+    );
+    assert!(
+        refused_err.contains("QIP_VENUE_FEED") && refused_err.contains("does not have"),
+        "QIP_VENUE_FEED's refusal changed: {refused_err}"
+    );
+
+    let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }

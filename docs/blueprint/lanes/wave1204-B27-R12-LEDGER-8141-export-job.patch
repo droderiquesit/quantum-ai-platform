@@ -1,5 +1,5 @@
 diff --git a/backend/crates/apps/qip-ledgerd/src/config.rs b/backend/crates/apps/qip-ledgerd/src/config.rs
-index 84e4ae4c..8075be0d 100644
+index 84e4ae4cf..8075be0d8 100644
 --- a/backend/crates/apps/qip-ledgerd/src/config.rs
 +++ b/backend/crates/apps/qip-ledgerd/src/config.rs
 @@ -136,6 +136,28 @@ pub const POLL_MS: &str = "QIP_LEDGER_POLL_MS";
@@ -156,10 +156,10 @@ index 84e4ae4c..8075be0d 100644
  }
 diff --git a/backend/crates/apps/qip-ledgerd/src/export.rs b/backend/crates/apps/qip-ledgerd/src/export.rs
 new file mode 100644
-index 00000000..3a3836a1
+index 00000000..11111111
 --- /dev/null
 +++ b/backend/crates/apps/qip-ledgerd/src/export.rs
-@@ -0,0 +1,279 @@
+@@ -0,0 +1,300 @@
 +//! Signed exports of the ledger's state to a write-once blob store
 +//! (R12-LEDGER-8141).
 +//!
@@ -184,8 +184,11 @@ index 00000000..3a3836a1
 +//! it returns the balances an export holds, refusing a manifest signed under
 +//! another key and a body that is not the one signed.
 +//!
-+//! Not done here: the manifest records the ledger's current watermark
-+//! signature but does not walk the sharded watermark index.
++//! The watermark chain is walked, not just named: the manifest carries the
++//! head's signature from the ledger's sharded watermark index, the export's
++//! watermark must be the head of that chain, and a ledger whose chain no
++//! longer holds the watermark the newest manifest recorded has had its
++//! history replaced and does not sign over a later export.
 +
 +use std::sync::Arc;
 +use std::sync::atomic::{AtomicBool, Ordering};
@@ -289,6 +292,13 @@ index 00000000..3a3836a1
 +    pub fn export_once(&self, store: &LedgerStore, at_secs: u64) -> Result<ExportManifest> {
 +        let state = store.export_state()?;
 +        store.verify_export(&state)?;
++        let chain = store.watermark_chain()?;
++        if chain.last() != state.current_watermark.as_ref() {
++            return Err(Error::invalid(
++                "the export's current watermark is not the head of the ledger's watermark \
++                 chain; the watermark index and the state disagree",
++            ));
++        }
 +
 +        let newest = self.newest_manifest()?;
 +        if let Some((manifest, _)) = &newest {
@@ -306,6 +316,18 @@ index 00000000..3a3836a1
 +                    manifest.exported_at_secs
 +                )));
 +            }
++            if !manifest.watermark_signature.is_empty()
++                && !chain
++                    .iter()
++                    .any(|watermark| watermark.signature == manifest.watermark_signature)
++            {
++                return Err(Error::invalid(format!(
++                    "the newest export recorded watermark `{}` and the ledger's watermark chain \
++                     no longer holds it: the watermark history was replaced, so it does not \
++                     sign over a later export",
++                    manifest.watermark_signature
++                )));
++            }
 +        }
 +
 +        let body = serde_json::to_vec(&state)
@@ -318,8 +340,7 @@ index 00000000..3a3836a1
 +            watermark_signature: state
 +                .current_watermark
 +                .as_ref()
-+                .map(|watermark| format!("{watermark:?}"))
-+                .map(|text| sha256_hex(text.as_bytes()))
++                .map(|watermark| watermark.signature.clone())
 +                .unwrap_or_default(),
 +            previous_manifest_sha256: newest
 +                .as_ref()
@@ -440,7 +461,7 @@ index 00000000..3a3836a1
 +    })
 +}
 diff --git a/backend/crates/apps/qip-ledgerd/src/lib.rs b/backend/crates/apps/qip-ledgerd/src/lib.rs
-index 1601a14b..b886fac5 100644
+index 1601a14b5..b886fac5d 100644
 --- a/backend/crates/apps/qip-ledgerd/src/lib.rs
 +++ b/backend/crates/apps/qip-ledgerd/src/lib.rs
 @@ -51,6 +51,7 @@ pub mod backend;
@@ -523,11 +544,140 @@ index 1601a14b..b886fac5 100644
          issued,
      })
  }
+diff --git a/backend/crates/apps/qip-ledgerd/src/store.rs b/backend/crates/apps/qip-ledgerd/src/store.rs
+index 97ac98fb5..f1748a059 100644
+--- a/backend/crates/apps/qip-ledgerd/src/store.rs
++++ b/backend/crates/apps/qip-ledgerd/src/store.rs
+@@ -2306,6 +2306,51 @@ impl LedgerStore {
+         self.read(KEY_CURRENT_WATERMARK)
+     }
+ 
++    /// Every watermark recorded, oldest first, walked from the sharded
++    /// watermark index (R12-LEDGER-8137): the timestamp each key names orders
++    /// the chain, across every shard and any key written before sharding.
++    /// The chain must link end to end — the first chains onto nothing and
++    /// each later one onto the signature before it — or this is refused
++    /// rather than returned as evidence.
++    pub fn watermark_chain(&self) -> Result<Vec<LedgerWatermark>> {
++        let mut keyed = self
++            .store
++            .scan_prefix(PREFIX_WATERMARK)?
++            .into_iter()
++            .map(|(key, value)| Ok((sequence_of(&key)?, decode::<LedgerWatermark>(value)?)))
++            .collect::<Result<Vec<(u64, LedgerWatermark)>>>()?;
++        keyed.sort_by_key(|(timestamp, _)| *timestamp);
++        let mut chain: Vec<LedgerWatermark> = Vec::with_capacity(keyed.len());
++        for (timestamp, watermark) in keyed {
++            if watermark.timestamp != timestamp {
++                return Err(Error::schema(format!(
++                    "the watermark key names {timestamp} and the record carries {}; the \
++                     watermark index is refused",
++                    watermark.timestamp
++                )));
++            }
++            match chain.last() {
++                Some(previous) if watermark.previous_digest != previous.signature => {
++                    return Err(Error::invalid(format!(
++                        "watermark {timestamp} chains onto `{}` and the watermark before it has \
++                         signature `{}`; the watermark chain is broken",
++                        watermark.previous_digest, previous.signature
++                    )));
++                }
++                None if !watermark.previous_digest.is_empty() => {
++                    return Err(Error::invalid(format!(
++                        "the oldest watermark in the index ({timestamp}) names a previous digest \
++                         `{}` the index does not hold; the watermark chain is broken",
++                        watermark.previous_digest
++                    )));
++                }
++                _ => {}
++            }
++            chain.push(watermark);
++        }
++        Ok(chain)
++    }
++
+     /// Record a new watermark.
+     ///
+     /// This should be called periodically to create verifiable checkpoints
+@@ -2379,6 +2424,24 @@ impl LedgerStore {
+                 export.chain_records_count
+             )));
+         }
++        // The watermark half: walk the sharded index and hold the export's
++        // watermark to the ledger's chain head. An export whose watermark was
++        // edited, or an index broken or replaced beneath a faithful export,
++        // is refused rather than read as this ledger's state.
++        let current = self.current_watermark()?;
++        if export.current_watermark != current {
++            return Err(Error::invalid(
++                "the export's current watermark differs from the watermark this ledger holds; \
++                 the export is not a copy of this ledger and is refused",
++            ));
++        }
++        let chain = self.watermark_chain()?;
++        if chain.last() != current.as_ref() {
++            return Err(Error::invalid(
++                "the ledger's watermark chain does not end at its current watermark; the \
++                 watermark index is broken and the export is refused",
++            ));
++        }
+         Ok(())
+     }
+ 
 diff --git a/backend/crates/apps/qip-ledgerd/tests/store.rs b/backend/crates/apps/qip-ledgerd/tests/store.rs
-index 72da4cbe..9a4dc78d 100644
+index 72da4cbe5..fe416dc06 100644
 --- a/backend/crates/apps/qip-ledgerd/tests/store.rs
 +++ b/backend/crates/apps/qip-ledgerd/tests/store.rs
-@@ -2652,3 +2652,313 @@ fn the_centre_acknowledges_a_custody_halt_beside_it_and_a_re_raised_halt_is_offe
+@@ -2060,8 +2060,9 @@ fn a_custody_statement_whose_holding_is_not_an_exact_decimal_parks_the_cell() {
+ /// compared with a replay of the stream; an export that was edited, or that
+ /// is stale, must not verify as a faithful copy.
+ ///
+-/// Mutation: make `verify_export` return `Ok(())` first and the two
+-/// tampered exports verify, so the test fails.
++/// Mutations: make `verify_export` return `Ok(())` first and the tampered
++/// exports verify, so the test fails; drop the `export.current_watermark !=
++/// current` refusal and the edited watermark verifies.
+ #[test]
+ fn an_export_verifies_against_the_replayed_history_and_a_tampered_or_stale_one_is_refused() {
+     let mut a = Journal::new("cell-a", 1);
+@@ -2073,12 +2074,19 @@ fn an_export_verifies_against_the_replayed_history_and_a_tampered_or_stale_one_i
+     for delivery in &partition {
+         store.apply(delivery).expect("apply");
+     }
++    store
++        .record_watermark(1_000, "state-v1".to_string(), b"ledger-watermark-key")
++        .expect("record watermark");
+     let exported = store.export_state().expect("export state");
+     assert!(!exported.balances.is_empty(), "premise: there are balances");
+     assert!(
+         exported.chain_records_count > 0,
+         "premise: there is a chain"
+     );
++    assert!(
++        exported.current_watermark.is_some(),
++        "premise: the export carries a watermark"
++    );
+     store
+         .verify_export(&exported)
+         .expect("a faithful export verifies");
+@@ -2094,6 +2102,15 @@ fn an_export_verifies_against_the_replayed_history_and_a_tampered_or_stale_one_i
+     let mut stale = exported.clone();
+     stale.chain_records_count -= 1;
+     assert!(store.verify_export(&stale).is_err(), "stale count refused");
++
++    let mut rewatermarked = exported.clone();
++    if let Some(watermark) = &mut rewatermarked.current_watermark {
++        watermark.state_digest = "tampered-digest".to_string();
++    }
++    assert!(
++        store.verify_export(&rewatermarked).is_err(),
++        "edited watermark refused"
++    );
+ }
+ 
+ // --- cycle identity on the register (ADR 0652) -------------------------------
+@@ -2652,3 +2669,411 @@ fn the_centre_acknowledges_a_custody_halt_beside_it_and_a_re_raised_halt_is_offe
          "premise: the second break raised a new halt"
      );
  }
@@ -657,6 +807,104 @@ index 72da4cbe..9a4dc78d 100644
 +    assert!(
 +        job.export_once(&store, 2_000).is_err(),
 +        "an export was written over an existing one"
++    );
++}
++
++/// The export walks the sharded watermark index: the manifest carries the
++/// head's signature, a broken chain is refused before anything is written,
++/// and a ledger whose watermark history no longer holds the newest export's
++/// watermark does not sign over a later export.
++///
++/// Mutations: drop the `previous_digest` link check in
++/// `LedgerStore::watermark_chain` and the broken-chain walk returns a chain
++/// and exports; drop the newest manifest's watermark-in-chain check in
++/// `export_once` and the replaced-history export is written. Both fail this
++/// test.
++#[test]
++fn an_export_walks_the_sharded_watermark_index_and_refuses_a_broken_or_replaced_chain() {
++    use qip_ledgerd::export::ExportJob;
++    let signing_key = b"ledger-watermark-key";
++    let store = two_fill_store("export-watermark-chain", 2);
++    store
++        .record_watermark(1_000, "state-1".to_string(), signing_key)
++        .expect("watermark 1");
++    store
++        .record_watermark(3_000, "state-3".to_string(), signing_key)
++        .expect("watermark 3");
++    let chain = store.watermark_chain().expect("a chain of two");
++    assert_eq!(chain.len(), 2, "premise: two watermarks in the index");
++    assert_eq!(
++        chain[0].timestamp, 1_000,
++        "the chain is not in timestamp order"
++    );
++    assert_eq!(
++        chain[1].timestamp, 3_000,
++        "the chain is not in timestamp order"
++    );
++    assert_eq!(
++        chain[0].previous_digest, "",
++        "premise: the first watermark chains onto nothing"
++    );
++    assert_eq!(
++        chain[1].previous_digest, chain[0].signature,
++        "premise: the two watermarks link"
++    );
++
++    let blobs = SharedBlobs(Arc::new(qip_storage::MemoryBlobStore::new()));
++    let job = ExportJob::new(Box::new(blobs.clone()), EXPORT_KEY.to_vec()).expect("a job");
++    let manifest = job.export_once(&store, 1_000).expect("the export");
++    assert_eq!(
++        manifest.watermark_signature, chain[1].signature,
++        "the manifest does not carry the chain head's signature"
++    );
++
++    // Break the chain: a watermark keyed before the newest one, chained onto
++    // the newest, cannot link onto the watermark that now precedes it.
++    let broken = two_fill_store("export-watermark-broken", 2);
++    broken
++        .record_watermark(1_000, "state-1".to_string(), signing_key)
++        .expect("watermark 1");
++    broken
++        .record_watermark(3_000, "state-3".to_string(), signing_key)
++        .expect("watermark 3");
++    broken
++        .record_watermark(2_000, "state-2".to_string(), signing_key)
++        .expect("watermark 2");
++    assert!(
++        broken.watermark_chain().is_err(),
++        "the watermark walk did not refuse a broken chain"
++    );
++    let refusals = SharedBlobs(Arc::new(qip_storage::MemoryBlobStore::new()));
++    let refused_job =
++        ExportJob::new(Box::new(refusals.clone()), EXPORT_KEY.to_vec()).expect("a job");
++    let refused = refused_job
++        .export_once(&broken, 1_000)
++        .expect_err("an export from a broken watermark chain");
++    assert!(
++        refused.message().contains("watermark"),
++        "{}",
++        refused.message()
++    );
++    assert!(
++        manifest_keys(&refusals).is_empty(),
++        "a broken watermark chain wrote a manifest"
++    );
++
++    // Replace the watermark history: a second ledger with the same fills and
++    // no watermarks at all cannot chain from the first export's watermark.
++    let replacement = two_fill_store("export-watermark-replaced", 2);
++    let replaced = job
++        .export_once(&replacement, 2_000)
++        .expect_err("a ledger whose watermark history was replaced signed over it");
++    assert!(
++        replaced.message().contains("watermark"),
++        "{}",
++        replaced.message()
++    );
++    assert_eq!(
++        manifest_keys(&blobs).len(),
++        1,
++        "a replaced-history export wrote a manifest"
 +    );
 +}
 +

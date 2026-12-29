@@ -8,6 +8,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use qip_core::{Clock, ManualClock, Timestamp};
+use qip_events::RetentionClass;
+use qip_events::event_fabric::catalogue::Catalogue;
 use qip_events::event_fabric::codec::{Batch, MessageType, PayloadCodec, Record, stamp_drain};
 use qip_events::event_fabric::policy::{
     AckProfile, Entitlement, Mirroring, Ordering as Ord_, OverloadPolicy, QosClass, StreamPolicy,
@@ -16,7 +18,7 @@ use qip_events::event_fabric::policy::{
 use qip_events::event_fabric::schema_id::Shape;
 use qip_storage::MemoryBlobStore;
 use qip_storage::segment::log::SegmentLogConfig;
-use qip_streaming::event_fabric::broker::Broker;
+use qip_streaming::event_fabric::broker::{Broker, policy_window};
 
 const BATCHES: u64 = 24;
 
@@ -230,4 +232,125 @@ fn a_time_bounded_stream_drops_sealed_segments_older_than_its_retention() {
         "the newest anchored batch was lost"
     );
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// R12-FABRIC-7034: the broker's own archive guard holds even where the
+/// segment log's guard is switched off, so a single mutation removing the
+/// broker guard deletes history and fails this test. A group with no
+/// checkpoint reads an archive-required class from the archive; the local
+/// copy is removed only once the segment is archived and indexed.
+///
+/// Mutation: replace `if archive_required` in `Broker::retain` with
+/// `if false` — the aged offsets are deleted before archival and the zero /
+/// local assertions fail.
+#[test]
+fn the_brokers_archive_guard_alone_holds_an_unarchived_aged_segment() {
+    let store = Arc::new(MemoryBlobStore::new());
+    let dir = temp_dir("broker-guard");
+    let manual = Arc::new(ManualClock::new(Timestamp::from_civil(2026, 10, 11)));
+    let clock: Arc<dyn Clock> = manual.clone();
+    let broker = Broker::open(&dir, clock.clone())
+        .unwrap()
+        .with_archive_reader(store);
+    let anchored = policy(RetentionClass::EventAnchored);
+    assert!(
+        anchored.archive_required(),
+        "premise: the class is archived"
+    );
+    broker
+        .declare_stream(
+            "anchored",
+            1,
+            anchored,
+            SegmentLogConfig::new(clock)
+                // Deliberately off: the broker policy still requires archive.
+                .with_archive_required(false)
+                .with_roll_after_bytes(1),
+        )
+        .unwrap();
+    broker
+        .register_schema("anchored", 1, 1, Shape::of(&1u32).unwrap())
+        .unwrap();
+    produce(&broker, "anchored", 0..BATCHES);
+    manual.advance(qip_core::Duration::from_days(91));
+    produce(&broker, "anchored", BATCHES..BATCHES + 8);
+    assert_eq!(
+        broker.retain_by_policy().unwrap(),
+        0,
+        "an unarchived segment was deleted for its age"
+    );
+    for offset in 0..BATCHES {
+        assert!(
+            local(&broker, "anchored", offset),
+            "the broker's archive guard let offset {offset} go before archival"
+        );
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// R12-FABRIC-7034, owner ruling 2026-11-29: both committed catalogues bound
+/// every stream's hot window by its `lag_limit`, and the `Retention::For` and
+/// transient arms use the committed lag limits too — a larger operator window
+/// is cut to `lag_limit`, a smaller one is kept, and transient keeps one
+/// batch. The fixed-span class (`FallbackSeries`) reaches `Retention::For`.
+///
+/// Mutation: ignore `lag_limit` in `policy_window` (return the operator
+/// window or `None`) and the wider-window and no-window assertions fail;
+/// drop the transient arm and its assertion fails.
+#[test]
+fn committed_catalogues_bound_every_stream_and_the_for_and_transient_arms_by_lag_limit() {
+    for file in ["streams.local.json", "streams.managed.json"] {
+        let path = format!(
+            "{}/../../../../infrastructure/event-fabric/{file}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let bytes = std::fs::read(&path).expect("premise: the committed catalogue is readable");
+        let catalogue = Catalogue::parse(&bytes).expect("the committed catalogue parses");
+        assert!(
+            !catalogue.streams().is_empty(),
+            "{file}: premise: it declares streams"
+        );
+        for (name, declaration) in catalogue.streams() {
+            let policy = &declaration.policy;
+            let lag = policy.lag_limit();
+            assert!(lag >= 1, "{file}: {name}: lag limit is positive");
+            assert_eq!(
+                policy_window(policy.retention(), None, lag),
+                lag,
+                "{file}: {name}: no operator window keeps lag_limit hot"
+            );
+            assert_eq!(
+                policy_window(policy.retention(), Some(lag + 1_000), lag),
+                lag,
+                "{file}: {name}: a wider operator window trails past lag_limit"
+            );
+            assert_eq!(
+                policy_window(policy.retention(), Some(lag.saturating_sub(1).max(1)), lag),
+                lag.saturating_sub(1).max(1),
+                "{file}: {name}: a narrower window is not widened to lag_limit"
+            );
+            // Retention::For (FallbackSeries) and transient arms on this
+            // committed catalogue's lag limit.
+            assert_eq!(
+                policy_window(RetentionClass::FallbackSeries, None, lag),
+                lag,
+                "{file}: {name}: a fixed-span stream is not bounded by lag_limit"
+            );
+            assert_eq!(
+                policy_window(RetentionClass::FallbackSeries, Some(lag + 1_000), lag),
+                lag,
+                "{file}: {name}: a fixed-span stream trails past lag_limit"
+            );
+            assert_eq!(
+                policy_window(RetentionClass::Transient, None, lag),
+                1,
+                "{file}: {name}: a transient stream keeps more than one batch"
+            );
+            assert_eq!(
+                policy_window(RetentionClass::Transient, Some(lag + 1_000), lag),
+                1,
+                "{file}: {name}: a transient stream trails past its ring"
+            );
+        }
+    }
 }

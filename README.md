@@ -105,10 +105,12 @@ infrastructure/
   kubernetes/    manifests, default-deny network policy
 vendor/
   templates/     licensed template packages (reference assets)
-docs/
+docs/            documentation map in docs/README.md
+  blueprint/     blueprint of record, register and analysis
   architecture/  how it fits together
   adr/           why it is the way it is
   operations/    runbooks
+  ops/           operator, security and policy pages
   developer/     how to work on it
 ```
 
@@ -138,6 +140,10 @@ QIP_TOKEN_OPERATOR=$(head -c 32 /dev/urandom | base64) cargo run -p qip-api
 
 ## Documentation
 
+Start at the [documentation map](docs/README.md).
+
+* [Blueprint](docs/blueprint/README.md) — the blueprint of record, its sources,
+  hashes, register and rendered views
 * [Architecture](docs/architecture/README.md) — how the pieces fit together
 * [Decisions](docs/adr/README.md) — why they fit together that way
 * [Operations](docs/operations/README.md) — runbooks, including what to do when

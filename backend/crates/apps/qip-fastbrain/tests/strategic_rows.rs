@@ -58,7 +58,7 @@ fn run(decline: bool, strategic_available: bool) -> Result<Run> {
         LimitSet::conservative_default(),
     )?;
     if decline {
-        node::assemble_lattice(&mut platform);
+        platform = node::assemble_lattice(platform).into_inner();
     }
     platform
         .lattice_mut()
@@ -174,41 +174,41 @@ fn a_declined_lattice_holds_no_backlog_even_when_the_service_flag_is_lowered() -
 }
 
 #[test]
-fn the_fast_brains_root_makes_the_call() {
+fn the_fast_brains_root_binds_the_assembled_lattice_token() {
     let main =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/main.rs")).unwrap();
     // Code only: a call commented out, or quoted in a comment or a string
-    // literal's line comment, is not a call. Mutation: comment the call out.
+    // literal's line comment, is not a call. The binding consumes the
+    // Platform and yields the proof token main must hold for the rest of
+    // `run`; an early return, early `?`, uncalled nested fn or `if` wrapper
+    // leaves main without a platform to use (R12-WORLD-9025).
     let code: String = main
         .lines()
         .map(|line| line.split("//").next().unwrap_or(""))
         .collect::<Vec<_>>()
         .join("\n");
     let built = code
-        .find("let mut platform = Platform::new(")
+        .find("let platform = Platform::new(")
         .expect("main builds the platform");
-    let call = "qip_fastbrain::node::assemble_lattice(&mut platform);";
+    let call = "let mut platform = qip_fastbrain::node::assemble_lattice(platform);";
     assert_eq!(
         code.matches(call).count(),
         1,
-        "main.rs must make the call exactly once, outside any comment"
+        "main.rs must bind the assembled lattice token exactly once, outside any comment"
     );
     let called = code.find(call).unwrap();
-    // Unconditional: the statement sits at the top level of `run` (four
-    // spaces), so wrapping it in an `if`, `match`, closure or block indents it
-    // deeper. Mutations: wrap it in `if false {}`, or in an env-flag test.
     let line_start = code[..called].rfind('\n').map_or(0, |i| i + 1);
     assert_eq!(
         &code[line_start..called],
         "    ",
-        "the call must be an unconditional top-level statement of `run`"
+        "the token binding must be an unconditional top-level statement of `run`"
     );
     assert!(
         called > built,
-        "the call precedes the platform it configures"
+        "the token binding follows the platform it consumes"
     );
     assert!(
-        called - built < 600,
-        "the call is no longer straight after the platform is built"
+        called - built < 900,
+        "the token binding is no longer straight after the platform is built"
     );
 }

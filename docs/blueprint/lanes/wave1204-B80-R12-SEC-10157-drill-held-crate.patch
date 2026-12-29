@@ -6,12 +6,12 @@ index 85fdbabe4..80088392f 100644
  /// Sorted, repository-relative, and exactly what the walk reports, so that a
  /// diff to this array is a diff a reviewer can read against the failure
  /// message.
--const ACCEPTED_NON_RUST_TOOLING: [&str; 58] = [
-+const ACCEPTED_NON_RUST_TOOLING: [&str; 60] = [
+-const ACCEPTED_NON_RUST_TOOLING: [&str; 59] = [
++const ACCEPTED_NON_RUST_TOOLING: [&str; 61] = [
      ".claude/hooks/format-rust-after-edit.py",
      ".claude/hooks/guard-dangerous-command.py",
      // Tests the guard above, the hook the harness runs before every Bash
-@@ -181,6 +181,15 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 58] = [
+@@ -181,6 +181,15 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 59] = [
      // it is Node for the reason they are; Rust would have to shell out to
      // them and could not import the functions it is testing.
      "scripts/game-day/agent-escalation.mjs",

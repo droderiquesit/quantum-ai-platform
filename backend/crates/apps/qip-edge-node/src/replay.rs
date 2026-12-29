@@ -97,7 +97,8 @@ use qip_brokers::exchange::ExchangeSettings;
 use qip_contracts::market_event::MarketEvent;
 use qip_contracts::reflex::{Decision, JournalEntry};
 use qip_contracts::replay::{
-    ControlPosition, PassMarker, PressureRecord, ReplayManifest, WireRecord,
+    ControlPosition, FeatureDigest, PassMarker, PressureRecord, ReplayManifest, ReplayScope,
+    WireRecord,
 };
 use qip_core::canonical::canonical_json;
 use qip_core::error::{Error, Result};
@@ -1056,11 +1057,31 @@ pub fn manifest_for(
     )
 }
 
-/// The manifest of every marker in `markers`, refused as a whole on the first
-/// one [`manifest_for`] refuses, and refused when there are none — an empty
-/// replay agrees with every configuration.
+/// The replay scope of the passes whose feature digests the spool holds
+/// (R12-CONTRACT-7073): the union of the instruments their passes registered
+/// features for and the event-time window of the passes that applied tape.
+/// `None` when the spool holds no feature digest, so an older or marker-only
+/// spool still yields manifests without a stated scope; `Some` with a digest
+/// the scope cannot be built from is refused by [`ReplayScope::from_digests`].
+pub fn scope_of(records: &[SpooledRecord]) -> Result<Option<ReplayScope>> {
+    let digests: Vec<FeatureDigest> = records
+        .iter()
+        .filter(|record| record.event.topic == Topic::ReflexFeatureDigested)
+        .map(|record| writer::feature_digest(&record.event))
+        .collect::<Result<Vec<_>>>()?;
+    if digests.is_empty() {
+        return Ok(None);
+    }
+    ReplayScope::from_digests(&digests).map(Some)
+}
+
+/// The manifest of every marker in `markers`, each carrying `scope` when the
+/// spool stated one, refused as a whole on the first one [`manifest_for`]
+/// refuses, and refused when there are none — an empty replay agrees with
+/// every configuration.
 pub fn manifests(
     markers: Vec<PassMarker>,
+    scope: Option<ReplayScope>,
     cell_digest: &str,
     settings: &ExchangeSettings,
 ) -> Result<Vec<ReplayManifest>> {
@@ -1072,7 +1093,13 @@ pub fn manifests(
     }
     markers
         .into_iter()
-        .map(|marker| manifest_for(marker, cell_digest, settings))
+        .map(|marker| {
+            let manifest = manifest_for(marker, cell_digest, settings)?;
+            match &scope {
+                Some(scope) => manifest.with_scope(scope.clone()),
+                None => Ok(manifest),
+            }
+        })
         .collect()
 }
 
@@ -1105,9 +1132,14 @@ pub fn run(arguments: &[String]) -> Result<Vec<String>> {
                 ))
             })
     };
-    let markers = markers_in(Path::new(flag("--spool")?))?;
+    let directory = Path::new(flag("--spool")?);
+    let (markers, scope) = with_spool_copy(directory, |log| {
+        let records = writer::records(log)?;
+        Ok((markers(&records)?, scope_of(&records)?))
+    })?;
     manifests(
         markers,
+        scope,
         flag("--cell-digest")?,
         &SimulatedGateway::default_settings(),
     )?

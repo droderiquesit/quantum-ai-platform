@@ -1,0 +1,27 @@
+diff --git a/infrastructure/environments/dev/terraform.tfvars b/infrastructure/environments/dev/terraform.tfvars
+index 997de9511..5f71137da 100644
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -396,13 +396,15 @@ enable_security_command_center = false
+ # pipeline pushes images and moves services here.
+ github_repository = "droderiquesit/quantum-ai-platform"
+ 
+-# Flip to true and re-apply only once a scrape has been observed — a
+-# `prometheus.googleapis.com/qip_*` descriptor visible in this project. The
+-# alert policies name Prometheus metrics, and Cloud Monitoring refuses a
+-# policy for a metric it has never ingested. While this is false the alerts
+-# do not exist, which is the honest description of an environment nothing
+-# has scraped: modules/observability/NOT-SCRAPED.md says what does not yet.
+-# workload_metrics_exist = true
++# Flip to true and re-apply only once the Cloud Monitoring push has been read
++# back: scripts/post-deploy/central-metrics-export.sh reads
++# custom.googleapis.com/qip/* series back from this project. The alert
++# policies name the pushed descriptors, and Cloud Monitoring refuses a policy
++# for a metric it has never ingested. While this is false the alerts do not
++# exist. The push covers qip-api and qip-deepbrain; qip-fastbrain pushes
++# nothing because ADR 0024 gives it no egress proxy, and the Prometheus
++# sidecar collector stays blocked (modules/observability/NOT-SCRAPED.md).
++workload_metrics_exist = true
+ #
+ # The collector that would produce that descriptor is declared in
+ # modules/cloudrun and attached to both brains by catalogue.tf, but only once

@@ -453,6 +453,16 @@ fn strings(value: &Value) -> Vec<String> {
 fn cite(sources: &Value) -> String {
     let mut out = Vec::new();
     for source in sources.as_array().into_iter().flatten() {
+        // v13.0 is written in-repo as Markdown and has sections, not pages.
+        // Printing a page number for it would point a reader at nothing.
+        if source["doc"] == "M13" {
+            out.push(
+                format!("v13.0 {}", text(&source["section"]))
+                    .trim()
+                    .to_string(),
+            );
+            continue;
+        }
         let doc = match source["doc"].as_str() {
             Some("M") => "v11.6".to_string(),
             Some("G") => "GCP v2.1".to_string(),
@@ -910,6 +920,12 @@ mod tests {
         assert_eq!(text(&json!(0)), "");
         assert_eq!(text(&Value::Null), "");
         assert_eq!(text(&json!(35)), "35");
+    }
+
+    #[test]
+    fn a_v13_citation_names_its_edition_and_carries_no_page() {
+        let sources = json!([{"doc": "M13", "section": "§34.1 Profit mandate"}]);
+        assert_eq!(cite(&sources), "v13.0 §34.1 Profit mandate");
     }
 
     #[test]

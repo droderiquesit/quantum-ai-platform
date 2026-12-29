@@ -1,0 +1,18 @@
+[package]
+name = "qip-money-engine"
+description = "v13.0 Money Engine: profit-centre books, cost-to-edge accounting, promotion gates, kill rules, attribution and accounting close (paper only)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+qip-core.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -949,6 +949,86 @@ variable "strategy_plan_content" {
   }
 }
 
+variable "venue_tape_path" {
+  description = <<-EOT
+    The file the node reads its committed simulated-venue tape from, written
+    into `node.env` as `QIP_VENUE_TAPE_PATH` (R12-MESH-1166). Empty is the
+    default and the same as unset: the simulated venue rests no book beyond
+    what its own tests seed. Written even when empty, for the reason
+    `default_pricing` gives.
+  EOT
+
+  type    = string
+  default = ""
+
+  validation {
+    condition     = var.venue_tape_path == "" || can(regex("^/[A-Za-z0-9._/-]*$", var.venue_tape_path))
+    error_message = "venue_tape_path must be absolute and may contain only letters, digits, dot, underscore, dash and slash; it is written verbatim into node.env by an unquoted heredoc, so a newline or a command substitution in it is an injection, not a path."
+  }
+}
+
+variable "venue_tape_content" {
+  description = <<-EOT
+    The committed venue tape's bytes, written at boot to `venue_tape_path`
+    (mode 0444) before the node starts, so the path `QIP_VENUE_TAPE_PATH`
+    names exists (R12-MESH-1166). Empty writes nothing. Passed base64, so no
+    character of it reaches the shell as syntax. Set, it needs
+    `venue_tape_path`: a tape with nowhere to be written is refused.
+  EOT
+
+  type    = string
+  default = ""
+
+  validation {
+    condition     = var.venue_tape_content == "" || var.venue_tape_path != ""
+    error_message = "venue_tape_content is set and venue_tape_path is empty; the tape has nowhere to be written, and the node would run with no market source while the tape reads as shipped. Name the path or drop the content."
+  }
+
+  validation {
+    condition     = length(var.venue_tape_content) <= 65536
+    error_message = "venue_tape_content is longer than 65536 bytes; a tape that large cannot ride the startup script."
+  }
+}
+
+variable "listing_register_path" {
+  description = <<-EOT
+    The file the node reads its opt-in listing register from, written into
+    `node.env` as `QIP_LISTING_REGISTER_PATH` (ADR 0220 decision 3,
+    R12-MESH-1166). Empty is the fail-closed gateway that admits no listing.
+  EOT
+
+  type    = string
+  default = ""
+
+  validation {
+    condition     = var.listing_register_path == "" || can(regex("^/[A-Za-z0-9._/-]*$", var.listing_register_path))
+    error_message = "listing_register_path must be absolute and may contain only letters, digits, dot, underscore, dash and slash; it is written verbatim into node.env by an unquoted heredoc, so a newline or a command substitution in it is an injection, not a path."
+  }
+}
+
+variable "listing_register_content" {
+  description = <<-EOT
+    The committed listing register's bytes, written at boot to
+    `listing_register_path` (mode 0444) before the node starts (ADR 0220
+    decision 3, R12-MESH-1166). Empty writes nothing. Passed base64, so no
+    character of it reaches the shell as syntax. Set, it needs
+    `listing_register_path`: a register with nowhere to be written is refused.
+  EOT
+
+  type    = string
+  default = ""
+
+  validation {
+    condition     = var.listing_register_content == "" || var.listing_register_path != ""
+    error_message = "listing_register_content is set and listing_register_path is empty; the register has nowhere to be written, and the node would list nothing while the register reads as shipped. Name the path or drop the content."
+  }
+
+  validation {
+    condition     = length(var.listing_register_content) <= 65536
+    error_message = "listing_register_content is longer than 65536 bytes; a register that large cannot ride the startup script."
+  }
+}
+
 variable "cross_region_mirror_path" {
   description = <<-EOT
     The file the node reads its §31.1 cross-region mirror declaration from,

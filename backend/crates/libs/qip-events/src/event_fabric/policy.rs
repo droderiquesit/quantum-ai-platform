@@ -233,17 +233,33 @@ pub enum Ordering {
     PerPartition,
 }
 
-/// ADR 0100 §3 and ADR 0111 §4: mirroring is refused down to a single value
-/// today, because a mirror target (C8) is unbuilt and ADR 0111 left
-/// cross-region placement to ADR 0113. The rejected variants still exist so a catalogue can *state*
-/// what it wants and be refused by name, rather than the concept having no
-/// representation to refuse.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// ADR 0119 §1's stream-policy mirroring selection (R12-FABRIC-7142).
+///
+/// `Async { targets }` is the in-tree asynchronous fabric-mirror arm. It is
+/// admitted only for P0 control and P1 outcome streams: those are the first
+/// set the owner ruled for mirroring, while P2-P4 stay regional (P2 journals
+/// are refused until a consumer in another region needs one, and P3/P4 are
+/// never mirrored). The legacy `Selective` and `Full` spellings remain in the
+/// type so a catalogue or policy that names them is refused by name rather
+/// than silently accepted as the asynchronous arm; they do not describe a
+/// synchronous mode this build implements.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mirroring {
     None,
+    /// ADR 0119 §1: an asynchronous mirror copies this stream to `targets`.
+    Async {
+        targets: Vec<String>,
+    },
     Selective,
     Full,
+}
+
+impl Mirroring {
+    /// Whether this policy selects the asynchronous mirror (ADR 0119 §1).
+    pub const fn is_async(&self) -> bool {
+        matches!(self, Self::Async { .. })
+    }
 }
 
 /// FABRIC-049/057's declared overload behaviour, matching ADR 0100 §5's
@@ -383,12 +399,13 @@ pub struct StreamPolicySpec {
 /// Every field is mandatory and there is no `Default`. [`StreamPolicy::new`]
 /// is the only constructor, and it is where a value that is present but
 /// wrong is refused: a replication factor besides one unless the stream is a
-/// P0 or P1 stream acknowledged `managed_majority` at RF3 (ADR 0111 §3), a
-/// mirroring policy besides none (C8), and an acknowledgement profile weaker
-/// than the class's floor (FABRIC-067). `seal_age_ms` and
-/// `peak_bytes_per_second` are the single source of seal cadence and peak
-/// byte rate for the broker (SLICE-38) and the node's sizing refusal
-/// (SLICE-36); neither has a fallback value here or anywhere else.
+/// P0 or P1 stream acknowledged `managed_majority` at RF3 (ADR 0111 §3),
+/// mirroring other than [`Mirroring::None`] except ADR 0119's asynchronous
+/// arm on P0/P1, and an acknowledgement profile weaker than the class's floor
+/// (FABRIC-067). `seal_age_ms` and `peak_bytes_per_second` are the single
+/// source of seal cadence and peak byte rate for the broker (SLICE-38) and
+/// the node's sizing refusal (SLICE-36); neither has a fallback value here or
+/// anywhere else.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StreamPolicy {
     qos_class: QosClass,
@@ -448,13 +465,30 @@ impl StreamPolicy {
                 spec.replication_factor
             )));
         }
-        // ADR 0100 §1's component table: "fabric-mirror ... not built:
-        // Mirror: BLOCKED(C8)."
-        if spec.mirroring != Mirroring::None {
-            return Err(Error::denied(format!(
-                "mirroring policy {:?} is refused (C8): fabric-mirror is not built",
-                spec.mirroring
-            )));
+        // ADR 0119 §1 admits the asynchronous mirror arm on the first set:
+        // P0 control and P1 outcomes. P2-P4 stay regional; the legacy
+        // Selective/Full spellings are refused because they do not name the
+        // asynchronous arm this build has (C8).
+        match &spec.mirroring {
+            Mirroring::None => {}
+            Mirroring::Async { .. } => {
+                if !matches!(spec.qos_class, QosClass::P0Control | QosClass::P1Outcomes) {
+                    return Err(Error::denied(format!(
+                        "mirroring policy {:?} is refused for {}: ADR 0119 admits asynchronous \
+                         mirroring only for P0 control and P1 outcome streams; P2-P4 stay \
+                         regional",
+                        spec.mirroring,
+                        spec.qos_class.as_str()
+                    )));
+                }
+            }
+            Mirroring::Selective | Mirroring::Full => {
+                return Err(Error::denied(format!(
+                    "mirroring policy {:?} is refused (C8): only ADR 0119's asynchronous \
+                     mirroring arm on P0 control and P1 outcomes is admitted",
+                    spec.mirroring
+                )));
+            }
         }
         if !spec.qos_class.permits_overload_policy(spec.overload_policy) {
             return Err(Error::denied(format!(
@@ -506,7 +540,7 @@ impl StreamPolicy {
         self.replication_factor
     }
     pub fn mirroring(&self) -> Mirroring {
-        self.mirroring
+        self.mirroring.clone()
     }
     pub fn overload_policy(&self) -> OverloadPolicy {
         self.overload_policy

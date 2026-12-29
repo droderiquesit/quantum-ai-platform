@@ -7267,6 +7267,16 @@ fn issuing_a_grant_queues_its_funding_for_the_ledger_and_a_restart_requeues_the_
         "the restart rebuilt the funding instead of replaying it"
     );
     assert_eq!(requeued[0].digest()?, funding.digest()?);
+    let OperationKind::CapitalGrantFunded { grant, .. } = &requeued[0].kind else {
+        panic!("the requeued operation is not a funding: {requeued:?}");
+    };
+    let internal = restarted.treasury().internal_funding();
+    assert_eq!(
+        internal.receivable(qip_kernel::platform::CENTRAL_TREASURY),
+        grant.amount,
+        "the restart did not rebuild the internal funding from the log"
+    );
+    assert!(internal.is_balanced());
     Ok(())
 }
 
@@ -7479,6 +7489,13 @@ fn a_grant_whose_window_has_ended_is_recalled_at_the_ledger_once_by_the_cycle_th
         *recalled, grant,
         "the recall carries the grant the funding stated, not one restated"
     );
+    assert!(
+        platform
+            .treasury()
+            .internal_funding()
+            .is_extinguished(&grant.grant_id),
+        "a recall did not repay the internal funding the grant created"
+    );
     let postings = recall.to_event()?.postings().to_vec();
     assert_eq!(postings.len(), 2, "{postings:?}");
     assert_eq!(postings[0].direction, Direction::Debit);
@@ -7598,6 +7615,96 @@ fn a_recall_order_on_a_report_recalls_the_grants_funding_at_the_ledger_once() ->
         "a second recall order recalled the funding twice: {:?}",
         recalls_queued(&platform)
     );
+    Ok(())
+}
+
+/// A grant's id is its strategy, its cell and the second it was granted in,
+/// so a pair of signatures repeated inside one second issues the same grant.
+/// The platform once funded it twice: one operation id reached the ledger
+/// under two digests, which the ledger refuses, and since the internal
+/// funding was added (R12-CAPITAL-1098) the second issue failed after its
+/// records were already in the log. It is one grant and has one funding.
+///
+/// Mutation: make `Platform::grant_already_funded` return `Ok(false)` — the
+/// second issue fails on the internal funding it finds already recorded.
+#[test]
+fn a_grant_issued_twice_within_one_second_is_funded_once() -> Result<()> {
+    let id = strategy();
+    let mut platform = platform_at_pilot(&id)?;
+    let at = start();
+    issue_through_platform(&mut platform, &id, at, at)?;
+    let funded = grant_operations(&platform);
+    assert_eq!(funded.len(), 1, "premise: the grant funded its book once");
+    let lent = platform
+        .treasury()
+        .internal_funding()
+        .receivable(qip_kernel::platform::CENTRAL_TREASURY);
+    assert!(lent.is_positive(), "premise: the treasury lent the capital");
+
+    issue_through_platform(&mut platform, &id, at, at)?;
+    assert_eq!(
+        grant_operations(&platform),
+        funded,
+        "the same grant was funded at the ledger a second time"
+    );
+    assert_eq!(
+        platform
+            .treasury()
+            .internal_funding()
+            .receivable(qip_kernel::platform::CENTRAL_TREASURY),
+        lent,
+        "the same grant was lent a second time"
+    );
+    Ok(())
+}
+
+/// The other half: a grant funded and recalled inside one second cannot be
+/// issued again in that second, because its id is spent at the ledger. The
+/// refusal is made before the plane signs, so the recalled envelope is not
+/// replaced by one no funding backs, and the next second issues normally.
+///
+/// Mutation: in `Platform::issue_capital`, drop the `grant_already_funded`
+/// call from the pre-flight — the refusal then comes after the plane signed,
+/// and the journalled outcome reads `issued` instead of `refused`.
+#[test]
+fn a_grant_recalled_in_the_second_it_was_funded_is_not_issued_again_until_the_next() -> Result<()> {
+    let id = strategy();
+    let mut platform = platform_at_pilot(&id)?;
+    let at = start();
+    issue_through_platform(&mut platform, &id, at, at)?;
+    let ingestion = platform.ingest_cell_report(
+        CellReport::new(CELL, at).with_positions(vec![position(
+            CELL,
+            &id,
+            INSTRUMENT,
+            dec!("1000"),
+        )]),
+        at,
+    )?;
+    assert_eq!(ingestion.recalls.len(), 1, "premise: the plane recalled it");
+    assert_eq!(recalls_queued(&platform).len(), 1);
+    let before = grant_operations(&platform);
+
+    let refused = issue_through_platform(&mut platform, &id, at, at)
+        .expect_err("a grant id already spent at the ledger was funded again");
+    assert!(
+        refused.message().contains("later second"),
+        "refused for another reason: {}",
+        refused.message()
+    );
+    assert_eq!(
+        grant_records(&platform)?
+            .last()
+            .map(|entry| entry.outcome.clone())
+            .as_deref(),
+        Some("refused"),
+        "the refusal came after the plane had already signed the grant"
+    );
+    assert_eq!(grant_operations(&platform), before);
+
+    let next = at.saturating_add(Duration::from_secs(1));
+    issue_through_platform(&mut platform, &id, next, next)?;
+    assert!(book_funded(&platform, CELL, &id).is_positive());
     Ok(())
 }
 
@@ -11299,6 +11406,124 @@ fn the_microstructure_model_is_rebuilt_from_the_log_on_a_restart() -> Result<()>
     Ok(())
 }
 
+/// R12-MODEL-1198: a concluded microstructure delta a cell carries on its
+/// report reaches the centre and the next LEARN folds it into the
+/// tick/microstructure model. No registered strategy trades at the desk's
+/// venue in this fixture, so the admission also proves the desk's own venue
+/// is configured even with an empty factory (the deep brain's campaigns
+/// conclude on the desk venue's scored fills while its foundry registers at
+/// XSIM).
+///
+/// Mutations: remove the carried-delta admission loop in
+/// `Platform::ingest_cell_report` — the delta never reaches the platform and
+/// the fold assertion fails; remove the desk-venue arm in
+/// `Platform::admit_microstructure_delta` — admission refuses the desk venue
+/// and the same assertion fails.
+#[test]
+fn a_cell_report_carries_a_concluded_microstructure_delta_to_the_centre_and_learn_folds_it()
+-> Result<()> {
+    let mut platform = platform_under_the_misfit_cap_at(None)?;
+    let desk = VenueId::new(platform.desk_venue());
+    assert_eq!(
+        platform.central().factory().candidates().count(),
+        0,
+        "premise: no registered strategy trades at the desk's venue"
+    );
+    let concluded = start().saturating_add(Duration::from_hours(1));
+    let delta = qip_contracts::microstructure_delta::MicrostructureDelta::new(slippage_delta(
+        "delta-reported",
+        &desk,
+        concluded,
+        155,
+    ))?;
+    platform.ingest_cell_report(
+        CellReport::new(CELL, start()).with_microstructure_deltas(vec![delta]),
+        start(),
+    )?;
+    assert!(
+        platform.microstructure_delta(desk.as_str(), CELL).is_some(),
+        "the delta the report carried did not reach the platform"
+    );
+    assert!(
+        platform
+            .microstructure_model()
+            .venue(desk.as_str())
+            .is_none(),
+        "premise: admission alone updates no model; LEARN does"
+    );
+    let learned = concluded.saturating_add(Duration::from_mins(5));
+    platform.run_cycle(learned);
+    let slippage = platform
+        .microstructure_model()
+        .venue(desk.as_str())
+        .and_then(|venue| venue.slippage.clone())
+        .expect("LEARN did not fold the reported delta into the model");
+    assert_eq!(slippage.error, dec!("150"));
+    assert_eq!(slippage.deltas, 1);
+    Ok(())
+}
+
+/// R12-MODEL-1198: a carried delta the platform refuses is a capture problem
+/// on the record and not a lost report; and a report carrying a delta that
+/// names another cell is refused whole, so one cell cannot submit a delta
+/// under another cell's name.
+///
+/// Mutations: drop the venue check in `admit_microstructure_delta` (the
+/// stray delta is admitted and the assertion fires); remove the
+/// `delta.cell != report.cell` refusal in `CentralPlane::ingest` (the
+/// wrong-cell report is accepted and the assertion fires).
+#[test]
+fn a_refused_carried_delta_is_a_problem_and_a_delta_naming_another_cell_refuses_its_report()
+-> Result<()> {
+    let mut platform = platform()?;
+    let concluded = start().saturating_add(Duration::from_hours(1));
+    let stray = qip_contracts::microstructure_delta::MicrostructureDelta::new(slippage_delta(
+        "delta-stray",
+        &VenueId::new("XNOWHERE"),
+        concluded,
+        155,
+    ))?;
+    platform.ingest_cell_report(
+        CellReport::new(CELL, start()).with_microstructure_deltas(vec![stray]),
+        start(),
+    )?;
+    assert!(
+        platform.microstructure_delta("XNOWHERE", CELL).is_none(),
+        "a delta for an unconfigured venue was admitted"
+    );
+    let report = platform.run_cycle(concluded.saturating_add(Duration::from_mins(5)));
+    assert!(
+        report.problems().iter().any(|(_, problem)| {
+            problem.contains("delta-stray")
+                && problem.contains("carried by the report and not admitted")
+        }),
+        "the refused delta was swallowed: {:?}",
+        report.problems()
+    );
+
+    let mut other = platform_under_the_misfit_cap_at(None)?;
+    let desk = VenueId::new(other.desk_venue());
+    let mut fields = slippage_delta("delta-other", &desk, concluded, 155);
+    fields.cell = "cell-other".to_string();
+    let foreign = qip_contracts::microstructure_delta::MicrostructureDelta::new(fields)?;
+    let error = other
+        .ingest_cell_report(
+            CellReport::new(CELL, start()).with_microstructure_deltas(vec![foreign]),
+            start(),
+        )
+        .expect_err("a report carrying another cell's delta was accepted");
+    assert!(
+        error.message().contains("naming cell cell-other"),
+        "refused for another reason: {}",
+        error.message()
+    );
+    assert!(
+        other.microstructure_delta(desk.as_str(), CELL).is_none(),
+        "the wrong-cell delta was admitted"
+    );
+    Ok(())
+}
+
 /// R12-CAPITAL-10122: a wider forecast disagreement emits a smaller grant, a
 /// spread outside [0, 1] is refused rather than clamped, and no disagreement
 /// leaves the allocator's line alone.
@@ -12087,6 +12312,10 @@ fn a_required_grant_with_no_balance_read_is_refused_and_one_that_fits_draws_the_
         before,
         "a refused grant queued a funding for the ledger"
     );
+    assert!(
+        platform.central().envelope(CELL, &id).is_none(),
+        "a grant refused for want of a balance read left an envelope in force"
+    );
 
     // A balance too small for the envelope is refused by the treasury.
     let mut small = platform_ready_for_a_grant(&id)?;
@@ -12095,6 +12324,17 @@ fn a_required_grant_with_no_balance_read_is_refused_and_one_that_fits_draws_the_
     let short = sign_the_grant(&mut small, &id).expect_err("a grant larger than the balance");
     assert!(short.message().contains("unfunded"), "{}", short.message());
     assert_eq!(small.pending_desk_operations().len(), before);
+    assert!(
+        small.central().envelope(CELL, &id).is_none(),
+        "a grant refused at the funding pre-flight left an envelope in force"
+    );
+    assert_eq!(
+        small
+            .central_treasury_balance()
+            .map(|reading| reading.available),
+        Some(Decimal::from_int(1)),
+        "a refused grant spent the balance it could not fund"
+    );
 
     // A balance that covers it funds it and is drawn down by exactly it.
     let mut funded = platform_ready_for_a_grant(&id)?;
@@ -12116,6 +12356,22 @@ fn a_required_grant_with_no_balance_read_is_refused_and_one_that_fits_draws_the_
         Some(held - envelope.gross_limit()),
         "the grant did not draw the balance down by its amount"
     );
+    // The funding between the platform's own books is recorded as an internal
+    // funding: a receivable on the central treasury and a payable on the
+    // strategy's trading book, of the grant's own amount (R12-CAPITAL-1098).
+    let trading_book = format!("trading:{CELL}/{}", id.as_str());
+    let internal = funded.treasury().internal_funding();
+    assert_eq!(
+        internal.receivable(qip_kernel::platform::CENTRAL_TREASURY),
+        envelope.gross_limit(),
+        "the funded grant recorded no receivable on the central treasury"
+    );
+    assert_eq!(
+        internal.payable(&trading_book),
+        envelope.gross_limit(),
+        "the funded grant recorded no payable on the strategy's trading book"
+    );
+    assert!(internal.is_balanced());
     Ok(())
 }
 
@@ -12130,5 +12386,41 @@ fn a_grant_on_a_platform_that_never_required_funded_grants_is_funded_as_before()
     assert_eq!(issued.outcome, "issued", "{issued:?}");
     assert_eq!(platform.pending_desk_operations().len(), before + 1);
     assert!(platform.central_treasury_balance().is_none());
+    Ok(())
+}
+
+/// R12-RISK-4101: a declared build set and credential schedule become produced
+/// policy slots at the issue instant; before either is declared the slots ship
+/// unproduced, which changes nothing at a cell.
+///
+/// Mutation: make `Platform::acceptable_builds_slot` return
+/// `Slot::unproduced()` — the produced assertion fails; make
+/// `Platform::venue_credentials_slot` return `Slot::unproduced()` — the
+/// credential assertion fails.
+#[test]
+fn declared_build_and_credential_schedules_produce_the_slots_and_undeclared_ones_ship_unproduced()
+-> Result<()> {
+    let mut platform = platform()?;
+    let at = start();
+    assert!(platform.acceptable_builds_slot(at).is_unproduced());
+    assert!(platform.venue_credentials_slot(at).is_unproduced());
+    assert!(platform.acceptable_builds().is_none());
+    assert!(platform.venue_credentials().is_none());
+
+    let digest = "a".repeat(64);
+    let builds = qip_kernel::acceptable_builds::parse(&format!("{digest}\n"))?;
+    let schedule = qip_kernel::venue_credentials::parse(
+        r#"{"lead_secs": 3600, "not_after": {"XNYS": 1767225600}}"#,
+    )?;
+    platform.declare_acceptable_builds(builds.clone());
+    platform.declare_venue_credentials(schedule.clone());
+    assert_eq!(platform.acceptable_builds(), Some(&builds));
+    assert_eq!(platform.venue_credentials(), Some(&schedule));
+    let builds_slot = platform.acceptable_builds_slot(at);
+    assert_eq!(builds_slot.value(), Some(&builds));
+    assert_eq!(builds_slot.produced_at(), Some(at));
+    let credentials_slot = platform.venue_credentials_slot(at);
+    assert_eq!(credentials_slot.value(), Some(&schedule));
+    assert_eq!(credentials_slot.produced_at(), Some(at));
     Ok(())
 }

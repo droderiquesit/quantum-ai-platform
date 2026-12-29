@@ -4612,3 +4612,87 @@ fn a_wallet_whose_record_the_log_refuses_is_counted_as_a_break_in_the_cycle() ->
     );
     Ok(())
 }
+
+/// R12-LEDGER-5022: a custody halt the ledger offered, applied with no mesh,
+/// halts the cell's scope on the platform's own kill switch through a routed
+/// deterministic decision, and leaves every other scope and the global stop
+/// untouched. It is not a global halt and it does not halt another cell.
+///
+/// Mutations: remove the `trip_scope_under` call from
+/// `CentralPlane::halt_from_custody` (the cell's scope is not halted, the
+/// first assertion fails); trip another scope instead (another cell is
+/// halted and this fails); trip through the ungated `trip_scope`
+/// (`every_kernel_kill_switch_trip_demands_the_deterministic_gate` fails).
+#[test]
+fn a_custody_halt_applied_without_a_mesh_halts_the_cells_scope_and_nothing_else() -> Result<()> {
+    let mut platform = platform(PlatformConfig::default())?;
+    let now = start();
+    let halt = qip_contracts::policy::HaltCommand::new(
+        "london-1",
+        now,
+        "custody reconciliation break at XSIM for session s-1 sequence 7: cash:USD venue over cell",
+    );
+    assert!(
+        !platform.autonomy().kill_switch().is_halted("london-1"),
+        "premise: the cell's scope is not halted before the ledger offers a halt"
+    );
+    assert!(
+        !platform.autonomy().kill_switch().is_globally_tripped(),
+        "premise: the platform is not globally halted"
+    );
+
+    platform.apply_custody_halt(&halt, now)?;
+    assert!(
+        platform.autonomy().kill_switch().is_halted("london-1"),
+        "the custody halt did not halt the cell's own scope"
+    );
+    assert!(
+        !platform.autonomy().kill_switch().is_halted("tokyo-9"),
+        "a custody halt for london-1 halted another cell's scope"
+    );
+    assert!(
+        !platform.autonomy().kill_switch().is_globally_tripped(),
+        "a custody halt for one cell tripped the global stop"
+    );
+    assert!(
+        !platform.autonomy().may_execute("london-1"),
+        "the halted cell's scope may still execute"
+    );
+    assert!(
+        platform.autonomy().may_execute("tokyo-9"),
+        "the halt stopped a scope it did not name"
+    );
+    let trip = platform
+        .autonomy()
+        .kill_switch()
+        .scoped_trip("london-1")
+        .expect("the scoped trip is recorded");
+    assert_eq!(trip.tripped_by, "qip-ledgerd:custody");
+    assert_eq!(trip.reason, halt.reason);
+    assert!(
+        platform
+            .hard_limit_routing(qip_kernel::platform::HardLimitDecision::ReconciliationHalt)
+            .is_some_and(|why| !why.is_empty()),
+        "the custody halt recorded no routing rationale"
+    );
+
+    // A second halt for the same cell keeps the first trip's reason: a later
+    // one does not overwrite the record of what stopped it first.
+    let later = qip_contracts::policy::HaltCommand::new(
+        "london-1",
+        now.saturating_add(Duration::from_secs(30)),
+        "custody reconciliation break at XSIM for session s-1 sequence 8: cash:USD venue over cell",
+    );
+    platform.apply_custody_halt(&later, now.saturating_add(Duration::from_secs(30)))?;
+    let kept = platform
+        .autonomy()
+        .kill_switch()
+        .scoped_trip("london-1")
+        .expect("the scoped trip is still recorded");
+    assert!(
+        kept.reason.contains("sequence 7"),
+        "a later halt overwrote the first reason: {}",
+        kept.reason
+    );
+    Ok(())
+}

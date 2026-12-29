@@ -561,6 +561,8 @@ resource "google_compute_instance_template" "node" {
       default_pricing            = var.default_pricing
       venue_quote_limits         = var.venue_quote_limits
       strategy_plan_path         = var.strategy_plan_path
+      venue_tape_path            = var.venue_tape_path
+      listing_register_path      = var.listing_register_path
       cross_region_mirror_path   = var.cross_region_mirror_path
       peer_mesh                  = var.peer_mesh
       peer_mesh_peers            = local.peer_mesh_peers
@@ -578,6 +580,8 @@ resource "google_compute_instance_template" "node" {
       cas_lifetime_secs          = var.workload_certificates.lifetime_secs
       cas_trust_roots_base64     = base64encode(var.workload_certificates.trust_roots_pem)
       strategy_plan_base64       = base64encode(var.strategy_plan_content)
+      venue_tape_base64          = base64encode(var.venue_tape_content)
+      listing_register_base64    = base64encode(var.listing_register_content)
       fencing_lease_path         = var.fencing_lease_path
       node_role                  = "primary"
       node_name                  = "${local.name}-primary"
@@ -1181,6 +1185,8 @@ resource "google_compute_instance_template" "standby" {
       default_pricing            = var.default_pricing
       venue_quote_limits         = var.venue_quote_limits
       strategy_plan_path         = var.strategy_plan_path
+      venue_tape_path            = var.venue_tape_path
+      listing_register_path      = var.listing_register_path
       cross_region_mirror_path   = var.cross_region_mirror_path
       peer_mesh                  = var.peer_mesh
       peer_mesh_peers            = local.peer_mesh_peers
@@ -1198,6 +1204,8 @@ resource "google_compute_instance_template" "standby" {
       cas_lifetime_secs          = var.workload_certificates.lifetime_secs
       cas_trust_roots_base64     = base64encode(var.workload_certificates.trust_roots_pem)
       strategy_plan_base64       = base64encode(var.strategy_plan_content)
+      venue_tape_base64          = base64encode(var.venue_tape_content)
+      listing_register_base64    = base64encode(var.listing_register_content)
       fencing_lease_path         = var.fencing_lease_path
       node_role                  = "standby"
       node_name                  = "${local.name}-standby"

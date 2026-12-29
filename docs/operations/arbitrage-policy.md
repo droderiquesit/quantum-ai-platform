@@ -57,6 +57,25 @@ the start size in the funding instrument.
 Unknown fields are refused. Money and costs are decimal strings, never
 floating point.
 
+### The committed dev policy
+
+`data/datasets/arbitrage-policy.json` is the committed dev policy (owner
+decisions 33.175 and 33.180): strategy `arb-desk`, funding instrument `USD`,
+one simulated-only venue `XSIM` listed in the paper seed, and one
+three-market triangle over instruments from the committed universe (NWSC and
+VNTG). Each non-funding instrument starts at its universe minimum lot of 1.
+Every figure is delegated and the owner may change it: `taker_cost` 0.0010
+(at least the simulated exchange's declared 2 bp fee), `fill_probability`
+0.50, `borrow_rate_annual` 0.10, and `tax_duty_fraction`,
+`logistics_fraction` and `settlement_risk_fraction` at 0.999999999, the
+highest value the cell's Decimal range `[0, 1)` admits, until measured costs
+are stated. That near-1 figure deliberately keeps every edge from clearing
+costs on this policy; rows needing a clearing cycle wait on measured costs.
+The policy file is not wired into a deployment until the release-step patch
+`docs/blueprint/lanes/wave1210-R12-MESH-5055-arbitrage-policy-wiring.patch`
+is applied; until then `QIP_ARBITRAGE_POLICY_PATH` remains unset and every
+cycle whitelist ships empty.
+
 **A stated fill probability is a ceiling.** Once a venue has been sent 30
 orders, the centre lowers each stated `fill_probability` there to the 95 per
 cent lower bound of the share of those orders that filled at all, and never

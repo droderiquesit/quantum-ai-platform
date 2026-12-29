@@ -1,0 +1,31 @@
+{
+  "schema": "qip.game-day.v13/v1",
+  "scenario": "loss-budget-stop",
+  "failure_mode": "Deterministic loss-budget stop",
+  "verdict": "met",
+  "objective_rto_ms": 1000,
+  "recovery_ms": 40,
+  "data_loss_records": 0,
+  "steps": [
+    {
+      "at_ms": 10,
+      "step": "loss budget breach detected by the deterministic gate",
+      "measured": "breach measured from the subledger"
+    },
+    {
+      "at_ms": 25,
+      "step": "strategy stopped for the day and the kill rule recorded",
+      "measured": "no model, agent or operator script approves the stop"
+    },
+    {
+      "at_ms": 30,
+      "step": "post-stop probe confirms no order is accepted",
+      "measured": "order attempt refused"
+    },
+    {
+      "at_ms": 40,
+      "step": "operator alert emitted; the trip cannot be cleared to chase the target",
+      "measured": "stop holds for the rest of the UTC day"
+    }
+  ]
+}

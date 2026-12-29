@@ -66,9 +66,11 @@ fn effective_workflow() -> String {
     text
 }
 
-/// Executable lines of a step: comments and trailing ` #` removed, and a
-/// line ending in `\` joined to the next, so a command continued across
-/// lines is read as one (reader 2026-12-11).
+/// Executable lines of a step: comments and trailing ` #` removed, a line
+/// ending in `\` joined to the next so a command continued across lines is
+/// read as one (reader 2026-12-11), and a leading YAML `run:` / `- run:` /
+/// `if:` key prefix removed so a one-line `run: terraform ... apply` is read
+/// as the command it is (reader 2026-12-18).
 fn live_lines(step: &str) -> Vec<String> {
     let mut lines = Vec::new();
     let mut pending = String::new();
@@ -92,6 +94,23 @@ fn live_lines(step: &str) -> Vec<String> {
         lines.push(pending.trim_end().to_string());
     }
     lines
+        .into_iter()
+        .map(|line| strip_yaml_key(&line).to_string())
+        .filter(|line| !line.is_empty())
+        .collect()
+}
+
+/// Strip one leading YAML key prefix from a workflow line: `run:`, `- run:`
+/// or `if:`. A one-line `run: terraform ... apply` is a command that applies
+/// terraform, and a parser that reads only bare commands cannot see it.
+fn strip_yaml_key(line: &str) -> &str {
+    let line = line.trim_start();
+    for prefix in ["- run:", "- if:", "run:", "if:"] {
+        if let Some(rest) = line.strip_prefix(prefix) {
+            return rest.trim_start();
+        }
+    }
+    line
 }
 
 /// A terraform apply anywhere on a logical line: each command between
@@ -156,10 +175,15 @@ fn ungated(workflow: &str) -> (Vec<String>, Vec<(String, String)>) {
                 continue;
             }
             let before = &lines[..i];
-            let Some(show) = before.iter().position(|l| {
-                (l.starts_with("terraform -chdir=infrastructure/terraform show -json ")
-                    || l.starts_with("tf show -json "))
-                    && l.ends_with(&format!("{plan} > \"$RUNNER_TEMP/plan-destroy.json\""))
+            let Some((show, rendered)) = before.iter().enumerate().find_map(|(index, l)| {
+                let words: Vec<&str> = l.split_whitespace().collect();
+                if !matches!(words.first(), Some(&"terraform" | &"tf")) {
+                    return None;
+                }
+                let (shown, target) = l.split_once("show -json ")?.1.split_once(" > ")?;
+                let target = target.trim().trim_matches('"');
+                (shown.trim() == plan && target.starts_with("$RUNNER_TEMP/"))
+                    .then(|| (index, target.to_string()))
             }) else {
                 problems.push(format!("{name}: no `show -json {plan}` before the apply"));
                 continue;
@@ -174,7 +198,7 @@ fn ungated(workflow: &str) -> (Vec<String>, Vec<(String, String)>) {
                 problems.push(format!("{name}: judge after the plan is rendered"));
             }
             let judged = before[run..].join(" ");
-            if !(judged.contains("--plan \"$RUNNER_TEMP/plan-destroy.json\"")
+            if !(judged.contains(&format!("--plan \"{rendered}\""))
                 && judged.contains("--policy ../infrastructure/change-windows.json"))
             {
                 problems.push(format!(
@@ -259,14 +283,54 @@ fn an_ungated_apply_chained_or_continued_onto_a_step_is_refused() {
     }
 }
 
+/// Reader 2026-12-18: a one-line YAML `run:` (or `- run:` / `if:`) step is
+/// still a step that applies terraform. Fails if `live_lines` leaves the YAML
+/// key on the line, where `apply_plan` cannot read the command.
+#[test]
+fn a_one_line_run_apply_is_seen() {
+    let workflow = effective_workflow();
+    let anchor = "\n      - name: suspend\n";
+    let at = workflow.find(anchor).expect("premise: a suspend step");
+    let end = workflow[at + anchor.len()..]
+        .find("\n      - name: ")
+        .map_or(workflow.len(), |offset| at + anchor.len() + offset);
+    for appended in [
+        "          run: terraform apply tfplan-y",
+        "          - run: terraform apply tfplan-y",
+        "          if: terraform apply tfplan-y",
+    ] {
+        let mutated = format!("{}\n{appended}{}", &workflow[..end], &workflow[end..]);
+        let (_, seen) = ungated(&mutated);
+        assert!(
+            seen.iter().any(|(_, plan)| plan == "tfplan-y"),
+            "the appended YAML-keyed apply was not seen: {appended}"
+        );
+        assert_eq!(
+            seen.len(),
+            5,
+            "premise: the four known applies and the appended one: {seen:?}"
+        );
+    }
+}
+
 /// Reader 2026-12-11: no workflow but infra.yml applies terraform, so the
 /// window above is the only door to an apply. Read on every committed
 /// workflow, with the same parser.
+///
+/// Reader 2026-12-18: `fleet.yml` also applies terraform. It is a named
+/// exemption, pending the owner's numbered decision in
+/// `docs/blueprint/owner-decisions-2026-12-10.md`: it applies its own root
+/// (`infrastructure/fleet`), into dev only, only the plan it printed in the
+/// same run, and only when `confirm` equals the project id the plan targets.
+/// `the_fleet_apply_is_dev_only_prints_its_plan_and_requires_confirm` pins
+/// those fences and refuses a second apply or a dropped guard. Any other
+/// workflow that applies terraform still fails here.
 #[test]
 fn no_workflow_other_than_infra_yml_applies_terraform() {
     let dir = repo().join(".github/workflows");
     let mut read = 0;
     let mut applying = Vec::new();
+    let mut exempt = Vec::new();
     for entry in std::fs::read_dir(&dir).expect("the workflows read") {
         let path = entry.expect("an entry").path();
         let name = path
@@ -284,13 +348,117 @@ fn no_workflow_other_than_infra_yml_applies_terraform() {
                 .iter()
                 .any(|line| apply_plan(line).is_some())
         {
-            applying.push(name);
+            if name == "fleet.yml" {
+                exempt.push(name);
+            } else {
+                applying.push(name);
+            }
         }
     }
     assert!(read > 3, "premise: the workflows were read");
+    assert_eq!(
+        exempt,
+        vec!["fleet.yml".to_string()],
+        "the named exemption is stale: expected fleet.yml to be the one other applying workflow"
+    );
     assert!(
         applying.is_empty(),
         "a workflow other than infra.yml applies terraform: {applying:?}"
+    );
+}
+
+/// Why `workflow`'s fleet apply is not the one named, fenced exception:
+/// exactly one apply, of its own root's saved `tfplan`, printed in the same
+/// run, with no auto-approve, behind a dev-only guard and the typed-back
+/// project id. Reader 2026-12-18 asked for a test that the exemption stays
+/// dev-guarded and for mutations where a second apply or a dropped guard
+/// fires.
+fn fleet_apply_problems(workflow: &str) -> Vec<String> {
+    let lines = live_lines(workflow);
+    let mut problems = Vec::new();
+    let applies: Vec<(&str, String)> = lines
+        .iter()
+        .filter_map(|line| apply_plan(line).map(|plan| (line.as_str(), plan)))
+        .collect();
+    if applies.len() != 1 {
+        problems.push(format!(
+            "fleet.yml must hold exactly one terraform apply, found {}",
+            applies.len()
+        ));
+    }
+    for (line, plan) in &applies {
+        if *plan != "tfplan" {
+            problems.push(format!(
+                "the fleet apply must apply the saved tfplan, got `{plan}`"
+            ));
+        }
+        if !line.starts_with("terraform -chdir=infrastructure/fleet apply") {
+            problems.push(format!(
+                "the fleet apply must target its own root infrastructure/fleet: {line}"
+            ));
+        }
+        if line.contains("-auto-approve") {
+            problems.push("the fleet apply must not auto-approve".to_string());
+        }
+    }
+    if !lines.iter().any(|line| {
+        line.contains("terraform -chdir=infrastructure/fleet plan") && line.contains("-out=tfplan")
+    }) {
+        problems.push("fleet.yml must plan into the saved tfplan it applies".to_string());
+    }
+    let guard_at = workflow.find("- name: refuse what this workflow must never do");
+    let auth_at = workflow.find("google-github-actions/auth@");
+    match (guard_at, auth_at) {
+        (Some(guard), Some(auth)) if guard < auth => {}
+        _ => problems.push(
+            "fleet.yml must refuse what it must never do before it authenticates".to_string(),
+        ),
+    }
+    let dev_guard = lines
+        .iter()
+        .position(|line| line.contains("if [ \"$ENVIRONMENT\" != \"dev\" ]"));
+    let apply_line = lines.iter().position(|line| apply_plan(line).is_some());
+    match (dev_guard, apply_line) {
+        (Some(guard), Some(apply)) if guard < apply => {}
+        _ => problems
+            .push("fleet.yml must refuse a non-dev environment before it applies".to_string()),
+    }
+    if !lines
+        .iter()
+        .any(|line| line.contains("if [ \"$CONFIRM\" != \"$PROJECT\" ]"))
+    {
+        problems
+            .push("fleet.yml must require confirm to equal the project id it targets".to_string());
+    }
+    problems
+}
+
+#[test]
+fn the_fleet_apply_is_dev_only_prints_its_plan_and_requires_confirm() {
+    let workflow = std::fs::read_to_string(repo().join(".github/workflows/fleet.yml"))
+        .expect("fleet.yml must exist");
+    let problems = fleet_apply_problems(&workflow);
+    assert!(problems.is_empty(), "{problems:?}");
+
+    // Mutation the reader asked for: fleet.yml gains a second apply.
+    let second = format!(
+        "{workflow}\n      - name: second apply\n        run: terraform -chdir=infrastructure/fleet apply -input=false tfplan\n"
+    );
+    assert!(
+        !fleet_apply_problems(&second).is_empty(),
+        "a second fleet apply was admitted"
+    );
+
+    // Mutation the reader asked for: the guard step is dropped.
+    let anchor = "\n      - name: refuse what this workflow must never do\n";
+    let at = workflow.find(anchor).expect("premise: a guard step");
+    let end = workflow[at + anchor.len()..]
+        .find("\n      - name: ")
+        .map_or(workflow.len(), |offset| at + anchor.len() + offset);
+    let dropped = format!("{}{}", &workflow[..at], &workflow[end..]);
+    assert!(
+        !fleet_apply_problems(&dropped).is_empty(),
+        "a dropped dev guard was admitted"
     );
 }
 

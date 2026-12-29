@@ -102,6 +102,52 @@ impl EventBody for ModelRegistered {
     const SCHEMA_VERSION: u32 = 1;
 }
 
+/// The lineage producer of every [`DistillationEvaluated`] record, sharing
+/// the `model.evaluated` topic with model cards and promotions.
+pub const MODEL_DISTILLATION_ORIGIN: &str = "kernel/model-distillation";
+
+/// One learning round's evaluation of its distilled student against the
+/// measured teacher-error bar (R12-MODEL-4005, owner decision of
+/// 2026-11-29).
+///
+/// The deep brain's default cycle judges the student with
+/// `maximum_mean_gap` set to the teacher's mean absolute error on the same
+/// holdout, measured each round, and journals the gap here so the evaluation
+/// outlives the process and can be re-read from the log alone. The student
+/// digest names the exact [`qip_strategy::model::DistilledModel`] the gap
+/// belongs to.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DistillationEvaluated {
+    pub at: Timestamp,
+    /// The teacher's reference this student was distilled from.
+    pub reference: String,
+    /// The distilled student's content digest.
+    pub student: String,
+    pub form: String,
+    pub probe_dataset: String,
+    pub probe_samples: usize,
+    /// The teacher's mean absolute error on the same holdout: the bar the
+    /// student's mean absolute gap was measured against.
+    pub teacher_mean_absolute_error: f64,
+    pub maximum_mean_gap: f64,
+    pub mean_absolute_gap: f64,
+    pub maximum_absolute_gap: f64,
+    pub agreement_r2: f64,
+    pub rank_correlation: f64,
+    pub decision_agreement: f64,
+    pub approved: bool,
+    pub shortfalls: Vec<String>,
+    /// Why the student was not approved, when it was not; includes a teacher
+    /// with no measured fit as well as every fidelity shortfall.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<String>,
+}
+
+impl EventBody for DistillationEvaluated {
+    const TOPIC: Topic = Topic::ModelEvaluated;
+    const SCHEMA_VERSION: u32 = 1;
+}
+
 /// The origin a refused model registration is journaled under.
 pub const MODEL_REGISTRATION_REFUSED_ORIGIN: &str = "kernel/model-registration-refused";
 
@@ -1057,6 +1103,34 @@ impl Platform {
     /// first round (R12-MODEL-9003).
     pub fn registered_model_cards(&self) -> impl Iterator<Item = &qip_ai::registry::ModelCard> {
         self.journaled_cards.values()
+    }
+
+    /// Journal one learning round's distillation evaluation (R12-MODEL-4005):
+    /// the student's measured gap against the teacher's mean absolute error
+    /// on the same holdout, the policy's verdict and every shortfall.
+    pub fn journal_distillation_evaluation(
+        &mut self,
+        evaluation: DistillationEvaluated,
+        now: Timestamp,
+    ) -> Result<()> {
+        self.journal_record(evaluation, MODEL_DISTILLATION_ORIGIN, now)
+    }
+
+    /// Every distillation evaluation the log holds, in log order.
+    pub fn distillation_evaluations(&self) -> Result<Vec<DistillationEvaluated>> {
+        let mut evaluations = Vec::new();
+        for record in self.event_log().records() {
+            if record.event.topic == DistillationEvaluated::TOPIC
+                && record.event.lineage.producer == MODEL_DISTILLATION_ORIGIN
+            {
+                evaluations.push(
+                    StreamEnvelope::from_frame(&record.event)?
+                        .decode::<DistillationEvaluated>()?
+                        .body,
+                );
+            }
+        }
+        Ok(evaluations)
     }
 
     /// Offer the tournament the forecasts of the fitted cards on `subject`

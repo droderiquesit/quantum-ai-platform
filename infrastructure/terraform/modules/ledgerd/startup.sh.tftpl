@@ -116,6 +116,15 @@ id -u qip-ledger >/dev/null 2>&1 || { echo "refusing to start: the image has no 
 chown qip-ledger:qip-ledger /etc/qip/fabric-token
 chmod 0400 /etc/qip/fabric-token
 
+# The export signing key (R12-LEDGER-8141, decision 33.362), to a 0400 file
+# named to the binary as QIP_LEDGER_EXPORT_KEY_FILE; the value never enters the
+# environment file. Its first version is a release act, written by a person
+# before the ledger starts, like the fabric token above.
+/usr/local/bin/qip-fetch-secret "${project_id}" "${export_key_secret_id}" /etc/qip/export-key \
+  || { echo "refusing to start: the export signing key ${export_key_secret_id} could not be read; its first version is written at release" >&2; exit 1; }
+chown qip-ledger:qip-ledger /etc/qip/export-key
+chmod 0400 /etc/qip/export-key
+
 # QIP_LEDGER_METRICS_LISTEN (R12-OBS-9162): /metrics alone, plaintext, on
 # loopback. The read API's own /metrics is mutual TLS with a key held in
 # memory only, which no agent on this machine can present; this is the route
@@ -147,6 +156,8 @@ QIP_LEDGER_SPANNER_INSTANCE=${spanner_instance}
 QIP_LEDGER_SPANNER_DATABASE=${spanner_database}
 QIP_GCP_ENDPOINT=http://127.0.0.1:${egress_port}
 QIP_GCP_METADATA_SERVER=1
+QIP_LEDGER_EXPORT_BUCKET=${export_bucket}
+QIP_LEDGER_EXPORT_KEY_FILE=/etc/qip/export-key
 EOF
 chmod 0600 /etc/qip/ledgerd.env
 

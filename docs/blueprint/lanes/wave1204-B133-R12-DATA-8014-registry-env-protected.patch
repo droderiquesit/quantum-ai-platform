@@ -1,8 +1,8 @@
 diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
-index 174466d..1598ca2 100644
+index 0000000..0000000 100644
 --- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
-@@ -1568,33 +1568,7 @@ const NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "The edge node \
+@@ -1568,17 +1568,6 @@ const NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "The edge node \
       ladder anyway. The entries end when a broker is deployed and the owner \
       names the resolver and the two figures.";
  
@@ -17,6 +17,12 @@ index 174466d..1598ca2 100644
 -     process rather than reading as off. Set all three in the same change \
 -     that flips `enable_spanner`, and delete these entries with it.";
 -
+ /// The deep brain's signed reflex release packs (R12-REASON-7203).
+ const NO_SIGNED_REFLEX_PACKAGE_IS_PUBLISHED_YET: &str = "The deep brain reads \
+      signed reflex release packs from `QIP_DEEPBRAIN_REFLEX_PACKAGES_DIR` when it is \
+@@ -1589,21 +1578,6 @@ const NO_SIGNED_REFLEX_PACKAGE_IS_PUBLISHED_YET: &str = "The deep brain reads \
+      the first reviewed pack is committed and published.";
+ 
  const READ_BUT_NOT_SET: &[(&str, &str, &str)] = &[
 -    (
 -        "qip-deepbrain",
@@ -34,8 +40,8 @@ index 174466d..1598ca2 100644
 -        NO_MANIFEST_REGISTRY_DATABASE_IS_NAMED_BY_ANY_DEPLOYMENT,
 -    ),
      (
-         "qip-edge-node",
-         "QIP_FABRIC_SRV_RESOLVER",
+         "qip-deepbrain",
+         "QIP_DEEPBRAIN_REFLEX_PACKAGES_DIR",
 diff --git a/backend/crates/tests/qip-acceptance/tests/registry_database.rs b/backend/crates/tests/qip-acceptance/tests/registry_database.rs
 new file mode 100644
 index 0000000..39af94c

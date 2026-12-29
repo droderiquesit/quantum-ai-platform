@@ -18,7 +18,7 @@ use qip_contracts::capital::CapitalEnvelope;
 use qip_contracts::policy::{GrantManifest, HaltCommand, PolicyPayload, Slot};
 use qip_contracts::signal::{SignalKind, StrategyId};
 use qip_contracts::venue::VenueId;
-use qip_core::error::Result;
+use qip_core::error::{Error, Result};
 use qip_core::ids::ObjectId;
 use qip_core::time::{Duration, Timestamp};
 use qip_core::{Clock, Decimal, SystemClock, dec};
@@ -2215,6 +2215,14 @@ fn unreachable_loop() -> Result<DecisionLoop> {
 }
 
 fn offer_policy(inbox: &MeshInbox, sequence: u64) -> Result<()> {
+    offer_policy_position(inbox, sequence)?;
+    Ok(())
+}
+
+/// [`offer_policy`], returning the inbox position the centre assigned to the
+/// frame: the worker's acknowledgement of that position proves the frame was
+/// polled.
+fn offer_policy_position(inbox: &MeshInbox, sequence: u64) -> Result<u64> {
     let named = grant()?.signature().to_string();
     let mut payload = PolicyPayload::unproduced(sequence, CELL, t(10));
     payload.capital_grants = Slot::produced(
@@ -2229,11 +2237,11 @@ fn offer_policy(inbox: &MeshInbox, sequence: u64) -> Result<()> {
         attempt: 1,
         frame,
     });
-    assert!(
-        matches!(admission, Admission::Accepted(_)),
-        "premise: the centre's inbox took the policy: {admission:?}"
-    );
-    Ok(())
+    if let Admission::Accepted(position) = admission {
+        Ok(position)
+    } else {
+        panic!("premise: the centre's inbox took the policy: {admission:?}");
+    }
 }
 
 /// RES-7113's release path: control held while the spool reads exhausted is
@@ -2399,6 +2407,201 @@ fn a_halt_the_centre_publishes_while_the_fabric_is_fenced_halts_the_cell_at_once
         decisions.cell().policy_sequence(),
         Some(1),
         "premise: the policy beside the halt was applied, so the loop was not frozen"
+    );
+    Ok(())
+}
+
+/// R12-RES-7113: while the spool reads exhausted the loop holds the centre's
+/// capital and policy in a queue bounded at `MAX_INBOUND_CAPACITY`. More than
+/// that many distinct policy frames are offered across polls; no turn may let
+/// `held_control()` past the bound, and once the spool reads healthy again
+/// the held control is applied in arrival order so the latest sequence wins.
+///
+/// Mutation: in `DecisionLoop::apply_mesh` drop the `saturating_sub` room and
+/// use `MAX_INBOUND_CAPACITY` while frozen; the bound assertion fails with
+/// `held_control()` above `MAX_INBOUND_CAPACITY`. (fired)
+/// Mutation: remove `inbound.apply_halts(&mut self.cell, now)` from the frozen
+/// arm; `a_halt_the_centre_publishes_while_the_fabric_is_fenced_halts_the_cell_at_once`
+/// fails because a halt must apply on arrival, before and while its poll is
+/// held. (fired)
+#[test]
+fn held_control_never_exceeds_its_bound_while_the_spool_reads_exhausted() -> Result<()> {
+    use qip_edge_node::mesh::MAX_INBOUND_CAPACITY;
+    let mut rig = rig_with_drainable_gauge()?;
+    let (mut decisions, inbox, _centre) = loop_on_a_centre(&mut rig)?;
+    let spool = rig
+        .drainable
+        .as_mut()
+        .expect("the drainable rig hands back the spool side");
+    assert_eq!(
+        decisions.cell().policy_sequence(),
+        Some(1),
+        "premise: the rig applied sequence 1 and nothing newer"
+    );
+
+    // The spool cannot say how big it is, which reads exhausted.
+    spool.set_used_bytes(None);
+    let _watchdog = Watchdog::arm("the bounded held-control queue while the spool reads exhausted");
+    let waited = std::time::Instant::now();
+    let mut second = 10;
+    let mut offered = 0usize;
+    let mut peak = 0usize;
+    // Offer one distinct policy frame per poll, more than the bound in all.
+    while offered <= MAX_INBOUND_CAPACITY {
+        let sequence = 2 + offered as u64;
+        offer_policy_position(&inbox, sequence)?;
+        offered += 1;
+        // Give the worker its poll interval to carry this frame across; once
+        // the loop holds the full bound its channel is full and the worker
+        // waits on its own thread, so the wait is capped.
+        let ack_wait = std::time::Instant::now();
+        while inbox.acknowledged_through() < offered as u64
+            && decisions.held_control() < MAX_INBOUND_CAPACITY
+            && ack_wait.elapsed() < std::time::Duration::from_millis(20)
+        {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        spool.beat()?;
+        decisions.turn(t(second))?;
+        second += 1;
+        let held = decisions.held_control();
+        assert!(
+            held <= MAX_INBOUND_CAPACITY,
+            "held_control() was {held} after offering {offered} distinct policies while the \
+             spool read exhausted (bound {MAX_INBOUND_CAPACITY})"
+        );
+        peak = peak.max(held);
+        assert!(
+            waited.elapsed() < PATIENCE,
+            "premise: the frozen loop never reached its held bound ({peak} of {MAX_INBOUND_CAPACITY})"
+        );
+    }
+    // Keep turning while frozen: the worker keeps handing polls across and
+    // the queue fills to its bound, but never past it.
+    while peak < MAX_INBOUND_CAPACITY {
+        spool.beat()?;
+        decisions.turn(t(second))?;
+        second += 1;
+        let held = decisions.held_control();
+        assert!(
+            held <= MAX_INBOUND_CAPACITY,
+            "held_control() was {held} while the spool read exhausted (bound {MAX_INBOUND_CAPACITY})"
+        );
+        peak = peak.max(held);
+        assert!(
+            waited.elapsed() < PATIENCE / 2,
+            "premise: the frozen loop never reached its held bound ({peak} of {MAX_INBOUND_CAPACITY})"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(
+        peak, MAX_INBOUND_CAPACITY,
+        "premise: the held queue reached its bound"
+    );
+    // Keep turning at the bound while the worker keeps handing polls across:
+    // the room at the bound is zero, so the queue can neither drain nor grow.
+    for _ in 0..4 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        spool.beat()?;
+        decisions.turn(t(second))?;
+        second += 1;
+        let held = decisions.held_control();
+        assert!(
+            held <= MAX_INBOUND_CAPACITY,
+            "held_control() was {held} at the bound while the spool read exhausted (bound \
+             {MAX_INBOUND_CAPACITY})"
+        );
+    }
+    assert_eq!(
+        decisions.cell().policy_sequence(),
+        Some(1),
+        "premise: the cell applied a policy while the spool read exhausted"
+    );
+
+    // The spool drains: a size is known again. The held control is applied in
+    // arrival order, so the latest offered sequence is the one the cell holds.
+    spool.set_used_bytes(Some(0));
+    let latest = 2 + offered as u64 - 1;
+    while decisions.cell().policy_sequence() != Some(latest) {
+        spool.beat()?;
+        decisions.turn(t(second))?;
+        second += 1;
+        assert!(
+            decisions.held_control() <= MAX_INBOUND_CAPACITY,
+            "held_control() passed its bound after the spool recovered"
+        );
+        assert!(
+            waited.elapsed() < PATIENCE,
+            "the latest offered policy sequence {latest} was not applied after the spool \
+             recovered: cell on {:?}, held {}",
+            decisions.cell().policy_sequence(),
+            decisions.held_control()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(
+        decisions.held_control(),
+        0,
+        "the loop kept holding control after the spool recovered"
+    );
+    Ok(())
+}
+
+/// R12-RES-7113: a policy held because the spool reads exhausted is counted
+/// on `qip_edge_event_fabric_control_refused_total{reason="fabric_exhausted"}`.
+/// The counter reads zero before the fabric loss and non-zero after the frozen
+/// turn that held the policy.
+///
+/// Mutation: delete `self.telemetry.control_refused("fabric_exhausted")` from
+/// the frozen arm of `DecisionLoop::apply_mesh`; the counter stays zero after
+/// the held turn and the assertion fails. (fired)
+#[test]
+fn a_control_refused_counter_counts_a_policy_held_while_the_spool_reads_exhausted() -> Result<()> {
+    use qip_observability::metrics::{labels, names};
+    let mut rig = rig_with_drainable_gauge()?;
+    let (mut decisions, inbox, _centre) = loop_on_a_centre(&mut rig)?;
+    let spool = rig
+        .drainable
+        .as_mut()
+        .expect("the drainable rig hands back the spool side");
+    let refused = |decisions: &DecisionLoop| {
+        decisions.cell().metrics_registry().snapshot().counter(
+            names::EDGE_EVENT_FABRIC_CONTROL_REFUSED,
+            &labels([("reason", "fabric_exhausted")]),
+        )
+    };
+    spool.beat()?;
+    decisions.turn(t(9))?;
+    assert_eq!(
+        refused(&decisions),
+        0,
+        "premise: no control was refused before the fabric loss"
+    );
+    spool.set_used_bytes(None);
+    offer_policy(&inbox, 2)?;
+    let _watchdog = Watchdog::arm("the fabric_exhausted refusal counter");
+    let waited = std::time::Instant::now();
+    let mut second = 10;
+    while decisions.held_control() == 0 {
+        spool.beat()?;
+        decisions.turn(t(second))?;
+        second += 1;
+        assert!(
+            waited.elapsed() < PATIENCE / 2,
+            "premise: the exhausted loop never held the centre's policy"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let counted = refused(&decisions);
+    assert!(
+        counted > 0,
+        "qip_edge_event_fabric_control_refused_total{{reason=\"fabric_exhausted\"}} was not \
+         recorded after the frozen turn held a policy"
+    );
+    assert_eq!(
+        decisions.cell().policy_sequence(),
+        Some(1),
+        "premise: the policy was held while the spool read exhausted, not applied"
     );
     Ok(())
 }
@@ -3745,5 +3948,424 @@ fn health_body_peer_mesh_values_equal_the_link_status_after_a_two_node_run() -> 
             "{who}: /health serves refusals from a bound pair"
         );
     }
+    Ok(())
+}
+
+// --- R12-MESH-7143: a failed pass's marked report ships once, then clears ---
+
+/// One reference venue for the three-leg cycle the failed pass runs.
+fn arb_object(name: &str) -> ObjectId {
+    ObjectId::from_string(name)
+}
+
+fn arb_conversion(
+    market: &str,
+    from: &str,
+    to: &str,
+    side: qip_contracts::message::BookSide,
+) -> qip_contracts::policy::WhitelistedConversion {
+    qip_contracts::policy::WhitelistedConversion {
+        venue: VENUE.to_string(),
+        venue_class: qip_contracts::venue::VenueClass::CryptoExchange,
+        market: market.to_string(),
+        from: from.to_string(),
+        to: to.to_string(),
+        side,
+        cost_fraction: dec!("0.0004"),
+        costs: None,
+        from_terms: None,
+        to_terms: None,
+    }
+}
+
+fn arb_whitelist() -> qip_contracts::policy::CycleWhitelist {
+    use qip_contracts::message::BookSide;
+    use std::collections::BTreeMap;
+    qip_contracts::policy::CycleWhitelist {
+        cycles: BTreeMap::from([("eth-triangle".to_string(), "1".to_string())]),
+        conversions: vec![
+            arb_conversion("ETHUSDT", "USDT", "ETH", BookSide::Ask),
+            arb_conversion("ETHBTC", "ETH", "BTC", BookSide::Bid),
+            arb_conversion("BTCUSDT", "BTC", "USDT", BookSide::Bid),
+        ],
+        start_sizes: BTreeMap::from([
+            ("USDT".to_string(), dec!("10000")),
+            ("ETH".to_string(), dec!("3.3")),
+            ("BTC".to_string(), dec!("0.16")),
+        ]),
+        market_reference: Vec::new(),
+    }
+}
+
+fn arb_policy(at: Timestamp) -> Result<VerifiedPolicy> {
+    use qip_contracts::policy::{BeliefPriors, CausalDigest, EpisodicDigest, PolicyPayload, Slot};
+    use std::collections::BTreeMap;
+    let mut payload = PolicyPayload::unproduced(1, CELL, at);
+    payload.belief_priors = Slot::produced(
+        BeliefPriors {
+            priors: BTreeMap::new(),
+        },
+        at,
+    );
+    payload.causal_digest = Slot::produced(
+        CausalDigest {
+            active_edges: Vec::new(),
+        },
+        at,
+    );
+    payload.episodic_digest = Slot::produced(
+        EpisodicDigest {
+            digest: "d".to_string(),
+            episodes: 0,
+        },
+        at,
+    );
+    payload.cycle_whitelist = Slot::produced(arb_whitelist(), at);
+    VerifiedPolicy::verify(payload.signed(ENVELOPE_KEY)?, ENVELOPE_KEY, CELL, at)
+}
+
+fn arb_grant() -> Result<VerifiedEnvelope> {
+    let strategy = "arb-desk";
+    let build = |signature: &str| {
+        CapitalEnvelope::new(
+            StrategyId::new(strategy),
+            CELL,
+            dec!("1000000"),
+            dec!("100000"),
+            dec!("50000"),
+            vec![venue()],
+            t(0),
+            t(36_000),
+            "alice@example.com",
+            signature,
+        )
+    };
+    let unsigned = build("unsigned")?;
+    let capital = unsigned.gross_limit();
+    let unsigned = unsigned.with_exposure(qip_contracts::capital::ExposureBounds::bounded(
+        2_500,
+        qip_core::Decimal::ONE,
+        capital,
+    )?)?;
+    let loss_limit = unsigned.loss_limit();
+    let unsigned = unsigned.with_drawdown(qip_contracts::DrawdownBounds::bounded(
+        loss_limit, None, None,
+    )?)?;
+    let signature = sign_payload(ENVELOPE_KEY, &unsigned.signing_payload());
+    VerifiedEnvelope::verify(unsigned.signed(signature), ENVELOPE_KEY, CELL, t(1))
+}
+
+/// A seed at which the first placement reaches the venue and the second is
+/// refused, so the fixed arbitrage cycle breaks after one leg was sent.
+fn seed_with_one_leg_sent() -> Result<u64> {
+    use qip_contracts::message::BookSide;
+    use qip_edge::cell::Placer;
+    let subject = arb_object("ETHUSDT");
+    for seed in 0..2_000u64 {
+        let mut gateway = permitting_to_seed(
+            SimulatedGateway::with_rejection_probability(venue(), seed, 0.5, t(0))?,
+            &[&subject],
+        )?;
+        gateway.seed_touch(&subject, Side::Sell, dec!("3000.1"), dec!("200"), t(1))?;
+        gateway.advance_to(t(10))?;
+        if gateway
+            .place(
+                "probe-1",
+                &subject,
+                &venue(),
+                BookSide::Ask,
+                dec!("1"),
+                dec!("3000.1"),
+                t(10),
+            )
+            .is_err()
+        {
+            continue;
+        }
+        if gateway
+            .place(
+                "probe-2",
+                &subject,
+                &venue(),
+                BookSide::Ask,
+                dec!("1"),
+                dec!("3000.1"),
+                t(10),
+            )
+            .is_err()
+        {
+            return Ok(seed);
+        }
+    }
+    Err(Error::not_found(
+        "no seed in 0..2000 rejects the second placement after accepting the first",
+    ))
+}
+
+/// A decision loop assembled as the node assembles it, with the arbitrage desk
+/// installed and a venue whose seeded rejection probability refuses the second
+/// leg of the triangle. The outbox is kept alive but has no writer thread: the
+/// test reads the deltas the worker publishes to a real centre double.
+struct FailedPassLoop {
+    decisions: DecisionLoop,
+    _from_mirror: writer::HandoffReceiver,
+    _spool_side: SpoolPublisher,
+    _drain_side: DrainPublisher,
+    _telemetry: Arc<OutboxTelemetry>,
+    _metrics: Arc<qip_observability::metrics::Metrics>,
+}
+
+fn failed_pass_loop(seed: u64) -> Result<FailedPassLoop> {
+    use qip_edge::cell::Cell;
+    use qip_edge_node::arbitrage::{ArbitrageInstaller, Installation};
+    let config = CellConfig::new(CELL, REGION)
+        .with_venue(venue())
+        .with_journal_trimmed_on_ship()
+        .with_journal_heartbeat(qip_edge_node::event_fabric::pressure::HEARTBEAT_BOUND)?;
+    let features = FeatureEngine::new(MarketState::default(), Duration::from_secs(5));
+    let metrics = Arc::new(qip_observability::metrics::Metrics::new("qip-edge-node"));
+    let mut cell = Cell::new(config, features)?.with_metrics(Arc::clone(&metrics));
+    cell.apply_policy(arb_policy(t(5))?, t(5))?;
+    let mut installer = ArbitrageInstaller::new(StrategyId::new("arb-desk"), vec![venue()]);
+    installer.offer(arb_grant()?)?;
+    match installer.install(&mut cell, t(6)) {
+        Installation::Installed(3) => {}
+        other => {
+            return Err(Error::invalid(format!(
+                "premise: the arbitrage desk did not install: {:?}",
+                other.describe()
+            )));
+        }
+    }
+    let objects = [
+        arb_object("ETHUSDT"),
+        arb_object("ETHBTC"),
+        arb_object("BTCUSDT"),
+    ];
+    let mut gateway = permitting_to_seed(
+        SimulatedGateway::with_rejection_probability(venue(), seed, 0.5, t(0))?,
+        &objects.iter().collect::<Vec<_>>(),
+    )?;
+    for (object, bid, ask, size) in [
+        (&objects[0], "3000.0", "3000.1", "200"),
+        (&objects[1], "0.0505", "0.05051", "200"),
+        (&objects[2], "60000", "60001", "10"),
+    ] {
+        let bid = Decimal::parse(bid).expect("a decimal literal");
+        let ask = Decimal::parse(ask).expect("a decimal literal");
+        let size = Decimal::parse(size).expect("a decimal literal");
+        gateway.seed_touch(object, Side::Buy, bid, size, t(1))?;
+        gateway.seed_touch(object, Side::Sell, ask, size, t(1))?;
+    }
+    let feed = SimulatedFeed::new(venue());
+    feed.attach(&mut cell)?;
+    let telemetry = Arc::new(OutboxTelemetry::new(Arc::clone(&metrics)));
+    let clock: Arc<dyn Clock> = Arc::new(InstantClock::anchored_at(t(0)));
+    let thresholds = Thresholds::new(
+        1 << 30,
+        Decimal::parse("0.5").expect("a literal fraction parses"),
+        Decimal::parse("0.9").expect("a literal fraction parses"),
+    )?;
+    let (gauge, mut spool_side, drain_side) =
+        qip_edge_node::spool_gauge(thresholds, Arc::clone(&clock))?;
+    spool_side.set_used_bytes(Some(0));
+    spool_side.beat()?;
+    let (to_relay, from_mirror) = writer::channel(1 << 16)?;
+    let outbox = Outbox {
+        mirror: FabricMirror::new(CELL, to_relay.clone())?,
+        inputs: RecordedInputs::new(to_relay, thresholds, Arc::clone(&telemetry)),
+        gauge,
+        session: 1,
+    };
+    let decisions = DecisionLoop::new(
+        cell,
+        NodeGateway::Simulated(gateway),
+        outbox,
+        JournalBound::new(1 << 16)?,
+        Arc::clone(&telemetry),
+        MarkerFacts {
+            cell: CELL.to_string(),
+            config_digest: "test".to_string(),
+            gateway_seed: seed,
+            binary_version: "test".to_string(),
+        },
+    )?
+    .with_feed(feed, None);
+    Ok(FailedPassLoop {
+        decisions,
+        _from_mirror: from_mirror,
+        _spool_side: spool_side,
+        _drain_side: drain_side,
+        _telemetry: telemetry,
+        _metrics: metrics,
+    })
+}
+
+/// Wait for at least one new frame at the centre double, and return only the
+/// frames above `acknowledged`, moving the inbox's cursor past them.
+fn read_new_deltas(
+    inbox: &MeshInbox,
+    acknowledged: u64,
+    frames: &mut Vec<qip_events::AnyEvent>,
+) -> Result<u64> {
+    let deadline = std::time::Instant::now() + PATIENCE;
+    let until = Timestamp::from_secs(2_000_000_000);
+    loop {
+        let poll = inbox.read(acknowledged, until, 64);
+        if !poll.frames.is_empty() {
+            let last = poll
+                .frames
+                .last()
+                .map(|frame| frame.position)
+                .unwrap_or(acknowledged);
+            frames.extend(poll.frames.into_iter().map(|frame| frame.frame));
+            return Ok(last);
+        }
+        if std::time::Instant::now() >= deadline {
+            return Err(Error::not_found(
+                "the centre double received no mesh delta within the deadline",
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
+fn delta_order_ids(frame: &AnyEvent) -> Vec<String> {
+    frame
+        .payload
+        .get("orders")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|order| order.get("order_id")?.as_str().map(str::to_string))
+        .collect()
+}
+
+fn delta_refusal_gates(frame: &AnyEvent) -> Vec<String> {
+    frame
+        .payload
+        .get("refusals")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|refusal| refusal.get("gate")?.as_str().map(str::to_string))
+        .collect()
+}
+
+/// R12-MESH-7143, ADR 0209: a pass that fails after sending one leg keeps its
+/// marked report; the scheduler ships it on exactly one delta, carrying the
+/// sent leg and the `arbitrage_cycle_broken` refusal, and clears it so the
+/// next turn's delta carries neither.
+///
+/// Mutations (restored):
+/// * drop the `Err(_)` arm's `take_failed_report()` — the first delta carries
+///   no sent order and no break;
+/// * keep a failed report across the following halted turn as well as past
+///   the clear block — the second delta repeats the order and the break.
+#[test]
+fn a_failed_passs_marked_report_ships_on_exactly_one_delta_and_is_cleared() -> Result<()> {
+    let seed = seed_with_one_leg_sent()?;
+    let rig = failed_pass_loop(seed)?;
+    let inbox = MeshInbox::new("london-1-inbox", 64, 256)?;
+    let centre = CentreServer::spawn(MeshEndpoint::new(inbox.clone()))?;
+    let link = MeshLink::connect_with(
+        &MeshSettings {
+            cell: CELL.to_string(),
+            region: REGION.to_string(),
+            peer: centre.url(),
+            seed: 3,
+        },
+        ENVELOPE_KEY,
+        Arc::new(SystemClock),
+        Arc::new(RecordingSleeper::new()),
+    )?;
+    let worker = MeshWorker::spawn(
+        link,
+        None,
+        Arc::new(SystemClock),
+        std::time::Duration::from_millis(5),
+        8,
+    )?;
+    let mut decisions = rig.decisions.with_mesh(worker);
+    let _watchdog = Watchdog::arm("the failed pass's report reaching the centre double");
+
+    let first = decisions.turn(t(10))?;
+    assert!(
+        !first.ran_pass,
+        "premise: the pass must have failed after sending, not completed"
+    );
+    assert!(
+        decisions.cell().is_halted(),
+        "premise: a broken cycle halts the cell"
+    );
+    let mut cursor = 0u64;
+    let mut frames = Vec::new();
+    cursor = read_new_deltas(&inbox, cursor, &mut frames)?;
+
+    let first_frame = frames
+        .first()
+        .ok_or_else(|| Error::not_found("the first delta was not delivered"))?;
+    let sent_orders = delta_order_ids(first_frame);
+    assert!(
+        !sent_orders.is_empty(),
+        "the failed pass's sent leg did not ride the first delta: {:?}",
+        first_frame.payload
+    );
+    assert!(
+        delta_refusal_gates(first_frame)
+            .iter()
+            .any(|gate| gate == "arbitrage_cycle_broken"),
+        "the first delta does not carry the failed pass's marked refusal: {:?}",
+        first_frame.payload
+    );
+
+    let second = decisions.turn(t(11))?;
+    assert!(
+        !second.ran_pass,
+        "premise: the halted cell does not run a second pass"
+    );
+    let delivered = read_new_deltas(&inbox, cursor, &mut frames)?;
+    cursor = delivered;
+    assert!(
+        frames.len() > 1,
+        "the second turn did not emit a delta: {:?}",
+        frames.len()
+    );
+    for (index, frame) in frames.iter().enumerate().skip(1) {
+        let orders = delta_order_ids(frame);
+        assert!(
+            orders.is_empty() || orders.iter().all(|id| !sent_orders.contains(id)),
+            "delta {index} repeated the failed pass's order: {orders:?}"
+        );
+        assert!(
+            !delta_refusal_gates(frame)
+                .iter()
+                .any(|gate| gate == "arbitrage_cycle_broken"),
+            "delta {index} repeated the failed pass's refusal: {:?}",
+            frame.payload
+        );
+    }
+    // A third turn as well: clearing is not merely a one-turn deferral.
+    decisions.turn(t(12))?;
+    cursor = read_new_deltas(&inbox, cursor, &mut frames)?;
+    let repeated: Vec<usize> = frames
+        .iter()
+        .enumerate()
+        .skip(1)
+        .filter(|(_, frame)| {
+            delta_order_ids(frame)
+                .iter()
+                .any(|id| sent_orders.contains(id))
+                || delta_refusal_gates(frame)
+                    .iter()
+                    .any(|gate| gate == "arbitrage_cycle_broken")
+        })
+        .map(|(index, _)| index)
+        .collect();
+    assert!(
+        repeated.is_empty(),
+        "the failed pass's report was offered on more than one delta: frames {repeated:?}"
+    );
+    let _ = cursor;
     Ok(())
 }

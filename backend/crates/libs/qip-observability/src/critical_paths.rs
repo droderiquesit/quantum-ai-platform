@@ -187,17 +187,7 @@ pub fn critical_path_slos() -> Vec<CriticalPath> {
         // a policy-feed gauge that says nothing about market data, and no
         // rule that could turn it into good and total counts - so the path
         // evaluated unmeasured in every process.
-        p(
-            Slo::latency(
-                "market-data-freshness",
-                EDGE_NODE_SERVICE,
-                0.999,
-                1000.0,
-                SloWindow::Day,
-            ),
-            names::EDGE_BOOK_AGE_MS,
-            SourceRule::LatencyUnder,
-        ),
+        market_data_freshness_path(EDGE_NODE_SERVICE, names::EDGE_BOOK_AGE_MS),
         // Decision latency: a pass from reading the feed to its decisions
         // acted on, timed by the node's pass meter around every pass that
         // ran. This named `EXECUTION_LATENCY_MS` and the fast brain until
@@ -306,10 +296,16 @@ pub fn ai_objectives() -> Vec<CriticalPath> {
             source_series: names::CALIBRATION_CHECKS,
             rule: SourceRule::CounterOutcome { good: "within" },
         },
+        // Owner decisions 33.209 and 33.210: ratio 1.00 means every
+        // harvested quantum result carries its classical baseline; the
+        // delta itself is reported and may be negative. The series is
+        // recorded by the outside-production benchmark lane, not the cycle.
         CriticalPath {
             slo: crate::slo::quantum_classical_delta(),
             source_series: names::QUANTUM_CLASSICAL_CHECKS,
-            rule: SourceRule::CounterOutcome { good: "not_worse" },
+            rule: SourceRule::CounterOutcome {
+                good: "with_baseline",
+            },
         },
         // An agent tool call is one capability invocation through
         // `AgentContext::authorise` (owner decision 13 of 2026-11-29). Good
@@ -713,6 +709,51 @@ pub fn reflex_objectives() -> Vec<CriticalPath> {
 
 /// The service name `slo::default_slos` declares the reflex objectives under.
 pub const REFLEX_SERVICE: &str = "reflex";
+
+/// The market-data-freshness objective, shared by the edge node's book-age
+/// reading and the fast brain's observe-minus-event-age reading (R12-OBS-7123,
+/// owner decision 12 of 2026-11-29). One constructor so the target, ceiling
+/// and window cannot drift between the two processes that evaluate it.
+fn market_data_freshness_path(service: &str, source_series: &'static str) -> CriticalPath {
+    CriticalPath {
+        slo: Slo::latency(
+            "market-data-freshness",
+            service,
+            0.999,
+            1000.0,
+            SloWindow::Day,
+        ),
+        source_series,
+        rule: SourceRule::LatencyUnder,
+    }
+}
+
+/// The service name of the fast brain's evaluation of market-data freshness.
+pub const FASTBRAIN_SERVICE: &str = "fastbrain";
+
+/// The fast brain's market-data-freshness objective (R12-OBS-7123): the same
+/// objective the edge node evaluates, bound to the series `qip-fastbrain`
+/// records each cycle from its observe instant minus the latest tick's event
+/// instant. Declared beside the edge-node path rather than in
+/// `critical_path_slos`, whose fixed length a test holds; the deep brain holds
+/// neither series and does not evaluate it.
+pub fn fastbrain_objectives() -> Vec<CriticalPath> {
+    vec![market_data_freshness_path(
+        FASTBRAIN_SERVICE,
+        names::FASTBRAIN_MARKET_DATA_AGE_MS,
+    )]
+}
+
+/// [`fastbrain_objectives`] evaluated against one snapshot.
+pub fn evaluate_fastbrain(snapshot: &Snapshot) -> Vec<SloStatus> {
+    fastbrain_objectives()
+        .iter()
+        .map(|path| {
+            let (good, total) = path.counts(snapshot);
+            path.evaluate(good, total)
+        })
+        .collect()
+}
 
 /// Every critical path, then every service, reflex and data-plane objective, evaluated against one
 /// snapshot, in catalogue order.

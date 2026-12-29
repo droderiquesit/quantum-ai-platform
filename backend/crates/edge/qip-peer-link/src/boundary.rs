@@ -87,13 +87,36 @@ pub enum Side {
     Sell,
 }
 
+/// The RegionTable remaining capital the cell saw when it published a leg
+/// authority (R12-MESH-5062, owner decision 33.178).
+///
+/// This is the bounded, wait-free publication the wire thread reads: it
+/// travels inside the leg authority offered through [`ReflexPort`]'s
+/// bounded `try_send`, so neither thread waits on the other. The session
+/// thread bounds the authority's grant by `free` at the leg's price; an
+/// absent snapshot (the default, all zero) or one whose capture is in the
+/// future or whose validity has elapsed reads as zero, fail closed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RegionCapitalSnapshot {
+    /// Capital no hold is standing on when the cell took this snapshot.
+    pub free: Decimal,
+    /// Nanosecond instant the cell read the RegionTable.
+    pub captured_at_ns: i64,
+    /// Last nanosecond at which this snapshot may bound a grant; at or
+    /// after it the snapshot is stale and reads as zero.
+    pub valid_until_ns: i64,
+}
+
 /// The most this cell will trade as one leg of a peer-coordinated cycle at
 /// one book, as its own gate decided on the decision thread this turn.
 ///
 /// The session thread may reserve and send a leg only inside the newest
 /// authority for that venue, instrument and side, and only before
 /// `valid_until_ns`: an authority is the cell's decision, and the session is
-/// never the one to widen it.
+/// never the one to widen it. Its effective maximum is also bounded by the
+/// [`RegionCapitalSnapshot`] it carries: the minimum of `max_size` (the
+/// grant the cell authorises) and the snapshot's remaining capital at this
+/// price, with a stale or absent snapshot reading as zero.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LegAuthority {
     pub venue: String,
@@ -104,7 +127,7 @@ pub struct LegAuthority {
     pub limit_price: Decimal,
     /// The most one leg may be: the region capital the cell has free, at
     /// this price. The gate refuses a larger leg at reservation and again at
-    /// sending.
+    /// sending, and the gate further bounds this by [`Self::capital`].
     pub max_size: Decimal,
     /// The size the touch shows. A leg sent in paper fills up to this and
     /// no further, so a touch that shrank after the cycle was priced is a
@@ -115,6 +138,10 @@ pub struct LegAuthority {
     pub unwind_per_unit: Decimal,
     /// After this, on the cell's clock, the authority authorises nothing.
     pub valid_until_ns: i64,
+    /// The RegionTable remaining capital snapshot published with this
+    /// authority; `RegionCapitalSnapshot::default()` means absent and reads
+    /// as zero.
+    pub capital: RegionCapitalSnapshot,
 }
 
 /// The touch of one book: price and size each side, and when the book last

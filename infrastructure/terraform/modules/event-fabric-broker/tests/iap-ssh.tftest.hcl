@@ -79,6 +79,20 @@ run "an_enabled_broker_admits_ssh_from_the_iap_range_alone_to_its_own_tag" {
   }
 }
 
+run "an_enabled_broker_requires_os_login_for_its_iap_ssh_door" {
+  command = plan
+
+  assert {
+    condition     = google_compute_instance_template.event_fabric_broker[0].metadata["enable-oslogin"] == "TRUE"
+    error_message = "The broker template allows SSH without OS Login, so IAP SSH cannot authenticate the operator by identity."
+  }
+
+  assert {
+    condition     = google_compute_instance_template.event_fabric_broker[0].metadata["block-project-ssh-keys"] == "true"
+    error_message = "The broker template admits project-wide SSH keys; the only shell door is IAP with OS Login."
+  }
+}
+
 run "a_disabled_broker_opens_no_shell_door" {
   command = plan
 

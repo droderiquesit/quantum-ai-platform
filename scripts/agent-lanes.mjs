@@ -54,6 +54,8 @@ import { PRICES, costMicroUsd, priceRow, usd as usdText, usdToMicro } from "./fl
 
 const LANE_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._\/-]{0,199}$/;
+/** The lane's committed model-spend ledger (R12-CICD-9082): metering data, not a role's source path. */
+export const LANE_SPEND_LEDGER = ".worker-spend.jsonl";
 
 /** The literal directory prefix of a glob: everything before its first wildcard. */
 export function literalPrefix(glob) {
@@ -99,6 +101,11 @@ export function validate(manifest, policy) {
       problems.push(`${id} does not list the paths it owns`);
     } else if (role) {
       for (const glob of lane.owns) {
+        // R12-CICD-9082: the lane's model-spend ledger sits at the repository
+        // root and no role's "Paths you may change" names it. A lane that
+        // commits it with `git add -f` declares this exact path in owns so
+        // check-diff admits it; every other uncoveted path is still refused.
+        if (glob === LANE_SPEND_LEDGER) continue;
         if (!matchesAny(sample(glob), role.may_edit)) problems.push(`${id} owns ${glob}, which the ${lane.role} role may not edit`);
       }
     }

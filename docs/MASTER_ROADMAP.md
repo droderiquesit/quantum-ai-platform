@@ -9,12 +9,20 @@
 > `./scripts/check-dependencies.sh` printed "42 third-party package(s), all
 > permitted" on 2026-10-17). Also, `execution_nodes` is `{}` in test, stage and
 > prod; dev declares `newyork-1` with `execution_nodes_enabled = false`.
+>
+> **v13.0 addition (2026-12-23).** Phase 11, Phase 12 and Phase 13 below
+> carry the build order of
+> `docs/blueprint/source/algorik-master-blueprint-v13.0.md` §39 into this
+> roadmap. Their status column is the v13.0 register status on 2026-12-23.
+> They are a plan read from the v13.0 register, not a delivery claim, and they
+> do not change the 2026-10-04 measurement above.
 
-# Master roadmap (v12.0 build order)
+# Master roadmap (v12.0 and v13.0 build order)
 
 Source: `docs/blueprint/source/algorik-master-blueprint-v12.0.txt` section 30 (Phases 0-10), plus
 the v12 sections that section 30 names (9.5 Ambient Model Mesh, 9.6 NOW Brain, 9.7 Temporal
-Forecast Lattice). Measured against this worktree at `37644d0f` on 2026-10-04.
+Forecast Lattice), and `docs/blueprint/source/algorik-master-blueprint-v13.0.md` section 39
+(Phases 11-13, added 2026-12-23). The v12.0 measurement was taken against this worktree at `37644d0f` on 2026-10-04.
 
 This is a **plan and a measurement, not a delivery claim.** No test was run to write it. Status
 words come from reading the tree (`ls`, `grep`), not from a green gate. Nothing is deployed:
@@ -236,6 +244,80 @@ Begins shadow-only (v12 section 30). No item here sends, publishes, purchases or
 | RM-P10-07 | Action Outcome Memory | DAI | RM-P2-04, RM-P10-05 | `an_action_outcome_is_recalled_with_its_plan_its_baseline_and_its_effect` | NOT STARTED (no symbol) | none | N |
 | RM-P10-08 | Ambient-to-agency routing | DAI | RM-P8-06, RM-P10-02 | `an_ambient_signal_reaches_the_planner_only_through_the_attention_router` | NOT STARTED | RM-P8-06 | N |
 | RM-P10-09 | Narrow reversible actions after shadow | n/a | RM-P10-03, RM-P10-04 | `no_action_leaves_the_platform_without_an_owner_signed_reversal_path` | BLOCKED | Owner decision superseding the paper-only stance; EXTERNAL_ACTION | N |
+
+## Phase 11 - Worldwide Data Ingestion (v13.0)
+
+Phase 11 precedes Phase 12: the Money Engine of Phase 12 consumes the evidence
+and the metered data cost that this ingestion fabric produces. Status is the
+v13.0 register status on 2026-12-23; requirements, assessments and evidence
+are in `docs/blueprint/traceability-matrix.md`.
+
+| ID | Item | Owner | Deps | Verification | Status | Blocker | Ready |
+|---|---|---|---|---|---|---|---|
+| R13-DATA-11012 | Worldwide coverage matrix across regions, languages and nine source classes | DAI | none | acceptance: The matrix enumerates every region, language and source class, and an uncovered cell appears as a ranked gap rather than as covered | COMPLETE | none | Y |
+| R13-DATA-11013 | Crawler fleet in the isolated scout zone with policy-controlled egress | CPE, SEC review | none | plan: Terraform plan for the scout zone shows no peering, VPN or route to the reflex or service networks and a static egress identity; adding a route fails | COMPLETE | none | Y |
+| R13-DATA-11014 | Distributed crawl frontier with seeds, sitemaps and persistent cursors | BE | R13-DATA-11013 | integration: After a restart the fleet resumes from its cursor without refetching completed items, and exceeding a domain rate limit is refused | COMPLETE | none | Y |
+| R13-DATA-11015 | Deterministic lawful-acquisition decision precedes every fetch | BE, SEC review | R13-DATA-11014 | acceptance: A fetch for a source whose robots or terms refuse it is refused and quarantined; a bypass path for CAPTCHA, paywall or authentication fails the test | COMPLETE | none | Y |
+| R13-DATA-11016 | Raw payload is pass-through; manifests, hashes and cursors persist | BE | R13-DATA-11013 | acceptance: A canary in a fetched field no connector keeps is absent from every durable store; the manifest, hash and cursor are present | COMPLETE | none | Y |
+| R13-WORLD-11017 | Multilingual extraction with translation provenance | DAI | R13-DATA-11014 | integration: A non-English source yields evidence that names the original language and the translation engine; an untranslated or original-language claim still resolves its entity | COMPLETE | none | Y |
+| R13-DATA-11018 | Incremental recrawl and change detection emit deltas only | BE | R13-DATA-11014 | integration: Two fetches of an unchanged page emit one delta; a changed page emits exactly one new delta with its manifest hash | COMPLETE | none | Y |
+| R13-EVID-11019 | Canonical-source precedence and corroboration for scraped claims | DAI | R13-DATA-11016 | acceptance: Copies of one release do not raise confidence as independent sources; an official filing overrides an aggregator on the same claim; a contradiction remains visible | COMPLETE | none | Y |
+| R13-SEC-11020 | Poisoning and synthetic-content defence quarantines suspected sources | DAI, SEC review | R13-EVID-11019 | acceptance: A poisoned source is quarantined and its claims stop entering the world model; content that tries to instruct a tool or agent has no effect | COMPLETE | none | Y |
+| R13-DATA-11021 | Freshness classes and freshness SLOs are measured per source class | DAI | R13-DATA-11018 | acceptance: An observation past its class freshness target is marked stale and rejected as fresh input; the freshness lag series is exported | COMPLETE | none | Y |
+| R13-FINOPS-11022 | Crawl budgets, value-of-information gate and cost per useful evidence | DAI | R13-FINOPS-11004, R13-DATA-11014 | acceptance: A crawl exceeding its budget stops; a source whose marginal value is below its cost is not crawled; data cost posts to the consuming strategy | COMPLETE | none | Y |
+| R13-GOV-11023 | Privacy, residency and takedown compliance for worldwide ingestion | TW, SEC review | R13-DATA-11015 | inspection: Each registered source has a licence, terms snapshot, jurisdiction and legality decision with a re-check date; a sanctioned or dark-web source is refused; a takedown leaves an audit record | COMPLETE | none | Y |
+| R13-OBS-11024 | Ingestion coverage, freshness, error and quarantine observability | SRE | R13-DATA-11014 | integration: Each listed metric is exported and a fetch can be traced by manifest hash to the evidence derived from it | COMPLETE | none | Y |
+
+## Phase 12 - Money Engine (v13.0)
+
+Phase 12 follows Phase 11 and precedes Phase 13: every quantum and model job in
+Phase 13 posts its cost to a profit centre built here. All of Phase 12 is
+paper and simulation only. Status is the v13.0 register status on
+2026-12-23.
+
+| ID | Item | Owner | Deps | Verification | Status | Blocker | Ready |
+|---|---|---|---|---|---|---|---|
+| R13-CAPITAL-11001 | Every profit centre reports net profit after all costs | BE | R13-FINOPS-11004, R13-LEDGER-11006 | acceptance: A strategy with positive gross P&L and negative net P&L after charged costs is rejected at the promotion gate and at the retire rule; a cost line that is not metered fails the accounting test | COMPLETE | none | Y |
+| R13-CAPITAL-11002 | Profit centres are independent books with subledger, grant and limits | BE | R13-CAPITAL-11001, R13-LEDGER-11006 | integration: A capital intent for a profit centre without its own live expiring grant is refused; a limit check cannot read another centre's grant | COMPLETE | none | Y |
+| R13-ASSET-11003 | Strategy-to-profit pipeline has recorded promotion gates | SA, BE | R13-CAPITAL-11001, R13-RISK-11005 | acceptance: A strategy skipping a gate or reviewed only by its author is refused; gate thresholds come from the promotion record, not constants | COMPLETE | none | Y |
+| R13-FINOPS-11004 | Cost-to-edge accounting charges every strategy at consumption | BE | R13-LEDGER-11006 | acceptance: A model call, quantum job and data fetch each post a cost entry to the requesting strategy; removing the posting makes the reconciliation test fail | COMPLETE | none | Y |
+| R13-RISK-11005 | Deterministic loss budgets, drawdown stops and kill rules retire losing strategies | BE | R13-CAPITAL-11001 | acceptance: Breaching the loss budget stops the strategy with no human action; an attempt by a model or agent to widen the budget is refused | COMPLETE | none | Y |
+| R13-LEDGER-11006 | Profit is recognised only from double-entry postings with zero attribution residual | BE | R13-CAPITAL-11002 | acceptance: An attribution whose residual is not zero is refused; a profit figure with no ledger posting fails the reconciliation test | COMPLETE | none | Y |
+| R13-CAPITAL-11007 | Reserve floor and hedge capacity are funded before compounding | BE | R13-CAPITAL-11002 | acceptance: A reinvestment that leaves the reserve floor or hedge capacity short is refused; a research budget above the recorded profit share is refused | COMPLETE | none | Y |
+| R13-GOV-11008 | External mandates and paid intelligence products need a licensed entity and billing ledger | SA | R13-LEDGER-11006 | integration: No billing, mandate or fee path is reachable under the paper-trading ceiling; enabling one requires a recorded owner decision and licensed-entity evidence | BLOCKED | LIVE_CAPITAL and EXTERNAL_ACTION; ADR 0003, ADR 0021 | N |
+| R13-COMMERCE-11009 | Commerce profit centre reports net landed-to-resale profit | BE | R13-FINOPS-11004 | acceptance: A costed listing with negative net return is refused; the purchase executor remains unreachable and adding an executor call fails the boundary test | BLOCKED | EXTERNAL_ACTION; ADR 0003, ADR 0021 | N |
+| R13-EXEC-11010 | Market making and market creation profit centres are measured net of inventory risk and fees | BE | R13-RISK-11005 | acceptance: The simulated market-making book reports net P&L after inventory and fees; no live quoting path exists under the paper-trading ceiling | BLOCKED | LIVE_CAPITAL; ADR 0003, ADR 0021 | N |
+| R13-GOV-11011 | No manipulative conduct in any profit centre | BE, SEC review | none | acceptance: Conduct checks refuse wash, spoofing and fake-volume patterns in the market-making and arbitrage simulations | COMPLETE | none | Y |
+
+## Phase 13 - Quantum and Frontier AI scale-out (v13.0)
+
+Phase 13 follows Phase 12 and cannot precede its cost accounting: every quantum
+and model job is charged to a requesting profit-centre strategy. Status is the
+v13.0 register status on 2026-12-23.
+
+| ID | Item | Owner | Deps | Verification | Status | Blocker | Ready |
+|---|---|---|---|---|---|---|---|
+| R13-QUANT-11025 | Registered quantum workload portfolio with mandatory classical checks | DAI | none | acceptance: A workload without a registered classical check cannot be dispatched; every listed workload maps to a classical verifier | COMPLETE | none | Y |
+| R13-QUANT-11026 | Hardware provider qualification by measured benchmark protocol | DAI | R13-QUANT-11025 | acceptance: Routing a workload to hardware without a qualification record is refused; a benchmark tie selects the classical solver; a failed re-benchmark removes the provider | COMPLETE | none | Y |
+| R13-QUANT-11027 | Asynchronous QPU jobs are costed, cancellable and never on the hot path | BE | R13-FINOPS-11004 | acceptance: A slow or failed QPU job times out and cancels without affecting the cycle; the job cost appears in the requesting strategy's subledger | COMPLETE | none | Y |
+| R13-QUANT-11028 | Quantum results enter decisions only as classically verified candidates | DAI | none | acceptance: Removing the classical baseline or letting a quantum candidate bypass verification fails the routing test | COMPLETE | none | Y |
+| R13-QUANT-11029 | Quantum machine learning experiments benchmark against equal-capacity classical models | DAI | R13-QUANT-11025 | integration: A quantum ML experiment without a recorded equal-capacity classical comparison cannot be promoted | COMPLETE | none | Y |
+| R13-SEC-11030 | Post-quantum cryptography inventory, hybrid plan and tests | SEC review | none | inspection: The inventory names every long-lived key and signature class, and each has a hybrid or migration plan with a test | COMPLETE | none | Y |
+| R13-MODEL-11031 | Frontier model admission per role with measured evaluation and expiry | SA, DAI | none | integration: A model call without an admitted registry entry for that role is refused; a model past expiry or failing re-evaluation is retired | COMPLETE | none | Y |
+| R13-MODEL-11032 | Provider-neutral model gateway with role routing, budgets and failover | BE | R13-MODEL-11031 | integration: A provider failure fails over without changing the caller; an over-cap call is refused; a determinism-required call cannot reach the gateway | COMPLETE | none | Y |
+| R13-MODEL-11033 | Agentic AI tool use is capability-gated, sandboxed and prompt-injection resistant | BE, SEC review | R13-MODEL-11031 | acceptance: Prompt-injection fixtures in fetched content cannot expand permissions; an ungranted tool call is refused; a research agent's order attempt is refused | COMPLETE | none | Y |
+| R13-REASON-11034 | Model reasoning is retrieval-grounded with citations, contradictions and uncertainty | DAI | R13-MODEL-11031 | acceptance: A proposal without evidence ids is rejected; a contradiction in the evidence is surfaced; a model-supplied number is rejected by NumericGuard | COMPLETE | none | Y |
+| R13-MODEL-11035 | Frontier-to-reflex distillation emits signed, attested, independently evaluated packages | DAI | R13-MODEL-11031 | integration: A distilled package carries a signature and evaluation record; the reflex path has no model call and refuses an unsigned package | COMPLETE | none | Y |
+| R13-MODEL-11036 | Continuous independent evaluation, red-teaming, drift monitoring and retirement | DAI | R13-MODEL-11031 | acceptance: A model with degraded calibration or drift is flagged and retired; a red-team finding against an admitted model is recorded and blocks promotion until fixed | COMPLETE | none | Y |
+| R13-FINOPS-11037 | Per-agent and per-strategy model spend caps with a usage ledger | BE | R13-FINOPS-11004, R13-MODEL-11032 | acceptance: An over-cap call is refused before dispatch; each call posts one usage entry with role, model, tokens and cost | COMPLETE | none | Y |
+
+## Live-capital activation is an owner decision, not a phase
+
+Live-capital activation is not a build phase of this roadmap. It stays outside
+the v13.0 build order. Only a separate recorded owner decision can open it,
+and that decision must first amend the three paper-trading enforcement layers
+through the recorded process. Until then every live-capital requirement stays
+`BLOCKED` (v13.0 §39; ADR 0003, ADR 0021; `.claude/rules/01-security-and-safety.md`).
 
 ## Blocked items (live capital, external action, or an unresolved record)
 

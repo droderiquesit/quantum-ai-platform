@@ -13,7 +13,9 @@
 mod certs;
 
 use qip_core::{Clock, Decimal, SystemClock, dec};
-use qip_peer_link::boundary::{EdgeQuote, LegAuthority, Offer, PeerStatus, ReflexPort, Side};
+use qip_peer_link::boundary::{
+    EdgeQuote, LegAuthority, Offer, PeerStatus, ReflexPort, RegionCapitalSnapshot, Side,
+};
 use qip_peer_link::{DEFAULT_CLOCK_BOUND, PeerSettings};
 use qip_transport::tls::LinkSecurity;
 use std::collections::BTreeMap;
@@ -97,6 +99,11 @@ fn authority(
         touch_size: dec!("50"),
         unwind_per_unit: spread,
         valid_until_ns: now_ns + 60_000_000_000,
+        capital: RegionCapitalSnapshot {
+            free: dec!("100000"),
+            captured_at_ns: now_ns,
+            valid_until_ns: now_ns + 60_000_000_000,
+        },
     }
 }
 

@@ -51,7 +51,10 @@ use qip_contracts::sync::{SyncMetadata, SyncOrder};
 use qip_core::error::{Error, Result};
 use qip_core::{Decimal, Duration, ModelId, Timestamp};
 use qip_execution_engine::order::{Order, OrderType, Side};
-use qip_kernel::fusion::{FusionConfig, MarketTrace, OpportunityMap, TracePoint, fuse};
+use qip_kernel::fusion::{
+    FusionConfig, MarketStateGate, MarketTrace, OpportunityMap, TracePoint, fuse,
+    fuse_with_market_state,
+};
 use qip_kernel::platform::FillScore;
 use qip_sequencing::CrossRegionAligner;
 use qip_simulation_engine::conditions::MessageBudget;
@@ -93,6 +96,98 @@ pub const OUTPUT_NAMESPACE: &str = qip_storage::classes::TICK_DESK_NAMESPACE;
 /// Bounds on what one round holds. A history beyond either is refused, not
 /// cut — a replay over a prefix of a session is a different session.
 pub const MAX_SEGMENTS: usize = 4_096;
+
+/// One round's written world-branch record, as the replay consumer reads it
+/// back (R12-CONTRACT-6110, ADR 0151 d1 and d5).
+#[derive(Clone, Debug, PartialEq)]
+pub struct WorldBranchRecord {
+    /// The round's manifest, the record's key under `world-branches/`.
+    pub manifest: String,
+    /// Every live branch the round wrote, decoded through the `WorldBranch`
+    /// contract so a missing field or broken invariant is refused.
+    pub branches: Vec<qip_contracts::WorldBranch>,
+}
+
+/// The outputs-store key one round's world branches are written under.
+/// Refuses a blank manifest or one naming a path segment, so a reader cannot
+/// be pointed outside `world-branches/`.
+pub fn world_branch_key(manifest: &str) -> Result<String> {
+    if manifest.trim().is_empty()
+        || manifest.contains('/')
+        || manifest.contains('\\')
+        || manifest == "."
+        || manifest == ".."
+    {
+        return Err(Error::invalid(format!(
+            "world-branch manifest {manifest:?} cannot name a record under \
+             {OUTPUT_NAMESPACE}/world-branches/: name the round manifest, not a path"
+        )));
+    }
+    Ok(format!("{OUTPUT_NAMESPACE}/world-branches/{manifest}.json"))
+}
+
+/// Read one round's world-branch record from `outputs` through the `WorldBranch`
+/// contract: the replay consumer of the record (ADR 0151 d1 and d5,
+/// R12-CONTRACT-6110). Refuses a missing record, a record that is not a JSON
+/// list of valid `WorldBranch` contracts, and an empty list (the desk never
+/// writes a record with no branches).
+pub fn read_world_branches(
+    outputs: &dyn BlobStore,
+    manifest: &str,
+) -> Result<Vec<qip_contracts::WorldBranch>> {
+    let key = world_branch_key(manifest)?;
+    let bytes = outputs.get(&key)?.ok_or_else(|| {
+        Error::invalid(format!(
+            "no world-branch record for manifest {manifest} at {key}; the replay consumer reads \
+             only a record the tick desk wrote"
+        ))
+    })?;
+    let branches: Vec<qip_contracts::WorldBranch> = serde_json::from_slice(&bytes).map_err(|error| {
+        Error::schema(format!(
+            "world-branch record {key} is not a list of valid WorldBranch contracts: {error}; a \
+             record missing a field or breaking an invariant cannot be replayed"
+        ))
+    })?;
+    if branches.is_empty() {
+        return Err(Error::invalid(format!(
+            "world-branch record {key} holds no branch; the desk never writes an empty record, \
+             so this is not a record replay can consume"
+        )));
+    }
+    Ok(branches)
+}
+
+/// Every world-branch record the tick desk wrote, in manifest order, read
+/// through [`read_world_branches`]: the replay consumer of the written records
+/// (R12-CONTRACT-6110). A malformed record or a key outside the record shape
+/// is refused by name rather than skipped.
+pub fn replay_world_branches(outputs: &dyn BlobStore) -> Result<Vec<WorldBranchRecord>> {
+    let prefix = format!("{OUTPUT_NAMESPACE}/world-branches/");
+    let mut keys = outputs.list(&prefix)?;
+    keys.sort();
+    let mut records = Vec::with_capacity(keys.len());
+    for key in keys {
+        let file = key.strip_prefix(&prefix).ok_or_else(|| {
+            Error::invalid(format!(
+                "world-branch listing returned {key:?} outside {prefix:?}; the replay consumer \
+                 reads only records under the world-branches prefix"
+            ))
+        })?;
+        let manifest = file.strip_suffix(".json").ok_or_else(|| {
+            Error::invalid(format!(
+                "world-branch record {key:?} is not named <manifest>.json; the replay consumer \
+                 cannot name its round"
+            ))
+        })?;
+        let branches = read_world_branches(outputs, manifest)?;
+        records.push(WorldBranchRecord {
+            manifest: manifest.to_string(),
+            branches,
+        });
+    }
+    Ok(records)
+}
+
 pub const MAX_TICKS: usize = 2_000_000;
 
 /// The distilled map's capacity and lifetime.
@@ -356,6 +451,10 @@ pub struct TickRound {
     pub model_card: Option<ModelCard>,
     pub card_refused: Option<String>,
     pub fused_events: usize,
+    /// Instruments whose market input was removed by the latest pass's
+    /// MarketStatePack verdict (ADR 0428 decision 5, R12-CONTRACT-7072):
+    /// flagged, unattested, or absent from every delivered digest.
+    pub market_state_removed: usize,
     /// Every measured reaction the fusion produced, so the depth and
     /// imbalance the desk filled from the replayed book can be checked on
     /// the output rather than inferred from a count.
@@ -575,8 +674,16 @@ pub struct TickDesk {
     /// The platform's book as signed weights of equity, set by the caller
     /// before a round (R12-TICK-10121). Empty means no book was offered.
     book: BTreeMap<String, f64>,
+    /// Each open position's venue split from its journaled fills, set by the
+    /// caller beside the weights (R12-TICK-10121).
+    counterparties: crate::tick_book::CounterpartySplits,
     /// Multi-leg plans for the next round's replay (R12-TICK-1176).
     plans: Vec<qip_simulation_engine::tick_replay::MultiLegPlan>,
+    /// The downgrade-only gate built from delivered `FeatureDigest` records
+    /// (ADR 0428 decision 5, owner decision 33.75). `None` until the fabric
+    /// route delivers a digest; once one arrives, a flagged or unattested
+    /// instrument contributes no fusion input weight.
+    market_state: Option<MarketStateGate>,
 }
 
 /// What [`dispatch_mismatches`] did.
@@ -632,8 +739,26 @@ impl TickDesk {
             outside_priors: Vec::new(),
             mismatch_routing: qip_kernel::mismatch::MismatchRouting::default(),
             book: BTreeMap::new(),
+            counterparties: BTreeMap::new(),
             plans: Vec::new(),
+            market_state: None,
         }
+    }
+
+    /// Deliver one pass's `FeatureDigest` (ADR 0428 decision 5; route owner
+    /// decision 33.75: `reflex.feature_digested` read through the event-fabric
+    /// broker). The first digest activates the downgrade-only market-state
+    /// gate; a flagged, unattested or silent pass removes its instruments'
+    /// fusion input weight and can never raise one.
+    pub fn receive_feature_digest(&mut self, digest: &qip_contracts::replay::FeatureDigest) {
+        self.market_state
+            .get_or_insert_with(MarketStateGate::new)
+            .observe(digest);
+    }
+
+    /// The downgrade-only gate built from delivered feature digests, if any.
+    pub const fn market_state_gate(&self) -> Option<&MarketStateGate> {
+        self.market_state.as_ref()
     }
 
     /// Offer the multi-leg plans the next round replays as sagas.
@@ -641,10 +766,16 @@ impl TickDesk {
         self.plans = plans;
     }
 
-    /// Offer the platform's book (see [`crate::tick_book::book_weights`]) for
+    /// Offer the platform's book (see [`qip_twin::futures::book_weights`]) for
     /// the next round's portfolio outcome distribution.
     pub fn set_portfolio_weights(&mut self, weights: BTreeMap<String, f64>) {
         self.book = weights;
+    }
+
+    /// Offer each open position's venue split from its journaled fills, for
+    /// the portfolio outcome record (R12-TICK-10121).
+    pub fn set_counterparty_splits(&mut self, splits: crate::tick_book::CounterpartySplits) {
+        self.counterparties = splits;
     }
 
     #[cfg(test)]
@@ -678,6 +809,12 @@ impl TickDesk {
     /// The synthetic future tree the last round grew.
     pub const fn tree(&self) -> Option<&FutureTree> {
         self.tree.as_ref()
+    }
+
+    /// Every world-branch record this desk wrote, read back through the replay
+    /// consumer (R12-CONTRACT-6110).
+    pub fn replay_world_branches(&self) -> Result<Vec<WorldBranchRecord>> {
+        replay_world_branches(self.outputs.as_ref())
     }
 
     /// Whether a round is due on `cycle`. The one statement of the cadence,
@@ -1073,7 +1210,16 @@ impl TickDesk {
             weak_evidence_below: 0.4,
             max_events: 1_024,
         };
-        let fused = fuse(graph, &traces, now, &fusion_config)?;
+        round.market_state_removed = self.market_state.as_ref().map_or(0, |gate| {
+            traces
+                .iter()
+                .filter(|trace| gate.input_weight(&trace.instrument) <= 0.0)
+                .count()
+        });
+        let fused = match self.market_state.as_ref() {
+            Some(gate) => fuse_with_market_state(graph, &traces, Some(gate), now, &fusion_config)?,
+            None => fuse(graph, &traces, now, &fusion_config)?,
+        };
         round.reaction_timing = crate::fusion_clock::order_reactions(&fused, &precision_events)?;
         self.posteriors = fused.posteriors();
         let mut priors = fused.outside_priors();
@@ -1197,7 +1343,7 @@ impl TickDesk {
             round.world_branches = contracts.len();
             if !contracts.is_empty() {
                 self.outputs.put(
-                    &format!("{OUTPUT_NAMESPACE}/world-branches/{}.json", round.manifest),
+                    &world_branch_key(&round.manifest)?,
                     serde_json::to_vec(&contracts)?,
                 )?;
             }
@@ -1208,6 +1354,7 @@ impl TickDesk {
                             &round.manifest,
                             now,
                             &self.book,
+                            &self.counterparties,
                             outcomes.clone(),
                         );
                         self.outputs.put(

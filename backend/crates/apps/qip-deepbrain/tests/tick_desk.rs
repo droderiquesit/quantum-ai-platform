@@ -22,7 +22,7 @@ use qip_deepbrain::node::{self, Loops};
 use qip_deepbrain::status::NodeStatus;
 use qip_deepbrain::tick_desk::{
     ENTITLEMENTS_VARIABLE, EVERY_VARIABLE, MEASURE_CODEC_VARIABLE, OUTPUT_NAMESPACE, TickDesk,
-    TickDeskConfig, skill_gate,
+    TickDeskConfig, read_world_branches, replay_world_branches, skill_gate, world_branch_key,
 };
 use qip_financial::asset_class::{InstrumentType, Sector};
 use qip_financial::costs::LiquidityProfile;
@@ -404,6 +404,16 @@ fn a_round_replays_the_lake_trains_on_its_labels_and_ships_the_map_only_where_th
     let contracts: Vec<qip_contracts::WorldBranch> =
         serde_json::from_slice(&outputs.get(&written[0])?.expect("the file was listed"))?;
     assert_eq!(contracts.len(), round.world_branches);
+    // R12-CONTRACT-6110: the replay consumer reads the record back through
+    // the WorldBranch contract and returns the same branches keyed by the
+    // round's manifest; the desk's method is the same reader.
+    let direct = read_world_branches(outputs.as_ref(), &round.manifest)?;
+    assert_eq!(direct, contracts);
+    let replayed = replay_world_branches(outputs.as_ref())?;
+    assert_eq!(replayed.len(), 1, "one world-branch record per round");
+    assert_eq!(replayed[0].manifest, round.manifest);
+    assert_eq!(replayed[0].branches, contracts);
+    assert_eq!(desk.replay_world_branches()?, replayed);
     let tree = desk.tree().expect("the desk holds its tree");
     assert!(
         tree.branches
@@ -420,6 +430,117 @@ fn a_round_replays_the_lake_trains_on_its_labels_and_ships_the_map_only_where_th
     assert!(
         again.tree_log_score.is_some(),
         "the previous tree was scored against reality"
+    );
+    Ok(())
+}
+
+/// Mutation: drop the empty-record refusal in `read_world_branches` — an
+/// empty record is accepted as replayable; return an empty list from
+/// `replay_world_branches` — the consumer misses the written record. Each
+/// mutation fails this test.
+#[test]
+fn the_replay_consumer_reads_written_world_branch_records_and_refuses_a_missing_broken_or_empty_one()
+-> Result<()> {
+    use qip_contracts::world_model::{BranchParent, CausalEdge, WorldBranch, WorldBranchFields};
+    let branch = |id: &str| -> Result<WorldBranch> {
+        WorldBranch::new(WorldBranchFields {
+            schema_version: 1,
+            branch_id: id.to_string(),
+            parent: BranchParent::Root,
+            assumptions: vec!["core CPI above 3%".to_string()],
+            probability_bp: 3_000,
+            causal_deltas: vec![CausalEdge {
+                cause: "cpi".to_string(),
+                effect: "fed_funds_move".to_string(),
+                strength_bp: 4_000,
+            }],
+            unresolved_evidence: Vec::new(),
+        })
+    };
+    let outputs = MemoryBlobStore::new();
+    let first = vec![branch("br-first")?];
+    let second = vec![branch("br-second-a")?, branch("br-third")?];
+    // Written out of manifest order: the consumer reads every record under
+    // the prefix and refuses to lose one.
+    outputs.put(
+        &world_branch_key("tick-desk-2")?,
+        serde_json::to_vec(&second)?,
+    )?;
+    outputs.put(
+        &world_branch_key("tick-desk-1")?,
+        serde_json::to_vec(&first)?,
+    )?;
+    let records = replay_world_branches(&outputs)?;
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0].manifest, "tick-desk-1");
+    assert_eq!(records[0].branches, first);
+    assert_eq!(records[1].manifest, "tick-desk-2");
+    assert_eq!(records[1].branches, second);
+    assert_eq!(read_world_branches(&outputs, "tick-desk-1")?, first);
+
+    // A manifest the desk never wrote is refused, not read as no branches.
+    let missing = read_world_branches(&outputs, "tick-desk-absent")
+        .expect_err("a missing record must be refused");
+    assert!(
+        missing.message().contains("no world-branch record"),
+        "{}",
+        missing.message()
+    );
+
+    // A blank or path-like manifest cannot name a record, and a key under the
+    // prefix that is not <manifest>.json is refused rather than skipped.
+    for manifest in ["", "   ", "../escape", "a/b"] {
+        let err =
+            world_branch_key(manifest).expect_err("a blank or path-like manifest must be refused");
+        assert!(
+            err.message().contains("cannot name a record"),
+            "{}",
+            err.message()
+        );
+    }
+    let malformed = MemoryBlobStore::new();
+    malformed.put(
+        &format!("{OUTPUT_NAMESPACE}/world-branches/not-json"),
+        b"[]".to_vec(),
+    )?;
+    let bad_key =
+        replay_world_branches(&malformed).expect_err("a malformed record key must be refused");
+    assert!(
+        bad_key.message().contains("is not named <manifest>.json"),
+        "{}",
+        bad_key.message()
+    );
+
+    // An empty list and a record whose branch is missing a required field are
+    // refused: the consumer validates through the WorldBranch contract.
+    let broken = MemoryBlobStore::new();
+    broken.put(&world_branch_key("empty")?, b"[]".to_vec())?;
+    let empty = read_world_branches(&broken, "empty")
+        .expect_err("an empty world-branch record must be refused");
+    assert!(
+        empty.message().contains("holds no branch"),
+        "{}",
+        empty.message()
+    );
+
+    let partial = MemoryBlobStore::new();
+    partial.put(
+        &world_branch_key("partial")?,
+        serde_json::to_vec(&vec![serde_json::json!({
+            "schema_version": 1,
+            "branch_id": "br-partial",
+            "parent": "root",
+            "assumptions": ["a"],
+            "probability_bp": 3_000,
+            "causal_deltas": [{"cause":"cpi","effect":"fed","strength_bp":1}]
+        })])?,
+    )?;
+    let broken_record = replay_world_branches(&partial)
+        .expect_err("a record missing unresolved_evidence must be refused");
+    assert!(
+        broken_record.message().contains("WorldBranch"),
+        "{}",
+        broken_record.message()
     );
     Ok(())
 }
@@ -479,6 +600,7 @@ fn the_run_loop_runs_the_tick_desk_on_its_cadence() -> Result<()> {
             agency: None,
             warehouse: None,
             backlog: None,
+            scout_records: None,
         },
         |outcome| {
             assert!(
@@ -582,6 +704,7 @@ fn a_recorded_reactions_belief_reaches_the_platform_and_the_engine_through_the_r
             agency: None,
             warehouse: None,
             backlog: None,
+            scout_records: None,
         },
         |outcome| {
             assert!(
@@ -1068,6 +1191,13 @@ fn the_run_loop_hands_the_platforms_own_orders_to_the_tick_desk() -> Result<()> 
     platform.submit_order(order, start)?;
     let held = platform.orders().orders().count();
     assert!(held >= 1, "premise: the platform holds an order of its own");
+    let positions = platform.positions_at_cost();
+    assert!(
+        positions
+            .get("obj-ACME")
+            .is_some_and(|(quantity, _)| quantity.is_positive()),
+        "premise: the order filled into an open paper position"
+    );
 
     let node_config = DeepBrainConfig {
         cycle_interval: Duration::from_millis(1),
@@ -1084,10 +1214,11 @@ fn the_run_loop_hands_the_platforms_own_orders_to_the_tick_desk() -> Result<()> 
     let lake = Arc::new(MemoryBlobStore::new());
     let ticks = seal_session(&lake, "vendor-depth")?;
     assert!(ticks > 0, "premise: the lake holds history");
+    let outputs = Arc::new(MemoryBlobStore::new());
     let mut desk = TickDesk::new(
         config(),
         lake as Arc<dyn BlobStore>,
-        Arc::new(MemoryBlobStore::new()),
+        Arc::clone(&outputs) as Arc<dyn BlobStore>,
     );
     let mut rounds = Vec::new();
     node::run_with(
@@ -1109,6 +1240,7 @@ fn the_run_loop_hands_the_platforms_own_orders_to_the_tick_desk() -> Result<()> 
             agency: None,
             warehouse: None,
             backlog: None,
+            scout_records: None,
         },
         |outcome| {
             assert!(
@@ -1127,6 +1259,21 @@ fn the_run_loop_hands_the_platforms_own_orders_to_the_tick_desk() -> Result<()> 
             .iter()
             .all(|(rows, unreplayable)| rows + unreplayable >= held),
         "the run loop handed the desk none of the platform's {held} order(s): {rounds:?}"
+    );
+    let written = outputs.list(&format!("{OUTPUT_NAMESPACE}/portfolio-outcomes/"))?;
+    let path = written
+        .first()
+        .expect("the run loop journaled a portfolio outcome record");
+    let record: qip_deepbrain::tick_book::PortfolioOutcomeRecord =
+        serde_json::from_slice(&outputs.get(path)?.expect("listed"))?;
+    let split = record
+        .counterparties
+        .get("obj-ACME")
+        .and_then(|split| split.as_ref())
+        .expect("the run loop did not pass the venue split the fill built");
+    assert!(
+        !split.is_empty(),
+        "the run loop passed an empty venue split: {split:?}"
     );
     Ok(())
 }
@@ -1369,7 +1516,8 @@ fn the_desk_fills_depth_and_imbalance_from_the_replayed_book_into_the_fused_reac
 /// `book_weights`, drop the sign (use `abs`) or the division by equity.
 #[test]
 fn a_book_offered_to_the_desk_is_priced_against_every_live_branch_and_journaled() -> Result<()> {
-    use qip_deepbrain::tick_book::{PortfolioOutcomeRecord, book_weights};
+    use qip_deepbrain::tick_book::PortfolioOutcomeRecord;
+    use qip_twin::futures::book_weights;
     // The weight arithmetic first: a short is negative and the figure is a
     // fraction of equity, so ten units at 100 against 5,000 is 0.2 either way.
     let weights = book_weights(
@@ -1399,6 +1547,10 @@ fn a_book_offered_to_the_desk_is_priced_against_every_live_branch_and_journaled(
         Arc::clone(&outputs) as Arc<dyn BlobStore>,
     );
     desk.set_portfolio_weights(BTreeMap::from([("obj-ACME".to_string(), 0.5)]));
+    desk.set_counterparty_splits(BTreeMap::from([(
+        "obj-ACME".to_string(),
+        Some(BTreeMap::from([("XLON".to_string(), 1.0)])),
+    )]));
     let round = desk.round(&graph()?, at(400_000), Vec::new())?;
     assert!(
         round.branches_live > 1,
@@ -1423,6 +1575,11 @@ fn a_book_offered_to_the_desk_is_priced_against_every_live_branch_and_journaled(
         serde_json::from_slice(&outputs.get(&written[0])?.expect("listed"))?;
     assert_eq!(record.outcomes, round.portfolio_outcomes);
     assert!((record.positions["obj-ACME"] - 0.5).abs() < 1e-12);
+    assert_eq!(
+        record.counterparties.get("obj-ACME"),
+        Some(&Some(BTreeMap::from([("XLON".to_string(), 1.0)]))),
+        "the venue split from the journaled fills is not in the record"
+    );
 
     // A book that names nothing the twin models is refused with a reason and
     // writes nothing: zero everywhere would read as a hedged book.
@@ -1442,6 +1599,141 @@ fn a_book_offered_to_the_desk_is_priced_against_every_live_branch_and_journaled(
         outputs
             .list(&format!("{OUTPUT_NAMESPACE}/portfolio-outcomes/"))?
             .is_empty()
+    );
+    Ok(())
+}
+
+/// R12-TICK-10121 (owner decision 13 of 2026-11-29): the venue split behind
+/// each open position comes from the journaled fills that built it, pro rata
+/// by quantity filled per venue; a position with no journaled fill is
+/// unattributed. The premise is an open paper position built by a venue fill;
+/// the assertion is a non-empty venue split.
+///
+/// Mutation: drop the `fill.side == side` filter, divide by the position count
+/// instead of the venue's filled quantity, or return `Some` for an empty
+/// venue map: the attribution or unattributed assertion fails.
+#[test]
+fn an_open_paper_position_with_a_venue_fill_carries_a_non_empty_venue_split() -> Result<()> {
+    let start = at(400_000);
+    let clock: Arc<dyn Clock> = Arc::new(ManualClock::new(start));
+    let platform_config = PlatformConfig::default();
+    let context = Context::new(clock.clone(), platform_config.seed);
+    let mut universe = Universe::new();
+    universe.insert(
+        FinancialObject::builder(
+            ObjectId::from_string("obj-ACME"),
+            "obj-ACME",
+            InstrumentType::CommonStock,
+            LiquidityProfile::listed(Decimal::from_int(5_000_000), 3.0),
+        )
+        .venue("XLON")
+        .sector(Sector::InformationTechnology)
+        .price(d(100.0))
+        .provenance(Quality::synthetic("tick-desk-test", start))
+        .build(start)?,
+    )?;
+    let mut platform = Platform::new(
+        platform_config,
+        context,
+        Telemetry::silent(),
+        universe,
+        LimitSet::conservative_default(),
+    )?;
+    for _ in 0..3 {
+        platform.run_cycle(start);
+    }
+    platform.observe_listed_closes(start);
+    let order = platform.order_for(
+        ObjectId::from_string("obj-ACME"),
+        qip_execution_engine::order::Side::Buy,
+        d(5.0),
+        d(100.0),
+        "proposal-split",
+        vec!["hypothesis-split".to_string()],
+        start,
+    )?;
+    platform.submit_order(order, start)?;
+    let positions = platform.positions_at_cost();
+    let position = positions.get("obj-ACME").expect("the open position");
+    assert!(position.0.is_positive(), "premise: an open paper position");
+    let fills = platform.booked_desk_fills()?;
+    let fill = fills
+        .iter()
+        .find(|fill| fill.object_id.as_str() == "obj-ACME")
+        .expect("premise: a journaled venue fill built the position");
+    let mut splits = qip_deepbrain::tick_book::counterparty_splits(&positions, &fills);
+    let split = splits
+        .remove("obj-ACME")
+        .expect("the open position is in the split map")
+        .expect("a position with a journaled fill is attributed");
+    assert!(
+        !split.is_empty(),
+        "a position with a venue fill has a non-empty venue split"
+    );
+    assert!(
+        (split[fill.venue.as_str()] - 1.0).abs() < 1e-12,
+        "the single venue's fill is the whole split: {split:?}"
+    );
+
+    let no_fill = BTreeMap::from([("obj-NOFILL".to_string(), (d(1.0), d(100.0)))]);
+    let unattributed = qip_deepbrain::tick_book::counterparty_splits(&no_fill, &fills);
+    assert_eq!(
+        unattributed.get("obj-NOFILL"),
+        Some(&None),
+        "a position with no journaled fill must be unattributed"
+    );
+
+    // The split is pro rata over the fills that built the position's side: a
+    // closing sell at a third venue does not attribute the long position.
+    let fill_at = |id: &str,
+                   venue: &str,
+                   side: qip_execution_engine::order::Side,
+                   quantity: Decimal|
+     -> qip_kernel::platform::FillBooked {
+        qip_kernel::platform::FillBooked {
+            order_id: format!("order-{id}"),
+            fill_id: format!("fill-{id}"),
+            object_id: "obj-ACME".to_string(),
+            venue: venue.to_string(),
+            side,
+            quantity,
+            price: d(100.0),
+            costs: Decimal::ZERO,
+            at: start,
+            simulated: true,
+        }
+    };
+    let journaled = vec![
+        fill_at(
+            "buy-1",
+            "XLON",
+            qip_execution_engine::order::Side::Buy,
+            d(5.0),
+        ),
+        fill_at(
+            "buy-2",
+            "XNYS",
+            qip_execution_engine::order::Side::Buy,
+            d(5.0),
+        ),
+        fill_at(
+            "sell-1",
+            "XPAR",
+            qip_execution_engine::order::Side::Sell,
+            d(99.0),
+        ),
+    ];
+    let long = BTreeMap::from([("obj-ACME".to_string(), (d(10.0), d(100.0)))]);
+    let splits = qip_deepbrain::tick_book::counterparty_splits(&long, &journaled);
+    let split = splits
+        .get("obj-ACME")
+        .and_then(|split| split.as_ref())
+        .expect("the long position is attributed");
+    assert_eq!(split.get("XLON"), Some(&0.5), "{split:?}");
+    assert_eq!(split.get("XNYS"), Some(&0.5), "{split:?}");
+    assert!(
+        !split.contains_key("XPAR"),
+        "a closing sell does not attribute the open long position: {split:?}"
     );
     Ok(())
 }
@@ -1615,5 +1907,131 @@ fn a_tick_rounds_own_mismatch_is_charged_and_journaled_through_the_run_loops_dis
     // And the round's routing is taken, not kept.
     let again = dispatch_mismatches(&mut desk, &mut platform, Some(&mut research), at(400_000))?;
     assert_eq!(again.admission.admitted, 0, "a round was dispatched twice");
+    Ok(())
+}
+
+/// R12-CONTRACT-7072 (ADR 0428 decisions 4-5, owner decision 33.75): a
+/// feature digest delivered to the tick desk gates fusion. Premise: without a
+/// digest the round measures the strike's reaction; a clean digest keeps that
+/// reaction unchanged, while a flagged pack, an unattested pack over applied
+/// events, and a later silent pass each remove the instrument's fusion input
+/// and never raise a weight.
+///
+/// Mutations: make `TickDesk::receive_feature_digest` leave the gate
+/// unset/empty; skip the `fuse_with_market_state` gate in `round_with_fills`;
+/// treat a flagged or unattested digest as clean; or let a flagged pass keep
+/// its reaction.
+#[test]
+fn a_feature_digest_removes_a_flagged_or_unattested_instruments_fusion_input_and_never_raises_it()
+-> Result<()> {
+    use qip_contracts::replay::{FeatureDigest, InstrumentDigest};
+    let digest = |cell: &str, pass: u64, applied: u64, pack: Option<&str>| -> FeatureDigest {
+        let market_state = pack.map(|integrity| {
+            serde_json::from_value(serde_json::json!({
+                "kind": "book",
+                "from": at(100_000),
+                "to": at(300_000),
+                "horizon": Duration::from_secs(200),
+                "feature_lineage": ["reflex.market_event.applied@d"],
+                "integrity": serde_json::from_str::<serde_json::Value>(integrity)
+                    .expect("an integrity fixture parses"),
+            }))
+            .expect("a pack fixture decodes")
+        });
+        FeatureDigest {
+            cell: cell.to_string(),
+            session: "session".to_string(),
+            pass,
+            now_ns: at(400_000).as_nanos(),
+            instruments: vec![InstrumentDigest {
+                subject: "obj-ACME".to_string(),
+                features: Vec::new(),
+            }],
+            ticks: 0,
+            applied,
+            applied_from_ns: if applied > 0 {
+                at(100_000).as_nanos()
+            } else {
+                0
+            },
+            applied_to_ns: if applied > 0 {
+                at(300_000).as_nanos()
+            } else {
+                0
+            },
+            applied_digest: "d".to_string(),
+            market_state,
+        }
+    };
+    let gap = r#"[{"sequence_gap":{"stream":"XLON/itch-a/0","missing":2}}]"#;
+    let new_desk = || -> Result<TickDesk> {
+        let lake = Arc::new(MemoryBlobStore::new());
+        seal_session(&lake, "vendor-depth")?;
+        Ok(TickDesk::new(
+            config(),
+            lake as Arc<dyn BlobStore>,
+            Arc::new(MemoryBlobStore::new()) as Arc<dyn BlobStore>,
+        ))
+    };
+
+    // Premise: the same round without any digest measures the reaction.
+    let control = new_desk()?.round(&graph()?, at(400_000), Vec::new())?;
+    assert!(
+        !control.reactions.is_empty(),
+        "premise: the control round measures ACME's reaction"
+    );
+    assert_eq!(control.market_state_removed, 0);
+
+    // A clean digest leaves the reaction in place and removes nothing.
+    let mut clean = new_desk()?;
+    assert!(clean.market_state_gate().is_none(), "premise: no gate yet");
+    clean.receive_feature_digest(&digest("cell-a", 1, 4, Some("[]")));
+    let clean_round = clean.round(&graph()?, at(400_000), Vec::new())?;
+    assert_eq!(clean_round.market_state_removed, 0);
+    assert!(
+        !clean_round.reactions.is_empty(),
+        "a clean digest removed the instrument"
+    );
+    assert_eq!(clean_round.reactions, control.reactions);
+
+    // A flagged pack removes the input: the event still fuses, but no
+    // reaction, prior or posterior for the flagged instrument survives.
+    let mut flagged = new_desk()?;
+    flagged.receive_feature_digest(&digest("cell-b", 1, 4, Some(gap)));
+    let flagged_round = flagged.round(&graph()?, at(400_000), Vec::new())?;
+    assert_eq!(flagged_round.fused_events, 1, "the event still fused");
+    assert_eq!(flagged_round.market_state_removed, 1);
+    assert!(
+        flagged_round.reactions.is_empty(),
+        "a flagged instrument kept its fusion input"
+    );
+    assert!(flagged.posteriors().is_empty());
+    assert!(flagged.outside_priors().is_empty());
+    let gate = flagged.market_state_gate().unwrap();
+    assert!(
+        gate.input_weight("obj-ACME") <= 1.0,
+        "the gate raised a weight"
+    );
+
+    // An unattested digest (applied events, no pack) is treated as flagged.
+    let mut unattested = new_desk()?;
+    unattested.receive_feature_digest(&digest("cell-c", 1, 4, None));
+    let unattested_round = unattested.round(&graph()?, at(400_000), Vec::new())?;
+    assert_eq!(unattested_round.market_state_removed, 1);
+    assert!(
+        unattested_round.reactions.is_empty(),
+        "an unattested instrument kept its fusion input"
+    );
+
+    // A newer silent pass removes the stale clean input too.
+    let mut silent = new_desk()?;
+    silent.receive_feature_digest(&digest("cell-d", 1, 4, Some("[]")));
+    silent.receive_feature_digest(&digest("cell-d", 2, 0, None));
+    let silent_round = silent.round(&graph()?, at(400_000), Vec::new())?;
+    assert_eq!(silent_round.market_state_removed, 1);
+    assert!(
+        silent_round.reactions.is_empty(),
+        "a stale clean pack survived a silent pass"
+    );
     Ok(())
 }

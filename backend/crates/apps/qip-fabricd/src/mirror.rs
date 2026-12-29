@@ -12,10 +12,13 @@
 //! * **Nothing starts this role.** `main` does not construct a [`Mirror`],
 //!   and no environment variable selects one; it is a library role the
 //!   tests drive. Wiring it in waits on the record that adds a region.
-//! * **No stream policy names it.** `StreamPolicy` still refuses every
-//!   mirroring arm but `None` ("fabric-mirror is not built", C8), and
-//!   nothing here relaxes that: which streams are mirrored is the
-//!   [`MirrorConfig`] the caller builds, not a policy a catalogue declares.
+//! * **The stream set comes from the catalogue policy.** `StreamPolicy`
+//!   admits ADR 0119 §1's [`qip_events::event_fabric::policy::Mirroring::Async`] arm only on P0 control and P1
+//!   outcome streams, refusing P2-P4 and the legacy `Selective`/`Full`
+//!   spellings; [`MirrorConfig::from_catalogue`] derives the mirrored stream
+//!   set from declarations carrying that arm. No committed catalogue stream
+//!   declares it until a mirror runs, which waits with wiring into `main` on
+//!   the second-region record superseding ADR 0035.
 //! * **The checkpoint is durable only when asked.** [`Mirror::new`] holds it
 //!   in memory, as before. [`Mirror::with_durable_checkpoints`] writes each
 //!   acknowledgement to a file under a directory (the local double of the
@@ -55,8 +58,8 @@ use std::sync::Arc;
 
 use qip_core::Clock;
 use qip_core::error::{Error, Result};
+use qip_events::event_fabric::catalogue::Catalogue;
 use qip_events::event_fabric::codec::{Batch, ContentHash, DecodeOutcome, PrefixDecodeOutcome};
-use qip_events::event_fabric::policy::QosClass;
 use qip_observability::metrics::{Labels, labels};
 use qip_streaming::event_fabric::broker::Broker;
 use qip_streaming::event_fabric::managed::{CommittedBatch, PartitionRef};
@@ -167,9 +170,9 @@ fn hex_of(hash: &ContentHash) -> Option<String> {
 }
 
 /// The regions a mirror may name and the streams it may copy: the bound on
-/// both lag series' labels. The composition root that one day starts a
-/// mirror builds this from the committed region list and the committed
-/// catalogue's stream names, never from a value a peer sent.
+/// both lag series' labels. The composition root that starts a mirror builds
+/// this from the committed region list and the committed catalogue's
+/// policies via [`Self::from_catalogue`], never from a value a peer sent.
 #[derive(Clone, Debug)]
 pub struct MirrorConfig {
     regions: BTreeSet<String>,
@@ -177,8 +180,13 @@ pub struct MirrorConfig {
 }
 
 impl MirrorConfig {
+    /// Low-level constructor for a region list and an explicit stream set.
+    ///
     /// Refuses an empty list of either, and any region that would not
-    /// qualify a stream name unambiguously (see [`region_qualified`]).
+    /// qualify a stream name unambiguously (see [`region_qualified`]). The
+    /// production selection path is [`Self::from_catalogue`], which derives
+    /// the stream set from `StreamPolicy`'s `Mirroring::Async` declarations
+    /// instead of trusting a caller's list (ADR 0119 §1, R12-FABRIC-7142).
     pub fn new(
         regions: impl IntoIterator<Item = String>,
         streams: impl IntoIterator<Item = String>,
@@ -198,32 +206,45 @@ impl MirrorConfig {
         }
         Ok(Self { regions, streams })
     }
-}
 
-impl MirrorConfig {
-    /// The mirror catalogue ADR 0119 §1 fixes: outcome and control streams
-    /// only (P0, P1). Latency-sensitive arbitrage state stays on the direct
-    /// mesh links (R12-FABRIC-7142) and a P2-P4 stream is not mirrored until
-    /// a consumer in another region needs one, so naming one here is refused
-    /// rather than filtered out — a silent drop would read as a stream that
-    /// is mirrored and is not.
-    pub fn outcome_and_control(
+    /// Derive the mirrored stream set from the committed catalogue's policy
+    /// (ADR 0119 §1, R12-FABRIC-7142): only streams whose
+    /// [`StreamPolicy`](qip_events::event_fabric::policy::StreamPolicy)
+    /// declares [`qip_events::event_fabric::policy::Mirroring::Async`] are selected.
+    ///
+    /// `StreamPolicy::new` has already refused that arm on P2-P4 and refused
+    /// the legacy `Selective`/`Full` spellings, so the selected set is P0
+    /// control and P1 outcome streams only. A catalogue with no mirrored
+    /// stream is refused rather than producing an empty mirror that would
+    /// publish no lag and read as never behind. Latency-sensitive arbitrage
+    /// state stays on direct `qip-mesh` links and never appears here.
+    pub fn from_catalogue(
         regions: impl IntoIterator<Item = String>,
-        streams: impl IntoIterator<Item = (String, QosClass)>,
+        catalogue: &Catalogue,
     ) -> Result<Self> {
-        let mut names = Vec::new();
-        for (name, class) in streams {
-            if !matches!(class, QosClass::P0Control | QosClass::P1Outcomes) {
-                return Err(Error::denied(format!(
-                    "stream `{name}` is {}; only P0 control and P1 outcome streams are in the \
-                     mirror catalogue (ADR 0119 §1), and arbitrage state stays on the mesh \
-                     links",
-                    class.as_str()
-                )));
-            }
-            names.push(name);
+        let streams: Vec<String> = catalogue
+            .streams()
+            .iter()
+            .filter(|(_, declaration)| declaration.policy.mirroring().is_async())
+            .map(|(name, _)| name.clone())
+            .collect();
+        if streams.is_empty() {
+            return Err(Error::invalid(
+                "the catalogue declares no stream with Mirroring::Async, so there is no \
+                 committed stream set for a mirror to copy (ADR 0119 §1)",
+            ));
         }
-        Self::new(regions, names)
+        Self::new(regions, streams)
+    }
+
+    /// The committed streams this configuration admits for mirroring.
+    pub fn streams(&self) -> &BTreeSet<String> {
+        &self.streams
+    }
+
+    /// The regions this configuration admits as source-region labels.
+    pub fn regions(&self) -> &BTreeSet<String> {
+        &self.regions
     }
 }
 

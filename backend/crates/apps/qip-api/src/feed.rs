@@ -71,6 +71,23 @@ use qip_market_ingestion::tape::{Tape, TapeFeed};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+/// The usage a fetch manifest grants, taken from the gate's decision.
+///
+/// Not a constant: a manifest naming a usage the licence did not grant would
+/// be a right nobody granted (R12-DATA-8013). The decision records the usages
+/// the licence permits at the admitted instant, and the first is what the
+/// manifest states. A decision with no usage cannot state one and is refused.
+fn manifest_usage(decision: &LicensingDecision) -> Result<qip_contracts::governance::Usage> {
+    decision.usages.first().copied().ok_or_else(|| {
+        Error::denied(format!(
+            "the licensing decision for `{}` permits no usage, so a fetch manifest cannot \
+             grant one; a manifest for a usage nobody granted is a right the platform does \
+             not hold",
+            decision.source_id
+        ))
+    })
+}
+
 /// The committed tape this process replays, when it replays one.
 pub const TAPE_PATH_VARIABLE: &str = "QIP_API_TAPE_PATH";
 /// The catalogued connector source to open, by its manifest's `source_id`.
@@ -419,7 +436,13 @@ impl ApiFeed {
             class,
             at,
         )?;
-        let mut feed = ConnectorFeed::open(&settings.source_id, &settings.base_url, seed, at)?;
+        // The manifest terms are taken from the gate's own decision and are
+        // checked before the socket opens (R12-DATA-8013): a fetch from this
+        // arm leaves a version-2 manifest whose Usage the licence grants, and
+        // a decision that grants none is refused rather than guessed.
+        let usage = manifest_usage(&decision)?;
+        let mut feed = ConnectorFeed::open(&settings.source_id, &settings.base_url, seed, at)?
+            .with_document_manifests(&settings.source_id, usage);
         // The reference ledger's view of the source, from the decision the
         // gate just minted and the manifest the feed was opened from. Refused
         // here — before the arm exists — for a manifest that declares no
@@ -763,6 +786,16 @@ impl ApiFeed {
     ) -> Vec<qip_market_ingestion::connector::evidence::CheckedEvidence> {
         match self {
             Self::Connector { feed, .. } => feed.drain_evidence(),
+            Self::Tape(_) => Vec::new(),
+        }
+    }
+
+    /// The version-2 manifests the connector arm formed for fetches it
+    /// accepted since the last call (R12-DATA-8013). Empty for a tape: a
+    /// recorded period is not a vendor fetch under a catalogue licence.
+    pub fn drain_document_manifests(&mut self) -> Vec<qip_financial::manifest::SourceManifest> {
+        match self {
+            Self::Connector { feed, .. } => feed.drain_document_manifests(),
             Self::Tape(_) => Vec::new(),
         }
     }

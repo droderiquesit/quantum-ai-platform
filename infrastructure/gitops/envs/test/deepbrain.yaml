@@ -77,6 +77,12 @@ spec:
         value: 'on'
       - name: QIP_QUANTUM_PROVIDER
         value: simulated
+      - name: QIP_SCOUT_BUCKET
+        value: qip-scout-test-records-europe-west2
+      - name: QIP_GCP_ENDPOINT
+        value: http://127.0.0.1:9101
+      - name: QIP_GCP_METADATA_SERVER
+        value: '1'
       - name: QIP_STORAGE_TARGET
         value: memory
       - name: QIP_UNIVERSE_PATH

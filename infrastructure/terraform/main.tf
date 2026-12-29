@@ -446,6 +446,9 @@ module "secrets" {
     # at release from the applied pool; only while api_reads_ledger.
     var.api_reads_ledger ? ["qip-ledger-trust-roots"] : [],
     values(local.fabric_token_secret_names),
+    # The ledger's export signing key (R12-LEDGER-8141, decision 33.362),
+    # while a ledger is declared; its first version is written at release.
+    var.ledgerd == null ? [] : ["qip-ledger-export-key"],
     # The ledger's own broker token (R12-LEDGER-5013), while a ledger is declared.
     local.ledger_fabric_token_secret_name == null ? [] : [local.ledger_fabric_token_secret_name],
     values(local.mesh_token_secret_names),
@@ -927,6 +930,15 @@ module "execution_node" {
   # `try` because the attribute arrives with a protected patch to variables.tf;
   # until then it is absent and no file is written.
   strategy_plan_content = try(each.value.strategy_plan_source, "") == "" ? "" : file("${path.module}/../../${each.value.strategy_plan_source}")
+  # R12-MESH-1166: the committed venue tape and listing register, from the
+  # files the node's `venue_tape_source` and `listing_register_source` name
+  # (a path in this repository), written to the paths its environment names
+  # at boot. `try` because the attributes arrive with a protected patch to
+  # variables.tf; until then they are absent and no file is written.
+  venue_tape_path          = try(each.value.venue_tape_path, "")
+  venue_tape_content       = try(each.value.venue_tape_source, "") == "" ? "" : file("${path.module}/../../${each.value.venue_tape_source}")
+  listing_register_path    = try(each.value.listing_register_path, "")
+  listing_register_content = try(each.value.listing_register_source, "") == "" ? "" : file("${path.module}/../../${each.value.listing_register_source}")
 
   # §31.1, per node for the same reason: which of a cell's venues are abroad is
   # a property of where that cell sits, not of the environment. Empty is every

@@ -24,6 +24,7 @@ use qip_contracts::signal::StrategyId;
 use qip_contracts::venue::{Origin, VenueClass, VenueId, VenueStatus};
 use qip_core::error::Result;
 use qip_core::{Decimal, Duration, ObjectId, SystemClock, Timestamp, dec};
+use qip_edge::cell::GATE_MEASURED_BORROW;
 use qip_edge::cell::{CellConfig, Placer, WorkReport};
 use qip_edge::envelope::{VerifiedEnvelope, sign_payload};
 use qip_edge::policy::VerifiedPolicy;
@@ -1026,5 +1027,130 @@ fn a_discovered_cycle_outside_the_whitelist_is_reported_and_never_sent() -> Resu
     );
     assert!(report.orders.is_empty());
     assert!(gateway.placed.is_empty());
+    Ok(())
+}
+
+/// R12-MESH-5055 (decision 33.179): the cell's desk refresh charges the higher
+/// of the stated borrow and the measured funding rates across both conversion
+/// legs, keeps the stated floor when a measurement is lower, restores the
+/// floor when a measurement falls, and refuses to scan when a measured rate is
+/// 1 or more. Premise: the desk's three edges start at the stated 0.10 and
+/// ETH and BTC each appear on the edges asserted below.
+///
+/// Mutations: remove the `refresh_measured_borrow` call from `scan_cycles`
+/// (all rates stay 0.10); pick only the first leg (edge 1 stays 0.25 instead of
+/// 0.40 when BTC is 0.40); lower the rate unconditionally (lower falls below
+/// 0.10); remove the `rate >= ONE` refusal (the invalid-rate work reports no
+/// `GATE_MEASURED_BORROW`).
+#[test]
+fn a_measured_funding_rate_raises_the_desks_borrow_across_both_legs_and_keeps_the_stated_floor()
+-> Result<()> {
+    use qip_contracts::policy::WhitelistedCosts;
+    use qip_edge::funding::FundingRate;
+
+    let costs = WhitelistedCosts {
+        tax_duty_fraction: Decimal::ZERO,
+        logistics_fraction: Decimal::ZERO,
+        settlement_risk_fraction: Decimal::ZERO,
+        fill_probability: Decimal::ONE,
+        borrow_rate_annual: dec!("0.10"),
+    };
+    let mut whitelist = triangle(VENUE);
+    for conversion in &mut whitelist.conversions {
+        conversion.costs = Some(costs.clone());
+    }
+    let mut node = assembled();
+    let mut installer = installer();
+    node.cell
+        .apply_policy(policy(1, t(10), true, Some(whitelist))?, t(10))?;
+    installer.offer(signed_envelope(DESK)?)?;
+    assert_eq!(
+        installer.install(&mut node.cell, t(12)),
+        Installation::Installed(3),
+        "premise: the desk installs"
+    );
+    for state in dislocated_books()? {
+        node.cell.track(state);
+    }
+    let borrows = |node: &NodeAssembly| -> Vec<Decimal> {
+        node.cell
+            .arbitrage()
+            .expect("the desk is installed")
+            .graph()
+            .edges()
+            .iter()
+            .map(|edge| edge.costs.borrow_rate_annual)
+            .collect()
+    };
+    assert_eq!(
+        borrows(&node),
+        vec![dec!("0.10"), dec!("0.10"), dec!("0.10")],
+        "premise: the stated borrow is on every edge"
+    );
+
+    // A lower measurement leaves the stated 0.10 floor on every edge.
+    node.cell
+        .set_funding_rate("ETH".to_string(), FundingRate::new(dec!("0.04")));
+    node.cell
+        .set_funding_rate("BTC".to_string(), FundingRate::new(dec!("0.02")));
+    let report = node.cell.work(t(20), &mut RecordingGateway::default())?;
+    assert!(
+        refusals_under(&report, GATE_MEASURED_BORROW).is_empty(),
+        "a valid lower measurement refused the desk: {:?}",
+        report.refusals
+    );
+    assert_eq!(
+        borrows(&node),
+        vec![dec!("0.10"), dec!("0.10"), dec!("0.10")],
+        "a lower measured rate relaxed the stated floor"
+    );
+
+    // ETH is the `to` leg of edge 0 and the `from` leg of edge 1: both rise.
+    // Edge 1 touches both ETH (0.25) and BTC (0.40), and charges the higher.
+    node.cell
+        .set_funding_rate("ETH".to_string(), FundingRate::new(dec!("0.25")));
+    node.cell
+        .set_funding_rate("BTC".to_string(), FundingRate::new(dec!("0.40")));
+    node.cell.work(t(21), &mut RecordingGateway::default())?;
+    assert_eq!(
+        borrows(&node),
+        vec![dec!("0.25"), dec!("0.40"), dec!("0.40")],
+        "the measured rate was not charged across both legs of each conversion"
+    );
+
+    // A measurement that falls returns the edge to the stated floor, not the
+    // old measured high: the desk must not ratchet upward forever.
+    node.cell
+        .set_funding_rate("ETH".to_string(), FundingRate::new(dec!("0.01")));
+    node.cell
+        .set_funding_rate("BTC".to_string(), FundingRate::new(dec!("0.03")));
+    node.cell.work(t(22), &mut RecordingGateway::default())?;
+    assert_eq!(
+        borrows(&node),
+        vec![dec!("0.10"), dec!("0.10"), dec!("0.10")],
+        "a fallen measurement did not return to the stated floor"
+    );
+
+    // A rate of 1 or more is refused as a probable percentage, and the pass
+    // scans nothing rather than charging it.
+    node.cell
+        .set_funding_rate("ETH".to_string(), FundingRate::new(dec!("4")));
+    let report = node.cell.work(t(23), &mut RecordingGateway::default())?;
+    let refused = refusals_under(&report, GATE_MEASURED_BORROW);
+    assert_eq!(refused.len(), 1, "{:?}", report.refusals);
+    assert!(
+        refused[0].contains("ETH") && refused[0].contains("100%"),
+        "{}",
+        refused[0]
+    );
+    assert!(
+        report.paths.is_empty(),
+        "the desk scanned with an invalid borrow"
+    );
+    assert_eq!(
+        borrows(&node),
+        vec![dec!("0.10"), dec!("0.10"), dec!("0.10")],
+        "the invalid rate changed an edge"
+    );
     Ok(())
 }

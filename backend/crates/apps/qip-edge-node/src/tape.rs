@@ -62,6 +62,11 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::Arc;
 
+/// The variable naming the committed tape that seeds the node's simulated
+/// venue (R12-MESH-1166). Unset or blank is a node with no market source,
+/// which is how every node ran until the dev pair received one.
+pub const TAPE_VARIABLE: &str = "QIP_VENUE_TAPE_PATH";
+
 /// One line's own idea of what it is: resting interest, or flow that takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -393,4 +398,49 @@ impl TapeDriver {
             event.entitlement().clone(),
         )
     }
+}
+
+/// What seeding a venue from a tape did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VenueTapeSeed {
+    /// Lines applied to the venue, in tape order.
+    pub applied: usize,
+    /// The first and last receive instants the tape states among the applied
+    /// lines. `None` when the tape holds no line receivable by the bound.
+    pub first_receive: Option<Timestamp>,
+    pub last_receive: Option<Timestamp>,
+}
+
+/// The production market source (R12-MESH-1166, decision 33.101): open the
+/// committed tape at `path` and apply every line receivable by `until` to
+/// the simulated venue, in tape order. A tape that fails a refusal, or a
+/// venue whose creation register refuses a line, returns that refusal and
+/// the lines before the refusal stay applied; the caller stops the node
+/// rather than running with a book nobody reviewed.
+///
+/// No clock is read here beyond the bound the caller states: every touch and
+/// aggressor is stamped with its own line's `event_time`, so two runs of the
+/// same committed file seed the venue identically.
+pub fn seed_venue_from_path(
+    gateway: &mut SimulatedGateway,
+    path: impl AsRef<Path>,
+    feed_mode: Option<FeedChoice>,
+    until: Timestamp,
+) -> Result<VenueTapeSeed> {
+    let path = path.as_ref();
+    let mut driver = TapeDriver::open(path, feed_mode)
+        .map_err(|error| Error::invalid(format!("{}: {}", TAPE_VARIABLE, error.message())))?;
+    let applied = driver.seed(gateway, until).map_err(|error| {
+        Error::denied(format!(
+            "{}: the tape at {} seeds nothing: {}",
+            TAPE_VARIABLE,
+            path.display(),
+            error.message()
+        ))
+    })?;
+    Ok(VenueTapeSeed {
+        applied: applied.len(),
+        first_receive: applied.first().map(MarketEvent::receive_time),
+        last_receive: applied.last().map(MarketEvent::receive_time),
+    })
 }

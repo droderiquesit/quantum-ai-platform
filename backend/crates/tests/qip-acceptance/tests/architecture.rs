@@ -1471,6 +1471,18 @@ const NO_MONEY_AUTHORITY: &[&str] = &[
     "qip-training",
     "qip-twin",
     "qip-world-model",
+    // The v13.0 domain engines are pure paper-mode models: accounting books
+    // and gates, ingestion records, trust checks, benchmark and registry
+    // records, and release assurance. None is wired into a veto, an order or
+    // a real transfer path, and none depends on a capital, risk or execution
+    // crate.
+    "qip-daily-mandate",
+    "qip-frontier-ai",
+    "qip-ingest-fabric",
+    "qip-money-engine",
+    "qip-quantum-profit",
+    "qip-release-assurance",
+    "qip-web-trust",
 ];
 
 #[test]

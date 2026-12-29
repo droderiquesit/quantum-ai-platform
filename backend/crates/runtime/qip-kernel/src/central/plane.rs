@@ -62,6 +62,17 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
+/// What `CentralPlane::issue_narrowed` would issue for a grant, without
+/// issuing it (R12-CAPITAL-1098, decision 33.392). Carries the cell, the
+/// venue and the narrowed gross limit so the platform can run its funding
+/// pre-flight before the plane signs and stores an envelope.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GrantPreview {
+    pub cell: String,
+    pub venue: qip_contracts::venue::VenueId,
+    pub gross_limit: Decimal,
+}
+
 /// What the last allocation granted (R12-CAPITAL-3020).
 #[derive(Clone, Debug, PartialEq)]
 pub struct GrantsRecord {
@@ -426,6 +437,14 @@ pub struct CellReport {
     /// replays as having carried no refusal, which is what it did.
     #[serde(default)]
     pub refusals: Vec<DeltaRefusal>,
+    /// Concluded microstructure deltas the cell sends to the centre
+    /// (R12-MODEL-1198, ADR 0226): what the cell observed the venue do
+    /// against its model, for LEARN to fold into the tick/microstructure
+    /// model. Each must name the reporting cell; a delta for another cell is
+    /// refused with the whole report. Defaulted so a report written before
+    /// the field replays as carrying none, which is what it did.
+    #[serde(default)]
+    pub microstructure_deltas: Vec<qip_contracts::microstructure_delta::MicrostructureDelta>,
 }
 
 impl CellReport {
@@ -444,11 +463,20 @@ impl CellReport {
             advisory_positions: Vec::new(),
             positions_as_of: 0,
             refusals: Vec::new(),
+            microstructure_deltas: Vec::new(),
         }
     }
 
     pub fn with_refusals(mut self, refusals: Vec<DeltaRefusal>) -> Self {
         self.refusals = refusals;
+        self
+    }
+
+    pub fn with_microstructure_deltas(
+        mut self,
+        deltas: Vec<qip_contracts::microstructure_delta::MicrostructureDelta>,
+    ) -> Self {
+        self.microstructure_deltas = deltas;
         self
     }
 
@@ -1532,12 +1560,20 @@ impl CentralPlane {
     /// Merge a report's episodes into the cell's store: each one the store
     /// does not already hold is appended, and the oldest leave once the
     /// store is past [`MAX_EPISODES_PER_CELL`]. Equality is the episode's
-    /// own — cell, region, kind, both instants and the detail — which is
-    /// what makes a view repeated on every delta, and a redelivered report,
-    /// idempotent here.
-    fn store_episodes(&mut self, cell: &str, reported: &[RegionalEpisode]) {
+    /// own — cell, region, kind, both instants, the detail and its lineage —
+    /// which is what makes a view repeated on every delta, and a redelivered
+    /// report, idempotent here.
+    ///
+    /// Every episode is validated and checked against the reporting cell
+    /// before any is stored (R12-EXPAND-6038): a report carrying a blank
+    /// field or an episode recorded by another cell is refused whole, and
+    /// the existing store is untouched.
+    fn store_episodes(&mut self, cell: &str, reported: &[RegionalEpisode]) -> Result<()> {
+        for episode in reported {
+            episode.validate_for_cell(cell)?;
+        }
         if reported.is_empty() {
-            return;
+            return Ok(());
         }
         let held = self.episodes.entry(cell.to_string()).or_default();
         for episode in reported {
@@ -1549,6 +1585,7 @@ impl CentralPlane {
                 held.remove(0);
             }
         }
+        Ok(())
     }
 
     pub fn last_heard(&self) -> &BTreeMap<String, LastHeard> {
@@ -2843,17 +2880,24 @@ impl CentralPlane {
     /// are fractions of the gross. Refuses a narrowing outside `(0, 1]`: a
     /// factor above one would widen a grant past what the allocator sized, and
     /// one of zero is a grant of nothing, which is a refusal and should say so.
-    #[allow(clippy::too_many_arguments)]
-    pub fn issue_narrowed(
-        &mut self,
+    /// The terms a grant for `strategy` would be signed on at `drawdown`
+    /// under `narrowing`, before any envelope is built (R12-CAPITAL-1098,
+    /// decision 33.392).
+    ///
+    /// Runs the same refusals `issue_narrowed` runs before signing — a
+    /// narrowing outside `(0, 1]`, a rung that holds no capital, a missing
+    /// proposal, an allocator that sizes nothing, a dark region, a narrowed
+    /// gross that is not positive — so the funding pre-flight can refuse
+    /// with the same facts and issue no envelope. Kept in one function with
+    /// `issue_narrowed` so the two cannot disagree about what would be
+    /// issued.
+    fn narrowed_grant_terms(
+        &self,
         strategy: &StrategyId,
-        requested_by: &str,
-        approval: &Approval,
-        credentials: &[OperatorCredential],
         drawdown: f64,
         narrowing: Decimal,
         now: Timestamp,
-    ) -> Result<IssuedCapital> {
+    ) -> Result<(Allocation, EnvelopeTerms)> {
         if !narrowing.is_positive() || narrowing > Decimal::ONE {
             return Err(Error::invalid(format!(
                 "a grant narrowing of {narrowing} is outside (0, 1); the confidence governor may \
@@ -2915,6 +2959,42 @@ impl CentralPlane {
                     allocation.notional
                 ))
             })?;
+        Ok((allocation, terms))
+    }
+
+    /// What `issue_narrowed` would issue for `strategy` at `drawdown` under
+    /// `narrowing`, without building, signing or storing an envelope
+    /// (R12-CAPITAL-1098, decision 33.392). The caller runs the funding
+    /// pre-flight against this before the plane issues anything, so a grant
+    /// refused for want of funding leaves no envelope in force.
+    pub fn preview_grant(
+        &self,
+        strategy: &StrategyId,
+        drawdown: f64,
+        narrowing: Decimal,
+        now: Timestamp,
+    ) -> Result<GrantPreview> {
+        let (allocation, terms) = self.narrowed_grant_terms(strategy, drawdown, narrowing, now)?;
+        Ok(GrantPreview {
+            cell: allocation.cell.clone(),
+            venue: allocation.venue.clone(),
+            gross_limit: terms.gross_limit,
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn issue_narrowed(
+        &mut self,
+        strategy: &StrategyId,
+        requested_by: &str,
+        approval: &Approval,
+        credentials: &[OperatorCredential],
+        drawdown: f64,
+        narrowing: Decimal,
+        now: Timestamp,
+    ) -> Result<IssuedCapital> {
+        let (allocation, mut terms) =
+            self.narrowed_grant_terms(strategy, drawdown, narrowing, now)?;
         if let Some(authority) = &self.authority {
             terms = terms.with_authority(authority.clone());
         }
@@ -3060,6 +3140,29 @@ impl CentralPlane {
                 MAX_POSITIONS_PER_DELTA
             )));
         }
+        // Episodes are validated and checked against the reporting cell
+        // before anything below is written, so a malformed report is refused
+        // whole rather than leaving positions or utilisation changed.
+        self.store_episodes(&report.cell, &report.episodes)?;
+        // R12-MODEL-1198: every microstructure delta a report carries names
+        // the cell that sent it, and the list is bounded; a malformed report
+        // is refused whole before any delta reaches the platform.
+        if report.microstructure_deltas.len() > MAX_MICROSTRUCTURE_DELTAS_PER_REPORT {
+            return Err(Error::invalid(format!(
+                "the report from {} carries {} microstructure deltas and a report carries at most {}; a report past the bound did not come off the wire",
+                report.cell,
+                report.microstructure_deltas.len(),
+                MAX_MICROSTRUCTURE_DELTAS_PER_REPORT
+            )));
+        }
+        for delta in &report.microstructure_deltas {
+            if delta.cell != report.cell {
+                return Err(Error::invalid(format!(
+                    "the report from {} carries a microstructure delta naming cell {}; a delta must name the cell that sent it",
+                    report.cell, delta.cell
+                )));
+            }
+        }
 
         // The centre heard from this cell, now, in the region it says it is
         // in — written before anything below can halt or refuse the report,
@@ -3093,8 +3196,6 @@ impl CentralPlane {
             self.utilisation
                 .insert((report.cell.clone(), strategy.clone()), utilisation.clone());
         }
-
-        self.store_episodes(&report.cell, &report.episodes);
 
         // The interval's orders and crosses reach the strategy books whether
         // or not the report reconciles: they are what the cell did, and a
@@ -3797,6 +3898,46 @@ impl CentralPlane {
         );
     }
 
+    /// Halt one cell's scope on the platform's own kill switch from a
+    /// custody halt the ledger offered (R12-LEDGER-5022): the carrier that
+    /// needs no mesh. The same scoped halt `ingest` records for a
+    /// reconciliation break, under the gate the caller routed; nothing is
+    /// acknowledged to the ledger here, because only the cell's own delta
+    /// can say the halt reached it (decision 33.343).
+    pub fn halt_from_custody(
+        &mut self,
+        gate: &DeterministicGate,
+        cell: &str,
+        reason: &str,
+        kill_switch: &mut KillSwitch,
+        now: Timestamp,
+    ) -> Result<HaltScope> {
+        self.incidents_raised += 1;
+        let incident = Incident::new(
+            format!("inc-custody-{}-{}", cell, self.incidents_raised),
+            now,
+            Severity::Cell,
+            "central-plane",
+            format!(
+                "a custody reconciliation break reported by qip-ledgerd halts {cell}: {reason}"
+            ),
+            None,
+            Some(cell.to_string()),
+        )?;
+        let scope = self.compliance.incidents_mut().record(incident);
+        if let Some(metrics) = &self.metrics {
+            metrics.count(names::CENTRAL_CELL_HALTS, labels([("cause", "custody")]));
+        }
+        kill_switch.trip_scope_under(
+            gate,
+            cell.to_string(),
+            now,
+            "qip-ledgerd:custody",
+            reason.to_string(),
+        );
+        Ok(scope)
+    }
+
     /// Record the incident a reconciliation break is, and apply the policy.
     fn halt_cell(
         &mut self,
@@ -4061,6 +4202,11 @@ pub struct AdvisoryBook {
 /// wants more than this reads the journal, which has all of them.
 pub const MAX_EPISODES_PER_CELL: usize = 256;
 
+/// The most concluded microstructure deltas one cell report may carry.
+/// Bounded like the report's other bounded lists so a malformed report cannot
+/// grow the centre's admission work without limit.
+pub const MAX_MICROSTRUCTURE_DELTAS_PER_REPORT: usize = 64;
+
 /// The reports one cell has had settled, by instant and content digest,
 /// bounded, oldest evicted first.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -4290,7 +4436,8 @@ mod tests {
             EpisodeKind::LatencySpike,
             now(),
             "order london-1-7 completed 140 ms after release".to_string(),
-        );
+        )
+        .expect("a valid episode");
         let report = || {
             CellReport::new(CELL, now())
                 .with_region("europe-west2")
@@ -4323,6 +4470,7 @@ mod tests {
                     now().saturating_add(Duration::from_secs(n as i64 + 2)),
                     format!("fill {n} slipped"),
                 )
+                .expect("a valid episode")
             })
             .collect();
         plane
@@ -4351,6 +4499,78 @@ mod tests {
             "the oldest episode survived a flood past the bound"
         );
         assert!(plane.episodes("another-cell").is_empty());
+    }
+
+    /// R12-EXPAND-6038: `CentralPlane::ingest` validates every reported
+    /// episode, refuses one that names another cell, and refuses the whole
+    /// report before writing anything when an episode is malformed.
+    ///
+    /// Mutations: remove the `validate_for_cell` call from `store_episodes`
+    /// — the wrong-cell report ingests and the first `expect_err` fails;
+    /// remove `validate()` from `validate_for_cell` — the blank-detail report
+    /// ingests and the second `expect_err` fails; move the store call after
+    /// the positions write — the retained-book assertion fails.
+    #[test]
+    fn an_episode_naming_another_cell_or_missing_fields_is_refused_without_storing_any() {
+        use qip_contracts::regional_episode::{EpisodeKind, RegionalEpisode};
+        let (mut plane, _desk, _venues) = two_venue_plane();
+        let mut autonomy = AutonomyController::new();
+        let valid = || {
+            RegionalEpisode::new(
+                CELL.to_string(),
+                "europe-west2".to_string(),
+                EpisodeKind::Anomaly,
+                now(),
+                "the venue reported a fill on an unsent order".to_string(),
+            )
+            .expect("a valid episode")
+        };
+        let mut wrong = valid();
+        wrong.cell = "other-cell".to_string();
+        let report = CellReport::new(CELL, now())
+            .with_region("europe-west2")
+            .with_episodes(vec![wrong]);
+        let error = plane
+            .ingest(&halt_gate(), report, autonomy.kill_switch_mut(), now())
+            .expect_err("an episode recorded by another cell was accepted");
+        assert!(
+            error.message().contains("other-cell"),
+            "{}",
+            error.message()
+        );
+        assert!(plane.episodes(CELL).is_empty());
+        assert!(plane.episodes("other-cell").is_empty());
+
+        let mut blank = valid();
+        blank.detail = "   ".to_string();
+        let report = CellReport::new(CELL, now())
+            .with_region("europe-west2")
+            .with_episodes(vec![blank.clone()]);
+        let error = plane
+            .ingest(&halt_gate(), report, autonomy.kill_switch_mut(), now())
+            .expect_err("a blank-detail episode was accepted");
+        assert!(error.message().contains("no detail"), "{}", error.message());
+        assert!(plane.episodes(CELL).is_empty());
+
+        // The refusal happens before any state is written: a valid episode
+        // and a malformed one in one report stores neither, and the valid
+        // episode alone stores normally afterwards.
+        let report = CellReport::new(CELL, now())
+            .with_region("europe-west2")
+            .with_episodes(vec![valid(), blank]);
+        assert!(
+            plane
+                .ingest(&halt_gate(), report, autonomy.kill_switch_mut(), now())
+                .is_err()
+        );
+        assert!(plane.episodes(CELL).is_empty());
+        let report = CellReport::new(CELL, now())
+            .with_region("europe-west2")
+            .with_episodes(vec![valid()]);
+        plane
+            .ingest(&halt_gate(), report, autonomy.kill_switch_mut(), now())
+            .expect("a valid episode ingests");
+        assert_eq!(plane.episodes(CELL).len(), 1);
     }
 
     /// ADR 0208 (R12-MESH-7143): a cell's stated book is kept as of its

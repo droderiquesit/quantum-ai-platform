@@ -331,6 +331,16 @@ impl InternalFunding {
             .is_some_and(|o| o.outstanding().is_zero())
     }
 
+    /// Whether an obligation under `id` exists at all, repaid or not.
+    pub fn knows(&self, id: &str) -> bool {
+        self.obligations.contains_key(id)
+    }
+
+    /// What remains owed on `id`, or `None` where no such obligation exists.
+    pub fn outstanding(&self, id: &str) -> Option<Decimal> {
+        self.obligations.get(id).map(Obligation::outstanding)
+    }
+
     /// Outstanding receivable held by a book.
     pub fn receivable(&self, book: &str) -> Decimal {
         self.obligations

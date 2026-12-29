@@ -593,6 +593,13 @@ impl PartitionWorker {
             Ok(None) => {
                 self.failures = 0;
                 self.report(None);
+                // An empty poll is a reading of the lag too: nothing is past
+                // this worker's position at the high watermark, so the lag is
+                // zero, and the objective counts that as a reading within its
+                // ceiling. Without it a ledger with nothing to apply wrote no
+                // lag reading at all, and `ledger-slo.sh` could not tell an
+                // idle ledger from one nothing scrapes (R12-OBS-9162).
+                self.telemetry.lag(&self.label, 0);
                 // The age of a park grows while nothing is delivered, so an
                 // idle poll reads it too.
                 self.store.record_mismatch_age();

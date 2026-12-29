@@ -8,7 +8,8 @@
 //! own — and refuses, by name, everything FABRIC-057 and CONTRACT-037
 //! require a stream to declare: a missing field, a replication claim no
 //! mechanism honours (ADR 0111 §3), a `quorum` acknowledgement on a stream
-//! with one replica (FABRIC-8086), a mirroring policy besides none (C8), an
+//! with one replica (FABRIC-8086), mirroring other than ADR 0119's
+//! asynchronous arm on P0/P1 (and the legacy C8 spellings anywhere), an
 //! acknowledgement
 //! profile weaker than the stream's class, and a stream admitting a topic
 //! ADR 0089 marks lossy-tolerable outside the two classes allowed to lose
@@ -299,6 +300,12 @@ fn parse_retention(raw: &str) -> Result<RetentionClass> {
 fn parse_mirroring(raw: &str) -> Result<Mirroring> {
     match raw {
         "none" => Ok(Mirroring::None),
+        // ADR 0119 §1: the asynchronous arm. StreamPolicy::new admits it on
+        // P0 control and P1 outcomes only; targets are empty in the compact
+        // catalogue spelling and are fixed by the committed mirror config.
+        "async" => Ok(Mirroring::Async {
+            targets: Vec::new(),
+        }),
         "selective" => Ok(Mirroring::Selective),
         "full" => Ok(Mirroring::Full),
         other => Err(Error::invalid(format!(

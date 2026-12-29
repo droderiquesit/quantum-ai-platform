@@ -125,6 +125,11 @@ pub enum Feed {
         /// The composition root hands it to `Platform::admit_source` so every
         /// digest this arm produces can be referenced.
         admitted: Box<qip_data_finder::admission::AdmittedSource>,
+        /// The licensing decision the gate minted when it admitted the
+        /// source. The fetch manifests take the usage they grant from it
+        /// (R12-DATA-8013), so a manifest can only state a right the licence
+        /// actually granted.
+        decision: Box<qip_data_finder::admission::LicensingDecision>,
     },
 }
 
@@ -293,8 +298,14 @@ impl Feed {
         decision: &qip_data_finder::admission::LicensingDecision,
         at: Timestamp,
     ) -> Result<Self> {
+        // The manifest terms are taken from the gate's own decision and are
+        // checked before the socket opens (R12-DATA-8013): a fetch from this
+        // arm leaves a version-2 manifest whose Usage the licence grants, and
+        // a decision that grants none is refused rather than guessed.
+        let usage = manifest_usage(decision)?;
         let mut feed =
-            ConnectorFeed::open(&settings.source_id, &settings.base_url, settings.seed, at)?;
+            ConnectorFeed::open(&settings.source_id, &settings.base_url, settings.seed, at)?
+                .with_document_manifests(&settings.source_id, usage);
         // Refused before the arm exists for a manifest that declares no
         // category: a connector the node can poll but the platform cannot
         // reference would fetch bytes nothing could later be asked about.
@@ -322,7 +333,28 @@ impl Feed {
             feed: Box::new(feed),
             admission: Box::new(admission),
             admitted: Box::new(admitted),
+            decision: Box::new(decision.clone()),
         })
+    }
+
+    /// The licensing decision the connector arm was opened under, for a root
+    /// or a test reading what admitted it and which usages it grants.
+    pub fn licensing_decision(&self) -> Option<&qip_data_finder::admission::LicensingDecision> {
+        match self {
+            Self::Connector { decision, .. } => Some(decision.as_ref()),
+            Self::Synthetic(_) | Self::Replay(_) | Self::Tape(_) | Self::Live(_) => None,
+        }
+    }
+
+    /// The version-2 manifests the connector arm formed for fetches it
+    /// accepted since the last call (R12-DATA-8013). Empty for every other
+    /// arm: a synthetic, replayed, tape or live-bar record is not a vendor
+    /// fetch under a catalogue licence.
+    pub fn drain_document_manifests(&mut self) -> Vec<qip_financial::manifest::SourceManifest> {
+        match self {
+            Self::Connector { feed, .. } => feed.drain_document_manifests(),
+            Self::Synthetic(_) | Self::Replay(_) | Self::Tape(_) | Self::Live(_) => Vec::new(),
+        }
     }
 
     /// The admission the kernel's reference ledger needs for this source, or
@@ -641,6 +673,25 @@ impl Feed {
             Self::Synthetic(_) | Self::Replay(_) | Self::Tape(_) | Self::Live(_) => Vec::new(),
         }
     }
+}
+
+/// The usage a fetch manifest grants, taken from the gate's decision.
+///
+/// Not a constant: a manifest naming a usage the licence did not grant would
+/// be a right nobody granted (R12-DATA-8013). The decision records the usages
+/// the licence permits at the admitted instant, and the first is what the
+/// manifest states. A decision with no usage cannot state one and is refused.
+fn manifest_usage(
+    decision: &qip_data_finder::admission::LicensingDecision,
+) -> Result<qip_contracts::governance::Usage> {
+    decision.usages.first().copied().ok_or_else(|| {
+        Error::denied(format!(
+            "the licensing decision for `{}` permits no usage, so a fetch manifest cannot \
+             grant one; a manifest for a usage nobody granted is a right the platform does \
+             not hold",
+            decision.source_id
+        ))
+    })
 }
 
 /// Refuse a record with no claim id unless its arm is a market-data bar arm.

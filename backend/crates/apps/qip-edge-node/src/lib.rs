@@ -39,6 +39,8 @@ pub mod gateway;
 pub mod halt;
 /// The health and scrape surface, on a thread of its own.
 pub mod health;
+/// The edge node's opt-in listing register (ADR 0220 decision 3).
+pub mod listing_register;
 pub mod market_state;
 /// A measured borrow rate laid over the stated one (ADR 0681).
 pub mod measured_borrow;
@@ -75,6 +77,9 @@ pub mod tape;
 pub mod telemetry;
 pub mod trust;
 pub mod venue;
+/// The durable tick-lake replay path for `replay <lake-dir>` (R12-TICK-9006).
+#[rustfmt::skip]
+pub mod lake_replay;
 
 use allocation::RegionCapital;
 use cross_region::CrossRegionMirror;

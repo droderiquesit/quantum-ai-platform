@@ -309,6 +309,64 @@ fn a_keyless_source_is_admitted_through_the_nodes_own_door_as_it_was_before() ->
     Ok(())
 }
 
+/// R12-DATA-8013: a connector arm opened through the node's own door records
+/// a version-2 manifest for each accepted fetch, and the usage the manifest
+/// grants is the one the gate's decision permitted rather than a constant
+/// named here.
+///
+/// Mutation: drop the `.with_document_manifests(...)` call in
+/// `admitted_connector` — `drain_document_manifests` is empty and the first
+/// assertion fails; replace the decision's usage with `Usage::Research` —
+/// the granted usage differs from the decision's first usage and the
+/// entitlement assertion fails.
+#[test]
+fn a_connector_arm_forms_a_version_two_manifest_whose_usage_comes_from_the_licensing_decision()
+-> Result<()> {
+    let server = RateServer::serving(RATE_TABLE);
+    let opened = streaming_instant();
+    let registrations = PlatformConfig::default().registration_registry()?;
+    let mut feed = Feed::connector(&keyless_settings(&server.url), &registrations, opened)?;
+    let decision = feed
+        .licensing_decision()
+        .expect("a connector carries the decision that admitted it");
+    assert_eq!(
+        decision.usages,
+        vec![Usage::Derive, Usage::Trade],
+        "premise: the gate recorded both usages it required"
+    );
+    let expected_usage = decision.usages[0];
+    assert_ne!(
+        expected_usage,
+        Usage::Research,
+        "premise: research is not the usage the decision recorded"
+    );
+
+    let batch = feed.poll(opened, &mut unreferenced)?;
+    assert_eq!(batch.accepted.len(), 3, "premise: the table's three rates");
+    let manifests = feed.drain_document_manifests();
+    assert_eq!(manifests.len(), 1, "one accepted fetch, one manifest");
+    let manifest = &manifests[0];
+    assert_eq!(manifest.schema_version(), 2);
+    assert_eq!(manifest.source(), KEYLESS_SOURCE);
+    let v2 = manifest.v2().expect("version two");
+    assert_eq!(
+        v2.entitlement(),
+        &qip_contracts::governance::Entitlement::Granted {
+            dataset: KEYLESS_SOURCE.to_string(),
+            usage: expected_usage,
+            expires_at: v2.fresh_until(),
+        },
+        "the manifest grants a usage the licensing decision did not record"
+    );
+    assert!(v2.fresh_until() > manifest.retrieved_at());
+
+    // The other arms are this repository's own records, not a vendor fetch
+    // under a catalogue licence, so they leave no document manifest.
+    let mut synthetic = Feed::synthetic(7, Duration::from_secs(60), streaming_instant());
+    assert!(synthetic.drain_document_manifests().is_empty());
+    Ok(())
+}
+
 // --- the banner ---------------------------------------------------------------
 
 #[test]

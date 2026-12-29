@@ -2071,8 +2071,13 @@ fn the_execution_nodes_are_one_module_rather_than_nine_copies() {
     // Nine copies of a firewall rule is nine places for one of them to be
     // wrong, and the wrong one is the one nobody reads.
     let root = read("infrastructure/terraform/main.tf");
+    // `terraform fmt` sets the spacing; the peer-mesh patch's comment between
+    // `source` and `for_each` ends their alignment group, so the spacing moves.
     assert!(
-        root.contains("source   = \"./modules/execution-node\""),
+        root.lines().any(|line| {
+            line.split_whitespace().collect::<Vec<_>>().join(" ")
+                == "source = \"./modules/execution-node\""
+        }),
         "there is no execution-node module"
     );
     assert!(
@@ -6375,6 +6380,13 @@ fn every_secret_level_grant_in_the_tree_is_pinned_and_names_its_secret_by_a_revi
         (
             "infrastructure/terraform/modules/execution-node/main.tf:venue_credential",
             vec!["secret_id = var.venue_credential_secret_id"],
+        ),
+        (
+            // R12-LEDGER-8141 (decision 33.362): the ledger's export
+            // signing key, one secret named to the ledger's account and to
+            // nothing else.
+            "infrastructure/terraform/ledger_exports.tf:ledger_export_key",
+            vec!["secret_id = module.secrets.secret_ids[\"qip-ledger-export-key\"]"],
         ),
         (
             "infrastructure/terraform/modules/gitops-control-plane/main.tf:argocd_reads_its_app",
@@ -16235,6 +16247,121 @@ fn a_blanked_contract_field_is_found_by_the_scan() {
     }
 }
 
+/// The contract fields for every cloud service the Cloud Run catalogue cannot
+/// hold (R12-ARCH-10061): the portal and OpenObserve, the VM and cluster
+/// workloads declared by modules, and every managed store `modules/data` can
+/// create. Same entry shape and same four fields as `cloud_run_catalogue`.
+const OUTSIDE_CATALOGUE_START: &str = "outside_catalogue_service_contracts = {";
+/// The file that map is in. Beside the catalogue and not inside it: a text that
+/// describes the execution node cannot sit in the file `workload_identity.rs`
+/// refuses the node's name to.
+const SERVICE_CONTRACTS: &str = "infrastructure/terraform/service-contracts.tf";
+
+/// Every service in the outside-catalogue contract map, as
+/// `(name, body)`, comments stripped. The parser is the same brittle shape as
+/// `catalogue_workloads` on purpose: a reformatted map returns nothing and the
+/// assertion below names the services it failed to find.
+fn outside_catalogue_services() -> Vec<(String, String)> {
+    let text = without_comments(&read(SERVICE_CONTRACTS));
+    let start = text
+        .find(OUTSIDE_CATALOGUE_START)
+        .expect("service-contracts.tf declares local.outside_catalogue_service_contracts");
+    let mut entries: Vec<(String, String)> = Vec::new();
+    let mut current: Option<(String, Vec<&str>)> = None;
+    for line in text[start..].lines().skip(1) {
+        if line == "  }" {
+            break;
+        }
+        let indent = line.len() - line.trim_start().len();
+        if indent == 4 && line.trim_end().ends_with("= {") {
+            let name = line.trim().trim_end_matches("= {").trim().to_string();
+            current = Some((name, Vec::new()));
+            continue;
+        }
+        if line == "    }" {
+            if let Some((name, body)) = current.take() {
+                entries.push((name, body.join("\n")));
+            }
+            continue;
+        }
+        if let Some((_, body)) = current.as_mut() {
+            body.push(line);
+        }
+    }
+    for expected in [
+        "portal",
+        "openobserve",
+        "execution_nodes",
+        "event_fabric_broker",
+        "ledgerd",
+        "gitops_control_plane",
+        "vertex_ai",
+        "spanner",
+        "bigquery",
+        "cloud_storage",
+        "alloydb",
+        "bigtable",
+        "memorystore",
+    ] {
+        assert!(
+            entries.iter().any(|(name, _)| name == expected),
+            "the outside-catalogue contract map no longer names `{expected}`; the walk is \
+             not reaching it and the blank-field check below would pass over it: {entries:?}"
+        );
+    }
+    entries
+}
+
+#[test]
+fn every_service_outside_the_cloud_run_catalogue_states_its_contract() {
+    let services = outside_catalogue_services();
+    assert!(
+        !services.is_empty(),
+        "premise: the outside-catalogue contract map has services"
+    );
+    for (name, body) in &services {
+        let blank = blank_contract_fields(body);
+        assert!(
+            blank.is_empty(),
+            "service `{name}` outside the Cloud Run catalogue leaves {blank:?} blank; write \
+             who owns its state, how it scales, what it does degraded and what it connects \
+             to upstream and downstream"
+        );
+    }
+}
+
+#[test]
+fn a_blanked_non_catalogue_contract_field_is_found_by_the_scan() {
+    let (name, body) = outside_catalogue_services()
+        .into_iter()
+        .next()
+        .expect("the outside-catalogue contract map has a service");
+    assert!(
+        blank_contract_fields(&body).is_empty(),
+        "premise: `{name}` is complete before it is mutated"
+    );
+    for field in SERVICE_CONTRACT_FIELDS {
+        let blanked: String = body
+            .lines()
+            .map(|line| {
+                if line.trim_start().starts_with(field) && line.contains('=') {
+                    format!("      {field} = \"\"")
+                } else {
+                    line.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert_eq!(blank_contract_fields(&blanked), vec![field]);
+        let removed: String = body
+            .lines()
+            .filter(|line| !line.trim_start().starts_with(field))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert_eq!(blank_contract_fields(&removed), vec![field]);
+    }
+}
+
 // --- log retention -----------------------------------------------------------
 
 /// The `retention_days` expression of the observability module's workload log
@@ -17882,9 +18009,19 @@ impl B82Scratch {
     }
 
     /// Apply `patch`, limited to the files this copy holds. True when it
-    /// applied, or when its reverse applies because the tree already has it.
+    /// applied, when its added lines are already in the copy (a later chain
+    /// patch edited neighboring lines), or when its reverse applies because
+    /// the tree already has it.
     fn apply(&self, patch: &str, files: &[&str]) -> bool {
-        let path = repository_root().join(patch).to_string_lossy().into_owned();
+        let patch_path = repository_root().join(patch);
+        let path = patch_path.to_string_lossy().into_owned();
+        if let Ok(text) = std::fs::read_to_string(&patch_path)
+            && qip_acceptance::patch_added_lines_hold(&text, Some(files), |file| {
+                std::fs::read_to_string(self.dir.join(file)).ok()
+            })
+        {
+            return true;
+        }
         let includes: Vec<String> = files
             .iter()
             .map(|file| format!("--include={file}"))

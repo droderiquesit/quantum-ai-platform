@@ -396,24 +396,32 @@ pub fn research_queue_depth() -> Slo {
 /// The name of the calibration/drift objective.
 pub const CALIBRATION_DRIFT: &str = "calibration-drift";
 
-/// The calibration/drift objective (R12-OBS-9164): the fraction of judged
-/// horizon-cycles whose direction-call Brier score stayed under the bound
-/// the lattice stage already gates on. The 0.95 target is borrowed from the
-/// quantum-job objective beside it; no owner has stated one, and the report
-/// of the lane that added it says so.
+/// The calibration/drift objective (R12-OBS-9164, owner decision 33.209):
+/// the fraction of weekly horizon-checks whose direction-call Brier score
+/// stayed within the bound the lattice stage already gates on. The owner
+/// set the target at 0.99, stricter than the borrowed 0.95 before it.
 pub fn calibration_drift() -> Slo {
-    Slo::availability(CALIBRATION_DRIFT, "kernel", 0.95, SloWindow::Week)
+    Slo::availability(CALIBRATION_DRIFT, "kernel", 0.99, SloWindow::Week)
 }
 
 /// The name of the quantum/classical benchmark-delta objective.
 pub const QUANTUM_CLASSICAL_DELTA: &str = "quantum-classical-delta";
 
-/// The quantum/classical benchmark-delta objective (R12-OBS-9164): the
-/// fraction of quantum answers that were not worse than the classical
-/// baseline computed beside them (ADR 0006). Target borrowed as for
-/// [`calibration_drift`].
+/// The quantum/classical benchmark-delta objective (R12-OBS-9164, owner
+/// decisions 33.209 and 33.210): every harvested quantum result must carry
+/// its classical baseline (ratio 1.00; the fraction of checks meeting the
+/// floor is the 1.00 target). The delta itself is reported, not required to
+/// be positive. Its series is recorded by the outside-production benchmark
+/// lane on a fixed committed instance set against the simulated provider,
+/// so until that lane runs the objective reads its true unmeasured value.
 pub fn quantum_classical_delta() -> Slo {
-    Slo::availability(QUANTUM_CLASSICAL_DELTA, "deepbrain", 0.95, SloWindow::Week)
+    Slo::ratio_at_least(
+        QUANTUM_CLASSICAL_DELTA,
+        "deepbrain",
+        1.0,
+        1.0,
+        SloWindow::Week,
+    )
 }
 
 /// The name of the agent tool-failure objective.

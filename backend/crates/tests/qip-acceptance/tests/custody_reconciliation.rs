@@ -25,8 +25,13 @@
 //!   -> LedgerStore::apply -> Disposition::CustodyCompared
 //! ```
 //!
-//! What is still missing is the carrier from a `custody_break` to the
-//! centre's halt signer.
+//! The carrier from a `custody_break` to the centre's halt signer is built
+//! outside qip-ledgerd under R12-LEDGER-10185 and decision 33.341: qip-api
+//! pulls the ledger's unacknowledged custody halts over mutual TLS, signs the
+//! ledger's command through `MeshBackbone::halt_cell`, and acknowledges after
+//! the mesh carries it; `custody_halt_carrier` drives that path end to end.
+//! Decision 33.343 moves the acknowledgement to wait until the cell's delta
+//! reports the halt; that change lives in the held ORCH patches, not here.
 
 #![allow(clippy::panic_in_result_fn)]
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report

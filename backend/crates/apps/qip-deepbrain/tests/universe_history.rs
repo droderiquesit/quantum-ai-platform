@@ -117,6 +117,7 @@ fn an_evolution_round_judges_candidates_against_the_platforms_historical_univers
             agency: None,
             warehouse: None,
             backlog: None,
+            scout_records: None,
         },
         |outcome| {
             manual.advance(Duration::from_mins(1));

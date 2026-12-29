@@ -224,6 +224,24 @@ install -d -m 0755 "$(dirname '${strategy_plan_path}')"
 echo '${strategy_plan_base64}' | base64 -d >'${strategy_plan_path}'
 chmod 0444 '${strategy_plan_path}'
 %{ endif ~}
+%{ if venue_tape_base64 != "" ~}
+
+# The committed simulated-venue tape (R12-MESH-1166), written to the path
+# node.env names before the node starts. Passed base64 for the reason the
+# roots are; the path is held to a character class by the module.
+install -d -m 0755 "$(dirname '${venue_tape_path}')"
+echo '${venue_tape_base64}' | base64 -d >'${venue_tape_path}'
+chmod 0444 '${venue_tape_path}'
+%{ endif ~}
+%{ if listing_register_base64 != "" ~}
+
+# The opt-in listing register (ADR 0220 decision 3, R12-MESH-1166), written to
+# the path node.env names before the node starts. Passed base64 for the reason
+# the roots are; the path is held to a character class by the module.
+install -d -m 0755 "$(dirname '${listing_register_path}')"
+echo '${listing_register_base64}' | base64 -d >'${listing_register_path}'
+chmod 0444 '${listing_register_path}'
+%{ endif ~}
 grep -q -- '-----BEGIN CERTIFICATE-----' "$CONF_DIR/tls-trust-roots.pem" \
   || fail "the CA Service trust roots rendered empty; the node could authenticate no peer."
 
@@ -288,6 +306,13 @@ QIP_DEFAULT_PRICING=${default_pricing}
 # fallback ceiling and a ratio that only narrows, which the binary announces.
 QIP_VENUE_QUOTE_LIMITS=${venue_quote_limits}
 QIP_STRATEGY_PLAN_PATH=${strategy_plan_path}
+# R12-MESH-1166: the committed tape that seeds the simulated venue and the
+# listing register that admits the tape's instruments (ADR 0220 decision 3).
+# Written even when empty: unset and empty both mean no tape and the
+# fail-closed gateway, and the key present puts the choice in the tfvars where
+# a reviewer sees it. A tape with no register stops the binary at start.
+QIP_VENUE_TAPE_PATH=${venue_tape_path}
+QIP_LISTING_REGISTER_PATH=${listing_register_path}
 # §31.1, and empty for the same reason as the two above. Empty is every venue
 # in this node's own region — what every node has run as — so every hop
 # composes a transport edge. Set, the binary refuses to start on a declaration

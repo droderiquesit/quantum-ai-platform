@@ -437,7 +437,35 @@ fn a_cell_whose_centre_has_stopped_makes_the_same_decision_as_one_still_served_a
     let (mut served, _) = trading_cell(&[("alpha", SignalKind::Enter, "100")])?;
     let (mut orphaned, _) = trading_cell(&[("alpha", SignalKind::Enter, "100")])?;
     served.apply_policy(fresh_policy(1, t(100))?, t(100))?;
-    orphaned.apply_policy(fresh_policy(1, t(100))?, t(100))?;
+    // The orphaned cell's payload was issued at t(100) too, with its belief
+    // priors produced at t(40); the rest match so the two cells are alike at
+    // t(100), and the belief row ages stale at t(340) while the payload stays
+    // inside its 300 s validity window up to but not including t(400)
+    // (R12-REFLEX-7061).
+    let mut orphan_payload = PolicyPayload::unproduced(1, CELL, t(100));
+    orphan_payload.belief_priors = Slot::produced(
+        BeliefPriors {
+            priors: BTreeMap::new(),
+        },
+        t(40),
+    );
+    orphan_payload.causal_digest = Slot::produced(
+        CausalDigest {
+            active_edges: Vec::new(),
+        },
+        t(100),
+    );
+    orphan_payload.episodic_digest = Slot::produced(
+        EpisodicDigest {
+            digest: "d".to_string(),
+            episodes: 0,
+        },
+        t(100),
+    );
+    orphaned.apply_policy(
+        VerifiedPolicy::verify(orphan_payload.signed(POLICY_KEY)?, POLICY_KEY, CELL, t(100))?,
+        t(100),
+    )?;
     let first = work(&mut served, t(100))?;
     assert_eq!(
         first.orders.len(),
@@ -452,24 +480,26 @@ fn a_cell_whose_centre_has_stopped_makes_the_same_decision_as_one_still_served_a
          with like"
     );
 
-    // The centre keeps one cell served and falls silent to the other.
-    served.apply_policy(fresh_policy(2, t(500))?, t(500))?;
-    let with_centre = work(&mut served, t(500))?;
-    let without_centre = work(&mut orphaned, t(500))?;
+    // The centre keeps one cell served and falls silent to the other. At
+    // t(350) the orphaned payload is still valid but its belief row is stale,
+    // so the cell decides the same way at the §6.2 narrowed size.
+    served.apply_policy(fresh_policy(2, t(350))?, t(350))?;
+    let with_centre = work(&mut served, t(350))?;
+    let without_centre = work(&mut orphaned, t(350))?;
 
-    let narrowed = orphaned.narrowing(t(500)).sizing_multiplier();
-    assert_eq!(served.narrowing(t(500)).sizing_multiplier(), d("1"));
+    let narrowed = orphaned.narrowing(t(350)).sizing_multiplier();
+    assert_eq!(served.narrowing(t(350)).sizing_multiplier(), d("1"));
     assert_eq!(
         narrowed,
-        d("0.375"),
-        "the premise is that the centre's silence has aged the orphaned cell's payload"
+        d("0.5"),
+        "the premise is that the centre's silence has aged the orphaned cell's belief row"
     );
 
     assert_eq!(with_centre.orders.len(), 1, "{:?}", with_centre.refusals);
     assert_eq!(
         without_centre.orders.len(),
         1,
-        "the cell stopped deciding when the centre did: {:?}",
+        "the cell stopped deciding while its payload was still valid: {:?}",
         without_centre.refusals
     );
     let (kept, lost) = (&with_centre.orders[0], &without_centre.orders[0]);
@@ -498,6 +528,23 @@ fn a_cell_whose_centre_has_stopped_makes_the_same_decision_as_one_still_served_a
     assert_eq!(
         without_centre.refusals, with_centre.refusals,
         "losing the centre refused something a served cell admitted"
+    );
+
+    // At exactly valid_for (t(100) + 300 s = t(400)) with no fresh payload,
+    // the cell refuses with no grace rather than deciding under an expired
+    // package (owner decision 33.178).
+    let expired = work(&mut orphaned, t(400))?;
+    assert!(
+        expired.orders.is_empty(),
+        "an order was formed past the orphaned payload's window: {expired:?}"
+    );
+    assert!(
+        expired
+            .refusals
+            .iter()
+            .any(|(gate, _)| gate == "policy_expired"),
+        "the expired payload did not refuse under policy_expired: {:?}",
+        expired.refusals
     );
     Ok(())
 }

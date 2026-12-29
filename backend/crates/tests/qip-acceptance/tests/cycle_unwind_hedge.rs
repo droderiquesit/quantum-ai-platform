@@ -605,3 +605,285 @@ fn the_failed_passs_kept_report_lets_the_centre_settle_the_leftover_leg() -> Res
 fn halt_gate() -> qip_risk::gate::DeterministicGate {
     qip_risk::gate::DeterministicGate::minted_by_router_determination("test: reconciliation halt")
 }
+
+// --- R12-MESH-7143: the Hedge Brain plans against the settled leftover leg ---
+
+/// The instrument the desk holds to make the book fail a stress world: an FX
+/// spot in a class the hedge map does not let an equity candidate offset. Its
+/// class is deliberately not the leftover leg's, so the only change the
+/// leftover leg makes to the Hedge Brain's admission is opening the equity
+/// class the declared candidates belong to.
+const HEDGE_BOOK: &str = "OBJ00000000000000000FXP1";
+/// A second listed equity on the same tape as the exposed one, so the factor
+/// estimate sees two names and the final drop gives the cycle a thesis.
+const SUBJECT: &str = "OBJ00000000000000000VNTG";
+
+fn hedge_bar(
+    object_id: &str,
+    at: Timestamp,
+    open: f64,
+    close: f64,
+) -> qip_market_ingestion::adapter::SensedRecord {
+    use qip_market::bar::{Bar, Interval};
+    qip_market_ingestion::adapter::SensedRecord::Bar(Box::new(Bar {
+        object_id: object(object_id),
+        venue: "XNYS".to_string(),
+        interval: Interval::Day,
+        open_time: at,
+        open: Decimal::from_f64(open).expect("a price"),
+        high: Decimal::from_f64(open.max(close) * 1.002).expect("a price"),
+        low: Decimal::from_f64(open.min(close) * 0.998).expect("a price"),
+        close: Decimal::from_f64(close).expect("a price"),
+        volume: dec!("1000000"),
+        trade_count: 5_000,
+        vwap: Decimal::from_f64((open + close) / 2.0),
+        quality: Default::default(),
+    }))
+}
+
+/// A quiet series ending in `drop` on its last bar.
+fn hedge_tape(
+    object_id: &str,
+    phase: f64,
+    drop: f64,
+) -> Vec<qip_market_ingestion::adapter::SensedRecord> {
+    let mut price = 100.0_f64;
+    (0..120)
+        .map(|i| {
+            let noise = ((i as f64 * 0.7548776662 + phase) % 1.0 - 0.5) * 0.008;
+            let last = if i == 119 { drop } else { 0.0 };
+            let open = price;
+            price *= 1.0 + noise + last;
+            let at = t(0).saturating_sub(Duration::from_days(120 - i));
+            hedge_bar(object_id, at, open, price)
+        })
+        .collect()
+}
+
+/// The committed catalogue plus the one FX spot the desk holds.
+fn hedge_universe() -> Result<Universe> {
+    use qip_financial::asset_class::InstrumentType;
+    use qip_financial::costs::LiquidityProfile;
+    use qip_financial::quality::Provenance;
+    let mut universe = catalogue();
+    let held = qip_financial::object::FinancialObject::builder(
+        object(HEDGE_BOOK),
+        "FXP1",
+        InstrumentType::FxSpot,
+        LiquidityProfile::listed(dec!("1000000"), 1.0),
+    )
+    .venue("XNYS")
+    .geography("US")
+    .price(dec!("100"))
+    .provenance(Provenance::synthetic("cycle-unwind-hedge", t(0)))
+    .build(t(0))?;
+    universe.insert(held)?;
+    Ok(universe)
+}
+
+/// One platform cycle over the committed catalogue and the FX book, with the
+/// leftover leg settled from the cell's report when `with_leftover` is set.
+/// Returns the Hedge Brain's journalled records for the cycle.
+fn hedge_plan_after_cycle(with_leftover: bool) -> Result<Vec<qip_kernel::hedge::HedgePlanned>> {
+    use qip_contracts::intent::Contributor;
+    use qip_contracts::wire::{FillRecord, FillShare};
+    use qip_execution_engine::order::Side;
+    use qip_kernel::hedge::HedgePlanned;
+    use qip_kernel::survival::SurvivalPolicy;
+    use qip_market::quote::{Trade, TradeCondition};
+    use qip_market_ingestion::adapter::SensedRecord;
+    use qip_mesh::delta::DeltaOrder;
+    use qip_reasoning_engine::redteam::ReviewPolicy;
+    use qip_streaming::envelope::StreamEnvelope;
+    let universe = hedge_universe()?;
+    let names: Vec<(ObjectId, String)> = universe
+        .iter()
+        .map(|record| (record.object_id.clone(), record.venue.clone()))
+        .collect();
+    let config = PlatformConfig {
+        initial_equity: dec!("1000000"),
+        review: ReviewPolicy {
+            minimum_surviving_confidence: 0.10,
+            ..ReviewPolicy::default()
+        },
+        ..PlatformConfig::default()
+    }
+    .with_hedge_candidates(paper_hedge_candidates(&universe));
+    let (context, _clock) = Context::deterministic(t(0), config.seed);
+    let limits = LimitSet::new("cycle-unwind-hedge").with(
+        Limit::new("max-leverage", LimitKind::MaxLeverage { limit: 3.0 })
+            .with_rationale("gross exposure is capped at 3x equity"),
+    );
+    let mut platform = Platform::new(config, context, Telemetry::silent(), universe, limits)?;
+    platform.set_survival_policy(SurvivalPolicy::shipped());
+    platform.observe(hedge_tape(EXPOSED, 0.0, -0.09));
+    platform.observe(hedge_tape(SUBJECT, 0.0, -0.09));
+    platform.observe(hedge_tape(HEDGE_BOOK, 0.0, -0.09));
+    let prints: Vec<SensedRecord> = names
+        .iter()
+        .map(|(object_id, venue)| {
+            SensedRecord::Trade(Trade {
+                object_id: object_id.clone(),
+                venue: venue.clone(),
+                at: t(0),
+                capture_time: t(0),
+                sequence: None,
+                price: dec!("100"),
+                size: Decimal::from_int(100),
+                aggressor: None,
+                condition: TradeCondition::Regular,
+                trade_id: None,
+                quality: Default::default(),
+            })
+        })
+        .collect();
+    let prints_count = prints.len();
+    assert_eq!(
+        platform.observe(prints),
+        prints_count,
+        "every print must reach the snapshot"
+    );
+    let order = platform.order_from(
+        object(HEDGE_BOOK),
+        Side::Buy,
+        dec!("7200"),
+        dec!("100"),
+        "prop-hedge-book",
+        vec!["hyp-hedge-book".to_string()],
+        t(0),
+    );
+    platform.submit_order(order, t(0))?;
+    assert!(
+        qip_risk::aggregate::AggregateFigures::position_notionals(platform.risk_figures())
+            .contains_key(HEDGE_BOOK),
+        "premise: the desk's FX book was not filled into the aggregate: {:?}",
+        qip_risk::aggregate::AggregateFigures::position_notionals(platform.risk_figures())
+    );
+
+    let quantity = dec!("100");
+    let price = dec!("100");
+    let strategy = StrategyId::new(DESK);
+    let mut report = CellReport::new(CELL, t(12)).with_orders(vec![DeltaOrder {
+        order_id: "leftover-leg-1".to_string(),
+        strategy: strategy.clone(),
+        object_id: object(EXPOSED),
+        venue: venue_a(),
+        side: BookSide::Ask,
+        quantity,
+        price,
+        simulated: true,
+        contributors: vec![Contributor {
+            strategy: strategy.clone(),
+            signed_size: quantity,
+            inputs: Vec::new(),
+        }],
+    }]);
+    if with_leftover {
+        report = report.with_fills(vec![FillRecord {
+            order_id: "leftover-leg-1".to_string(),
+            object_id: object(EXPOSED),
+            venue: venue_a(),
+            side: BookSide::Ask,
+            quantity,
+            price,
+            simulated: true,
+            at: t(12),
+            shares: vec![FillShare { strategy, quantity }],
+        }]);
+    }
+    let ingestion = platform.ingest_cell_report(report, t(12))?;
+    if with_leftover {
+        assert_eq!(ingestion.settlement.fills_settled, 1);
+        assert!(ingestion.advisory_disagreements.is_empty());
+    } else {
+        assert_eq!(ingestion.settlement.fills_settled, 0);
+    }
+    let _ = platform.run_cycle(t(0).saturating_add(Duration::from_days(1)));
+    let plans: Vec<HedgePlanned> = platform
+        .event_log()
+        .by_topic(qip_events::Topic::RiskEvaluated)
+        .into_iter()
+        .filter_map(|record| StreamEnvelope::from_frame(record).ok())
+        .filter_map(|envelope| envelope.decode::<HedgePlanned>().ok())
+        .map(|decoded| decoded.body)
+        .collect();
+    Ok(plans)
+}
+
+/// R12-MESH-7143: the settled leftover leg reaches the Hedge Brain and changes
+/// its plan. The report's orders alone (no fill) leave the aggregate holding
+/// only the FX book, whose class the hedge map will not offset with an equity
+/// candidate, so the Hedge Brain plans nothing; the same report with the
+/// leftover fill settled adds the equity exposure and its class, and the
+/// cycle then plans a hedge from the declared catalogue candidates, with the
+/// survey's delta larger by exactly the leftover leg's notional.
+///
+/// Mutation: drop `self.charge_cell_fills(...)` from
+/// `Platform::ingest_cell_report` and the with-leftover run plans nothing too;
+/// the delta difference assertion also fails.
+#[test]
+fn the_hedge_brain_plans_against_the_settled_leftover_leg() -> Result<()> {
+    let without = hedge_plan_after_cycle(false)?;
+    let with = hedge_plan_after_cycle(true)?;
+    assert_eq!(
+        without.len(),
+        1,
+        "one cycle journals one hedge-brain record"
+    );
+    assert_eq!(with.len(), 1, "one cycle journals one hedge-brain record");
+    let without_record = &without[0];
+    assert!(
+        without_record.plan.is_none(),
+        "premise: the FX-only book should not admit an equity candidate: {}",
+        without_record.summary
+    );
+    assert!(
+        without_record
+            .unresolved
+            .iter()
+            .any(|line| line.contains("hedge map")),
+        "premise: the FX-only book did not refuse the candidates through the hedge map: {:?}",
+        without_record.unresolved
+    );
+    let with_record = &with[0];
+    let plan = with_record.plan.as_ref().ok_or_else(|| {
+        Error::not_found(format!(
+            "the Hedge Brain planned nothing after the leftover leg settled: {}; refusals: {:?}; unresolved: {:?}",
+            with_record.summary, with_record.refusals, with_record.unresolved
+        ))
+    })?;
+    assert!(
+        !plan.instruments.is_empty(),
+        "the Hedge Brain planned an empty hedge: {:?}",
+        plan.instruments
+    );
+    assert!(
+        plan.instruments
+            .iter()
+            .all(|leg| leg.instrument != HEDGE_BOOK),
+        "the hedge used the book's own FX instrument: {:?}",
+        plan.instruments
+    );
+    assert!(
+        !with_record.protected.is_empty(),
+        "the Hedge Brain protected no world, so the plan came from nothing: {}",
+        with_record.summary
+    );
+    let leftover = dec!("100") * dec!("100");
+    let baseline = without_record.survey.greeks.delta;
+    assert!(
+        baseline.is_positive(),
+        "premise: the FX book's aggregate delta is positive: {baseline}"
+    );
+    assert_eq!(
+        with_record.survey.greeks.delta - baseline,
+        leftover,
+        "the Hedge Brain's survey delta did not move by the leftover leg's notional"
+    );
+    assert_eq!(
+        with_record.survey.greeks.delta,
+        baseline + leftover,
+        "the settled leftover leg is not in the delta the Hedge Brain reads"
+    );
+    Ok(())
+}

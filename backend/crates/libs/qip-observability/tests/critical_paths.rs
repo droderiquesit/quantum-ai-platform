@@ -558,17 +558,46 @@ fn the_mirror_fed_fabric_objectives_read_unmeasured_without_a_mirror_and_observe
 
 /// R12-OBS-9164: the three AI objectives beyond freshness and the queue.
 /// Failure prevented: an objective declared with a target and a series that
-/// nothing reads, so it evaluates met on zero observations. Until
-/// 2026-11-29 the agent tool-failure objective was declared unbuilt and this
-/// test asserted it stayed unmeasured; owner decision 11 names its source,
-/// the access records of journaled agent runs, so it is read like the
-/// others: `granted` is good, `denied` and `budget_refused` are bad.
+/// nothing reads, so it evaluates met on zero observations. Owner decisions
+/// 33.209/33.210 set calibration drift's target at 0.99 per week and make
+/// quantum/classical delta a 1.00 ratio of harvested quantum results that
+/// carry their classical baseline (`with_baseline`), with the signed delta
+/// reported and not required to be positive. Until 2026-11-29 the agent
+/// tool-failure objective was declared unbuilt and this test asserted it
+/// stayed unmeasured; owner decision 11 names its source, the access records
+/// of journaled agent runs, so it is read like the others: `granted` is good,
+/// `denied` and `budget_refused` are bad.
 #[test]
 fn the_ai_objectives_read_unmeasured_until_their_series_is_recorded() {
-    use qip_observability::critical_paths::{ai_objectives, evaluate_ai};
+    use qip_observability::critical_paths::{SourceRule, ai_objectives, evaluate_ai};
+    let declared = ai_objectives();
+    let calibration_path = declared
+        .iter()
+        .find(|path| path.slo.name == "calibration-drift")
+        .expect("the calibration objective is declared");
+    assert!((calibration_path.slo.target - 0.99).abs() < 1e-12);
+    assert_eq!(calibration_path.source_series, names::CALIBRATION_CHECKS);
+    assert!(matches!(
+        calibration_path.rule,
+        SourceRule::CounterOutcome { good: "within" }
+    ));
+    let delta_path = declared
+        .iter()
+        .find(|path| path.slo.name == "quantum-classical-delta")
+        .expect("the delta objective is declared");
+    assert!((delta_path.slo.target - 1.0).abs() < 1e-12);
+    assert_eq!(delta_path.slo.ratio_floor, Some(1.0));
+    assert_eq!(delta_path.source_series, names::QUANTUM_CLASSICAL_CHECKS);
+    assert!(matches!(
+        delta_path.rule,
+        SourceRule::CounterOutcome {
+            good: "with_baseline"
+        }
+    ));
+
     let metrics = Metrics::new("test");
     let before = evaluate_ai(&metrics.snapshot());
-    assert_eq!(before.len(), ai_objectives().len());
+    assert_eq!(before.len(), declared.len());
     assert!(before.iter().all(|s| !s.is_observed()), "premise");
 
     metrics.increment(
@@ -579,11 +608,11 @@ fn the_ai_objectives_read_unmeasured_until_their_series_is_recorded() {
     metrics.count(names::CALIBRATION_CHECKS, labels([("outcome", "breached")]));
     metrics.count(
         names::QUANTUM_CLASSICAL_CHECKS,
-        labels([("outcome", "worse")]),
+        labels([("outcome", "missing_baseline")]),
     );
     metrics.increment(
         names::QUANTUM_CLASSICAL_CHECKS,
-        labels([("outcome", "not_worse")]),
+        labels([("outcome", "with_baseline")]),
         3,
     );
 
@@ -595,6 +624,7 @@ fn the_ai_objectives_read_unmeasured_until_their_series_is_recorded() {
     let delta = status_of(&after, "quantum-classical-delta");
     assert_eq!(delta.observations, 4);
     assert!((delta.achieved - 0.75).abs() < 1e-12);
+    assert!(!delta.is_met, "a missing baseline must miss ratio 1.00");
     // Premise: nothing has recorded a tool call yet, so the objective is
     // unmeasured rather than met.
     assert!(!status_of(&after, "agent-tool-failure").is_observed());
@@ -618,4 +648,118 @@ fn the_ai_objectives_read_unmeasured_until_their_series_is_recorded() {
         failure.achieved
     );
     assert!(!failure.is_met, "0.98 is under the 0.99 target");
+}
+
+/// R12-OBS-9164, owner decisions 33.209/33.210: the calibration target is
+/// 0.99 per week (0.96 misses it even though it cleared the borrowed 0.95),
+/// and the delta objective meets its 1.00 ratio only when every harvested
+/// quantum result carries its baseline; a reported negative delta is not a
+/// missing baseline.
+#[test]
+fn the_ai_objective_targets_are_the_owner_set_figures() {
+    use qip_observability::critical_paths::evaluate_ai;
+
+    let calibration_with = |within: u64, breached: u64| {
+        let metrics = Metrics::new("test");
+        metrics.increment(
+            names::CALIBRATION_CHECKS,
+            labels([("outcome", "within")]),
+            within,
+        );
+        metrics.increment(
+            names::CALIBRATION_CHECKS,
+            labels([("outcome", "breached")]),
+            breached,
+        );
+        evaluate_ai(&metrics.snapshot())
+            .into_iter()
+            .find(|status| status.slo.name == "calibration-drift")
+            .expect("the calibration objective is declared")
+    };
+    let at_target = calibration_with(99, 1);
+    assert!((at_target.achieved - 0.99).abs() < 1e-12);
+    assert!(at_target.is_met, "0.99 must meet the owner target");
+    let above_borrowed = calibration_with(96, 4);
+    assert!((above_borrowed.achieved - 0.96).abs() < 1e-12);
+    assert!(
+        !above_borrowed.is_met,
+        "0.96 cleared the borrowed 0.95 target but must miss 0.99"
+    );
+
+    let delta_with = |with_baseline: u64, missing_baseline: u64| {
+        let metrics = Metrics::new("test");
+        metrics.increment(
+            names::QUANTUM_CLASSICAL_CHECKS,
+            labels([("outcome", "with_baseline")]),
+            with_baseline,
+        );
+        metrics.increment(
+            names::QUANTUM_CLASSICAL_CHECKS,
+            labels([("outcome", "missing_baseline")]),
+            missing_baseline,
+        );
+        evaluate_ai(&metrics.snapshot())
+            .into_iter()
+            .find(|status| status.slo.name == "quantum-classical-delta")
+            .expect("the delta objective is declared")
+    };
+    let all_baselined = delta_with(4, 0);
+    assert!((all_baselined.achieved - 1.0).abs() < 1e-12);
+    assert!(all_baselined.is_met);
+    let one_missing = delta_with(3, 1);
+    assert!((one_missing.achieved - 0.75).abs() < 1e-12);
+    assert!(
+        !one_missing.is_met,
+        "one harvested result without a baseline must miss ratio 1.00"
+    );
+}
+
+/// R12-OBS-7123: the fast brain evaluates the market-data-freshness objective
+/// on its own observe-minus-event age series, at the same ceiling the edge node
+/// evaluates. The failure this prevents: the objective bound only to
+/// `EDGE_BOOK_AGE_MS` on edge-node, so the fast brain's age fed no objective
+/// and a stalled feed there breached nothing.
+///
+/// Mutation: point `fastbrain_objectives` at `EDGE_BOOK_AGE_MS` or change its
+/// rule from `LatencyUnder`; the source-series or ceiling assertion fails.
+#[test]
+fn the_fast_brains_market_data_freshness_objective_reads_its_own_series_at_the_same_ceiling() {
+    use qip_observability::critical_paths::{
+        FASTBRAIN_SERVICE, SourceRule, critical_path_slos, evaluate_fastbrain, fastbrain_objectives,
+    };
+    let paths = fastbrain_objectives();
+    assert_eq!(paths.len(), 1, "one fast-brain objective");
+    let fast = &paths[0];
+    let edge = critical_path_slos()
+        .into_iter()
+        .find(|path| path.slo.name == "market-data-freshness")
+        .expect("the edge node's market-data-freshness path");
+    assert_eq!(fast.slo.name, "market-data-freshness");
+    assert_eq!(fast.slo.service, FASTBRAIN_SERVICE);
+    assert_eq!(fast.source_series, names::FASTBRAIN_MARKET_DATA_AGE_MS);
+    assert_eq!(fast.rule, SourceRule::LatencyUnder);
+    assert_eq!(
+        fast.slo.latency_threshold_ms, edge.slo.latency_threshold_ms,
+        "the fast brain evaluates the same 1000 ms ceiling as the edge node"
+    );
+    assert_eq!(fast.slo.latency_threshold_ms, Some(1000.0));
+    assert!((fast.slo.target - edge.slo.target).abs() < 1e-12);
+    assert_eq!(fast.slo.window, edge.slo.window);
+
+    let metrics = Metrics::new("fastbrain");
+    assert!(
+        !status_of(
+            &evaluate_fastbrain(&metrics.snapshot()),
+            "market-data-freshness"
+        )
+        .is_observed(),
+        "premise: nothing recorded reads unmeasured"
+    );
+    metrics.observe_latency_ms(names::FASTBRAIN_MARKET_DATA_AGE_MS, labels([]), 900.0);
+    metrics.observe_latency_ms(names::FASTBRAIN_MARKET_DATA_AGE_MS, labels([]), 1200.0);
+    let evaluated = evaluate_fastbrain(&metrics.snapshot());
+    let status = status_of(&evaluated, "market-data-freshness");
+    assert_eq!(status.observations, 2);
+    assert!((status.achieved - 0.5).abs() < 1e-12, "{}", status.achieved);
+    assert!(!status.is_met, "a reading over 1000 ms was reported met");
 }

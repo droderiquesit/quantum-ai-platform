@@ -1,0 +1,317 @@
+diff --git a/backend/crates/apps/qip-api/src/ledger_obligations.rs b/backend/crates/apps/qip-api/src/ledger_obligations.rs
+--- a/backend/crates/apps/qip-api/src/ledger_obligations.rs
++++ b/backend/crates/apps/qip-api/src/ledger_obligations.rs
+@@ -28,7 +28,7 @@
+ //! a ledger that does not answer costs the cycle that long, not a hang.
+ 
+ use qip_contracts::ledger::LedgerObligations;
+-use qip_core::Timestamp;
++use qip_core::{Decimal, Timestamp};
+ use qip_core::deployment::Deployment;
+ use qip_core::error::{Error, Result};
+ use qip_transport::http::Url;
+@@ -44,6 +44,10 @@
+ /// developer's machine.
+ pub const URL_VARIABLE: &str = "QIP_LEDGERD_URL";
+ 
++/// The ledger account the central treasury's own capital is booked under
++/// (R12-CAPITAL-1098).
++pub const CENTRAL_TREASURY_ACCOUNT: &str = "treasury:central";
++
+ /// The settlement currency the survival waterfall sizes in, which is the
+ /// unit the reading is taken in.
+ pub const UNIT: &str = "USD";
+@@ -397,6 +401,70 @@
+             )),
+         }
+     }
++
++    /// Whether a ledger URL is configured. Unset reads nothing.
++    pub fn is_configured(&self) -> bool {
++        self.base.is_some()
++    }
++
++    /// The central treasury's own-capital balance as the ledger's balance
++    /// route states it, `Ok(None)` when no URL is set. Read at the cycle's
++    /// instant beside the obligations and installed through
++    /// `Platform::observe_central_treasury_balance` with the applied
++    /// desk-chain position the obligations read carried (R12-CAPITAL-1098,
++    /// decisions 33.33 and 33.393). Bounded like the obligations read: one
++    /// second per socket operation and [`TOTAL_DEADLINE`] for the whole read.
++    pub fn read_central_treasury_balance(&self) -> std::result::Result<Option<Decimal>, String> {
++        let Some(base) = &self.base else {
++            return Ok(None);
++        };
++        let url = format!(
++            "{base}/api/v1/ledger/balance?account={CENTRAL_TREASURY_ACCOUNT}&unit={UNIT}"
++        );
++        self.bounded("central treasury balance", url, |transport, url| {
++            let response = exchange(&transport, Verb::Get, &url, None)?;
++            if response.status != 200 {
++                return Err(format!(
++                    "the ledger answered {} {} for its central treasury balance at {url}",
++                    response.status, response.reason
++                ));
++            }
++            let text = std::str::from_utf8(&response.body)
++                .map_err(|error| {
++                    format!(
++                        "the ledger's central treasury balance from {url} was not UTF-8: {error}"
++                    )
++                })?
++                .trim();
++            Decimal::parse(text).ok_or_else(|| {
++                format!(
++                    "the ledger's central treasury balance from {url} is {text:?}, not a \
++                     decimal amount"
++                )
++            })
++        })
++        .map(Some)
++    }
++}
++
++/// Decision 33.393: qip-api arms `Platform::require_funded_grants` only
++/// together with the ledger balance read. Returns the start-up line when the
++/// ledger is configured and the refusal is armed, `None` when no ledger is
++/// named (the reader reads nothing and grants are unchanged). Arming without
++/// the read would refuse every grant; the read without the refusal would
++/// record a balance nothing obeys.
++pub fn arm_funded_grants(
++    platform: &mut qip_kernel::Platform,
++    reader: &LedgerObligationsReader,
++) -> Option<String> {
++    if !reader.is_configured() {
++        return None;
++    }
++    platform.require_funded_grants();
++    Some(
++        "required; the central-treasury balance is read from qip-ledgerd before every cycle"
++            .to_string(),
++    )
+ }
+ 
+ /// The ledger's custody-halt outbox route.
+diff --git a/backend/crates/apps/qip-api/src/routes.rs b/backend/crates/apps/qip-api/src/routes.rs
+--- a/backend/crates/apps/qip-api/src/routes.rs
++++ b/backend/crates/apps/qip-api/src/routes.rs
+@@ -2589,6 +2589,29 @@
+                                     error.message()
+                                 ));
+                             }
++                            // R12-CAPITAL-1098 (decisions 33.33, 33.393): the
++                            // central treasury's own-capital balance, under
++                            // the same lag rule and the same applied desk-chain
++                            // position. An unread balance installs nothing and
++                            // is a cycle problem; with the refusal armed, an
++                            // unread or lagging ledger counts as zero financing.
++                            match reader.read_central_treasury_balance() {
++                                Ok(Some(available)) => {
++                                    if let Err(error) = platform.observe_central_treasury_balance(
++                                        available,
++                                        now,
++                                        reading.applied_desk_position,
++                                    ) {
++                                        platform.note_ledger_obligations_problem(format!(
++                                            "the ledger's central-treasury balance was read and \
++                                             not installed: {}",
++                                            error.message()
++                                        ));
++                                    }
++                                }
++                                Ok(None) => {}
++                                Err(problem) => platform.note_ledger_obligations_problem(problem),
++                            }
+                         }
+                         Err(problem) => platform.note_ledger_obligations_problem(problem),
+                     }
+diff --git a/backend/crates/apps/qip-api/tests/ledger_obligations.rs b/backend/crates/apps/qip-api/tests/ledger_obligations.rs
+--- a/backend/crates/apps/qip-api/tests/ledger_obligations.rs
++++ b/backend/crates/apps/qip-api/tests/ledger_obligations.rs
+@@ -40,9 +40,13 @@
+     Timestamp::from_secs(1_760_000_000)
+ }
+ 
+-/// A ledger answering every request with `body`, and the request lines it
++/// A ledger answering obligations requests with `obligations` and the
++/// central-treasury balance route with `balance`, and the request lines it
+ /// was sent.
+-fn stub_ledger(body: String) -> (String, Arc<Mutex<Vec<String>>>) {
++fn stub_ledger_answering(
++    obligations: String,
++    balance: String,
++) -> (String, Arc<Mutex<Vec<String>>>) {
+     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+     let address = listener.local_addr().unwrap();
+     let asked = Arc::new(Mutex::new(Vec::new()));
+@@ -53,11 +57,15 @@
+             let mut buffer = [0u8; 4096];
+             let read = stream.read(&mut buffer).unwrap_or(0);
+             let text = String::from_utf8_lossy(&buffer[..read]).to_string();
+-            seen.lock()
+-                .unwrap()
+-                .push(text.lines().next().unwrap_or("").to_string());
++            let line = text.lines().next().unwrap_or("").to_string();
++            seen.lock().unwrap().push(line.clone());
++            let (body, kind) = if line.contains("/api/v1/ledger/balance") {
++                (balance.clone(), "text/plain")
++            } else {
++                (obligations.clone(), "application/json")
++            };
+             let answer = format!(
+-                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\
++                "HTTP/1.1 200 OK\r\ncontent-type: {kind}\r\ncontent-length: {}\r\n\
+                  connection: close\r\n\r\n{body}",
+                 body.len()
+             );
+@@ -67,6 +75,12 @@
+     (format!("http://{address}"), asked)
+ }
+ 
++/// A ledger answering every obligations request with `body` and the balance
++/// route with zero, and the request lines it was sent.
++fn stub_ledger(body: String) -> (String, Arc<Mutex<Vec<String>>>) {
++    stub_ledger_answering(body, "0".to_string())
++}
++
+ fn api(reader: Option<LedgerObligationsReader>) -> Result<(Api, Arc<Mutex<Platform>>)> {
+     let config = PlatformConfig::default();
+     let clock = Arc::new(ManualClock::new(start()));
+@@ -154,11 +168,15 @@
+     let requested = asked.lock().unwrap().clone();
+     assert_eq!(
+         requested,
+-        vec![format!(
+-            "GET /api/v1/ledger/obligations?unit=USD&as_of={}&desk_chain=desk-api HTTP/1.1",
+-            start().as_secs()
+-        )],
+-        "the route was not asked once, at the cycle's instant, in the settlement currency"
++        vec![
++            format!(
++                "GET /api/v1/ledger/obligations?unit=USD&as_of={}&desk_chain=desk-api HTTP/1.1",
++                start().as_secs()
++            ),
++            "GET /api/v1/ledger/balance?account=treasury:central&unit=USD HTTP/1.1".to_string(),
++        ],
++        "the route was not asked for the obligations and the central treasury balance once each, \
++         at the cycle's instant, in the settlement currency"
+     );
+     let platform = read.lock().unwrap();
+     assert_eq!(
+@@ -198,11 +216,15 @@
+     let requested = asked.lock().unwrap().clone();
+     assert_eq!(
+         requested,
+-        vec![format!(
+-            "GET /api/v1/ledger/obligations?unit=USD&as_of={}&desk_chain=desk-api HTTP/1.1",
+-            start().as_secs()
+-        )],
+-        "the cycle did not ask for this desk's applied position in the same read"
++        vec![
++            format!(
++                "GET /api/v1/ledger/obligations?unit=USD&as_of={}&desk_chain=desk-api HTTP/1.1",
++                start().as_secs()
++            ),
++            "GET /api/v1/ledger/balance?account=treasury:central&unit=USD HTTP/1.1".to_string(),
++        ],
++        "the cycle did not ask for this desk's applied position and the central treasury balance \
++         in the same cycle"
+     );
+     let platform = read.lock().unwrap();
+     assert_eq!(
+@@ -494,8 +516,9 @@
+     assert_eq!(cycle(&with), 202, "the cycle ran");
+     assert_eq!(
+         asked.lock().unwrap().len(),
+-        1,
+-        "the ledger was read once, in this one cycle"
++        2,
++        "the ledger was read once for the obligations and once for the central treasury \
++         balance, in this one cycle"
+     );
+     let platform = read.lock().unwrap();
+     let budget = platform.sizing_budget().cloned().expect(
+@@ -620,3 +643,63 @@
+     // the ledger pledges what it can cover (the test above).
+     Ok(())
+ }
++
++
++/// R12-CAPITAL-1098 (decisions 33.33 and 33.393): the cycle reads the central
++/// treasury's own-capital balance from the ledger's balance route and installs
++/// it with the applied desk-chain position the obligations read carried;
++/// `require_funded_grants` is armed only together with a configured ledger
++/// reader.
++///
++/// Mutation: drop the `read_central_treasury_balance` match arm in the cycle
++/// route — the central reading stays None and the assertion fails; drop
++/// `platform.require_funded_grants()` in `arm_funded_grants` — the armed
++/// assertion fails.
++#[test]
++fn qip_apis_cycle_reads_and_installs_the_central_treasury_balance_and_the_grant_refusal_is_armed_only_with_a_ledger_reader()
++-> Result<()> {
++    let reading = pledged_reading(start())?;
++    let mut answer = serde_json::to_value(&reading).unwrap();
++    answer["applied_desk_position"] = serde_json::json!(0);
++    let (url, asked) = stub_ledger_answering(answer.to_string(), "1250.5".to_string());
++    let (with, read) = api(Some(LedgerObligationsReader::new(Some(url))))?;
++    assert_eq!(cycle(&with), 202, "the cycle ran");
++    {
++        let platform = read.lock().unwrap();
++        let central = platform
++            .central_treasury_balance()
++            .expect("the central treasury balance was not installed");
++        assert_eq!(central.available, dec!("1250.5"));
++        assert_eq!(central.as_of, start());
++        assert!(
++            platform.ledger_obligations().is_some(),
++            "premise: the obligations reading installed too"
++        );
++    }
++    let requests = asked.lock().unwrap().clone();
++    assert!(
++        requests.iter().any(|line| line
++            .contains("/api/v1/ledger/balance?account=treasury:central&unit=USD")),
++        "{requests:?}"
++    );
++    // Arming is coupled to the reader: none named, none armed.
++    let (_, unread) = api(None)?;
++    let mut platform = unread.lock().unwrap();
++    let no_reader = LedgerObligationsReader::new(None);
++    assert!(
++        qip_api::ledger_obligations::arm_funded_grants(&mut platform, &no_reader).is_none()
++    );
++    assert!(
++        !platform.funded_grants_required(),
++        "an unconfigured reader armed funded grants"
++    );
++    let reader = LedgerObligationsReader::new(Some("http://127.0.0.1:1".to_string()));
++    assert!(
++        qip_api::ledger_obligations::arm_funded_grants(&mut platform, &reader).is_some()
++    );
++    assert!(
++        platform.funded_grants_required(),
++        "a configured ledger did not arm funded grants"
++    );
++    Ok(())
++}
+diff --git a/backend/crates/apps/qip-api/src/main.rs b/backend/crates/apps/qip-api/src/main.rs
+--- a/backend/crates/apps/qip-api/src/main.rs
++++ b/backend/crates/apps/qip-api/src/main.rs
+@@ -358,6 +358,16 @@
+         clock.clone(),
+     )?;
+     println!("  {}", ledger_obligations.banner());
++    // R12-CAPITAL-1098 (decision 33.393): funded grants are required only
++    // together with the ledger balance read, as one patch; no ledger named
++    // leaves grants on the unarmed path and says so.
++    match qip_api::ledger_obligations::arm_funded_grants(&mut platform, &ledger_obligations) {
++        Some(line) => println!("  funded grants:    {line}"),
++        None => println!(
++            "  funded grants:    NOT REQUIRED ({} is unset, so no balance is read)",
++            qip_api::ledger_obligations::URL_VARIABLE
++        ),
++    }
+     qip_kernel::decision_record::require_source_commit(deployment)
+         .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?;
+     let provenance =

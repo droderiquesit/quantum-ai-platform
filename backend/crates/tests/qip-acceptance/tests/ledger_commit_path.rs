@@ -19,17 +19,61 @@ const STORE: &str = "backend/crates/apps/qip-ledgerd/src/store.rs";
 
 /// Production code with comments and the test module removed, whitespace collapsed to single spaces so a reformatted or
 /// one-line form reads the same. A doc comment that quotes a call, and a test
-/// that makes one, do not count as the production call.
+/// that makes one, do not count as the production call. A `//` inside a string
+/// literal is kept, so a URL literal before a call on the same line does not
+/// hide the call.
 pub fn production(source: &str) -> String {
-    let without_comments: String = source
-        .lines()
-        .map(|line| {
-            // A `//` inside a string literal is not a comment; no call this
-            // suite reads has one before it on its line.
-            line.find("//").map_or(line, |at| &line[..at])
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
+    let mut without_comments = String::with_capacity(source.len());
+    for line in source.lines() {
+        let chars: Vec<char> = line.chars().collect();
+        let mut at = 0usize;
+        let mut in_string = false;
+        while at < chars.len() {
+            let c = chars[at];
+            if in_string {
+                without_comments.push(c);
+                if c == '\\' && at + 1 < chars.len() {
+                    without_comments.push(chars[at + 1]);
+                    at += 2;
+                    continue;
+                }
+                if c == '"' {
+                    in_string = false;
+                }
+                at += 1;
+                continue;
+            }
+            if c == '"' {
+                in_string = true;
+                without_comments.push(c);
+                at += 1;
+                continue;
+            }
+            // A char literal such as '"', '\'' or 'x' is not a lifetime `'a`.
+            if c == '\'' {
+                if at + 3 < chars.len() && chars[at + 1] == '\\' && chars[at + 3] == '\'' {
+                    for held in &chars[at..at + 4] {
+                        without_comments.push(*held);
+                    }
+                    at += 4;
+                    continue;
+                }
+                if at + 2 < chars.len() && chars[at + 1] != '\'' && chars[at + 2] == '\'' {
+                    for held in &chars[at..at + 3] {
+                        without_comments.push(*held);
+                    }
+                    at += 3;
+                    continue;
+                }
+            }
+            if c == '/' && at + 1 < chars.len() && chars[at + 1] == '/' {
+                break;
+            }
+            without_comments.push(c);
+            at += 1;
+        }
+        without_comments.push(' ');
+    }
     let normalised = without_comments
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -235,5 +279,110 @@ fn the_consumer_reads_the_stream_the_catalogue_names_for_outcomes() {
         )),
         "the stream the node produces to is not the catalogue's {}",
         p1[0]
+    );
+}
+
+/// The empty poll records the lag reading as well as the mismatch age, so that
+/// an idle ledger has lag checks in Monitoring and `ledger-slo.sh` can tell it
+/// from a ledger nothing scrapes. Holds on the tree the idle-lag patch leaves;
+/// the tree before it records the lag only when a batch arrives.
+///
+/// Mutations: guard the call with `if self.last_batch.is_some()`; delete it;
+/// move it out of the empty-poll arm into the batch path.
+#[test]
+fn the_empty_poll_records_the_lag_reading_unconditionally() {
+    let consumer = production(&read(CONSUMER));
+    let step = function_body(&consumer, "pub fn step(&mut self) -> Step");
+    let idle = idle_arm(&step);
+    let call = "self.telemetry.lag(&self.label, 0);";
+    assert!(
+        idle.contains(call),
+        "the empty-poll arm records no lag reading: {idle}"
+    );
+    let before_call = &idle[..idle.find(call).unwrap()];
+    assert!(
+        !before_call.contains("if ") && !before_call.contains("match "),
+        "the lag reading is guarded in the empty-poll arm: {before_call}"
+    );
+}
+
+/// A URL literal before a commit call on the same line stays in the production
+/// text, and a real comment after it is still dropped. A quote character
+/// literal (`'"'`) does not open a string.
+///
+/// Mutation: revert `production` to cut each line at the first `//`; the commit
+/// call after `https://` is lost and the count assertion fails.
+#[test]
+fn production_keeps_a_url_literal_before_a_commit_call_on_the_same_line() {
+    let kept = production(
+        "fn book() { let url = \"https://example.test/ledger\"; self.telemetry.commit(\"success\"); }\n",
+    );
+    assert!(
+        kept.contains("https://example.test/ledger"),
+        "the URL literal was cut as a comment: {kept}"
+    );
+    assert!(
+        kept.contains("self.telemetry.commit(\"success\")"),
+        "the commit call after a URL literal on the same line was lost: {kept}"
+    );
+    assert_eq!(
+        kept.matches("commit(\"success\")").count(),
+        1,
+        "one commit call kept and none invented: {kept}"
+    );
+    let dropped = production(
+        "fn book() { let quote = '\"'; let url = \"https://a//b\"; // self.telemetry.commit(\"success\");\n}\n",
+    );
+    assert!(dropped.contains("https://a//b"), "{dropped}");
+    assert!(!dropped.contains("commit(\"success\")"), "{dropped}");
+}
+
+/// The lag reading the idle poll records is the series `ledger-slo.sh` asks
+/// Cloud Monitoring for: the empty-poll arm calls `lag` with zero records, the
+/// telemetry names `names::LEDGER_LAG_CHECKS`, the declared objective reads
+/// that same series, and the post-deploy script queries it as a counter.
+///
+/// Mutations: make the idle reading nonzero; move it out of the empty-poll
+/// arm; point the telemetry's lag check at another series name; rename the
+/// script's lag entry.
+#[test]
+fn the_idle_lag_reading_names_the_series_ledger_slo_queries() {
+    use qip_observability::critical_paths::{LEDGER_LAG_OBJECTIVE, ledger_objectives};
+    use qip_observability::metrics::names;
+    let consumer = production(&read(CONSUMER));
+    let step = function_body(&consumer, "pub fn step(&mut self) -> Step");
+    let idle = idle_arm(&step);
+    assert!(
+        idle.contains("self.telemetry.lag(&self.label, 0);"),
+        "the idle poll does not record a zero lag reading: {idle}"
+    );
+    let telemetry = production(&read("backend/crates/apps/qip-ledgerd/src/telemetry.rs"));
+    let lag = function_body(
+        &telemetry,
+        "pub fn lag(&self, partition: &str, records: u64)",
+    );
+    assert!(lag.contains("names::LEDGER_LAG_CHECKS"), "{lag}");
+    assert!(lag.contains("LEDGER_LAG_OBJECTIVE"), "{lag}");
+    let declared = ledger_objectives()
+        .into_iter()
+        .find(|path| path.slo.name == LEDGER_LAG_OBJECTIVE)
+        .expect("premise: the ledger-lag objective is declared");
+    assert_eq!(
+        declared.source_series,
+        names::LEDGER_LAG_CHECKS,
+        "the declared objective does not read the series the telemetry records"
+    );
+    let script = read("scripts/post-deploy/ledger-slo.sh");
+    let series = script
+        .lines()
+        .find_map(|line| line.strip_prefix("SERIES=\""))
+        .and_then(|rest| rest.strip_suffix('"'))
+        .expect("premise: ledger-slo.sh sets SERIES");
+    let lag_entry = format!("{}:counter", names::LEDGER_LAG_CHECKS);
+    assert!(
+        series
+            .split_whitespace()
+            .any(|entry| entry == lag_entry.as_str()),
+        "ledger-slo.sh does not query the lag check series: {series}"
     );
 }

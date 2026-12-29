@@ -776,42 +776,17 @@ impl Agent for CommoditiesAnalyst {
         let deferred = read(names::DEFERRED_MONTH_PRICE, "price");
         let months = read(names::DEFERRED_TENOR_MONTHS, "months");
 
-        let (Some(front), Some(deferred), Some(months)) = (front, deferred, months) else {
-            // No absorb arm writes a curve, so this is the arm every deployed
-            // platform takes; the finding names the record that would change
-            // that.
-            return Ok(no_data(
-                ctx,
-                brief.as_of,
-                format!(
-                    "the curve for {} needs a front price, a deferred price and its tenor; \
-                     needs {FUTURES_CURVE_NEEDED}",
-                    subject.as_str()
-                ),
-            ));
-        };
-        if front.value <= 0.0 || months.value <= 0.0 {
-            return Ok(no_data(
-                ctx,
-                brief.as_of,
-                format!("{} curve inputs are not usable", subject.as_str()),
-            ));
-        }
-
-        // Backwardation — a deferred price below the front — pays a positive
-        // roll yield to a long position.
-        let annualised_roll = (front.value - deferred.value) / front.value * (12.0 / months.value);
-        let backwardated = deferred.value < front.value;
-
         // The supply chain behind the curve (R12-REASON-3016): every causal
         // claim the world model holds under the logistics or weather
         // mechanism that lands on this commodity, known at the brief's
         // instant, and every supplier relationship the graph holds into it.
-        // Read from the graph rather than inferred from the curve, because a
-        // closed strait or a frozen port shows in the curve only once the
-        // market has already repriced it. The exposure is the sum of each
-        // claim's strength weighted by its confidence: a statistic over the
-        // graph, not money.
+        // Read before the curve check, from the graph rather than inferred
+        // from the curve: a closed strait or a frozen port shows in the curve
+        // only once the market has already repriced it. The exposure is the
+        // sum of each claim's strength weighted by its confidence: a statistic
+        // over the graph, not money. Owner decision 33.226: the exposure fact
+        // is stated only when a claim or a supplier link was actually read;
+        // otherwise the missing input is named and the arm stays uncovered.
         let supply_claims: Vec<&qip_world_model::CausalEdge> = world
             .causal()
             .edges()
@@ -837,8 +812,49 @@ impl Agent for CommoditiesAnalyst {
                 brief.as_of,
             )
             .len();
+        let supply_chain_read = !supply_claims.is_empty() || supplier_links > 0;
+        let supply_chain_missing = format!(
+            "supply-chain exposure for {}: no Logistics or Weather claim or supplier link \
+             was read; needs supply_chain_claims_or_supplier_links",
+            subject.as_str()
+        );
 
-        FindingBuilder::new(
+        let (Some(front), Some(deferred), Some(months)) = (front, deferred, months) else {
+            // No absorb arm writes a curve, so this is the arm every deployed
+            // platform takes; the finding names the record that would change
+            // that, and the uncovered supply-chain arm when nothing was read.
+            let mut finding = no_data(
+                ctx,
+                brief.as_of,
+                format!(
+                    "the curve for {} needs a front price, a deferred price and its tenor; \
+                     needs {FUTURES_CURVE_NEEDED}",
+                    subject.as_str()
+                ),
+            );
+            if !supply_chain_read {
+                finding = finding.with_missing_inputs(vec![supply_chain_missing.clone()]);
+            }
+            return Ok(finding);
+        };
+        if front.value <= 0.0 || months.value <= 0.0 {
+            let mut finding = no_data(
+                ctx,
+                brief.as_of,
+                format!("{} curve inputs are not usable", subject.as_str()),
+            );
+            if !supply_chain_read {
+                finding = finding.with_missing_inputs(vec![supply_chain_missing.clone()]);
+            }
+            return Ok(finding);
+        }
+
+        // Backwardation — a deferred price below the front — pays a positive
+        // roll yield to a long position.
+        let annualised_roll = (front.value - deferred.value) / front.value * (12.0 / months.value);
+        let backwardated = deferred.value < front.value;
+
+        let mut builder = FindingBuilder::new(
             ctx,
             brief.as_of,
             format!(
@@ -869,37 +885,45 @@ impl Agent for CommoditiesAnalyst {
         ))
         .fact(front)
         .fact(deferred)
-        .fact(months)
-        .fact(computed(
-            ctx,
-            "supply_chain_exposure",
-            supply_chain_exposure,
-            "exposure",
-            &["causal_graph"],
-        ))
-        .fact(computed(
-            ctx,
-            "supplier_links",
-            supplier_links as f64,
-            "count",
-            &["relationship_graph"],
-        ))
-        .evidence(
-            std::iter::once(format!("curve:{}@{}", subject.as_str(), brief.as_of))
-                .chain(supply_claims.iter().map(|edge| {
-                    format!("causal:{}->{}:{:?}", edge.cause, edge.effect, edge.mechanism)
-                }))
-                .collect(),
-        )
-        .falsifiers(vec![
-            "the curve flattens or inverts within the horizon".to_string(),
-            "storage or inventory data explains the shape, making the roll a cost rather than a signal"
-                .to_string(),
-        ])
-        .caveats(vec![
-            "roll yield is a carry component, not a directional view on the spot price".to_string(),
-        ])
-        .build_against(brief)
+        .fact(months);
+        if supply_chain_read {
+            builder = builder
+                .fact(computed(
+                    ctx,
+                    "supply_chain_exposure",
+                    supply_chain_exposure,
+                    "exposure",
+                    &["causal_graph", "relationship_graph"],
+                ))
+                .fact(computed(
+                    ctx,
+                    "supplier_links",
+                    supplier_links as f64,
+                    "count",
+                    &["relationship_graph"],
+                ));
+        } else {
+            builder = builder.missing(vec![supply_chain_missing]);
+        }
+        let evidence = std::iter::once(format!("curve:{}@{}", subject.as_str(), brief.as_of))
+            .chain(supply_claims.iter().map(|edge| {
+                format!(
+                    "causal:{}->{}:{:?}",
+                    edge.cause, edge.effect, edge.mechanism
+                )
+            }))
+            .collect();
+        builder
+            .evidence(evidence)
+            .falsifiers(vec![
+                "the curve flattens or inverts within the horizon".to_string(),
+                "storage or inventory data explains the shape, making the roll a cost rather than a signal"
+                    .to_string(),
+            ])
+            .caveats(vec![
+                "roll yield is a carry component, not a directional view on the spot price".to_string(),
+            ])
+            .build_against(brief)
     }
 }
 

@@ -1,5 +1,5 @@
 diff --git a/backend/crates/apps/qip-api/ROUTES-LEDGER.md b/backend/crates/apps/qip-api/ROUTES-LEDGER.md
-index 805d6dd..2b9d257 100644
+index 805d6dd74..2b9d25703 100644
 --- a/backend/crates/apps/qip-api/ROUTES-LEDGER.md
 +++ b/backend/crates/apps/qip-api/ROUTES-LEDGER.md
 @@ -682,6 +682,23 @@ a record in the event log; nothing in this process consumes an approval.
@@ -27,7 +27,7 @@ index 805d6dd..2b9d257 100644
  
  Same as the rest of the API: `401` with `www-authenticate: Bearer` for a
 diff --git a/backend/crates/apps/qip-api/src/routes.rs b/backend/crates/apps/qip-api/src/routes.rs
-index 4a4b6eb..768344f 100644
+index 4a4b6eb1d..768344fb9 100644
 --- a/backend/crates/apps/qip-api/src/routes.rs
 +++ b/backend/crates/apps/qip-api/src/routes.rs
 @@ -546,6 +546,21 @@ pub const ROUTES: &[Route] = &[
@@ -137,7 +137,7 @@ index 4a4b6eb..768344f 100644
      path.strip_prefix(VERSION_PREFIX)?
          .split('/')
 diff --git a/backend/crates/apps/qip-api/tests/api.rs b/backend/crates/apps/qip-api/tests/api.rs
-index ee2c0a4..f17f715 100644
+index ee2c0a469..f17f71527 100644
 --- a/backend/crates/apps/qip-api/tests/api.rs
 +++ b/backend/crates/apps/qip-api/tests/api.rs
 @@ -2269,6 +2269,14 @@ const OPERATOR_CALLS: &[(Method, &str, &str)] = &[
@@ -156,10 +156,10 @@ index ee2c0a4..f17f715 100644
      // and that is deliberate: the route dates the operator *before* the
      // kernel is asked whether the commitment exists, so a presence refusal
 diff --git a/backend/crates/apps/qip-api/tests/ledger_routes.rs b/backend/crates/apps/qip-api/tests/ledger_routes.rs
-index 7c7c1a7..b4e09a3 100644
+index 7c7c1a79b..c0f659629 100644
 --- a/backend/crates/apps/qip-api/tests/ledger_routes.rs
 +++ b/backend/crates/apps/qip-api/tests/ledger_routes.rs
-@@ -2636,3 +2636,87 @@ fn the_commitments_body_renders_a_standing_call_with_its_penalty_and_says_it_is_
+@@ -2636,3 +2636,135 @@ fn the_commitments_body_renders_a_standing_call_with_its_penalty_and_says_it_is_
      assert_eq!(rig.call_records()?, 2);
      Ok(())
  }
@@ -245,5 +245,53 @@ index 7c7c1a7..b4e09a3 100644
 +        0,
 +        "a refused declaration settled something"
 +    );
++    Ok(())
++}
++
++/// Decision 33.345: a second declaration for a settled contract is the
++/// kernel's `Error::Denied`, and the route's status mapping turns that into
++/// the 409 conflict the route sends. The standing bearer token cannot carry
++/// attested presence, so an over-HTTP repeat is refused with 403 before the
++/// kernel is asked (ADR 0065); this pins the mapping to the HTTP status that
++/// the route will send once an attested person reaches it.
++///
++/// Mutation: map `Error::Denied` to anything but 409 in `refusal_status` and
++/// this fails.
++#[test]
++fn a_repeat_outcome_declaration_is_the_kernels_conflict_and_the_route_maps_it_to_409() -> Result<()>
++{
++    let mut with_contract = universe()?;
++    with_contract.insert(
++        FinancialObject::builder(
++            ObjectId::from_string("obj-EVT"),
++            "EVT",
++            InstrumentType::EventContract,
++            fixture_liquidity(),
++        )
++        .venue("XNYS")
++        .sector(Sector::InformationTechnology)
++        .price(dec!("0.4"))
++        .provenance(Provenance::synthetic("test", start()))
++        .build(start())?,
++    )?;
++    let rig = rig_over(PlatformConfig::default(), with_contract)?;
++    rig.with_platform(|platform| -> Result<()> {
++        let at = start();
++        platform.declare_event_outcome("obj-EVT", true, Some(at), "ops@example.com", at)?;
++        let repeat = platform
++            .declare_event_outcome("obj-EVT", true, Some(at), "ops@example.com", at)
++            .expect_err("a repeat declaration was admitted");
++        assert!(
++            repeat.message().contains("already settled"),
++            "{}",
++            repeat.message()
++        );
++        assert_eq!(
++            qip_api::registration_views::refusal_status(&repeat),
++            409,
++            "the route maps the kernel's repeat refusal to 409"
++        );
++        Ok(())
++    })??;
 +    Ok(())
 +}

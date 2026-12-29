@@ -48,6 +48,7 @@ that can trip the kill switch from outside the process.
 | Key | Meaning | Default / note |
 |---|---|---|
 | `QIP_API_ADDRESS` | listen address | `127.0.0.1:8080`; the dev manifest sets `0.0.0.0:8080` |
+| `QIP_API_REGION`, `QIP_API_CELL` | region and cell of the drain's deployment key (ADR 0156 5.6), stamped on every exported signal | the deployment sets the environment's region and `central` |
 | `QIP_TOKEN_MONITOR`, `_VIEWER`, `_ANALYST`, `_OPERATOR` (each also `_FILE`) | one bearer credential per role | at least the operator token, or exit 1 (**ran**) |
 | `QIP_TOKEN_APPROVER`, `QIP_TOKEN_APPROVER_FILE` | retired | **stops the process**, naming the replacement |
 | `QIP_UNIVERSE_PATH` | catalogue | *required* (**ran**) |
@@ -106,6 +107,7 @@ and refuses to start otherwise. Banner (**ran**): one hosted agent,
 | Key | Meaning | Default |
 |---|---|---|
 | `QIP_FASTBRAIN_HEALTH_ADDRESS` | health and metrics bind | `0.0.0.0:8080` (**ran** with `127.0.0.1:8081`) |
+| `QIP_FASTBRAIN_REGION`, `QIP_FASTBRAIN_CELL` | region and cell of the drain's deployment key (ADR 0156 5.6), stamped on every exported signal | the deployment sets the environment's region and `central` |
 | `QIP_FASTBRAIN_CYCLE_INTERVAL_MS` | cycle cadence | 100 ms |
 | `QIP_FASTBRAIN_CYCLE_BUDGET_MS` | ceiling per cycle | 50 ms |
 | `QIP_FASTBRAIN_BREACH_TOLERANCE` | consecutive breaches before unready | 3 |
@@ -150,7 +152,8 @@ at the bottom rung and never promote themselves". It reaches no venue
 | Key | Meaning | Default |
 |---|---|---|
 | `QIP_DEEPBRAIN_HEALTH_ADDRESS` | health and metrics bind | `0.0.0.0:8080` (**ran** with `127.0.0.1:8082`) |
-| `QIP_DEEPBRAIN_REGION`, `QIP_DEEPBRAIN_CELL` | region and cell of the deployment entity key (ADR 0156 5.6); both or neither | unset in a bare run; the deployment sets the environment's region and `central` |
+| `QIP_DEEPBRAIN_REGION`, `QIP_DEEPBRAIN_CELL` | region and cell of the deployment entity key and the drain's deployment key (ADR 0156 5.6); both or neither | unset in a bare run; the deployment sets the environment's region and `central` |
+| `QIP_DEEPBRAIN_REFLEX_PACKAGES_DIR`, `QIP_TRUST_BUNDLE_PATH` | the path of published reflex packages to verify at start-up and the trust bundle whose model-pack key verifies them (R12-REASON-7203); both or neither | unset: no package is loaded; set without the bundle is refused |
 | `QIP_DEEPBRAIN_CYCLE_INTERVAL_SECS` (also `QIP_CYCLE_INTERVAL_SECONDS`) | cadence | 300 s |
 | `QIP_DEEPBRAIN_FAILURE_TOLERANCE` | consecutive failures before unready | 3 |
 | `QIP_DEEPBRAIN_ARCHIVE_EVERY` | cycles between archive hand-overs | 1 |

@@ -717,6 +717,37 @@ impl ArchiveReader {
             .is_some())
     }
 
+    /// The manifest indexed for the archived segment of `(stream, partition)`
+    /// starting at `base_offset`, without downloading the segment's bytes.
+    ///
+    /// `Ok(None)` when no index entry exists. Refuses an index entry whose
+    /// manifest names another stream, partition or start offset, so a
+    /// misplaced index object cannot report another partition's entitlement
+    /// or replay index as this one's.
+    pub fn indexed_manifest(
+        &self,
+        stream: &str,
+        partition: u32,
+        base_offset: u64,
+    ) -> Result<Option<Manifest>> {
+        let key = manifest_index_key(stream, partition, base_offset)?;
+        let Some(bytes) = self.blob_store.get(&key)? else {
+            return Ok(None);
+        };
+        let manifest = Manifest::from_wire_bytes(&bytes)?;
+        if manifest.stream != stream
+            || manifest.partition != partition
+            || manifest.base_offset != base_offset
+        {
+            return Err(Error::invalid(format!(
+                "archive index entry {key} holds the manifest of {}:{} from offset {}; refusing \
+                 to read another partition's manifest under this one's name",
+                manifest.stream, manifest.partition, manifest.base_offset
+            )));
+        }
+        Ok(Some(manifest))
+    }
+
     /// Read the batch at `offset` of `(stream, partition)` from the archive
     /// alone, through the manifest index [`Archiver::with_manifest_index`]
     /// writes — no local segment, seal or manifest record is consulted, so

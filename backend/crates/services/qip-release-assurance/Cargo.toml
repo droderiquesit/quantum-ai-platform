@@ -1,0 +1,18 @@
+[package]
+name = "qip-release-assurance"
+description = "v13.0 Release Readiness: release-candidate evidence bundles, release gates, owner switches, v13.0 SLOs and alerts, game-day records and durable-store restore checks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+qip-core.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

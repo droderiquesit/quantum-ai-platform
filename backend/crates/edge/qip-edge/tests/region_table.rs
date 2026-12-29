@@ -811,6 +811,10 @@ fn share_policy(
     grants: Option<Vec<String>>,
 ) -> Result<VerifiedPolicy> {
     let mut payload = PolicyPayload::unproduced(sequence, cell, issued_at);
+    // A window long enough for the grant-manifest staleness this suite reads
+    // (R12-REFLEX-7061: a payload past its `valid_for` refuses the pass rather
+    // than trading under it).
+    payload.valid_for = Duration::from_secs(7_200);
     if let Some(live_grants) = grants {
         payload.capital_grants = Slot::produced(GrantManifest { live_grants }, issued_at);
     }
@@ -1138,7 +1142,7 @@ fn a_partitioned_cell_keeps_spending_within_its_last_share_until_its_envelopes_e
     let signature = envelope.signature().to_string();
     let (mut cell, table) = unfunded_cell_under(FIRST_CELL, envelope, share)?;
     cell.apply_policy(
-        share_policy(FIRST_CELL, 1, t(10), Some(vec![signature]))?,
+        share_policy(FIRST_CELL, 1, t(10), Some(vec![signature.clone()]))?,
         t(10),
     )?;
     assert_eq!(
@@ -1180,7 +1184,13 @@ fn a_partitioned_cell_keeps_spending_within_its_last_share_until_its_envelopes_e
         Some(share),
         "the share was zeroed on staleness"
     );
-    // The envelope's own clock is what stops the cell.
+    // The envelope's own clock is what stops the cell. A fresh payload keeps
+    // the policy window open (R12-REFLEX-7061), so the envelope is the gate
+    // under test at t(7300).
+    cell.apply_policy(
+        share_policy(FIRST_CELL, 2, t(7250), Some(vec![signature]))?,
+        t(7250),
+    )?;
     let expired = cell.work(t(7300), &mut gateway)?;
     assert!(expired.orders.is_empty());
     assert!(

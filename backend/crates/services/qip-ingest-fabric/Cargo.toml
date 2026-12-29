@@ -1,0 +1,18 @@
+[package]
+name = "qip-ingest-fabric"
+description = "v13.0 worldwide ingestion fabric: coverage matrix, crawl frontier, lawful fetch decision, pass-through manifests, change detection, freshness, budgets and observability."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+qip-core.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

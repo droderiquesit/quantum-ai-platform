@@ -207,3 +207,29 @@ run "spanner_floor_of_two_nodes_is_admitted" {
     error_message = "A floor of two nodes must be admitted and planned as written."
   }
 }
+
+run "spanner_floor_off_a_whole_node_is_refused" {
+  command = plan
+
+  variables {
+    enable_bigtable              = false
+    enable_spanner               = true
+    spanner_min_processing_units = 1500
+    spanner_max_processing_units = 4000
+  }
+
+  expect_failures = [var.spanner_min_processing_units]
+}
+
+run "spanner_ceiling_off_a_whole_node_is_refused" {
+  command = plan
+
+  variables {
+    enable_bigtable              = false
+    enable_spanner               = true
+    spanner_min_processing_units = 1000
+    spanner_max_processing_units = 2500
+  }
+
+  expect_failures = [var.spanner_max_processing_units]
+}

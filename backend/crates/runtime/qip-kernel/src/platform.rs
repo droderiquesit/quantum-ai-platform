@@ -638,6 +638,10 @@ pub struct Platform {
     /// them — rather than against a market rebuilt from the float series,
     /// which has no timestamps and would be a fabricated tape.
     bar_history: BTreeMap<String, Vec<Bar>>,
+    /// The instant each bar in `bar_history` was released by its feed, keyed
+    /// by `bar_release_key`, where a feed stated one (R12-TICK-2073). A bar
+    /// without an entry is admitted at its close, today's behaviour.
+    bar_release: BTreeMap<(String, String, Timestamp, Timestamp), Timestamp>,
     /// The publication delay each source has shown (R12-TICK-2087): how long
     /// after a trade or tick was true at the venue it became knowable here,
     /// by the source's own name, bounded to [`PUBLICATION_DELAY_SOURCES`].
@@ -1395,6 +1399,10 @@ pub struct Platform {
     /// resolution the feed carries, and a response readable before the bar
     /// that holds it has closed.
     tick_history: BTreeMap<String, Vec<(Timestamp, f64)>>,
+    /// The newest event instant among the ticks the platform has observed
+    /// (R12-OBS-7123). The fast brain records its market-data age from this
+    /// each cycle, so a stalled feed ages even when no new tick arrives.
+    latest_tick_at: Option<Timestamp>,
     /// Each macro series' past surprises, oldest first, bounded by
     /// [`MACRO_SURPRISE_HISTORY`]: the history a release's surprise is judged
     /// material against (`Self::macro_release_is_material`).
@@ -1660,6 +1668,16 @@ pub struct Platform {
     /// before the ledger is asked to fund it. Armed once by
     /// [`Platform::require_funded_grants`] and never disarmed.
     funded_grants_required: bool,
+    /// The build identities the centre accepts a cell to run (R12-RISK-4101,
+    /// ADR 0155 section 14). `None` while no declared file was read, and the
+    /// `acceptable_builds` slot then ships unproduced and changes nothing at a
+    /// cell.
+    acceptable_builds: Option<qip_contracts::policy::BuildSet>,
+    /// The venue-credential expiry schedule the operator declared
+    /// (R12-RISK-4101, ADR 0155 section 15, decision 33.445). `None` ships the
+    /// `venue_credentials` slot unproduced, the state every paper deployment
+    /// is in.
+    venue_credentials: Option<qip_contracts::policy::CredentialSchedule>,
     /// Desk sale proceeds the venue's settlement calendar has not yet made
     /// usable (R12-CAPITAL-4087). See [`UnsettledSale`].
     unsettled_sales: Vec<UnsettledSale>,
@@ -3713,6 +3731,55 @@ impl EventBody for FutureTreeRecorded {
             self.grown_at.as_nanos(),
             self.observations,
             self.cause
+        ))
+    }
+}
+
+/// The lineage origin the platform cycle's portfolio-outcome records are
+/// journaled under (R12-TICK-10121).
+pub const PORTFOLIO_OUTCOMES_ORIGIN: &str = "kernel/portfolio-outcomes";
+
+/// The portfolio outcome distribution the production cycle computed from its
+/// future tree, journaled beside the tree's own record so a sizing decision's
+/// scenario distribution and each open position's venue split can be
+/// reproduced from the event log alone (R12-TICK-10121).
+///
+/// `positions` are the signed weights at average cost as a fraction of equity
+/// (`qip_twin::futures::book_weights`), `counterparties` attributes each open
+/// position to the venues its journaled `FillBooked` fills were filled at,
+/// pro rata by filled quantity on the held side (no fill = `None`, never a
+/// guessed venue), and `outcomes` is the future tree's live-branch
+/// distribution (`FutureTree::portfolio_outcomes`). The tick desk writes its
+/// own `PortfolioOutcomeRecord` to its output store; this is the production
+/// cycle's journal record.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PortfolioOutcomeRecorded {
+    pub at: Timestamp,
+    pub grown_at: Timestamp,
+    /// The compact state digest of the future tree the outcomes were computed
+    /// from, so a reader can tie the distribution to the tree state.
+    pub tree_state_digest: String,
+    /// The signed weights the outcomes were computed from.
+    pub positions: BTreeMap<String, f64>,
+    /// Each open position's venue split from its journaled fills.
+    #[serde(default)]
+    pub counterparties: qip_twin::futures::CounterpartySplits,
+    /// One entry per live branch, weights summing to one.
+    pub outcomes: Vec<qip_twin::futures::PortfolioOutcome>,
+}
+
+impl EventBody for PortfolioOutcomeRecorded {
+    const TOPIC: Topic = Topic::WorldModelUpdated;
+    const SCHEMA_VERSION: u32 = 1;
+
+    fn idempotency_key(&self) -> Option<String> {
+        Some(format!(
+            "portfolio-outcomes:{}:{}:{}:{}:{}",
+            self.at.as_nanos(),
+            self.grown_at.as_nanos(),
+            self.tree_state_digest,
+            self.positions.len(),
+            self.outcomes.len()
         ))
     }
 }
@@ -7789,6 +7856,7 @@ impl Platform {
             research: qip_learning_engine::research::ResearchLedger::new(),
             cycle_calibration: None,
             bar_history: BTreeMap::new(),
+            bar_release: BTreeMap::new(),
             publication_delays: BTreeMap::new(),
             declined: Vec::new(),
             symbolic_vetoes: BTreeMap::new(),
@@ -7922,6 +7990,7 @@ impl Platform {
             reaction_episodes: Vec::new(),
             entity_instruments: BTreeMap::new(),
             tick_history: BTreeMap::new(),
+            latest_tick_at: None,
             macro_surprises: BTreeMap::new(),
             reactions_resumed: BTreeSet::new(),
             future_tree: None,
@@ -7939,6 +8008,8 @@ impl Platform {
             ledger_obligations_source: None,
             central_treasury_reading: None,
             funded_grants_required: false,
+            acceptable_builds: None,
+            venue_credentials: None,
             unsettled_sales: Vec::new(),
             chain_settlement: BTreeMap::new(),
             chain_bridge_fees: Decimal::ZERO,
@@ -9274,6 +9345,10 @@ impl Platform {
             .map(|(index, refusal)| (index, refusal.clone()))
             .collect();
         let reporting_cell = report.cell.clone();
+        // R12-MODEL-1198: the concluded microstructure deltas ride the report
+        // into the centre and are admitted after the centre has absorbed it,
+        // so the next LEARN folds them into the tick/microstructure model.
+        let carried_deltas = report.microstructure_deltas.clone();
         // ADR 0079: a region that went dark by the passage of time since the
         // last cycle is recorded *before* this report can clear it, so a
         // region that went dark and spoke again between two cycles leaves
@@ -9493,6 +9568,22 @@ impl Platform {
                     ("constraint", constraint.as_str()),
                 ]),
             );
+        }
+        // R12-MODEL-1198: admit every concluded microstructure delta the
+        // cell carried. A refusal — a venue neither the desk nor a
+        // registered strategy trades at, or a delta no newer than the one
+        // held — is a capture problem on the record rather than a refusal of
+        // the report, which the centre has already absorbed.
+        for delta in &carried_deltas {
+            if let Err(error) = self.admit_microstructure_delta((**delta).clone()) {
+                self.capture_problems.push(format!(
+                    "the microstructure delta {} from {} was carried by the report and not \
+                     admitted: {}",
+                    delta.delta_id,
+                    reporting_cell,
+                    error.message()
+                ));
+            }
         }
         // And the other direction: if this report was the first from a dark
         // region, the `region.lit` record is written at the report rather
@@ -11814,19 +11905,61 @@ impl Platform {
                 let narrowing = self
                     .grant_narrowing(now)
                     .and_then(|decision| self.narrow_for_replay_divergence(strategy, decision));
-                let outcome = narrowing.and_then(|narrowing| {
-                    self.central
-                        .issue_narrowed(
-                            strategy,
-                            CAPITAL_GRANT_REQUESTER,
-                            &approval,
-                            &[first_credential, credential],
-                            drawdown,
-                            narrowing.multiplier,
-                            now,
-                        )
-                        .map(|issued| (issued, narrowing))
-                });
+                // The funding pre-flight before the plane issues anything
+                // (R12-CAPITAL-1098, decision 33.392): a grant refused for
+                // want of funding leaves no envelope in force, so the
+                // refusal runs on what the plane would issue before the
+                // plane signs or stores it.
+                let outcome = match narrowing {
+                    Err(error) => Err(error),
+                    Ok(narrowing) => {
+                        let preflight = self
+                            .central
+                            .preview_grant(strategy, drawdown, narrowing.multiplier, now)
+                            .and_then(|preview| {
+                                let region = self
+                                    .central
+                                    .last_heard()
+                                    .get(&preview.cell)
+                                    .map(|heard| heard.region.trim())
+                                    .filter(|region| !region.is_empty())
+                                    .unwrap_or(UNKNOWN_REGION)
+                                    .to_string();
+                                let grant_id = format!(
+                                    "{}@{}@{}",
+                                    strategy.as_str(),
+                                    preview.cell,
+                                    now.as_secs()
+                                );
+                                // The same grant issued again inside its
+                                // second draws nothing more down.
+                                if self.grant_already_funded(&grant_id, preview.gross_limit)? {
+                                    return Ok(());
+                                }
+                                self.preflight_grant_source(
+                                    &grant_id,
+                                    strategy.as_str(),
+                                    &region,
+                                    preview.gross_limit,
+                                )
+                            });
+                        match preflight {
+                            Err(error) => Err(error),
+                            Ok(()) => self
+                                .central
+                                .issue_narrowed(
+                                    strategy,
+                                    CAPITAL_GRANT_REQUESTER,
+                                    &approval,
+                                    &[first_credential, credential],
+                                    drawdown,
+                                    narrowing.multiplier,
+                                    now,
+                                )
+                                .map(|issued| (issued, narrowing)),
+                        }
+                    }
+                };
                 // Cleared either way, as the promotion clears its pair: a
                 // pending signature left behind a refusal would let a later
                 // countersignature retry the plane without a fresh review.
@@ -13066,14 +13199,7 @@ impl Platform {
             };
             let path = self.cell_declined.remove(index);
             let priced = self
-                .counterfactual_bars(&path.object_id)
-                .and_then(|bars| {
-                    TwinMarket::new(
-                        bars,
-                        CostModel::liquid_equity(),
-                        COUNTERFACTUAL_IMPACT_WINDOW,
-                    )
-                })
+                .counterfactual_market(&path.object_id, CostModel::liquid_equity())
                 .and_then(|mut market| self.evaluate_cell_refusal(&path, &mut market));
             match priced {
                 Ok(set) => {
@@ -14245,6 +14371,15 @@ impl Platform {
         &self.market_events
     }
 
+    /// The event instant of the latest market tick the platform has observed,
+    /// or `None` until a tick has been admitted (R12-OBS-7123). The fast brain
+    /// reads this as the event end of its observe-minus-event market-data age;
+    /// keeping it across cycles means a stalled feed ages rather than freezing
+    /// at its last reading.
+    pub fn latest_tick_at(&self) -> Option<Timestamp> {
+        self.latest_tick_at
+    }
+
     /// Equity as tracked from realised fills: the configured initial book
     /// plus realised P&L minus costs paid, positions carried at cost.
     ///
@@ -14307,6 +14442,41 @@ impl Platform {
             .iter()
             .map(|(object, lot)| (object.clone(), (lot.quantity, lot.average_price)))
             .collect()
+    }
+
+    /// Every desk fill booked into the event log, in log order
+    /// (R12-TICK-10121). Reads the same `FillBooked` records `resume_book`
+    /// folds, so a venue split stated from these comes from the fills that
+    /// actually built the book and not from a second account of them.
+    pub fn booked_desk_fills(&self) -> Result<Vec<FillBooked>> {
+        let mut fills = Vec::new();
+        for record in self.event_log.records() {
+            if record.event.lineage.producer != BOOK_ORIGIN
+                || record.event.topic != FillBooked::TOPIC
+            {
+                continue;
+            }
+            let frame = StreamEnvelope::from_frame(&record.event)?;
+            fills.push(frame.decode::<FillBooked>()?.body);
+        }
+        Ok(fills)
+    }
+
+    /// Every portfolio-outcome record the production cycle journaled, in log
+    /// order (R12-TICK-10121). Reads the records under
+    /// [`PORTFOLIO_OUTCOMES_ORIGIN`] through [`PortfolioOutcomeRecorded`], so a
+    /// reader can reproduce the scenario distribution and venue split from
+    /// the event log alone.
+    pub fn portfolio_outcome_records(&self) -> Result<Vec<PortfolioOutcomeRecorded>> {
+        let mut records = Vec::new();
+        for event in self.event_log.by_topic(PortfolioOutcomeRecorded::TOPIC) {
+            if event.lineage.producer != PORTFOLIO_OUTCOMES_ORIGIN {
+                continue;
+            }
+            let frame = StreamEnvelope::from_frame(event)?;
+            records.push(frame.decode::<PortfolioOutcomeRecorded>()?.body);
+        }
+        Ok(records)
     }
 
     /// Score resolved theses and recompute the calibration over the window.
@@ -15096,6 +15266,12 @@ impl Platform {
         self.funded_grants_required = true;
     }
 
+    /// Whether funded grants are required (R12-CAPITAL-1098). One way: the
+    /// refusal is never disarmed once armed.
+    pub fn funded_grants_required(&self) -> bool {
+        self.funded_grants_required
+    }
+
     /// Take the central treasury's own-capital balance `qip-ledgerd` read, under
     /// the lag rule and refusing a negative figure or one older than the
     /// reading held (a stale balance would restore capital since granted).
@@ -15131,6 +15307,71 @@ impl Platform {
         self.central_treasury_reading
     }
 
+    /// Declare the build identities the centre accepts a cell to run
+    /// (R12-RISK-4101). The composition root reads the operator's declared
+    /// file and declares the parsed set once, before anything is served.
+    pub fn declare_acceptable_builds(&mut self, builds: qip_contracts::policy::BuildSet) {
+        self.acceptable_builds = Some(builds);
+    }
+
+    /// The declared build set, if one was declared.
+    pub fn acceptable_builds(&self) -> Option<&qip_contracts::policy::BuildSet> {
+        self.acceptable_builds.as_ref()
+    }
+
+    /// The `acceptable_builds` slot a policy payload ships: produced from the
+    /// declared set at `now`, or unproduced while none was declared.
+    pub fn acceptable_builds_slot(
+        &self,
+        now: Timestamp,
+    ) -> qip_contracts::policy::Slot<qip_contracts::policy::BuildSet> {
+        match &self.acceptable_builds {
+            Some(builds) => crate::acceptable_builds::slot(builds, now),
+            None => qip_contracts::policy::Slot::unproduced(),
+        }
+    }
+
+    /// Declare the venue-credential expiry schedule the centre ships
+    /// (R12-RISK-4101, decision 33.445). The composition root reads the
+    /// operator's declared record and declares the parsed schedule once.
+    pub fn declare_venue_credentials(
+        &mut self,
+        schedule: qip_contracts::policy::CredentialSchedule,
+    ) {
+        self.venue_credentials = Some(schedule);
+    }
+
+    /// The declared credential schedule, if one was declared.
+    pub fn venue_credentials(&self) -> Option<&qip_contracts::policy::CredentialSchedule> {
+        self.venue_credentials.as_ref()
+    }
+
+    /// The `venue_credentials` slot a policy payload ships: produced from the
+    /// declared schedule at `now`, or unproduced while none was declared.
+    pub fn venue_credentials_slot(
+        &self,
+        now: Timestamp,
+    ) -> qip_contracts::policy::Slot<qip_contracts::policy::CredentialSchedule> {
+        match &self.venue_credentials {
+            Some(schedule) => crate::venue_credentials::slot(schedule, now),
+            None => qip_contracts::policy::Slot::unproduced(),
+        }
+    }
+
+    /// The funding pre-flight that runs before the central plane issues a
+    /// grant (R12-CAPITAL-1098, decision 33.392): the same refusal
+    /// `name_grant_source` makes, made without spending the balance, so a
+    /// grant refused as unfunded financing stores no envelope in the plane.
+    fn preflight_grant_source(
+        &mut self,
+        grant_id: &str,
+        strategy: &str,
+        region: &str,
+        amount: Decimal,
+    ) -> Result<()> {
+        self.grant_funding_check(grant_id, strategy, region, amount, false)
+    }
+
     /// Name the source of a grant's capital, or refuse it as unfunded
     /// financing (R12-CAPITAL-1098). Unarmed it asks nothing. Armed, it asks
     /// the treasury to fund the grant from the held balance as the central
@@ -15142,6 +15383,20 @@ impl Platform {
         strategy: &str,
         region: &str,
         amount: Decimal,
+    ) -> Result<()> {
+        self.grant_funding_check(grant_id, strategy, region, amount, true)
+    }
+
+    /// One rule for the pre-flight and the funding it guards: when `spend`
+    /// is false the balance is only checked, when true the grant's amount is
+    /// drawn down from it. The same refusal either way.
+    fn grant_funding_check(
+        &mut self,
+        grant_id: &str,
+        strategy: &str,
+        region: &str,
+        amount: Decimal,
+        spend: bool,
     ) -> Result<()> {
         use qip_treasury::funding::{
             FundingRequirement, FundingSource, RequirementKind, SourceBalance,
@@ -15184,10 +15439,12 @@ impl Platform {
                 reading.available
             ))
         })?;
-        self.central_treasury_reading = Some(CentralTreasuryReading {
-            available: remaining,
-            as_of: reading.as_of,
-        });
+        if spend {
+            self.central_treasury_reading = Some(CentralTreasuryReading {
+                available: remaining,
+                as_of: reading.as_of,
+            });
+        }
         Ok(())
     }
 
@@ -15439,7 +15696,7 @@ impl Platform {
         }
         let unlinked = (records.len() as u64).saturating_sub(linked);
         self.count_lineage(linked, unlinked);
-        self.absorb_records(records)
+        self.absorb_records(records, &[])
     }
 
     /// [`Self::observe`] for a caller with no bus: each record starts its own
@@ -15584,7 +15841,21 @@ impl Platform {
     /// uses [`Self::observe_with_lineage`].
     pub fn observe(&mut self, records: Vec<SensedRecord>) -> usize {
         self.count_lineage(0, records.len() as u64);
-        self.absorb_records(records)
+        self.absorb_records(records, &[])
+    }
+
+    /// [`Self::observe`] for records that arrive with the instant their
+    /// source released each one (R12-TICK-2073). `releases` aligns with
+    /// `records` by index; a missing entry means no release instant. A bar's
+    /// instant is stored beside its history entry and used as the later
+    /// admission key when a kernel twin builds a decision view.
+    pub fn observe_released(
+        &mut self,
+        records: Vec<SensedRecord>,
+        releases: &[Option<Timestamp>],
+    ) -> usize {
+        self.count_lineage(0, records.len() as u64);
+        self.absorb_records(records, releases)
     }
 
     /// [`Self::observe`] for records that arrive under their admission
@@ -15619,13 +15890,18 @@ impl Platform {
 
     /// The body of [`Self::observe`], shared with the lineage path so a
     /// record is counted once, by whichever door it came in.
-    fn absorb_records(&mut self, records: Vec<SensedRecord>) -> usize {
+    fn absorb_records(
+        &mut self,
+        records: Vec<SensedRecord>,
+        releases: &[Option<Timestamp>],
+    ) -> usize {
         let mut absorbed = 0;
         // Bars are batched: history typically arrives newest-first, and one
         // merge per series is linear where per-bar sorted inserts are
         // quadratic in the series they build.
         let mut bars: Vec<Box<Bar>> = Vec::new();
-        for record in records {
+        for (index, record) in records.into_iter().enumerate() {
+            let released = releases.get(index).copied().flatten();
             // Before the record is taken apart by kind: a fact a second
             // source has already stated is measured here, at the seam where
             // the platform learns it, because nothing downstream keeps the
@@ -15683,9 +15959,11 @@ impl Platform {
                         self.volume_history.entry(key.clone()).or_default(),
                         bar.volume.to_f64(),
                     );
-                    push_bounded_bars(
-                        self.bar_history.entry(key.clone()).or_default(),
+                    store_bar_history(
+                        &mut self.bar_history,
+                        &mut self.bar_release,
                         bar.as_ref().clone(),
+                        released,
                     );
                     // §22.1's fallback series: a daily bar is insurance
                     // against the source withdrawing its archive and is kept
@@ -15742,6 +16020,10 @@ impl Platform {
                 }
                 SensedRecord::Tick(tick) => {
                     self.ensure_world_object(tick.object_id.as_str(), tick.at);
+                    self.latest_tick_at = Some(
+                        self.latest_tick_at
+                            .map_or(tick.at, |latest| latest.max(tick.at)),
+                    );
                     // Use capture_time for known_at to preserve bitemporal distinction:
                     // instant_true (when it happened) vs knowable_at (when we found out).
                     let known_at = tick.capture_time;
@@ -16782,6 +17064,79 @@ impl Platform {
                     error.message()
                 ));
             }
+        }
+        // R12-TICK-10121: price the worlds against the book the platform
+        // actually holds, and journal the distribution with each open
+        // position's venue split from its journaled fills. The tick desk does
+        // the same through `qip_twin`'s shared pure functions; this is the
+        // production cycle's path. A flat book has no outcome, and a tree no
+        // branch models leaves nothing to state.
+        let portfolio_record = if let Some(tree) = self.future_tree.as_ref() {
+            let positions = self.positions_at_cost();
+            match qip_twin::futures::book_weights(&positions, self.equity()) {
+                Err(error) => {
+                    problems.push(format!(
+                        "the portfolio outcome was not computed from the book: {}",
+                        error.message()
+                    ));
+                    None
+                }
+                Ok(weights) if weights.is_empty() => None,
+                Ok(weights) => match self.booked_desk_fills() {
+                    Err(error) => {
+                        problems.push(format!(
+                            "the portfolio outcome was not computed because the journaled desk fills \
+                             could not be read for venue attribution: {}",
+                            error.message()
+                        ));
+                        None
+                    }
+                    Ok(fills) => {
+                        let journaled: Vec<qip_twin::futures::JournaledFill> = fills
+                            .iter()
+                            .map(|fill| qip_twin::futures::JournaledFill {
+                                instrument: fill.object_id.clone(),
+                                venue: fill.venue.clone(),
+                                side: if fill.side == Side::Buy {
+                                    qip_twin::futures::FillSide::Buy
+                                } else {
+                                    qip_twin::futures::FillSide::Sell
+                                },
+                                quantity: fill.quantity,
+                            })
+                            .collect();
+                        let counterparties =
+                            qip_twin::futures::counterparty_splits(&positions, &journaled);
+                        match tree.portfolio_outcomes(&weights) {
+                            Ok(outcomes) => Some(PortfolioOutcomeRecorded {
+                                at: now,
+                                grown_at: tree.grown_at,
+                                tree_state_digest: tree.state_digest.clone(),
+                                positions: weights,
+                                counterparties,
+                                outcomes,
+                            }),
+                            Err(error) => {
+                                problems.push(format!(
+                                    "the portfolio outcome was not computed: {}",
+                                    error.message()
+                                ));
+                                None
+                            }
+                        }
+                    }
+                },
+            }
+        } else {
+            None
+        };
+        if let Some(record) = portfolio_record
+            && let Err(error) = self.journal_record(record, PORTFOLIO_OUTCOMES_ORIGIN, now)
+        {
+            problems.push(format!(
+                "the portfolio outcome was not journaled: {}",
+                error.message()
+            ));
         }
         self.capture_problems.extend(problems);
     }
@@ -22118,27 +22473,54 @@ impl Platform {
                     // not calendar days (REASON-3055): a Thursday T+2 claim
                     // settles on the Monday, and a claim due on the Sunday
                     // is refused as resolving before its trade could
-                    // settle. The calendar is the one the pre-positioning
-                    // planner quotes on, so the two cannot disagree about
-                    // which days settle. Only where no calendar answers is
-                    // the lag the calendar-day count, which is a lower
-                    // bound: it can admit too much, never refuse too much.
-                    crate::asset_class_registry::ClassSettlement::Exchange(convention) => Some((
-                        convention.as_str().to_string(),
-                        self.settlement_book()
-                            .calendar_of(&CapitalRegion::new(HOME_REGION))
-                            .and_then(|calendar| {
-                                calendar
-                                    .after_settlement_days(hypothesis.formed_at, convention.days())
-                                    .ok()
-                            })
-                            .map_or_else(
-                                || Duration::from_days(i64::from(convention.days())),
+                    // settle. Since 2026-11-29 a day counts only when the
+                    // home calendar and the subject venue's assigned
+                    // jurisdiction calendar are both open; an unassigned
+                    // venue falls back to the home calendar, and where no
+                    // calendar answers the lag is the calendar-day count, a
+                    // lower bound that can admit too much, never refuse too
+                    // much. Holiday sets stay empty: no holiday dates are
+                    // invented, and real sets are external data.
+                    crate::asset_class_registry::ClassSettlement::Exchange(convention) => {
+                        let home = self
+                            .settlement_book()
+                            .calendar_of(&CapitalRegion::new(HOME_REGION));
+                        let venue_calendar =
+                            self.instrument_venues
+                                .get(subject.as_str())
+                                .and_then(|venue| {
+                                    let venue_id = VenueId::new(venue);
+                                    let region =
+                                        self.settlement_book().jurisdiction_of(&venue_id)?;
+                                    self.settlement_book().calendar_for(&venue_id, region).ok()
+                                });
+                        let settles = match (home, venue_calendar) {
+                            (Some(home), Some(venue)) => home.after_settlement_days_with(
+                                venue,
+                                hypothesis.formed_at,
+                                convention.days(),
+                            ),
+                            (Some(home), None) => {
+                                home.after_settlement_days(hypothesis.formed_at, convention.days())
+                            }
+                            _ => Err(qip_core::Error::unavailable(
+                                "no settlement calendar is declared for the home jurisdiction",
+                            )),
+                        };
+                        Some((
+                            convention.as_str().to_string(),
+                            settles.map_or_else(
+                                |_| Duration::from_days(i64::from(convention.days())),
                                 |settles| settles.since(hypothesis.formed_at),
                             ),
-                    )),
+                        ))
+                    }
                     crate::asset_class_registry::ClassSettlement::PeriodicStatement => None,
                 }),
+            venue: self.instrument_venues.get(subject.as_str()).cloned(),
+            position_stage: self
+                .position_lifecycle(subject.as_str())
+                .map(|stage| stage.as_str().to_string()),
             subject_class: self
                 .asset_classes
                 .get(subject.as_str())
@@ -32346,6 +32728,9 @@ impl Platform {
             .unwrap_or(UNKNOWN_REGION)
             .to_string();
         let grant = capital_grant_of(envelope, &issued.allocation().venue, region)?;
+        if self.grant_already_funded(&grant.grant_id, grant.amount)? {
+            return Ok(());
+        }
         // Before the ledger is asked to fund it, the treasury names where the
         // capital comes from (R12-CAPITAL-1098, decision 33.33).
         self.name_grant_source(
@@ -32357,6 +32742,12 @@ impl Platform {
         let chain = self.desk_ledger.chain().to_string();
         let sequence = self.capital_grant_operations + 1;
         let grant_id = grant.grant_id.clone();
+        // The same funding is an internal funding between two of the
+        // platform's own books (R12-CAPITAL-1098): the central treasury lends
+        // the grant's amount to the strategy's trading book.
+        let funding_id = grant_id.clone();
+        let funding_amount = grant.amount;
+        let funding_book = format!("trading:{cell}/{}", grant.strategy.as_str());
         let operation = qip_contracts::validated::Validated::new(LedgerOperationFields {
             schema_version: 1,
             operation_id: format!("{chain}:capital-grant-funded:{grant_id}"),
@@ -32382,7 +32773,38 @@ impl Platform {
         self.capital_grant_fundings
             .insert(grant_id, operation.clone());
         self.desk_operations.push(operation);
+        self.treasury.record_internal_funding(
+            &funding_id,
+            CENTRAL_TREASURY,
+            &funding_book,
+            funding_amount,
+        )?;
         Ok(())
+    }
+
+    /// Whether this log already holds the funding of `grant_id` at `amount`.
+    ///
+    /// A grant's id is its strategy, its cell and the second it was granted
+    /// in, so the same book granted twice within one second is one grant.
+    /// Funding it again would send the ledger one operation id under two
+    /// digests, which the ledger refuses, and would record a second loan
+    /// between the platform's books that nobody made. So the second issue
+    /// funds nothing: the first funding is the grant's.
+    ///
+    /// A same-second issue the first funding does not cover — another amount,
+    /// or a grant already recalled — is refused, and refused at the
+    /// pre-flight, before the plane signs an envelope no funding backs.
+    fn grant_already_funded(&self, grant_id: &str, amount: Decimal) -> Result<bool> {
+        match self.treasury.internal_funding().outstanding(grant_id) {
+            None => Ok(false),
+            Some(owed) if owed == amount => Ok(true),
+            Some(owed) => Err(Error::denied(format!(
+                "capital grant {grant_id} was already funded and {owed} of that funding is \
+                 outstanding, not the {amount} this issue would need; a grant is identified by \
+                 its strategy, its cell and the second it was granted in, so issue this one in a \
+                 later second"
+            ))),
+        }
     }
 
     /// Recall, at the ledger, the deployable capital of a grant this log
@@ -32439,6 +32861,8 @@ impl Platform {
         } else {
             CapitalRecallCause::Expired
         };
+        let funding_id = grant.grant_id.clone();
+        let funding_amount = grant.amount;
         let chain = self.desk_ledger.chain().to_string();
         let operation = qip_contracts::validated::Validated::new(LedgerOperationFields {
             schema_version: 1,
@@ -32462,6 +32886,11 @@ impl Platform {
             CAPITAL_GRANT_RECALL_ORIGIN,
             now,
         )?;
+        // The recall returns the grant's capital to the central treasury, so
+        // the internal funding that booked the grant is repaid in full here;
+        // only a recorded repayment reduces the obligation (R12-CAPITAL-1098).
+        self.treasury
+            .repay_internal_funding(&funding_id, funding_amount)?;
         // Only now, with the record in the log: a funding dropped before
         // its recall was durable would be a recall that happened once in
         // this process and never in the record.
@@ -32542,8 +32971,8 @@ impl Platform {
     /// same book: the renewal seam of ADR 0123, Amendment 1. The replaced
     /// grant is the outstanding funding for the issued envelope's cell and
     /// strategy with a different identity; a funding under the issued
-    /// grant's own identity is not a renewal and is left for
-    /// [`Self::fund_capital_grant`] to re-state.
+    /// grant's own identity is not a renewal, and it stands as the grant's
+    /// one funding ([`Self::grant_already_funded`]).
     fn recall_superseded_capital_grant(
         &mut self,
         issued: &crate::central::plane::IssuedCapital,
@@ -32588,12 +33017,30 @@ impl Platform {
         }
         for operation in &operations {
             match &operation.kind {
-                OperationKind::CapitalGrantFunded { grant, .. } => {
+                OperationKind::CapitalGrantFunded { cell, grant, .. } => {
                     self.capital_grant_fundings
                         .insert(grant.grant_id.clone(), operation.clone());
+                    let book = format!("trading:{cell}/{}", grant.strategy.as_str());
+                    if !self.treasury.internal_funding().knows(&grant.grant_id) {
+                        self.treasury.record_internal_funding(
+                            &grant.grant_id,
+                            CENTRAL_TREASURY,
+                            &book,
+                            grant.amount,
+                        )?;
+                    }
                 }
                 OperationKind::CapitalGrantRecalled { grant, .. } => {
                     self.capital_grant_fundings.remove(&grant.grant_id);
+                    if let Some(outstanding) = self
+                        .treasury
+                        .internal_funding()
+                        .outstanding(&grant.grant_id)
+                        && outstanding.is_positive()
+                    {
+                        self.treasury
+                            .repay_internal_funding(&grant.grant_id, outstanding)?;
+                    }
                 }
                 other => {
                     return Err(Error::guard(format!(
@@ -32613,6 +33060,56 @@ impl Platform {
     /// problem: the cycle runs on the last reading held, and says so.
     pub fn note_ledger_obligations_problem(&mut self, problem: impl Into<String>) {
         self.capture_problems.push(problem.into());
+    }
+
+    /// Apply a custody halt the ledger offered to the centre's own kill
+    /// switch, for the cell it names (R12-LEDGER-5022, decisions 33.341 and
+    /// 33.343): the carrier that needs no mesh. qip-api runs without a mesh on
+    /// the committed dev configuration (decision 33.351), so a halt pulled
+    /// from the ledger's outbox has no cell to be sent to; this halts the
+    /// cell's scope here under a routed deterministic decision, the same
+    /// scoped halt the central plane records for a reconciliation break. It
+    /// acknowledges nothing to the ledger: only the cell's own delta can say
+    /// the halt reached it. A routing the router refuses halts the platform
+    /// globally and refuses the halt, as the reconciliation halt does.
+    pub fn apply_custody_halt(
+        &mut self,
+        halt: &qip_contracts::policy::HaltCommand,
+        now: Timestamp,
+    ) -> Result<()> {
+        let routing = match self.determine_book_decision(&format!("custody halt for {}", halt.cell))
+        {
+            Ok(routing) => routing,
+            Err(error) => {
+                let action = MonitorAction::HaltGlobally {
+                    reason: format!(
+                        "the custody halt for {} could not be routed as a deterministic decision \
+                         ({}); halted rather than left unapplied on an unproven path",
+                        halt.cell,
+                        error.message()
+                    ),
+                };
+                self.monitor
+                    .enforce(&action, self.autonomy.kill_switch_mut(), now);
+                return Err(error);
+            }
+        };
+        let gate = routing.gate();
+        self.hard_limit_routings.insert(
+            HardLimitDecision::ReconciliationHalt,
+            gate.rationale().to_string(),
+        );
+        let Self {
+            central, autonomy, ..
+        } = self;
+        central.halt_from_custody(
+            &gate,
+            &halt.cell,
+            &halt.reason,
+            autonomy.kill_switch_mut(),
+            now,
+        )?;
+        Ok(())
     }
 
     /// Note a problem with shipping the desk's records, to be surfaced beside
@@ -32738,6 +33235,27 @@ impl Platform {
         &self.counterfactuals
     }
 
+    /// The instant a feed released the bar with this identity, when the
+    /// platform recorded one (R12-TICK-2073). Read-only: a bar admitted
+    /// without a release instant has none, and a bar still unreleased is not
+    /// admitted at all.
+    pub fn bar_release_instant(
+        &self,
+        object_id: &str,
+        venue: &str,
+        open_time: Timestamp,
+        close_time: Timestamp,
+    ) -> Option<Timestamp> {
+        self.bar_release
+            .get(&(
+                object_id.to_string(),
+                venue.to_string(),
+                open_time,
+                close_time,
+            ))
+            .copied()
+    }
+
     /// The bars a counterfactual market over `object_id` is built from: the
     /// instrument's own history, and the menu's hedge instrument's history
     /// where the menu names one and this platform holds it.
@@ -32750,19 +33268,38 @@ impl Platform {
     /// [`Self::evaluate_alternatives`] drops that one arm from the set
     /// (decision 17), so the set has no different-hedge entry rather than an
     /// unhedged figure filed under it, and every other arm is still priced.
-    fn counterfactual_bars(&self, object_id: &ObjectId) -> Result<Vec<Bar>> {
+    fn counterfactual_history(
+        &self,
+        object_id: &ObjectId,
+    ) -> Result<Vec<(Bar, Option<Timestamp>)>> {
+        let released = |bar: &Bar| {
+            (
+                bar.clone(),
+                self.bar_release.get(&bar_release_key(bar)).copied(),
+            )
+        };
         let mut bars = self
             .bar_history
             .get(object_id.as_str())
-            .cloned()
-            .ok_or_else(|| Error::not_found(format!("no bars are held for {object_id}")))?;
+            .ok_or_else(|| Error::not_found(format!("no bars are held for {object_id}")))?
+            .iter()
+            .map(released)
+            .collect::<Vec<_>>();
         if let Some((hedge, _)) = &self.counterfactuals.menu().hedge
             && hedge != object_id
             && let Some(hedge_bars) = self.bar_history.get(hedge.as_str())
         {
-            bars.extend(hedge_bars.iter().cloned());
+            bars.extend(hedge_bars.iter().map(released));
         }
         Ok(bars)
+    }
+
+    /// Build the twin the counterfactual pass prices against from the
+    /// platform's own bar history, admitting each bar at the later of its
+    /// close and the instant its feed released it (R12-TICK-2073).
+    fn counterfactual_market(&self, object_id: &ObjectId, costs: CostModel) -> Result<TwinMarket> {
+        let bars = self.counterfactual_history(object_id)?;
+        TwinMarket::with_release(bars, costs, COUNTERFACTUAL_IMPACT_WINDOW)
     }
 
     /// Price every alternative to one order the platform sent, or to one a
@@ -32985,14 +33522,7 @@ impl Platform {
                 )
             };
             let priced = self
-                .counterfactual_bars(&object_id)
-                .and_then(|bars| {
-                    TwinMarket::new(
-                        bars,
-                        CostModel::liquid_equity(),
-                        COUNTERFACTUAL_IMPACT_WINDOW,
-                    )
-                })
+                .counterfactual_market(&object_id, CostModel::liquid_equity())
                 .and_then(|mut market| self.evaluate_alternatives(&order_id, &mut market));
             // Priced or refused, the path leaves the queue: what it would
             // have earned is now known, or the twin has said it cannot be.
@@ -33148,8 +33678,7 @@ impl Platform {
                 .fill_calibration
                 .cost_model(&CostModel::liquid_equity(), path.venue.as_str());
             let priced = self
-                .counterfactual_bars(&path.object_id)
-                .and_then(|bars| TwinMarket::new(bars, cost_model, COUNTERFACTUAL_IMPACT_WINDOW))
+                .counterfactual_market(&path.object_id, cost_model)
                 .and_then(|mut market| match &path.cell {
                     // A cell's fill has no placement in the capture; it is
                     // priced from the path (R12-RES-7104).
@@ -33566,27 +34095,32 @@ impl Platform {
     /// Re-admitted through [`qip_contracts::microstructure_delta::MicrostructureDelta`]'s
     /// contract, because the fields arrive from another process's journal
     /// and a delta that does not validate is not evidence. Refused for a
-    /// venue no registered strategy trades at, so a venue string nobody
-    /// configured cannot take a slot. Kept per venue and cell, and only if it
-    /// is that pair's latest by window end, so one cell's campaign cannot
-    /// displace another's and an older one read late cannot overwrite a
-    /// newer one. Refused past [`crate::replay_divergence::MAX_DELTA_VENUES`]
-    /// pairs. Returns whether it became the pair's latest.
+    /// venue neither the desk's own broker nor any registered strategy names,
+    /// so a venue string nobody configured cannot take a slot; the desk's
+    /// venue is configured, and the desk's scored fills are where the deep
+    /// brain's campaigns conclude, so a delta for it is admitted.
+    /// Kept per venue and cell, and only if it is that pair's latest by
+    /// window end, so one cell's campaign cannot displace another's and an
+    /// older one read late cannot overwrite a newer one. Refused past
+    /// [`crate::replay_divergence::MAX_DELTA_VENUES`] pairs. Returns whether
+    /// it became the pair's latest.
     pub fn admit_microstructure_delta(
         &mut self,
         fields: qip_contracts::microstructure_delta::MicrostructureDeltaFields,
     ) -> Result<bool> {
         let delta = qip_contracts::microstructure_delta::MicrostructureDelta::new(fields)?;
         let venue = delta.venue.as_str().to_string();
-        if !self
-            .central
-            .factory()
-            .candidates()
-            .any(|candidate| candidate.venue().as_str() == venue)
+        let desk_venue = self.desk_venue() == venue;
+        if !desk_venue
+            && !self
+                .central
+                .factory()
+                .candidates()
+                .any(|candidate| candidate.venue().as_str() == venue)
         {
             return Err(Error::denied(format!(
-                "no registered strategy trades at {venue}; a delta for it holds nothing and is \
-                 refused rather than taking a slot"
+                "no registered strategy trades at {venue}, and it is not the desk's own venue; \
+                 a delta for it holds nothing and is refused rather than taking a slot"
             )));
         }
         let key = (venue, delta.cell.clone());
@@ -36073,10 +36607,45 @@ fn slippage_bps(arrival: Decimal, achieved: Decimal, side: Side) -> f64 {
 /// tape it saw unbounded; one fed a hole in the middle would not.
 /// [`push_bounded`] for the bar series, with the same bound and the same
 /// single drain.
-fn push_bounded_bars(series: &mut Vec<Bar>, bar: Bar) {
+fn bar_release_key(bar: &Bar) -> (String, String, Timestamp, Timestamp) {
+    (
+        bar.object_id.as_str().to_string(),
+        bar.venue.clone(),
+        bar.open_time,
+        bar.close_time(),
+    )
+}
+
+/// Append one observed bar to the platform's bar history and keep its release
+/// instant, where the feed stated one, beside the series under the same bound
+/// (R12-TICK-2073). The evicted bar's release entry leaves with it.
+fn store_bar_history(
+    history: &mut BTreeMap<String, Vec<Bar>>,
+    releases: &mut BTreeMap<(String, String, Timestamp, Timestamp), Timestamp>,
+    bar: Bar,
+    release: Option<Timestamp>,
+) {
+    let key = bar.object_id.as_str().to_string();
+    let bar_key = bar_release_key(&bar);
+    if let Some(released) = release {
+        releases.insert(bar_key, released);
+    } else {
+        releases.remove(&bar_key);
+    }
+    let series = history.entry(key).or_default();
     series.push(bar);
     if series.len() > SERIES_HISTORY {
-        series.drain(..series.len() - SERIES_HISTORY);
+        let excess = series.len() - SERIES_HISTORY;
+        let removed: Vec<Bar> = series.drain(..excess).collect();
+        for old in &removed {
+            let old_key = bar_release_key(old);
+            if !series
+                .iter()
+                .any(|remaining| bar_release_key(remaining) == old_key)
+            {
+                releases.remove(&old_key);
+            }
+        }
     }
 }
 
@@ -38971,6 +39540,160 @@ mod decide_tests {
             "a later cycle re-scored the tree over an overlapping span"
         );
         assert_eq!(future_tree_records(&platform).len(), 2);
+    }
+
+    /// R12-TICK-10121: the production cycle prices the future tree against the
+    /// book the platform actually holds. A paper position built by a venue
+    /// fill is weighted as a signed fraction of equity at cost, attributed to
+    /// the venue its journaled `FillBooked` fill names, and the distribution
+    /// and venue split are journaled by `Platform::tend_futures`.
+    ///
+    /// The premise is asserted first: an open paper position, a journaled
+    /// fill that names its venue, and a future tree with live branches. Then
+    /// the cycle's journal record must carry the distribution (one outcome
+    /// per live branch, weights summing to one, some branch moving the book),
+    /// the signed weight, and the non-empty venue split.
+    ///
+    /// Mutations: disable the `portfolio_outcomes` call in `tend_futures` (no
+    /// record); drop the sign or the division by equity in `book_weights`
+    /// (the weight assertion fails); drop the venue split from the record
+    /// (the split assertion fails); remove the `journal_record` call (no
+    /// record).
+    #[test]
+    // An assertion is this test's failure report; `?` keeps its fixture readable.
+    #[allow(clippy::panic_in_result_fn)]
+    fn a_cycle_with_an_open_paper_position_journals_the_portfolio_distribution_and_its_venue_split()
+    -> Result<()> {
+        use qip_market::bar::{Bar, Interval};
+        use qip_opportunity_engine::catalyst::MarketEvent;
+        let t0 = Timestamp::from_secs(1_760_000_000);
+        let mut platform = small_book_platform();
+        for _ in 0..3 {
+            platform.run_cycle(t0);
+        }
+        platform.observe_listed_closes(t0);
+        let order = platform.order_for(
+            qip_core::ObjectId::from_string("AAPL"),
+            Side::Buy,
+            Decimal::from_int(5),
+            Decimal::from_int(100),
+            "proposal-10121",
+            vec!["hypothesis-10121".to_string()],
+            t0,
+        )?;
+        platform.submit_order(order, t0)?;
+
+        // Thirty daily bars wiggling around 100, then a jump of eight percent
+        // after the tree's fork, as the future-tree test uses; one held
+        // guidance event grows a tree over AAPL.
+        let bars: Vec<Bar> = (0..40)
+            .map(|day| {
+                let wiggle = ((day * 7919) % 13) as f64 / 13.0 - 0.5;
+                let close = if day <= 29 { 100.0 + wiggle } else { 108.0 };
+                let px = |v: f64| Decimal::from_f64(v).expect("a price");
+                Bar {
+                    object_id: qip_core::ObjectId::from_string("AAPL"),
+                    venue: "XNAS".to_string(),
+                    interval: Interval::Day,
+                    open_time: t0.saturating_add(Duration::from_days(day)),
+                    open: px(close),
+                    high: px(close),
+                    low: px(close),
+                    close: px(close),
+                    volume: Decimal::from_int(1_000),
+                    vwap: None,
+                    trade_count: 1,
+                    quality: qip_financial::quality::DataQuality::default(),
+                }
+            })
+            .collect();
+        platform.bar_history.insert("AAPL".to_string(), bars);
+        let event_at = t0.saturating_add(Duration::from_days(28));
+        platform.market_events.push(
+            MarketEvent::new("ev-10121", "AAPL", "guidance", event_at, event_at)
+                .with_direction(1.0)
+                .with_weight(0.8),
+        );
+
+        // Premises before the measured cycle.
+        let positions = platform.positions_at_cost();
+        let (quantity, average_cost) = *positions
+            .get("AAPL")
+            .expect("premise: an open paper position on AAPL");
+        assert!(quantity.is_positive(), "premise: the position is long");
+        let fills = platform.booked_desk_fills()?;
+        let fill = fills
+            .iter()
+            .find(|fill| fill.object_id.as_str() == "AAPL")
+            .expect("premise: a journaled venue fill built the position");
+        assert!(!fill.venue.is_empty(), "premise: the fill names its venue");
+        let expected_weight = quantity
+            .checked_mul(average_cost)
+            .expect("notional")
+            .checked_div(platform.equity())
+            .expect("weight")
+            .to_f64();
+        assert!(
+            expected_weight > 0.0,
+            "premise: the at-cost weight is positive, {expected_weight}"
+        );
+
+        let grown_at = t0.saturating_add(Duration::from_days(30) + Duration::from_hours(1));
+        platform.run_cycle(grown_at);
+        assert!(
+            platform.capture_problems.is_empty(),
+            "the cycle reported capture problems: {:?}",
+            platform.capture_problems
+        );
+        let tree = platform
+            .future_tree()
+            .expect("premise: the cycle grew a future tree");
+        assert!(
+            tree.live().count() > 1,
+            "premise: the tree has live branches"
+        );
+        let records = platform.portfolio_outcome_records()?;
+        let record = records
+            .iter()
+            .find(|record| record.at == grown_at)
+            .expect("the cycle journaled a portfolio outcome record");
+        assert_eq!(record.grown_at, tree.grown_at);
+        assert_eq!(record.tree_state_digest, tree.state_digest);
+        assert_eq!(
+            record.outcomes.len(),
+            tree.live().count(),
+            "one outcome per live branch"
+        );
+        let mass: f64 = record.outcomes.iter().map(|o| o.weight).sum();
+        assert!(
+            (mass - 1.0).abs() < 1e-9,
+            "the outcome distribution sums to one: {mass}"
+        );
+        assert!(
+            record
+                .outcomes
+                .iter()
+                .any(|outcome| outcome.portfolio_bps.abs() > 1e-12),
+            "premise: some branch moves the open position"
+        );
+        assert_eq!(record.positions.len(), 1, "{:?}", record.positions);
+        let weight = record.positions.get("AAPL").expect("the held weight");
+        assert!(
+            (*weight - expected_weight).abs() < 1e-12,
+            "the signed weight {weight} is not quantity * cost / equity {expected_weight}"
+        );
+        let split = record
+            .counterparties
+            .get("AAPL")
+            .and_then(|split| split.as_ref())
+            .expect("the open position carries its venue split");
+        assert!(!split.is_empty(), "the venue split is empty");
+        assert_eq!(
+            split.get(fill.venue.as_str()),
+            Some(&1.0),
+            "the single venue's fill is the whole split: {split:?}"
+        );
+        Ok(())
     }
 
     /// R12-WORLD-3034: an analyst's distilled procedure is retrieved at its
@@ -51314,5 +52037,129 @@ mod symbolic_contradiction_tests {
             .take_while(|c| c.is_ascii_digit() || *c == '.')
             .collect();
         digits.parse().expect("a number")
+    }
+}
+
+#[cfg(test)]
+mod bar_release_tests {
+    use super::*;
+    use qip_market::bar::Interval;
+    use qip_market_ingestion::adapter::DataAdapter;
+    use qip_market_ingestion::tape::{
+        SCHEMA_VERSION, Tape, TapeDocument, TapeFeed, TapeObservation,
+    };
+    use qip_observability::Telemetry;
+    use qip_risk::limits::LimitSet;
+
+    /// R12-TICK-2073: the kernel's twin reads a bar only once it has both
+    /// closed and been released by its feed, using the `known_at` a tape's
+    /// poll carries beside each bar into the platform's history. A
+    /// closed-but-unreleased tape bar is invisible to a decision view taken
+    /// after its close.
+    ///
+    /// Mutation: in `counterfactual_market`, build with `TwinMarket::new`
+    /// (dropping the release instant), or drop the release write in
+    /// `store_bar_history`; the hour-after view reads 110 instead of 100.
+    #[test]
+    fn a_closed_but_unreleased_feed_bar_is_not_read_by_the_kernels_counterfactual_view() {
+        let start = Timestamp::parse_rfc3339("2025-01-01T00:00:00Z").expect("a start");
+        let object = ObjectId::from_string("OBJ-A");
+        let closed = Timestamp::parse_rfc3339("2025-01-03T00:00:00Z").expect("a close");
+        let release = Timestamp::parse_rfc3339("2025-01-03T06:00:00Z").expect("a release");
+        let observation = |at: &str, known_at: &str, price: &str| {
+            let price = Decimal::parse(price).expect("a price");
+            TapeObservation {
+                object_id: object.as_str().to_string(),
+                venue: "XNYS".to_string(),
+                at: at.to_string(),
+                known_at: known_at.to_string(),
+                open: price,
+                high: price,
+                low: price,
+                close: price,
+                volume: Decimal::from_int(1_000),
+            }
+        };
+        let tape = Tape::from_document(TapeDocument {
+            schema_version: SCHEMA_VERSION,
+            name: "kernel-bar-release".to_string(),
+            description: "two daily bars, the second released six hours after its close"
+                .to_string(),
+            interval: Interval::Day,
+            observations: vec![
+                observation("2025-01-02T00:00:00Z", "2025-01-02T00:00:00Z", "100"),
+                observation("2025-01-03T00:00:00Z", "2025-01-03T06:00:00Z", "110"),
+            ],
+            macro_releases: Vec::new(),
+            alternative_data: Vec::new(),
+            dividend_declarations: Vec::new(),
+            listing_changes: Vec::new(),
+        })
+        .expect("the tape loads");
+        let mut feed = TapeFeed::new(tape);
+        let polled = feed.poll_released(release).expect("the tape polls");
+        let (records, releases): (Vec<SensedRecord>, Vec<Option<Timestamp>>) =
+            polled.into_iter().unzip();
+        assert_eq!(
+            releases,
+            vec![
+                Some(Timestamp::parse_rfc3339("2025-01-02T00:00:00Z").expect("a known_at")),
+                Some(release)
+            ],
+            "premise: the tape carries each bar's known_at beside it"
+        );
+        let assemble = || {
+            let config = PlatformConfig::default();
+            let (context, _clock) = qip_core::Context::deterministic(start, config.seed);
+            Platform::new(
+                config,
+                context,
+                Telemetry::silent(),
+                qip_financial::universe::Universe::new(),
+                LimitSet::conservative_default(),
+            )
+            .expect("the platform assembles")
+        };
+
+        // Premise: with no release instant the same history reads the bar at
+        // its close, so the refusal below is the release instant's doing.
+        let mut control = assemble();
+        control.observe(records.clone());
+        let mut control_market = control
+            .counterfactual_market(&object, CostModel::liquid_equity())
+            .expect("the control twin builds");
+        assert_eq!(
+            control_market
+                .view_at(closed.saturating_add(Duration::from_hours(1)))
+                .expect("the first bar closed")
+                .last_close(&object),
+            Some(Decimal::from_int(110)),
+            "premise: without a release instant the closed bar is visible at its close"
+        );
+
+        let mut platform = assemble();
+        platform.observe_released(records, &releases);
+        let mut before = platform
+            .counterfactual_market(&object, CostModel::liquid_equity())
+            .expect("the twin builds");
+        assert_eq!(
+            before
+                .view_at(closed.saturating_add(Duration::from_hours(1)))
+                .expect("the first bar closed")
+                .last_close(&object),
+            Some(Decimal::from_int(100)),
+            "a bar that had closed but whose feed had not released it was read"
+        );
+        let mut at_release = platform
+            .counterfactual_market(&object, CostModel::liquid_equity())
+            .expect("the twin builds");
+        assert_eq!(
+            at_release
+                .view_at(release)
+                .expect("a bar was released by then")
+                .last_close(&object),
+            Some(Decimal::from_int(110)),
+            "the bar was still unread at its release instant"
+        );
     }
 }

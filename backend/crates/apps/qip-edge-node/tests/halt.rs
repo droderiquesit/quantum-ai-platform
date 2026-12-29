@@ -204,10 +204,16 @@ fn the_binary_reads_the_flag_variable_and_polls_the_flag_in_its_loop() {
     let control = read_source("src/control.rs");
 
     // The variable is read by name, and the flag it names is handed to the
-    // poller the decision loop holds.
+    // poller the decision loop holds. Since the configuration is read through
+    // a lookup, "read" is two facts: the name is looked up, and what the
+    // binary looks names up in is the process environment.
     assert!(
-        main.contains("std::env::var(FLAG_VARIABLE)"),
+        main.contains("lookup(FLAG_VARIABLE)"),
         "main.rs does not read {FLAG_VARIABLE}"
+    );
+    assert!(
+        main.contains("Self::read(&|name| std::env::var(name).ok())"),
+        "the lookup main.rs reads {FLAG_VARIABLE} through is not the process environment"
     );
     assert!(
         main.contains("decisions = decisions.with_poller(poller);"),

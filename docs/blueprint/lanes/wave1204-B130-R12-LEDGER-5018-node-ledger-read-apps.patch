@@ -364,12 +364,14 @@ diff --git a/backend/crates/apps/qip-edge-node/src/lib.rs b/backend/crates/apps/
 index 01c4d8752..6b3ee55fe 100644
 --- a/backend/crates/apps/qip-edge-node/src/lib.rs
 +++ b/backend/crates/apps/qip-edge-node/src/lib.rs
-@@ -40,6 +40,8 @@ pub mod halt;
+@@ -40,8 +40,10 @@ pub mod halt;
  /// The health and scrape surface, on a thread of its own.
  pub mod health;
  pub mod journal_export;
 +/// One read of the ledger's read API, made as the node (R12-LEDGER-5018).
 +pub mod ledger_read;
+ /// The edge node's opt-in listing register (ADR 0220 decision 3).
+ pub mod listing_register;
  pub mod market_state;
  /// A measured borrow rate laid over the stated one (ADR 0681).
  pub mod measured_borrow;

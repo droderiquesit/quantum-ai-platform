@@ -9,7 +9,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
 
 use qip_brokers::exchange::ExchangeSettings;
-use qip_contracts::replay::{AppliedReadings, PassMarker, ReplayManifest};
+use qip_contracts::replay::{
+    AppliedReadings, FeatureDigest, InstrumentDigest, PassMarker, ReplayManifest, ReplayScope,
+};
 use qip_core::{Clock, Decimal, ManualClock, Timestamp};
 use qip_edge_node::event_fabric::pressure::{PressureGauge, Thresholds};
 use qip_edge_node::event_fabric::telemetry::OutboxTelemetry;
@@ -46,9 +48,29 @@ fn marker(pass: u64, config_digest: &str) -> PassMarker {
     }
 }
 
-/// A spool at a fresh directory holding `markers`, written by the node's own
-/// writer and closed again, as a stopped node leaves it.
-fn spooled(label: &str, markers: Vec<PassMarker>) -> PathBuf {
+fn digest(pass: u64, subject: &str, applied: u64, from_ns: i64, to_ns: i64) -> FeatureDigest {
+    FeatureDigest {
+        cell: CELL.to_string(),
+        session: "1".to_string(),
+        pass,
+        now_ns: to_ns,
+        instruments: vec![InstrumentDigest {
+            subject: subject.to_string(),
+            features: Vec::new(),
+        }],
+        ticks: 0,
+        applied,
+        applied_from_ns: from_ns,
+        applied_to_ns: to_ns,
+        applied_digest: String::new(),
+        market_state: None,
+    }
+}
+
+/// A spool at a fresh directory holding `markers` with optional feature
+/// digests, written by the node's own writer and closed again, as a stopped
+/// node leaves it.
+fn spooled_with_digests(label: &str, entries: Vec<(PassMarker, Option<FeatureDigest>)>) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("qip-replay-{label}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let clock: Arc<dyn Clock> = Arc::new(ManualClock::new(t(0)));
@@ -68,11 +90,11 @@ fn spooled(label: &str, markers: Vec<PassMarker>) -> PathBuf {
     let config =
         writer::WriterConfig::new(CELL, t(0), std::time::Duration::from_millis(5), 64).unwrap();
     let mut spool_writer = SpoolWriter::open(log, receiver, publisher, telemetry, config).unwrap();
-    for marker in markers {
+    for (marker, digest) in entries {
         let offered = sender.offer(Handoff::Pass(Box::new(PassInputs {
             marker,
             applied: Vec::new(),
-            digest: None,
+            digest,
         })));
         assert!(matches!(offered, Offer::Accepted));
     }
@@ -83,6 +105,13 @@ fn spooled(label: &str, markers: Vec<PassMarker>) -> PathBuf {
     }
     drop(spool_writer);
     dir
+}
+
+fn spooled(label: &str, markers: Vec<PassMarker>) -> PathBuf {
+    spooled_with_digests(
+        label,
+        markers.into_iter().map(|marker| (marker, None)).collect(),
+    )
 }
 
 fn args(dir: &std::path::Path) -> Vec<String> {
@@ -105,17 +134,34 @@ fn a_node_journal_replayed_under_different_gateway_settings_is_refused_on_the_ma
     let run_digest = widen_config_digest(CELL_DIGEST, &defaults);
 
     // Premise: a spool of passes run under the default settings replays, one
-    // manifest per marker, each stating the assumptions and hashing
-    // consistently, and the line read back is a manifest that deserialises.
-    let dir = spooled("same", vec![marker(1, &run_digest), marker(2, &run_digest)]);
+    // manifest per marker, each stating the assumptions and the scope from
+    // the spooled feature digests, hashing consistently, and the line read
+    // back is a manifest that deserialises.
+    let dir = spooled_with_digests(
+        "same",
+        vec![
+            (marker(1, &run_digest), Some(digest(1, "NWSC", 3, 100, 200))),
+            (marker(2, &run_digest), Some(digest(2, "VNTG", 2, 150, 300))),
+        ],
+    );
     let lines = replay::run(&args(&dir)).expect("passes run under the replay's settings replay");
     assert_eq!(lines.len(), 2, "{lines:?}");
+    let expected_scope = ReplayScope {
+        universe: ["NWSC".to_string(), "VNTG".to_string()].into(),
+        from_ns: 100,
+        to_ns: 300,
+    };
     for line in &lines {
         let manifest: ReplayManifest = serde_json::from_str(line).unwrap();
         assert!(manifest.is_consistent().unwrap());
         assert_eq!(
             manifest.assumptions(),
             Some(&qip_edge_node::gateway::assumptions_of(&defaults))
+        );
+        assert_eq!(
+            manifest.scope(),
+            Some(&expected_scope),
+            "the production builder fills the scope from the spooled feature digests"
         );
     }
 

@@ -36,16 +36,24 @@ use qip_contracts::venue::{Origin, VenueId};
 use qip_core::error::Result;
 use qip_core::hash::sha256_hex;
 use qip_core::lineage::Lineage;
-use qip_core::{Decimal, Duration, EventId, ObjectId, Timestamp};
-use qip_edge_node::event_fabric::drain::{LakeSink, Sink, default_retention};
+use qip_core::{Clock, Decimal, Duration, EventId, ManualClock, ObjectId, Timestamp};
+use qip_edge_node::event_fabric::drain::{
+    Drain, DrainConfig, DrainedTo, LakeSink, Sink, default_retention,
+};
+use qip_edge_node::event_fabric::pressure::{PressureGauge, Thresholds};
+use qip_edge_node::event_fabric::telemetry::OutboxTelemetry;
 use qip_edge_node::feed::SIMULATED_DATASET;
 use qip_events::AnyEvent;
 use qip_events::event_fabric::bindings::MARKET_EVENT_APPLIED;
 use qip_events::event_fabric::codec::{Batch, MessageType, PayloadCodec, Record};
 use qip_events::event_fabric::policy::QosClass;
+use qip_observability::metrics::Metrics;
 use qip_storage::lake_codec::SegmentCodec;
+use qip_storage::segment::log::{SegmentLog, SegmentLogConfig};
 use qip_storage::{BlobStore, MemoryBlobStore};
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Ticks in the recorded session: enough to cross the default sixteen-sample
 /// threshold and stay past it for a few lines.
@@ -307,6 +315,167 @@ fn the_recorded_sessions_clock_digest_is_reproducible_and_is_the_hand_worked_one
         "the replayed clock digest is not the hand-worked one:\n{}",
         clock_facts(&first)
     );
+    Ok(())
+}
+
+static SPOOL_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// R12-TICK-1122, owner ruling 2026-11-29: the clock-stage digest over a
+/// recorded session fed through a real spool, `Drain` and `LakeSink`, read
+/// back by `decode_line`, and checked against hand-worked figures. The tape
+/// carries 20 ticks (> the 16-sample threshold) and a millisecond clock skew.
+///
+/// Mutation: skip the offset correction in
+/// `ClockDiscipline::discipline_traced` — the read-back clocks lose the +1 ms
+/// normalized instant and the digest moves off the hand-worked figure.
+#[test]
+fn a_skewed_session_through_spool_drain_and_lake_sink_digests_its_clock_as_hand_worked()
+-> Result<()> {
+    use qip_storage::lake::Lake;
+    use qip_storage::lake_history::HistoryQuery;
+    use std::collections::BTreeSet;
+
+    let unique = SPOOL_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let dir: PathBuf = std::env::temp_dir().join(format!(
+        "qip-lake-clock-spool-{}-{unique}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir)?;
+    let spool_clock: Arc<dyn Clock> =
+        Arc::new(ManualClock::new(Timestamp::from_millis(venue_ms(0))));
+    let log = Arc::new(SegmentLog::open(
+        dir.clone(),
+        SegmentLogConfig::new(spool_clock),
+    )?);
+    for chunk in (0..TICKS).collect::<Vec<_>>().chunks(4) {
+        let records = chunk
+            .iter()
+            .map(|index| tick(*index))
+            .collect::<Result<Vec<_>>>()?;
+        log.append(&Batch::new(
+            MessageType::Data,
+            QosClass::P2MarketJournal.batch_schema_id(),
+            1,
+            PayloadCodec::CanonicalJson,
+            records,
+        )?)?;
+    }
+    let lake = Arc::new(MemoryBlobStore::new());
+    let sink = LakeSink::new(
+        Arc::clone(&lake) as Arc<dyn BlobStore>,
+        "edge-1",
+        REGION,
+        default_retention(),
+        SegmentCodec::Identity,
+    )?;
+    let drain_clock: Arc<dyn Clock> =
+        Arc::new(ManualClock::new(Timestamp::from_millis(venue_ms(0))));
+    let thresholds = Thresholds::new(
+        1 << 40,
+        Decimal::parse("0.5").unwrap(),
+        Decimal::parse("0.9").unwrap(),
+    )
+    .unwrap();
+    let (_gauge, _pressure, publisher) =
+        PressureGauge::new(thresholds, drain_clock, Duration::from_secs(5))?;
+    let telemetry = Arc::new(OutboxTelemetry::new(Arc::new(Metrics::new(
+        "qip-edge-node",
+    ))));
+    let mut drain = Drain::open(
+        Arc::clone(&log),
+        vec![Box::new(sink) as Box<dyn Sink>],
+        publisher,
+        telemetry,
+        DrainConfig::new(
+            std::time::Duration::from_millis(5),
+            std::time::Duration::from_secs(3600),
+            64,
+        )?,
+    )?;
+    let outcome = drain.drain_to_tail(8)?;
+    assert!(matches!(outcome, DrainedTo::Tail { .. }), "{outcome:?}");
+
+    let granted = BTreeSet::from([SIMULATED_DATASET.to_string()]);
+    let reader = Lake::new(lake.as_ref());
+    reader.pin_market_history(
+        "clock-spool",
+        &HistoryQuery {
+            from_date: "2000-01-01".to_string(),
+            to_date: "2100-01-01".to_string(),
+            venues: BTreeSet::new(),
+            instruments: BTreeSet::new(),
+            granted: granted.clone(),
+            max_segments: 100,
+            max_ticks: 1_000,
+        },
+    )?;
+    let mut ticks = reader
+        .read_market_history("clock-spool", &granted, 1_000)?
+        .ticks;
+    ticks.sort_by_key(|tick| tick.message.origin.sequence);
+    assert_eq!(ticks.len() as u64, TICKS, "premise: every tick read back");
+    let facts = ticks
+        .iter()
+        .map(|tick| {
+            let clock = tick.clock.expect("decode_line carries the clock block");
+            format!(
+                "{}|{}|{}|{}|{}|{}",
+                tick.message.origin.sequence,
+                tick.message.origin.venue.as_str(),
+                tick.event_time.as_nanos(),
+                tick.knowable_at.as_nanos(),
+                clock.normalized_time.as_nanos(),
+                clock.uncertainty.as_nanos()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let expected = (0..TICKS)
+        .map(|index| {
+            let venue = Timestamp::from_millis(venue_ms(index)).as_nanos();
+            let (normalized, uncertainty) = if index + 1 < MIN_SAMPLES {
+                (venue, OWN_UNCERTAINTY_NS)
+            } else {
+                (venue + ONE_MS, 2 * ONE_MS)
+            };
+            format!(
+                "{}|XLON|{venue}|{}|{normalized}|{uncertainty}",
+                index + 1,
+                venue + delay_ns(index)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_eq!(
+        sha256_hex(facts.as_bytes()),
+        sha256_hex(expected.as_bytes()),
+        "the spool-to-lake clock digest is not the hand-worked one"
+    );
+    for (index, tick) in (0u64..).zip(&ticks) {
+        let venue = Timestamp::from_millis(venue_ms(index)).as_nanos();
+        let (normalized, uncertainty) = if index + 1 < MIN_SAMPLES {
+            (venue, OWN_UNCERTAINTY_NS)
+        } else {
+            (venue + ONE_MS, 2 * ONE_MS)
+        };
+        let clock = tick.clock.expect("decode_line carries the clock block");
+        assert_eq!(
+            clock.normalized_time.as_nanos(),
+            normalized,
+            "line {index}: normalized instant is not the hand-worked one"
+        );
+        assert_eq!(
+            clock.uncertainty.as_nanos(),
+            uncertainty,
+            "line {index}: uncertainty is not the hand-worked one"
+        );
+        assert_eq!(tick.message.origin.sequence, index + 1);
+        assert_eq!(tick.message.origin.venue.as_str(), "XLON");
+        assert_eq!(tick.event_time.as_nanos(), venue);
+        assert_eq!(tick.knowable_at.as_nanos(), venue + delay_ns(index));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }
 

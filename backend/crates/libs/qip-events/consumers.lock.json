@@ -224,6 +224,20 @@
         "type": "FeatureDigest",
         "role": "decodes",
         "migrated": false
+      },
+      {
+        "name": "qip-deepbrain",
+        "kind": "binary",
+        "type": "FeatureDigest",
+        "role": "decodes",
+        "migrated": false
+      },
+      {
+        "name": "qip-kernel",
+        "kind": "crate",
+        "type": "FeatureDigest",
+        "role": "decodes",
+        "migrated": false
       }
     ]
   },
@@ -269,6 +283,19 @@
         "kind": "crate",
         "type": "HaltCommand",
         "role": "decodes",
+        "migrated": false
+      }
+    ]
+  },
+  {
+    "topic": "research.task_published",
+    "version": 1,
+    "consumers": [
+      {
+        "name": "qip-deepbrain",
+        "kind": "binary",
+        "type": "ResearchTaskPublished",
+        "role": "produces",
         "migrated": false
       }
     ]

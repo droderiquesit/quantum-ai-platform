@@ -587,3 +587,57 @@ fn a_shipped_cycle_journals_a_compiled_task_with_a_classical_form_and_every_decl
     }
     Ok(())
 }
+
+/// R12-QUANT-4050: a cycle whose mandate caps holdings compiles a discrete
+/// combinational task and the compiler generates the eligible QUBO form
+/// beside the classical baseline; kernel and variational forms are still
+/// declined by name. The continuous default stays with no quantum form (the
+/// test above).
+///
+/// Mutation: drop `problem.is_discrete()` from the router's `discrete`
+/// field — `task.quantum` reads `None`; skip the registered-family arm in
+/// `TaskSpec::compile` — no QUBO is generated.
+#[test]
+fn a_discrete_mandate_cycle_journals_a_compiled_task_with_the_qubo_form_and_its_classical_baseline()
+-> Result<()> {
+    use qip_optimization_engine::{Formulation, QuantumForm, TaskClass};
+
+    let mut platform = platform_with_mandate(Some(1))?;
+    platform.observe(bars("AAA", 120));
+    let report = platform.run_cycle(start());
+    let routing = entry_for(&platform, 1)?
+        .solver_routing
+        .unwrap_or_else(|| panic!("no proposal was sized:\n{}", report.summarise()));
+    let task = routing
+        .compute
+        .as_ref()
+        .unwrap_or_else(|| panic!("a sized proposal journaled no compute decision"))
+        .task
+        .clone();
+    assert_eq!(
+        task.class,
+        TaskClass::CombinatorialOptimisation,
+        "the sized portfolio task was not classified as combinational optimisation"
+    );
+    assert!(
+        task.discrete,
+        "a mandate with a holdings cap compiled a continuous task"
+    );
+    assert!(
+        !task.classical.is_quantum(),
+        "the baseline formulation is {:?}",
+        task.classical
+    );
+    assert_eq!(
+        task.quantum,
+        Some(Formulation::Qubo),
+        "a discrete eligible task did not compile to a QUBO form"
+    );
+    let forms: Vec<QuantumForm> = task.declined.iter().map(|d| d.form).collect();
+    assert_eq!(
+        forms,
+        vec![QuantumForm::Kernel, QuantumForm::VariationalCircuit],
+        "the generated QUBO was also declined, or a form was not named"
+    );
+    Ok(())
+}

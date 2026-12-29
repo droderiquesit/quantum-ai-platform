@@ -500,6 +500,97 @@ fn a_scenario_world_yields_a_portfolio_outcome_distribution_whose_weights_sum_to
     Ok(())
 }
 
+/// R12-TICK-10121: the pure book-weight and venue-attribution functions live
+/// in `qip-twin` so the production cycle and the tick desk share them. A
+/// weight is a signed fraction of equity at cost, zero-quantity lots drop out,
+/// and an exhausted book is refused rather than clamped. A venue split is pro
+/// rata over the fills on the held side: a closing sell at another venue must
+/// not attribute an open long, a short uses its sell fills, and a position
+/// with no fill on its side is unattributed.
+///
+/// Mutation: drop the sign in `book_weights`; drop the `fill.side == side`
+/// filter or divide by the position count in `counterparty_splits`; return
+/// `Some` for an empty venue map. Each fails the matching assertion.
+#[test]
+fn book_weights_and_venue_splits_come_from_the_signed_book_and_journaled_fills() -> Result<()> {
+    use qip_core::Decimal;
+    use qip_twin::futures::{FillSide, JournaledFill, book_weights, counterparty_splits};
+    let positions = BTreeMap::from([
+        (
+            "obj-ACME".to_string(),
+            (Decimal::from_int(10), Decimal::from_int(100)),
+        ),
+        (
+            "obj-SHORT".to_string(),
+            (Decimal::from_int(-10), Decimal::from_int(100)),
+        ),
+        (
+            "obj-FLAT".to_string(),
+            (Decimal::ZERO, Decimal::from_int(100)),
+        ),
+    ]);
+    let weights = book_weights(&positions, Decimal::from_int(5_000))?;
+    assert!((weights["obj-ACME"] - 0.2).abs() < 1e-12);
+    assert!((weights["obj-SHORT"] + 0.2).abs() < 1e-12);
+    assert!(!weights.contains_key("obj-FLAT"));
+    assert!(
+        book_weights(
+            &BTreeMap::from([(
+                "obj-ACME".to_string(),
+                (Decimal::from_int(1), Decimal::from_int(1)),
+            )]),
+            Decimal::ZERO,
+        )
+        .is_err(),
+        "an exhausted book is refused, not floored"
+    );
+
+    let fill = |instrument: &str, venue: &str, side: FillSide, quantity: i64| JournaledFill {
+        instrument: instrument.to_string(),
+        venue: venue.to_string(),
+        side,
+        quantity: Decimal::from_int(quantity),
+    };
+    let fills = vec![
+        fill("obj-ACME", "XLON", FillSide::Buy, 5),
+        fill("obj-ACME", "XNYS", FillSide::Buy, 5),
+        fill("obj-ACME", "XPAR", FillSide::Sell, 99),
+        fill("obj-SHORT", "XPAR", FillSide::Sell, 3),
+        fill("obj-SHORT", "XLON", FillSide::Sell, 1),
+    ];
+    let splits = counterparty_splits(&positions, &fills);
+    let acme = splits["obj-ACME"]
+        .as_ref()
+        .expect("the open long is attributed");
+    assert_eq!(acme.get("XLON"), Some(&0.5), "{acme:?}");
+    assert_eq!(acme.get("XNYS"), Some(&0.5), "{acme:?}");
+    assert!(
+        !acme.contains_key("XPAR"),
+        "a closing sell does not attribute the open long: {acme:?}"
+    );
+    let short = splits["obj-SHORT"]
+        .as_ref()
+        .expect("the open short is attributed");
+    assert_eq!(short.get("XPAR"), Some(&0.75), "{short:?}");
+    assert_eq!(short.get("XLON"), Some(&0.25), "{short:?}");
+    assert!(
+        !splits.contains_key("obj-FLAT"),
+        "a zero-quantity lot is not an open position"
+    );
+
+    let no_fill = BTreeMap::from([(
+        "obj-NOFILL".to_string(),
+        (Decimal::from_int(1), Decimal::from_int(100)),
+    )]);
+    let unattributed = counterparty_splits(&no_fill, &fills);
+    assert_eq!(
+        unattributed.get("obj-NOFILL"),
+        Some(&None),
+        "a position with no journaled fill on its side must be unattributed"
+    );
+    Ok(())
+}
+
 /// R12-TICK-2080: the twin's impact model is calibrated from the platform's
 /// own fills, not only its spread. Fills whose error grows with the square
 /// root of their participation — a purely size-dependent misfit, no bias —

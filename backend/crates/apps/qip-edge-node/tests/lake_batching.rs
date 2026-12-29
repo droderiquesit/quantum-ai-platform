@@ -715,15 +715,52 @@ fn partitions_that_each_stay_under_the_size_bound_are_sealed_at_the_held_ceiling
     }
 }
 
-/// `main.rs` with comments removed, so a call named in a comment is not
-/// read as a call.
-fn main_source() -> String {
-    std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/main.rs"))
-        .unwrap()
+/// One file under `src/` with its path and comment-stripped text, so a call
+/// named in a comment is not read as a call.
+fn source_file(path: &std::path::Path, relative: &str) -> (String, String) {
+    let text = std::fs::read_to_string(path).unwrap();
+    let stripped = text
         .lines()
         .filter(|line| !line.trim_start().starts_with("//"))
         .collect::<Vec<_>>()
-        .join("\n")
+        .join("\n");
+    (relative.to_string(), stripped)
+}
+
+fn all_sources() -> Vec<(String, String)> {
+    fn walk(dir: &std::path::Path, root: &std::path::Path, out: &mut Vec<(String, String)>) {
+        let mut entries: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        entries.sort();
+        for path in entries {
+            if path.is_dir() {
+                walk(&path, root, out);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                let relative = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .to_string();
+                out.push(source_file(&path, &relative));
+            }
+        }
+    }
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut out = Vec::new();
+    walk(&root, &root, &mut out);
+    out
+}
+
+/// `main.rs` with comments removed, so a call named in a comment is not
+/// read as a call.
+fn main_source() -> String {
+    all_sources()
+        .into_iter()
+        .find(|(name, _)| name == "main.rs")
+        .map(|(_, text)| text)
+        .expect("src/main.rs")
 }
 
 /// The node's own lake sink batches at the deployed bounds. `main.rs` cannot
@@ -739,7 +776,9 @@ fn main_source() -> String {
 /// Mutations: delete `.with_batching(LakeBatching::deployed())` from
 /// `deployed_lake_sink` (the bounds read `None` and the first assertion
 /// fails); deploy the bare `LakeSink::new(..)` in `main.rs` without the call,
-/// or through an alias (a source assertion fails).
+/// or through an alias (a source assertion fails); add a second function in
+/// the library that builds an unbatched sink (caught across `src/**`, not
+/// only `main.rs`).
 #[test]
 fn the_sink_the_node_deploys_batches_at_the_deployed_bounds_and_main_builds_no_other() {
     let store: Arc<dyn BlobStore> = Arc::new(MemoryBlobStore::new());
@@ -805,5 +844,71 @@ fn the_sink_the_node_deploys_batches_at_the_deployed_bounds_and_main_builds_no_o
             "main.rs names {other} — a lake sink re-bounded or aliased outside \
              deployed_lake_sink carries whatever bounds that site gave it"
         );
+    }
+
+    // The same shape one step away: a second function in the library that
+    // builds an unbatched sink, called from main.rs under another name. Scan
+    // every library source file, not only main.rs: only main.rs may call
+    // `LakeSink::new`, no library module may alias or glob-import the sink,
+    // and inside drain.rs no associated helper may call `Self::new` or build
+    // the struct literal (which would let a wrapper deploy an unbatched sink
+    // without ever naming `LakeSink::new` at the call site).
+    let sources = all_sources();
+    assert!(
+        sources
+            .iter()
+            .any(|(name, _)| name == "event_fabric/drain.rs"),
+        "premise: the library source scan sees drain.rs: {:?}",
+        sources.iter().map(|(name, _)| name).collect::<Vec<_>>()
+    );
+    for (name, text) in &sources {
+        let constructions = text
+            .lines()
+            .filter(|line| line.contains("LakeSink::new("))
+            .count();
+        if name == "main.rs" {
+            assert_eq!(constructions, 1, "main.rs builds one lake sink");
+        } else {
+            assert_eq!(
+                constructions, 0,
+                "{name} builds a lake sink outside main.rs; a library function that wraps \
+                 LakeSink::new can be called from main.rs under another name and deploy an \
+                 unbatched sink"
+            );
+        }
+        for other in ["drain::*", "LakeSink as"] {
+            assert!(
+                !text.contains(other),
+                "{name} names {other}: an alias or glob import hides a second unbatched sink"
+            );
+        }
+        if name != "main.rs" && name != "event_fabric/drain.rs" {
+            assert!(
+                !text.contains("LakeSink"),
+                "{name} names LakeSink outside drain.rs and main.rs: a wrapper there could \
+                 build an unbatched sink under another name"
+            );
+        }
+        if name == "event_fabric/drain.rs" {
+            assert!(
+                !text.contains("Self::new("),
+                "drain.rs calls Self::new: an associated helper can build an unbatched LakeSink \
+                 under another name"
+            );
+            for line in text.lines().filter(|line| line.contains("LakeSink {")) {
+                assert!(
+                    matches!(
+                        line.trim(),
+                        "pub struct LakeSink {"
+                            | "impl LakeSink {"
+                            | "impl Sink for LakeSink {"
+                            | ") -> LakeSink {"
+                    ),
+                    "drain.rs builds a LakeSink literal: a wrapper can build an unbatched \
+                     sink under another name (line {:?})",
+                    line.trim()
+                );
+            }
+        }
     }
 }

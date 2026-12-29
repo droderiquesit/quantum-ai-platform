@@ -1,0 +1,20 @@
+[package]
+name = "qip-frontier-ai"
+description = "v13.0 Frontier AI: per-role model registry, provider-neutral gateway with budgets and failover, grounded reasoning, agentic controls, distillation, evaluation and training-corpus rights."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+qip-core.workspace = true
+qip-ai.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

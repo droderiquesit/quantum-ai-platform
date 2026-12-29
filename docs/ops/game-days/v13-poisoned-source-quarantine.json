@@ -1,0 +1,31 @@
+{
+  "schema": "qip.game-day.v13/v1",
+  "scenario": "poisoned-source-quarantine",
+  "failure_mode": "Poisoned source quarantine",
+  "verdict": "met",
+  "objective_rto_ms": 2000,
+  "recovery_ms": 200,
+  "data_loss_records": 1,
+  "steps": [
+    {
+      "at_ms": 80,
+      "step": "poisoning detector flags coordinated synthetic claims",
+      "measured": "source flagged with detected pattern"
+    },
+    {
+      "at_ms": 120,
+      "step": "source quarantined with a recorded reason",
+      "measured": "reputation decayed; fetches refused"
+    },
+    {
+      "at_ms": 180,
+      "step": "poisoned claims withdrawn from the world model",
+      "measured": "one withdrawn claim marked in the audit trail"
+    },
+    {
+      "at_ms": 200,
+      "step": "post-quarantine probe confirms no claim enters the world model",
+      "measured": "quarantine holds"
+    }
+  ]
+}

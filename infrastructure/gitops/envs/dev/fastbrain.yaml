@@ -65,8 +65,12 @@ spec:
         value: dev
       - name: QIP_DESK_RISK_TOLERANCE
         value: "1"
+      - name: QIP_FASTBRAIN_CELL
+        value: central
       - name: QIP_FASTBRAIN_HEALTH_ADDRESS
         value: 0.0.0.0:8080
+      - name: QIP_FASTBRAIN_REGION
+        value: us-east4
       - name: QIP_STORAGE_TARGET
         value: memory
       - name: QIP_UNIVERSE_PATH

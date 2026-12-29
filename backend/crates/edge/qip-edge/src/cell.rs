@@ -46,7 +46,7 @@ use qip_contracts::opportunity_token::{
     UnwindPolicy,
 };
 use qip_contracts::policy::Dispositions;
-use qip_contracts::regional_episode::{EpisodeKind, RegionalEpisode};
+use qip_contracts::regional_episode::{EpisodeKind, EpisodeLineage, RegionalEpisode};
 use qip_contracts::signal::{Signal, SignalKind, StrategyId};
 use qip_contracts::venue::{Origin, VenueClass, VenueId, VenueStatus};
 use qip_contracts::wire::RefusedLeg;
@@ -518,6 +518,19 @@ pub const GATE_CREDENTIAL_EXPIRY: &str = "credential_expiry";
 /// ceiling (R12-RES-10127): orders stop, and a capital share is not re-based.
 pub const GATE_LEDGER_LAG: &str = "ledger_lag";
 
+/// The gate a cell refuses a pass under when its applied policy payload is
+/// outside its own `valid_for` window at the pass instant (R12-REFLEX-7061).
+///
+/// The cell keeps trading under the last valid package while its slots age
+/// and narrow, and at or past `valid_for` the package is no longer valid: a pass
+/// formed from it would be a decision the centre did not authorise for this
+/// instant. Withdrawals and fill confirmations still run above this gate, so
+/// a cell cut off from the centre still reduces resting exposure and learns
+/// what filled; it forms no new order until a fresh payload arrives. A cell
+/// that never applied a payload has no window to leave and keeps its
+/// floor-sized behaviour from the nothing-known degradation table.
+pub const GATE_POLICY_EXPIRED: &str = "policy_expired";
+
 /// Proof that [`Cell::admit_replacement`] admitted a replacement (R12-GOV-6127).
 ///
 /// The node's repricer re-sends an acknowledged remainder beneath the cell's
@@ -608,6 +621,9 @@ pub const GATE_SILENT_FEED: &str = "silent_feed";
 /// guess. A constant for the same cardinality reason as
 /// [`GATE_SILENT_FEED`].
 pub const GATE_CLOCK_SKEW: &str = "clock_skew";
+/// Refuses the arbitrage desk's scan when a measured funding rate is invalid
+/// (R12-MESH-5055, ADR 0681: a rate of 1 or more is probably a percentage).
+pub const GATE_MEASURED_BORROW: &str = "measured_borrow";
 
 /// How far ahead of the cell's clock a venue may stamp a message before the
 /// cell stops trading it. A house default and not a calibrated figure: it is
@@ -1452,6 +1468,49 @@ impl CellConfig {
     }
 }
 
+/// One tracked venue's last trade, as a pass read it (R12-REFLEX-5038).
+///
+/// Read from [`VenueState::last_trade`] for every book the cell tracks on
+/// every pass, before any halt or refusal gate: a halted cell still needs to
+/// say what trade its books last saw, because a dark cell with a stale last
+/// print is exactly the state an operator has to diagnose.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VenueLastTrade {
+    pub venue: VenueId,
+    pub object_id: ObjectId,
+    pub price: Decimal,
+    pub quantity: Decimal,
+    pub condition: qip_contracts::message::TradeCondition,
+    pub aggressor: Option<BookSide>,
+    pub at: Timestamp,
+}
+
+/// One open short position's funding carry, as a pass read it
+/// (R12-REFLEX-5038).
+///
+/// The rate is the value held in [`Cell::funding_state`], not only whether a
+/// rate was stated: the pass multiplies the short's notional at the mark by
+/// that rate. A positive rate is a cost to the holder and a negative rate a
+/// credit, as [`crate::funding::FundingRate`] states. An instrument the venue
+/// has stated no funding rate for produces no entry rather than a zero carry.
+/// The mark is the venue's last trade where it has printed one, otherwise the
+/// usable book mid; without either the carry cannot be valued and both are
+/// `None` rather than invented.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShortCarry {
+    pub venue: VenueId,
+    pub object_id: ObjectId,
+    /// The short position's quantity as a positive magnitude.
+    pub quantity: Decimal,
+    /// The locally held funding rate the carry was computed from.
+    pub funding_rate: crate::funding::FundingRate,
+    /// The price the short's notional was valued at, where one was available.
+    pub mark: Option<Decimal>,
+    /// `quantity * mark * funding_rate`, in quote currency per funding period;
+    /// positive is a cost to the holder. `None` when no mark was available.
+    pub carry: Option<Decimal>,
+}
+
 /// What one pass of the cell's work produced.
 #[derive(Clone, Debug, Default)]
 pub struct WorkReport {
@@ -1551,6 +1610,14 @@ pub struct WorkReport {
     /// different fact from a refresh that found nothing moved, and the two
     /// must not read alike.
     pub edge_refresh: Option<EdgeRefresh>,
+    /// Every tracked venue book whose last trade exists, as this pass read it
+    /// (R12-REFLEX-5038). Populated before the halt check, so a halted pass
+    /// still reports the trades its local state holds.
+    pub last_trades: Vec<VenueLastTrade>,
+    /// Every open short position whose instrument carries a stated funding
+    /// rate, with the rate's value applied to its notional (R12-REFLEX-5038).
+    /// Empty when the book is flat, long, or the venue has stated no rate.
+    pub short_carry: Vec<ShortCarry>,
     pub halted: bool,
 }
 
@@ -2226,11 +2293,12 @@ pub struct Cell {
     /// otherwise, so the hot path copies nothing unless a capture asked.
     /// One frame at most, taken before the call returns: bounded.
     normalized_capture: Option<Vec<MarketMessage>>,
-    /// The largest lead, per venue, its last batch stamped ahead of this
-    /// cell's clock (zero when it stamped none ahead). A venue is skewed
-    /// while its entry exceeds [`CellConfig::max_clock_skew`]; one with no
-    /// entry has never been measured, which the clock row reads as unknown
-    /// and not as healthy.
+    /// The largest signed lead, per venue, its last batch stamped: venue time
+    /// minus the cell's receive instant (positive when the venue clock runs
+    /// ahead, negative when it trails, so the cell's own clock runs ahead).
+    /// A venue is skewed while the magnitude of its entry exceeds
+    /// [`CellConfig::max_clock_skew`]; one with no entry has never been
+    /// measured, which the clock row reads as unknown and not as healthy.
     clock_lead: BTreeMap<VenueId, Duration>,
     /// The venues currently journaled as silent, the instant each was last
     /// heard, and the journal sequence of the `FeedSilent` entry — so the
@@ -3321,6 +3389,61 @@ impl Cell {
     /// the cell's, so it lands in the registry the scrape surface serves.
     pub fn record_package_activation(&self, outcome: crate::telemetry::PackageActivation) {
         self.metrics.package_activation(outcome);
+    }
+
+    /// Read the local books' last trades and the open shorts' stated funding
+    /// carry into `report` (R12-REFLEX-5038).
+    ///
+    /// `last_trades` comes from [`VenueState::last_trade`] for every tracked
+    /// book that has printed one. `short_carry` reads each negative confirmed
+    /// position's instrument from [`Self::funding_state`] and multiplies its
+    /// magnitude, the venue mark (last trade, else usable mid) and the rate;
+    /// an unstated rate or absent mark invents nothing.
+    fn read_local_state(&self, report: &mut WorkReport) {
+        report.last_trades = self
+            .liquidity
+            .iter()
+            .filter_map(|state| {
+                let trade = state.last_trade()?;
+                Some(VenueLastTrade {
+                    venue: state.venue().clone(),
+                    object_id: state.object_id().clone(),
+                    price: trade.price,
+                    quantity: trade.quantity,
+                    condition: trade.condition,
+                    aggressor: trade.aggressor,
+                    at: trade.at,
+                })
+            })
+            .collect();
+        report.short_carry = self
+            .positions
+            .iter()
+            .filter(|(_, quantity)| quantity.is_negative())
+            .filter_map(|(key, quantity)| {
+                let (venue, object) = key.split_once('/')?;
+                let venue = VenueId::new(venue);
+                let object_id = ObjectId::from_string(object.to_string());
+                let funding_rate = self.funding.funding_rate(object)?;
+                let mark = self.liquidity.get(&venue, &object_id).and_then(|state| {
+                    state
+                        .last_trade()
+                        .map(|trade| trade.price)
+                        .or_else(|| state.mid())
+                });
+                let short = -*quantity;
+                let carry = mark
+                    .and_then(|price| short.checked_mul(price)?.checked_mul(funding_rate.rate()));
+                Some(ShortCarry {
+                    venue,
+                    object_id,
+                    quantity: short,
+                    funding_rate,
+                    mark,
+                    carry,
+                })
+            })
+            .collect();
     }
 
     /// The registry every series this cell records lands in.
@@ -4422,7 +4545,7 @@ impl Cell {
             ));
         }
         let payload = previous.payload();
-        if now < payload.issued_at || now > payload.issued_at.saturating_add(payload.valid_for) {
+        if now < payload.issued_at || now >= payload.issued_at.saturating_add(payload.valid_for) {
             return Err(Error::denied(format!(
                 "the previous payload (sequence {}) is outside its validity window;                  the centre must ship a fresh one",
                 payload.sequence
@@ -5273,10 +5396,16 @@ impl Cell {
         else {
             return;
         };
-        let lead = lead.max(Duration::ZERO);
+        // The signed lead is recorded, not clamped at zero (R12-RISK-4101,
+        // the 2026-10-31 ruling): a venue stamp trailing the cell's receive
+        // instant proves the cell's clock runs ahead, and clamping it would
+        // read that as latency rather than a clock fault.
         let limit = self.config.max_clock_skew;
-        let was_skewed = self.clock_lead.get(venue).is_some_and(|held| *held > limit);
-        let skewed = lead > limit;
+        let was_skewed = self
+            .clock_lead
+            .get(venue)
+            .is_some_and(|held| held.abs() > limit);
+        let skewed = lead.abs() > limit;
         self.clock_lead.insert(venue.clone(), lead);
         if skewed != was_skewed {
             self.journal.record(
@@ -5292,9 +5421,10 @@ impl Cell {
     }
 
     /// The [`Capability::Clock`] row as this cell measures it: fresh while
-    /// every measured venue is within [`CellConfig::max_clock_skew`], stale
-    /// while some are not, unavailable while all are, and `None` before any
-    /// venue has been measured.
+    /// every measured venue is within [`CellConfig::max_clock_skew`] in either
+    /// direction, stale while some are not, unavailable while all are
+    /// (including a cell clock running ahead of every venue it measures), and
+    /// `None` before any venue has been measured.
     ///
     /// One function for [`Self::narrowing`] and [`Self::clock_uncertainty`]
     /// so the row the pass sizes against and the row a captured event's
@@ -5356,14 +5486,14 @@ impl Cell {
             )));
         }
         if let Some(measured) = self.clock_lead.get(venue) {
-            return Ok(lead.max(*measured));
+            return Ok(lead.max(measured.abs()));
         }
         match self.clock_row() {
             Some(Freshness::Stale | Freshness::Unavailable) => {
                 let widest = self
                     .clock_lead
                     .values()
-                    .copied()
+                    .map(|lead| lead.abs())
                     .max()
                     .unwrap_or(Duration::ZERO);
                 Ok(lead.max(widest))
@@ -5372,12 +5502,13 @@ impl Cell {
         }
     }
 
-    /// Whether any venue's last batch stamped messages ahead of this cell's
-    /// clock by more than the bound.
+    /// Whether any venue's last batch stamped messages more than the bound
+    /// away from this cell's clock, either ahead of it or behind it (behind
+    /// means the cell's own clock runs ahead).
     fn clock_skewed(&self, venue: &VenueId) -> bool {
         self.clock_lead
             .get(venue)
-            .is_some_and(|lead| *lead > self.config.max_clock_skew)
+            .is_some_and(|lead| lead.abs() > self.config.max_clock_skew)
     }
 
     /// Why no new order may go to `venue` right now, if its feed is silent
@@ -5396,15 +5527,21 @@ impl Cell {
                 .get(venue)
                 .copied()
                 .unwrap_or(Duration::ZERO);
+            let relation = if lead.as_nanos() < 0 {
+                "behind"
+            } else {
+                "ahead of"
+            };
             return Some((
                 GATE_CLOCK_SKEW,
                 format!(
-                    "the feed for {} stamped messages {} ms ahead of this cell's clock, past \
+                    "the feed for {} stamped messages {} ms {} this cell's clock, past \
                      the {} ms tolerated; one of the two clocks is wrong and nothing is sent \
                      against a price that cannot be placed in time until a batch shows the \
-                     venue's time at or behind the cell's",
+                     venue's time within the tolerance of the cell's",
                     venue.as_str(),
-                    lead.as_millis(),
+                    lead.abs().as_millis(),
+                    relation,
                     self.config.max_clock_skew.as_millis()
                 ),
             ));
@@ -6102,15 +6239,30 @@ impl Cell {
         occurred_at: Option<Timestamp>,
         now: Timestamp,
     ) {
-        let mut episode = RegionalEpisode::new(
+        // `CellConfig::validate` refuses a blank cell id or region, and every
+        // detail constructed in this crate is non-blank. A refusal from the
+        // shared contract therefore means a call site produced an invalid
+        // episode; it is dropped rather than stored unvalidated.
+        let Ok(mut episode) = RegionalEpisode::new(
             self.config.cell_id.clone(),
             self.config.region.clone(),
             kind,
             now,
             detail,
-        );
+        ) else {
+            return;
+        };
         if let Some(at) = occurred_at {
             episode = episode.with_occurred_at(at);
+        }
+        // The cell journal's position when the episode is recorded: the last
+        // entry on the chain, or none if the chain is still empty. This is
+        // the lineage the episode carries to the centre (R12-EXPAND-6038).
+        if let Some(entry) = self.journal.entries().last() {
+            episode = episode.with_lineage(EpisodeLineage {
+                journal_sequence: entry.sequence,
+                journal_digest: entry.digest.clone(),
+            });
         }
         self.episodes.push(episode);
         if self.episodes.len() > MAX_RETAINED_EPISODES {
@@ -6218,6 +6370,10 @@ impl Cell {
         // `Passes` interval that skipped halted passes would stretch over
         // more wall time the longer the cell was stopped.
         self.pass = self.pass.saturating_add(1);
+        // Local book and funding state is read before the halt check, for the
+        // same reason the pass count is: a halted cell's report must still
+        // state the last trades and short carry its books hold (R12-REFLEX-5038).
+        self.read_local_state(report);
 
         // Region holds are pass-scoped: each is committed or released before
         // its pass ends. This is the backstop for the path that did neither —
@@ -6344,7 +6500,31 @@ impl Cell {
             self.refuse(report, gate, &reason, now);
             return Ok(());
         }
-        self.apply_feed_loss_playbook(gateway, now, report);
+        // R12-REFLEX-7061: a pass is formed only under a payload inside its
+        // half-open validity window [issued_at, issued_at + valid_for). At
+        // exactly expires_at with no grace the pass refuses. The pass reads
+        // and journals its degradation state below first, so the gauges and
+        // chain still show the aged table, then refuses before any signal or
+        // order is formed. An expired package forms no feed-loss hedge
+        // either; withdrawals and fill confirmations above still run.
+        let expired_policy = self.policy.as_ref().and_then(|policy| {
+            let payload = policy.payload();
+            let expires_at = payload.issued_at.saturating_add(payload.valid_for);
+            (now < payload.issued_at || now >= expires_at).then(|| {
+                format!(
+                    "the applied policy payload (sequence {}) is outside its validity window: \
+                     issued at {}, valid for {} ns, now {} — no new order is formed until the \
+                     centre ships a fresh payload",
+                    payload.sequence,
+                    payload.issued_at,
+                    payload.valid_for.as_nanos(),
+                    now
+                )
+            })
+        });
+        if expired_policy.is_none() {
+            self.apply_feed_loss_playbook(gateway, now, report);
+        }
 
         // The class of the gateway this pass was handed, before a signal is
         // raised or a net is formed. `Cell::send` refuses each order at the
@@ -6450,6 +6630,11 @@ impl Cell {
                 now,
             );
             self.journaled_narrowing = narrowed;
+        }
+
+        if let Some(reason) = expired_policy {
+            self.refuse(report, GATE_POLICY_EXPIRED, &reason, now);
+            return Ok(());
         }
 
         // Phase one collects; phase two nets; phase three sends. The split is
@@ -10337,27 +10522,45 @@ impl Cell {
             return Ok(Vec::new());
         }
 
-        let scanned = {
+        let mut scanned = None;
+        let mut invalid_borrow = None;
+        {
             // Two fields of `self`, borrowed disjointly: the desk re-quotes
             // its graph from the liquidity it is handed and never reaches
-            // for it.
+            // for it, and lays the cell's measured funding over its stated
+            // borrow on the same refresh (R12-MESH-5055, ADR 0681).
             let Some(desk) = self.desk.as_mut().map(|installed| &mut installed.desk) else {
                 return Ok(Vec::new());
             };
-            let refresh = desk.refresh(&self.liquidity)?;
-            // Charted and reported the moment it is known. A count of
-            // affected edges computed and dropped would be the §30.1 row
-            // claiming an incremental update it does not make.
-            self.metrics.edge_refresh(refresh);
-            report.edge_refresh = Some(refresh);
-            let scanned = desk.scan(&self.liquidity, now);
-            // ADR 0502: the market reference is searched beside the
-            // whitelist, and what it finds outside the whitelist is reported
-            // here and nowhere else. A `DiscoveredCycle` holds no leg, so
-            // nothing below can send one; `scanned` — the whitelist's scan —
-            // is the only thing the send loop reads.
-            report.discovered_cycles = desk.discover(&self.liquidity, now)?;
-            scanned
+            match desk.refresh_measured_borrow(&self.funding) {
+                Ok(()) => {
+                    let refresh = desk.refresh(&self.liquidity)?;
+                    // Charted and reported the moment it is known. A count of
+                    // affected edges computed and dropped would be the §30.1 row
+                    // claiming an incremental update it does not make.
+                    self.metrics.edge_refresh(refresh);
+                    report.edge_refresh = Some(refresh);
+                    scanned = Some(desk.scan(&self.liquidity, now));
+                    // ADR 0502: the market reference is searched beside the
+                    // whitelist, and what it finds outside the whitelist is reported
+                    // here and nowhere else. A `DiscoveredCycle` holds no leg, so
+                    // nothing below can send one; `scanned` — the whitelist's scan —
+                    // is the only thing the send loop reads.
+                    report.discovered_cycles = desk.discover(&self.liquidity, now)?;
+                }
+                Err(error) => {
+                    invalid_borrow = Some(format!(
+                        "the arbitrage desk refuses to scan while a measured funding rate is \
+                         invalid: {}",
+                        error.message()
+                    ));
+                }
+            }
+        }
+        let Some(scanned) = scanned else {
+            let reason = invalid_borrow.unwrap_or_else(|| "the desk produced no scan".to_string());
+            self.refuse(report, GATE_MEASURED_BORROW, &reason, now);
+            return Ok(Vec::new());
         };
         for discovered in &report.discovered_cycles {
             self.journal.record(

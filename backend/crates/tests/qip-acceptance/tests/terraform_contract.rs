@@ -1283,6 +1283,83 @@ fn quoted_keys(block: &str) -> BTreeSet<String> {
     found
 }
 
+/// Column names in a BigQuery schema held in a Terraform JSON file or in a
+/// `schema` string (`jsonencode([...])` or a JSON document).
+fn json_schema_columns(schema: &serde_json::Value) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    match schema {
+        serde_json::Value::Object(map) => {
+            if let Some(serde_json::Value::String(name)) = map.get("name") {
+                found.insert(name.to_ascii_lowercase());
+            }
+            for value in map.values() {
+                found.extend(json_schema_columns(value));
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                found.extend(json_schema_columns(item));
+            }
+        }
+        serde_json::Value::String(text) => {
+            if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(text) {
+                found.extend(json_schema_columns(&parsed));
+            } else {
+                // An HCL expression in a JSON string: read each `name` key.
+                let mut rest = text.as_str();
+                while let Some(at) = rest.find("\"name\"") {
+                    let after = rest[at + 6..].trim_start();
+                    let Some(after) = after.strip_prefix(':') else {
+                        rest = &rest[at + 6..];
+                        continue;
+                    };
+                    let after = after.trim_start();
+                    let Some(after) = after.strip_prefix('"') else {
+                        rest = &rest[at + 6..];
+                        continue;
+                    };
+                    let Some((name, _)) = after.split_once('"') else {
+                        break;
+                    };
+                    found.insert(name.to_ascii_lowercase());
+                    rest = after;
+                }
+            }
+        }
+        _ => {}
+    }
+    found
+}
+
+/// Every `google_bigquery_table` declared in one Terraform JSON file, with
+/// the columns its `schema` names.
+fn json_bigquery_tables(value: &serde_json::Value) -> Vec<(String, BTreeSet<String>)> {
+    let mut found = Vec::new();
+    let Some(tables) = value
+        .get("resource")
+        .and_then(|r| r.get("google_bigquery_table"))
+        .and_then(serde_json::Value::as_object)
+    else {
+        return found;
+    };
+    for (label, body) in tables {
+        let Some(body) = body.as_object() else {
+            continue;
+        };
+        let table = body
+            .get("table_id")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or(label)
+            .to_string();
+        let columns = body
+            .get("schema")
+            .map(json_schema_columns)
+            .unwrap_or_default();
+        found.push((table, columns));
+    }
+    found
+}
+
 /// R12-DATA-8123: tier K3 holds facts derived from a document, never the
 /// document. The runtime guard is `qip_mesh::bigquery::refuse_document_columns`,
 /// which `OutcomeSink::ship` calls on every staged row before the upload (the
@@ -1373,6 +1450,33 @@ fn no_warehouse_table_or_staged_row_carries_a_document_column() {
                         outcomes = columns;
                     }
                 }
+            } else if path
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().ends_with(".tf.json"))
+            {
+                let text = std::fs::read_to_string(&path).expect("tf.json readable");
+                let json: serde_json::Value = serde_json::from_str(&text)
+                    .unwrap_or_else(|e| panic!("{} is not JSON: {e}", path.display()));
+                for (table, columns) in json_bigquery_tables(&json) {
+                    tables += 1;
+                    let is_outcomes = table == "resolved_outcomes";
+                    assert!(
+                        !columns.is_empty(),
+                        "a BigQuery table in {} declares no column this test can read \
+                         (a schema from file() or a variable hides it from the guard)",
+                        path.display()
+                    );
+                    let clash: Vec<_> = columns.intersection(&refused).collect();
+                    assert!(
+                        clash.is_empty(),
+                        "a warehouse table in {} declares document column(s) {clash:?}: tier K3 \
+                         holds derived facts, never the document",
+                        path.display()
+                    );
+                    if is_outcomes {
+                        outcomes = columns;
+                    }
+                }
             }
         }
     }
@@ -1380,6 +1484,22 @@ fn no_warehouse_table_or_staged_row_carries_a_document_column() {
     assert!(
         outcomes.contains("hypothesis_id"),
         "premise: the resolved_outcomes schema was read: {outcomes:?}"
+    );
+    let fixture = serde_json::json!({
+        "resource": {
+            "google_bigquery_table": {
+                "bad": {
+                    "table_id": "bad",
+                    "schema": "[{\"name\": \"hypothesis_id\"}, {\"name\": \"body\"}]"
+                }
+            }
+        }
+    });
+    let fixture_tables = json_bigquery_tables(&fixture);
+    assert_eq!(fixture_tables.len(), 1, "premise: one table in the fixture");
+    assert!(
+        fixture_tables[0].1.contains("body") && fixture_tables[0].1.contains("hypothesis_id"),
+        "premise: the tf.json scan reads columns from a schema string: {fixture_tables:?}"
     );
 
     let rs =

@@ -350,7 +350,7 @@ fn the_terraform_plan_declares_lifecycle_rules_for_all_derived_data_stores() {
 /// [`no_bucket_or_dataset_lands_external_world_content`] until somebody
 /// states what it holds — which is the review R12-DATA-8012 asks for, made a
 /// step nobody can skip by adding a resource.
-const BUCKET_CLASSES: [(&str, &str); 12] = [
+const BUCKET_CLASSES: [(&str, &str); 13] = [
     (
         "training",
         "model training staging: derived features and weights",
@@ -386,6 +386,10 @@ const BUCKET_CLASSES: [(&str, &str); 12] = [
     (
         "simulation",
         "simulation outputs, campaign datasets and their manifests",
+    ),
+    (
+        "ledger_exports",
+        "signed ledger exports and audit manifests, retention-locked (R12-LEDGER-8141)",
     ),
 ];
 

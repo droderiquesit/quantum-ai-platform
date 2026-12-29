@@ -857,6 +857,64 @@ impl TapeFeed {
         .flatten()
         .min()
     }
+
+    /// Release every section up to `until`, each record paired with the
+    /// instant it became knowable (R12-TICK-2073). The cursors advance
+    /// exactly as [`DataAdapter::poll`] advances them.
+    fn release_until(&mut self, until: Timestamp) -> Vec<(SensedRecord, Option<Timestamp>)> {
+        let mut out = Vec::new();
+        while let Some(entry) = self.tape.entries.get(self.bars) {
+            if entry.known_at > until {
+                break;
+            }
+            out.push((
+                SensedRecord::Bar(Box::new(entry.bar.clone())),
+                Some(entry.known_at),
+            ));
+            self.bars += 1;
+        }
+        while let Some(entry) = self.tape.declarations.get(self.declarations) {
+            if entry.known_at > until {
+                break;
+            }
+            out.push((
+                SensedRecord::CorporateAction(Box::new(entry.action.clone())),
+                Some(entry.known_at),
+            ));
+            self.declarations += 1;
+        }
+        while let Some(entry) = self.tape.listing_changes.get(self.listing_changes) {
+            if entry.known_at > until {
+                break;
+            }
+            out.push((
+                SensedRecord::CorporateAction(Box::new(entry.action.clone())),
+                Some(entry.known_at),
+            ));
+            self.listing_changes += 1;
+        }
+        while let Some(entry) = self.tape.releases.get(self.releases) {
+            if entry.known_at > until {
+                break;
+            }
+            out.push((
+                SensedRecord::Macro(Box::new(entry.observation.clone())),
+                Some(entry.known_at),
+            ));
+            self.releases += 1;
+        }
+        while let Some(entry) = self.tape.readings.get(self.readings) {
+            if entry.known_at > until {
+                break;
+            }
+            out.push((
+                SensedRecord::AlternativeData(Box::new(entry.point.clone())),
+                Some(entry.known_at),
+            ));
+            self.readings += 1;
+        }
+        out
+    }
 }
 
 impl DataAdapter for TapeFeed {
@@ -888,47 +946,21 @@ impl DataAdapter for TapeFeed {
     /// does a release whose reference period has ended but whose print has
     /// not landed.
     fn poll(&mut self, until: Timestamp) -> Result<Vec<SensedRecord>> {
-        let mut out = Vec::new();
-        while let Some(entry) = self.tape.entries.get(self.bars) {
-            if entry.known_at > until {
-                break;
-            }
-            out.push(SensedRecord::Bar(Box::new(entry.bar.clone())));
-            self.bars += 1;
-        }
-        while let Some(entry) = self.tape.declarations.get(self.declarations) {
-            if entry.known_at > until {
-                break;
-            }
-            out.push(SensedRecord::CorporateAction(Box::new(
-                entry.action.clone(),
-            )));
-            self.declarations += 1;
-        }
-        while let Some(entry) = self.tape.listing_changes.get(self.listing_changes) {
-            if entry.known_at > until {
-                break;
-            }
-            out.push(SensedRecord::CorporateAction(Box::new(
-                entry.action.clone(),
-            )));
-            self.listing_changes += 1;
-        }
-        while let Some(entry) = self.tape.releases.get(self.releases) {
-            if entry.known_at > until {
-                break;
-            }
-            out.push(SensedRecord::Macro(Box::new(entry.observation.clone())));
-            self.releases += 1;
-        }
-        while let Some(entry) = self.tape.readings.get(self.readings) {
-            if entry.known_at > until {
-                break;
-            }
-            out.push(SensedRecord::AlternativeData(Box::new(entry.point.clone())));
-            self.readings += 1;
-        }
-        Ok(out)
+        Ok(self
+            .release_until(until)
+            .into_iter()
+            .map(|(record, _)| record)
+            .collect())
+    }
+
+    /// [`Self::poll`] carrying each record's `known_at` beside it, so the
+    /// platform admits a bar at its release instant and not only its close
+    /// (R12-TICK-2073).
+    fn poll_released(
+        &mut self,
+        until: Timestamp,
+    ) -> Result<Vec<(SensedRecord, Option<Timestamp>)>> {
+        Ok(self.release_until(until))
     }
 
     /// Move the clock to the next knowable instant in any section and return
@@ -1425,6 +1457,28 @@ mod tests {
         assert!(
             feed.advance().is_none(),
             "a spent tape still claims a next period"
+        );
+    }
+
+    #[test]
+    fn poll_released_carries_each_bars_known_at_beside_it() {
+        let tape = Tape::from_document(document(two_days())).expect("loads");
+        let mut feed = TapeFeed::new(tape);
+        let known = Timestamp::parse_rfc3339("2025-01-06T21:15:00Z").expect("an instant");
+        let released = feed.poll_released(known).expect("polls");
+        assert_eq!(
+            released.len(),
+            1,
+            "premise: one bar released at this instant"
+        );
+        assert!(
+            matches!(released[0].0, SensedRecord::Bar(_)),
+            "premise: the released record is a bar"
+        );
+        assert_eq!(
+            released[0].1,
+            Some(known),
+            "the bar's known_at was not carried beside it"
         );
     }
 

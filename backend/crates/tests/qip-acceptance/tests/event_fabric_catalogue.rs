@@ -2522,6 +2522,17 @@ fn every_schema_id_a_stream_admits_is_in_the_lock() {
         locked_topics.remove("probe.recorded"),
         "premise: the lock holds the archive probe's row"
     );
+    // The research task's body is the same case (ADR 0478): locked, and carried
+    // by `research.local`, which no committed catalogue declares. A deployment
+    // that turns the deep brain's publisher on adds that stream and its grant,
+    // and the publisher refuses to start against a catalogue without them or
+    // with the topic missing (`qip-deepbrain/tests/ambient_tasks.rs`). The day
+    // the stream is committed this line fails, because the topic is then
+    // admitted and no longer in the lock's half of the comparison.
+    assert!(
+        locked_topics.remove("research.task_published"),
+        "premise: the lock holds the research task's row"
+    );
     assert_eq!(
         admitted_anywhere, locked_topics,
         "the slice streams and the schema lock disagree about which bodies the slice carries"

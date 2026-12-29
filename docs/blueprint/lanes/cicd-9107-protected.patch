@@ -31,9 +31,9 @@ index 4fa8efcc9..7f529d821 100644
 +      # billing account; https://cloud.google.com/artifact-registry/pricing,
 +      # read 2026-12-19): the 71 crates of a commit are about 40 MB, so each
 +      # deployed commit adds about $0.004 a month, and 100 commits a month
-+      # about $0.4 a month for the crates after the free half GiB. The
-+      # repositories' cleanup policies are in dry-run, so nothing is deleted
-+      # and the figure only grows until a retention rule is ruled.
++      # about $0.4 a month for the crates after the free half GiB. The crate
++      # and bundle repositories' cleanup policy is active (decision 33.484):
++      # unmarked versions age out at 90 days and released- copies stay.
 +      - name: publish the crates and the deployment bundle by digest
 +        env:
 +          GCP_PROJECT: ${{ steps.identity.outputs.project }}

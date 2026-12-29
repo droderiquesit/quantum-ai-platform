@@ -234,6 +234,13 @@ pub enum Topic {
     /// the source has since revised — §22.3's "the backtest that used the
     /// original is flagged", as a record naming the campaign.
     ResearchCampaignFlagged,
+    /// An ambient model raised a research or opportunity task and the
+    /// attention router activated it (R12-AMBIENT-10108). P3 research class:
+    /// a task is advice for the research desk, never an order, and the deep
+    /// brain publishes it on the research stream for a receiving brain or
+    /// desk to pick up. Kept as an episodic research record; a task lost
+    /// would be a surprise nobody acted on.
+    ResearchTaskPublished,
     /// A rule whose declined paths were mostly correctly declined, with the
     /// simulated loss it avoided (§12.3, second row). A finding about a
     /// control earning its place, and the mirror of a recalibration
@@ -359,7 +366,7 @@ pub enum Topic {
 impl Topic {
     /// Every topic, in declaration order. Used by the registry, the
     /// documentation-drift test and the observability bootstrap.
-    pub const ALL: [Self; 96] = [
+    pub const ALL: [Self; 97] = [
         Self::MarketTick,
         Self::MarketQuote,
         Self::MarketTrade,
@@ -435,6 +442,7 @@ impl Topic {
         Self::SourceAlphaScored,
         Self::ResearchCampaignClosed,
         Self::ResearchCampaignFlagged,
+        Self::ResearchTaskPublished,
         Self::RiskRuleDefended,
         Self::RiskRuleDormant,
         Self::SizingReviewed,
@@ -537,6 +545,7 @@ impl Topic {
             Self::SourceAlphaScored => "learning.source_alpha_scored",
             Self::ResearchCampaignClosed => "learning.campaign_closed",
             Self::ResearchCampaignFlagged => "learning.campaign_flagged",
+            Self::ResearchTaskPublished => "research.task_published",
             Self::RiskRuleDefended => "risk.rule_defended",
             Self::RiskRuleDormant => "risk.rule_dormant",
             Self::SizingReviewed => "learning.sizing_reviewed",
@@ -650,6 +659,7 @@ impl Topic {
             | Self::SourceAlphaScored
             | Self::ResearchCampaignClosed
             | Self::ResearchCampaignFlagged
+            | Self::ResearchTaskPublished
             | Self::RiskRuleDefended
             | Self::RiskRuleDormant
             | Self::SizingReviewed
@@ -801,6 +811,7 @@ impl Topic {
             | Self::SourceAlphaScored
             | Self::ResearchCampaignClosed
             | Self::ResearchCampaignFlagged
+            | Self::ResearchTaskPublished
             | Self::RiskRuleDefended
             | Self::RiskRuleDormant
             | Self::SizingReviewed
@@ -894,6 +905,7 @@ impl Topic {
             | Self::HypothesisScored
             | Self::ModelEvaluated
             | Self::LearningCompleted
+            | Self::ResearchTaskPublished
             | Self::ProbeRecorded => Some(QosClass::P3Research),
 
             // Topics not on the event fabric: market data (replaceable), discovery,

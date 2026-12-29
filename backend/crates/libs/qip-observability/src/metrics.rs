@@ -1521,6 +1521,13 @@ pub mod names {
     /// the `market-data-freshness` critical path is read from: a book older
     /// than the objective's threshold is a pass that decided on stale prices.
     pub const EDGE_BOOK_AGE_MS: &str = "qip_edge_book_age_ms";
+    /// Milliseconds from the latest observed tick's event instant to the fast
+    /// brain's observe instant, recorded once per cycle after a tick has been
+    /// observed (R12-OBS-7123, owner decision 12 of 2026-11-29). The series the
+    /// fast brain's evaluation of the `market-data-freshness` objective reads:
+    /// it counts the feed's publication delay and a stalled feed or slow cycle
+    /// breaches the same 1000 ms ceiling the edge node evaluates.
+    pub const FASTBRAIN_MARKET_DATA_AGE_MS: &str = "qip_fastbrain_market_data_age_ms";
     /// Milliseconds from the cell's release of an order to the venue's first
     /// report on it, by venue: the series the reflex `venue-round-trip-time-p99`
     /// objective is read from. `qip_edge::telemetry::EDGE_VENUE_ACK_LATENCY_MILLIS`
@@ -1665,10 +1672,16 @@ pub mod names {
     /// `breached`). Counted only once the horizon has enough resolutions to
     /// be judged, so an unjudged horizon adds nothing (R12-OBS-9164).
     pub const CALIBRATION_CHECKS: &str = "qip_calibration_checks_total";
-    /// Each quantum answer that was judged and ran, read against the
-    /// classical baseline the router always solves (ADR 0006), by outcome
-    /// (`not_worse`, `worse`) (R12-OBS-9164).
+    /// Each harvested quantum result in the outside-production benchmark
+    /// lane, by whether its classical baseline is present (`with_baseline`,
+    /// `missing_baseline`) (R12-OBS-9164, owner decisions 33.209/33.210).
+    /// The production routing path does not record this series.
     pub const QUANTUM_CLASSICAL_CHECKS: &str = "qip_quantum_classical_checks_total";
+    /// Fractional improvement of each harvested quantum result over its
+    /// classical baseline on one committed benchmark instance. Signed:
+    /// negative means the quantum result was worse and is still reported as
+    /// carrying its baseline (R12-OBS-9164, owner decisions 33.209/33.210).
+    pub const QUANTUM_CLASSICAL_DELTA: &str = "qip_quantum_classical_delta";
     /// Each agent tool call, one capability invocation through
     /// `AgentContext::authorise`, counted from the `AccessRecord`s of every
     /// agent run REASON journals, by outcome (`granted`, `denied`,

@@ -1,0 +1,74 @@
+--- a/infrastructure/terraform/variables.tf
++++ b/infrastructure/terraform/variables.tf
+@@ -591,6 +591,29 @@
+   }
+ }
+ 
++variable "arbitrage_policy_file" {
++  description = <<-EOT
++    A committed JSON ArbitragePolicy the API mounts and reads as
++    `QIP_ARBITRAGE_POLICY_PATH` (owner decisions 33.175 and 33.176), or null
++    for a deployment with no arbitrage desk.
++
++    Same convention as the universe and the other optional files: a
++    repository-relative path under data/ ending in .json, read with file() at
++    plan time, so the bytes a revision mounts are the bytes a reviewer read.
++    Null renders no configuration file and no variable at all; the API then
++    ships an empty whitelist every cycle and no cell installs a desk. Set on
++    qip-api only; the node never reads the policy directly.
++  EOT
++
++  type    = string
++  default = null
++
++  validation {
++    condition     = var.arbitrage_policy_file == null ? true : (can(regex("^data/[A-Za-z0-9._/-]+\\.json$", var.arbitrage_policy_file)) && !strcontains(var.arbitrage_policy_file, ".."))
++    error_message = "The arbitrage policy file is a repository-relative path under data/ ending in .json — the data domain of ADR 0016, read with file() from the commit. An absolute path, a parent-directory hop or a path elsewhere in the tree would let a plan mount bytes no reviewer of this repository read."
++  }
++}
++
+ variable "wallet_statement_file" {
+   description = <<-EOT
+     A committed JSON wallet statement the API mounts and reads as
+--- a/infrastructure/terraform/catalogue.tf
++++ b/infrastructure/terraform/catalogue.tf
+@@ -221,6 +221,18 @@
+           env_file_variable = "QIP_RISK_LIMITS_PATH"
+         }
+       },
++      # The arbitrage desk's policy (owner decisions 33.175 and 33.176):
++      # mounted on qip-api only, never on the node, so the centre alone
++      # decides what may be priced and the node receives only the signed
++      # whitelist. Unset, no desk is installed anywhere.
++      var.arbitrage_policy_file == null ? {} : {
++        arbitrage-policy = {
++          content           = file("${path.module}/../../${var.arbitrage_policy_file}")
++          file_name         = "arbitrage-policy.json"
++          content_type      = "application/json"
++          env_file_variable = "QIP_ARBITRAGE_POLICY_PATH"
++        }
++      },
+       # ADR 0110: which KMS key version the API signs each class under —
+       # `{"policy", "halt", "envelope"}`, each a full cryptoKeyVersions
+       # resource name, read off the same data sources the trust bundle is
+--- a/infrastructure/environments/dev/terraform.tfvars
++++ b/infrastructure/environments/dev/terraform.tfvars
+@@ -448,8 +448,16 @@
+ # and qip-acceptance's gitops suite refuses the manifest if they disagree.
+ deepbrain_breadth_plan_file = "data/breadth/dev-commerce-paper.json"
+ 
+-# --- The six optional files the central roots can be given, and why none
+-# --- is named here ---
++# Owner decisions 33.175 and 33.176: the committed dev arbitrage policy is
++# mounted on qip-api only (QIP_ARBITRAGE_POLICY_PATH), never on the execution
++# node, in the release step. The node receives only the centre's signed
++# whitelist. The policy figures are delegated; its near-1 duty, logistics and
++# settlement fractions keep every edge from clearing costs until measured
++# costs are stated.
++arbitrage_policy_file = "data/datasets/arbitrage-policy.json"
++
++# --- The optional files the central roots can be given, and why the others
++# --- are not named here ---
+ #
+ # `venue_registrations_file`, `wallet_statement_file` and
+ # `capital_fabric_file` stay at their default

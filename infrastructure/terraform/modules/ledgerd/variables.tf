@@ -8,6 +8,14 @@ variable "project_id" {
   type        = string
   description = "GCP project ID."
   nullable    = false
+
+  # The id reaches the startup script twice (the secret fetch and the export
+  # bucket name, R12-LEDGER-8141), so it is held to the shape a project id has
+  # and no shell syntax, as every other substitution is.
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.project_id))
+    error_message = "project_id is a GCP project id: lowercase letters, digits and '-', starting with a letter and ending with a letter or digit."
+  }
 }
 
 variable "environment" {

@@ -8,29 +8,29 @@ index 895f81e..4616483 100644
  pub mod simulate;
 +pub mod source_manifest;
 diff --git a/backend/crates/apps/qip-cli/src/main.rs b/backend/crates/apps/qip-cli/src/main.rs
-index bce1880..89c516a 100644
+index 0000000..0000000 100644
 --- a/backend/crates/apps/qip-cli/src/main.rs
 +++ b/backend/crates/apps/qip-cli/src/main.rs
-@@ -113,6 +113,18 @@ fn main() {
-                     }
-                     code
-                 }),
-+            "source-manifest" => qip_cli::source_manifest::run(
-+                &arguments[1..],
-+                SystemClock.now(),
-+                &|name| std::env::var(name).ok(),
-+                std::sync::Arc::new(SystemClock),
-+            )
-+            .map(|(lines, code)| {
-+                for line in lines {
-+                    println!("{line}");
-+                }
-+                code
-+            }),
-             other => Err(Error::invalid(format!(
-                 "unknown command: {other}. Run `qip help` for the list."
-             ))),
-@@ -185,6 +197,7 @@ fn print_help() {
+@@ -117,6 +117,18 @@ fn main() {
+                 code
+             })
+         }
++        "source-manifest" => qip_cli::source_manifest::run(
++            &arguments[1..],
++            SystemClock.now(),
++            &|name| std::env::var(name).ok(),
++            std::sync::Arc::new(SystemClock),
++        )
++        .map(|(lines, code)| {
++            for line in lines {
++                println!("{line}");
++            }
++            code
++        }),
+         other => Err(Error::invalid(format!(
+             "unknown command: {other}. Run `qip help` for the list."
+         ))),
+@@ -191,6 +203,7 @@ fn print_help() {
      println!("                    journaling approvals and decisions on the hash-chained");
      println!("                    log (or QIP_AGENCY_JOURNAL). Refuses without either.");
      println!("                    No adapter is wired; exits 3 when any pass is declined");

@@ -14,10 +14,16 @@
 //! - the node, `qip-edge-node`, links `qip-storage` for its journal and
 //!   *writes* the lake from the drain thread (`event_fabric::drain::LakeSink`,
 //!   ADR 0100 §1), which is off the decision thread by construction — and no
-//!   node module calls a lake *read*.
+//!   module the running node is made of calls a lake *read*.
 //!
-//! Both are read from the tree rather than asserted, so adding a dependency
-//! or a read call fails here.
+//! One module does read it, and it is not the running node: owner decision 13
+//! of 2026-11-29 (R12-TICK-9006) puts `qip-edge-node replay <lake-dir>` in
+//! this binary, a subcommand that replays a sealed lake on a fresh cell with
+//! no venue feed and exits. The third test holds it to that.
+//!
+//! All of it is read from the tree rather than asserted, so adding a
+//! dependency, a read call or a way from the running node into the replay
+//! fails here.
 
 #![allow(clippy::panic_in_result_fn)]
 #![allow(clippy::unwrap_used, clippy::expect_used)] // integration tests may unwrap: a panic is the failure report
@@ -56,6 +62,21 @@ const LAKE_VERIFY: &str = "verify";
 /// drain's sink writes segments, and `main.rs` names the namespace and the
 /// codec it configures that sink with.
 const LAKE_WRITERS: [&str; 2] = ["event_fabric/drain.rs", "main.rs"];
+
+/// The offline replay (R12-TICK-9006): the one module that may read the lake.
+/// `the_lake_replay_is_reached_only_by_its_subcommand_and_never_by_the_running_node`
+/// is what makes naming it here safe.
+const LAKE_REPLAY: &str = "lake_replay.rs";
+
+/// The text of the function `signature` opens, at column 0 of `text`.
+fn function<'a>(text: &'a str, signature: &str) -> &'a str {
+    let start = text
+        .find(&format!("\n{signature}"))
+        .unwrap_or_else(|| panic!("main.rs has no `{signature}`"))
+        + 1;
+    let rest = &text[start..];
+    &rest[..rest.find("\n}\n").map_or(rest.len(), |end| end + 3)]
+}
 
 fn crate_directories() -> BTreeMap<String, PathBuf> {
     let crates = qip_acceptance::repository_root().join("backend/crates");
@@ -186,7 +207,7 @@ fn the_reflex_cell_cannot_link_the_storage_crate_that_holds_the_tick_lake() {
 }
 
 #[test]
-fn no_edge_node_module_reads_the_tick_lake_and_only_the_drain_and_root_name_it() {
+fn no_running_edge_node_module_reads_the_tick_lake_and_only_the_drain_and_root_name_it() {
     let directories = crate_directories();
     let node = sources(directories.get(NODE).expect("the node crate exists"));
     // Premise: the scan sees the drain's write, so an empty result below is
@@ -202,7 +223,7 @@ fn no_edge_node_module_reads_the_tick_lake_and_only_the_drain_and_root_name_it()
 
     let mut readers = Vec::new();
     let mut namers = Vec::new();
-    for (path, text) in &node {
+    for (path, text) in node.iter().filter(|(path, _)| path != LAKE_REPLAY) {
         for read in LAKE_READS {
             if names(text, read) {
                 readers.push(format!("{path}: {read}"));
@@ -226,4 +247,75 @@ fn no_edge_node_module_reads_the_tick_lake_and_only_the_drain_and_root_name_it()
         namers.is_empty(),
         "edge-node modules beyond {LAKE_WRITERS:?} name qip_storage::lake: {namers:?}"
     );
+}
+
+/// The replay reads history, so nothing the running node does may reach it.
+/// `main` runs the subcommand *instead of* the node, and that is the whole
+/// reason the module may read the lake at all.
+///
+/// Mutation: call `lake_replay_command` from `run`, or name
+/// `crate::lake_replay` in `scheduler.rs` — each fails here.
+#[test]
+fn the_lake_replay_is_reached_only_by_its_subcommand_and_never_by_the_running_node() {
+    let directories = crate_directories();
+    let node = sources(directories.get(NODE).expect("the node crate exists"));
+    let text_of = |wanted: &str| {
+        node.iter()
+            .find(|(path, _)| path == wanted)
+            .map(|(_, text)| text.as_str())
+            .unwrap_or_else(|| panic!("the node has no {wanted}"))
+    };
+    assert!(
+        names(text_of(LAKE_REPLAY), "read_market_history"),
+        "premise: {LAKE_REPLAY} reads the lake; if it no longer does, the exemption is stale"
+    );
+
+    let reachers: Vec<&str> = node
+        .iter()
+        .filter(|(path, text)| {
+            ![LAKE_REPLAY, "lib.rs", "main.rs"].contains(&path.as_str())
+                && names(text, "lake_replay")
+        })
+        .map(|(path, _)| path.as_str())
+        .collect();
+    assert!(
+        reachers.is_empty(),
+        "modules of the running node name the lake replay: {reachers:?}"
+    );
+    let declared: Vec<&str> = text_of("lib.rs")
+        .lines()
+        .filter(|line| names(line, "lake_replay"))
+        .map(str::trim)
+        .collect();
+    assert_eq!(
+        declared,
+        ["pub mod lake_replay;"],
+        "lib.rs re-exports the replay, so a module could reach it under another name"
+    );
+
+    // In the root: the two subcommand functions may name it, `main` may start
+    // the subcommand, and `run` — the node — may do neither.
+    let main = text_of("main.rs");
+    let started = function(main, "fn main()");
+    let subcommand = function(main, "fn replay_command(");
+    let replay = function(main, "fn lake_replay_command(");
+    assert!(
+        names(started, "replay_command") && names(subcommand, "lake_replay_command"),
+        "premise: main starts the replay subcommand and it starts the lake replay"
+    );
+    let rest = main
+        .replace(started, "")
+        .replace(subcommand, "")
+        .replace(replay, "");
+    assert!(
+        names(&rest, "run") && rest.contains("fn run()"),
+        "premise: the node's own entry point is in what is left"
+    );
+    for name in ["replay_command", "lake_replay_command", "lake_replay"] {
+        assert!(
+            !names(&rest, name),
+            "main.rs names `{name}` outside the replay subcommand: the running node can reach \
+             the lake"
+        );
+    }
 }

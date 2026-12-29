@@ -78,9 +78,9 @@ fn digest_of(observations: &[BookObservation], trades: &[TradeObservation]) -> R
     Ok(sha256_hex(&bytes))
 }
 
-/// Mutation: in `train_fill_model` or `build_examples`, change any constant
-/// (learning rate, label sign) — the second assertion's digest moves with it
-/// only if the input moved, and the first fails on nondeterminism.
+/// Mutation: in `train_fill_model` change the learning rate (0.5 -> 0.4) or in
+/// `build_examples` change a label — the pinned digest moves and the first
+/// assertion fails.
 #[test]
 fn a_recorded_session_trains_microstructure_models_to_a_reproducible_digest_that_moves_with_the_session()
 -> Result<()> {
@@ -88,6 +88,10 @@ fn a_recorded_session_trains_microstructure_models_to_a_reproducible_digest_that
     assert!(observations.len() >= 60, "premise: a session was built");
     let digest = digest_of(&observations, &trades)?;
     assert_eq!(digest.len(), 64, "premise: a hex SHA-256");
+    assert_eq!(
+        digest, "d520d800cf99f5832a296d83c5305d6000c2d1a9224f57bd829780baf34b2c82",
+        "the synthetic-session microstructure digest moved; see the constant"
+    );
 
     // Reproducible: the whole chain again from the same bytes.
     let (again_obs, again_trades) = session(60);

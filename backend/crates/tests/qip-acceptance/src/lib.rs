@@ -47,6 +47,74 @@ pub fn read(relative: &str) -> String {
         .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()))
 }
 
+/// Whether every line a patch adds is already present, in order, in the
+/// files it names, as read by `read` (`None` when the file is absent).
+///
+/// A tree that has moved past a patch (a later patch in the release chain
+/// edited neighboring lines) can hold the patch without `git apply --check
+/// -R` succeeding. The release-step helper scratch trees use this so such a
+/// tree counts as landed instead of stale. `only`, when given, limits the
+/// check to the named paths (for a scratch copy that carries a subset of
+/// the files a patch touches). A patch with no added line, or every added
+/// line blank, is never reported landed and still goes through the reverse
+/// or forward `git apply` path.
+#[allow(clippy::expect_used)] // test-support crate
+pub fn patch_added_lines_hold(
+    patch: &str,
+    only: Option<&[&str]>,
+    mut read: impl FnMut(&str) -> Option<String>,
+) -> bool {
+    let mut files: Vec<(String, Vec<String>)> = Vec::new();
+    let mut current: Option<(String, Vec<String>)> = None;
+    for line in patch.lines() {
+        if let Some(rest) = line.strip_prefix("+++ b/") {
+            if let Some(done) = current.take() {
+                files.push(done);
+            }
+            let path = rest.split('\t').next().unwrap_or(rest).to_string();
+            current = Some((path, Vec::new()));
+        } else if line.starts_with("+++ ") {
+            continue;
+        } else if let Some((_, added)) = current.as_mut()
+            && let Some(rest) = line.strip_prefix('+')
+        {
+            added.push(rest.to_string());
+        }
+    }
+    if let Some(done) = current.take() {
+        files.push(done);
+    }
+    let mut checked = false;
+    for (path, added) in files {
+        if let Some(only) = only
+            && !only.contains(&path.as_str())
+        {
+            continue;
+        }
+        let significant: Vec<&str> = added
+            .iter()
+            .map(String::as_str)
+            .filter(|line| !line.trim().is_empty())
+            .collect();
+        if significant.is_empty() {
+            continue;
+        }
+        checked = true;
+        let Some(text) = read(&path) else {
+            return false;
+        };
+        let lines: Vec<&str> = text.lines().collect();
+        let mut at = 0usize;
+        for need in significant {
+            match lines[at..].iter().position(|line| *line == need) {
+                Some(offset) => at += offset + 1,
+                None => return false,
+            }
+        }
+    }
+    checked
+}
+
 /// Every file under a directory, recursively, with the given extension.
 pub fn files_with_extension(relative: &str, extension: &str) -> Vec<std::path::PathBuf> {
     let root = repository_root().join(relative);

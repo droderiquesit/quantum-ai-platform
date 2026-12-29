@@ -376,6 +376,43 @@ fn with_the_strategic_service_down_its_questions_wait_and_every_stage_still_runs
     );
 }
 
+/// WORLD-9025: `decline_strategic_rows` clears a backlog that already
+/// exists, not only the rows a later pass would add. The fast brain's root
+/// calls it at assembly, and a lattice that had queued strategic rows while
+/// the service was reported down must not keep reporting that backlog.
+///
+/// Mutation: remove `self.backlog.clear()` from `decline_strategic_rows` —
+/// the second review still reports the four queued strategic questions.
+#[test]
+fn declining_strategic_rows_clears_a_backlog_that_already_exists() {
+    let mut platform = platform();
+    platform.observe(calm_history());
+    platform.lattice_mut().set_strategic_available(false);
+    platform.run_cycle(start());
+    let review: LatticeReview = last(&platform, "lattice:");
+    assert_eq!(
+        review.backlog, 4,
+        "premise: the down strategic service queued two subjects times two rows"
+    );
+    assert!(platform.lattice().strategic_hosted());
+
+    platform.lattice_mut().decline_strategic_rows();
+    assert!(!platform.lattice().strategic_hosted());
+    platform.run_cycle(start().saturating_add(Duration::from_mins(1)));
+    let review: LatticeReview = last(&platform, "lattice:");
+    assert_eq!(
+        review.backlog, 0,
+        "a declined lattice kept a strategic backlog that existed before the decline"
+    );
+    assert!(
+        review
+            .issued
+            .iter()
+            .all(|f| !LatticeHorizon::of(f.horizon).is_strategic()),
+        "a declined lattice issued a strategic forecast"
+    );
+}
+
 /// WORLD-9027 in the cycle: a pass whose scores did not reach durable
 /// storage freezes the weights on the next. Mutation: ignore
 /// `calibrator_available` in `LatticeStage::run`.

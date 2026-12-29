@@ -1977,6 +1977,57 @@ fn a_pass_sizes_down_by_the_clock_row_once_any_venue_is_skewed() -> Result<()> {
     Ok(())
 }
 
+/// R12-RISK-4101: a cell whose own clock runs ahead of every venue it measures
+/// reads its clock as unavailable and takes no new exposure. The failure this
+/// prevents: `observe_clock_lead` clamped a negative lead at zero, so a venue
+/// stamping two seconds *behind* the cell's receive instant looked like a
+/// level clock and the cell kept sizing against a clock it knew was wrong.
+///
+/// Mutation: restore `let lead = lead.max(Duration::ZERO);` in
+/// `observe_clock_lead` — the clock row reads Fresh and the order assertions
+/// fail; change `lead.abs() > limit` to `lead > limit` in `clock_skewed` —
+/// the same.
+#[test]
+fn a_cell_clock_running_ahead_of_every_venue_reads_the_clock_unavailable_and_takes_no_new_exposure()
+-> Result<()> {
+    let mut cell = fed_cell(&[(XLON, "obj-ACME"), (XPAR, "obj-BETA")])?;
+    // Both venues stamp two seconds behind the cell's receive instant: the
+    // cell's clock is two seconds ahead of every venue it measures.
+    feed(
+        &mut cell,
+        XLON,
+        "1\tobj-ACME\tB\t99\t500\t-2000\n2\tobj-ACME\tA\t101\t400\t-2000",
+        t(10),
+    )?;
+    feed(
+        &mut cell,
+        XPAR,
+        "1\tobj-BETA\tB\t49\t500\t-2000\n2\tobj-BETA\tA\t51\t400\t-2000",
+        t(10),
+    )?;
+    assert_eq!(
+        cell.narrowing(t(10)).observed(Capability::Clock),
+        Some(Freshness::Unavailable),
+        "every measured venue trailing the cell's clock by past the bound must read the \
+         clock unavailable"
+    );
+    let report = cell.work(t(10), &mut Gateway::default())?;
+    assert!(
+        report.orders.is_empty(),
+        "a cell whose clock runs ahead of every venue sent an order: {:?}",
+        report.orders
+    );
+    let refused = refused_under(&report, GATE_CLOCK_SKEW);
+    assert!(
+        refused
+            .iter()
+            .any(|reason| reason.contains("2000 ms behind this cell's clock")),
+        "the order was not refused naming the cell's clock running ahead: {:?}",
+        report.refusals
+    );
+    Ok(())
+}
+
 #[test]
 fn a_cell_reads_its_venue_session_row_from_how_many_venues_are_quarantined() -> Result<()> {
     let down = |name: &str| Gateway {

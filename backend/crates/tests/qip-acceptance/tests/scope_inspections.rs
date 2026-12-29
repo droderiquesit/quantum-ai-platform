@@ -656,3 +656,148 @@ fn every_asset_management_scope_item_names_a_seam_and_a_test_that_still_exist() 
         holds(test_file, test, item);
     }
 }
+
+/// R12-MESH-1166: each Reflex-mesh scope item maps to a caller reached on the
+/// committed deployed configuration. The earlier map holds each seam and test
+/// to the tree; this holds each item to a caller the composition root runs on
+/// the dev configuration, not a helper only a test calls.
+///
+/// The root's production code (above `#[cfg(test)]`) reads the market source
+/// and listing register, opens the venue through `open_venue` (which applies
+/// the register and seeds the book), spawns the peer link, and the scheduler
+/// publishes `cell_offer` to that link every turn; the execution-node template
+/// writes both environment variables; the committed tape and register exist.
+///
+/// Mutation: drop the `seed_venue_from_path(` call from `open_venue` and the
+/// caller assertion fails; remove `port.try_publish(cell_offer(&self.cell,
+/// now))` from the scheduler and the reservations caller fails.
+#[test]
+fn every_reflex_mesh_scope_item_maps_to_a_caller_reached_on_the_committed_deployed_configuration() {
+    use qip_acceptance::price_inputs::code_above_the_tests;
+
+    let root = qip_acceptance::repository_root();
+    let production = |relative: &str| -> String {
+        code_above_the_tests(&fs::read_to_string(root.join(relative)).expect("a source file"))
+    };
+    let main = production("backend/crates/apps/qip-edge-node/src/main.rs");
+    let scheduler = production("backend/crates/apps/qip-edge-node/src/scheduler.rs");
+    let template = fs::read_to_string(
+        root.join("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl"),
+    )
+    .expect("the startup template");
+
+    // The root reaches every caller on the committed deployed configuration:
+    // the configuration reads both variables, the venue is opened through
+    // open_venue (register applied, tape seeded) and the link is spawned.
+    for (what, needle) in [
+        (
+            "the market source variable is read at the root",
+            "lookup(TAPE_VARIABLE)",
+        ),
+        (
+            "the listing register variable is read at the root",
+            "lookup(LISTING_REGISTER_VARIABLE)",
+        ),
+        (
+            "the listing register is applied to the gateway",
+            "ListingRegister::read_file(path)?",
+        ),
+        (
+            "the committed tape seeds the simulated venue",
+            "seed_venue_from_path(simulated, path, config.feed, started)?",
+        ),
+        (
+            "the venue is opened through open_venue",
+            "open_venue(&config, &choice, gateway_venue.clone(), started)?",
+        ),
+        (
+            "the peer link is spawned at the root",
+            "qip_peer_link::spawn(settings, Arc::clone(&clock))",
+        ),
+        (
+            "the decision loop holds the peer port",
+            "decisions = decisions.with_peers(port)",
+        ),
+    ] {
+        assert!(
+            main.contains(needle),
+            "the committed deployed configuration no longer has {what}: `{needle}` is absent from main.rs's production code"
+        );
+    }
+    assert!(
+        scheduler.contains("port.try_publish(cell_offer(&self.cell, now))"),
+        "the scheduler no longer publishes the cell's offer to the peer link"
+    );
+    for (what, line) in [
+        ("the tape path", "QIP_VENUE_TAPE_PATH=${venue_tape_path}"),
+        (
+            "the listing register path",
+            "QIP_LISTING_REGISTER_PATH=${listing_register_path}",
+        ),
+    ] {
+        assert!(
+            template.contains(line),
+            "the execution-node template no longer writes {what} into node.env: `{line}` is absent"
+        );
+    }
+    for relative in [
+        "backend/crates/apps/qip-edge-node/fixtures/dev-venue-tape.jsonl",
+        "data/edge/listing-register.json",
+    ] {
+        let path = root.join(relative);
+        assert!(
+            fs::metadata(&path).is_ok_and(|meta| meta.len() > 0),
+            "the committed deployed configuration names {relative}, which is missing or empty"
+        );
+    }
+
+    // Every scope item has a caller in the table, and every caller symbol is
+    // in production code (or is the test-only map above it).
+    let mut items: std::collections::BTreeSet<&str> =
+        REFLEX_MESH_SCOPE.iter().map(|row| row.0).collect();
+    for (item, caller_file, caller_symbol) in REFLEX_MESH_CALLERS {
+        assert!(
+            items.remove(item),
+            "the caller map names `{item}`, which is not a Reflex-mesh scope item"
+        );
+        let source = production(caller_file);
+        assert!(
+            source.contains(caller_symbol),
+            "scope item `{item}`: caller `{caller_symbol}` is no longer in {caller_file}'s production code"
+        );
+    }
+    assert!(
+        items.is_empty(),
+        "these Reflex-mesh scope items map to no caller on the committed deployed configuration: {items:?}"
+    );
+}
+
+/// The caller each Reflex-mesh scope item reaches on the committed deployed
+/// configuration: (item, production file, call or symbol reached).
+const REFLEX_MESH_CALLERS: [(&str, &str, &str); 5] = [
+    (
+        "peer exchange",
+        "backend/crates/apps/qip-edge-node/src/main.rs",
+        "qip_peer_link::spawn(settings, Arc::clone(&clock))",
+    ),
+    (
+        "clock sync",
+        "backend/crates/apps/qip-edge-node/src/main.rs",
+        "qip_peer_link::spawn(settings, Arc::clone(&clock))",
+    ),
+    (
+        "reservations",
+        "backend/crates/apps/qip-edge-node/src/scheduler.rs",
+        "port.try_publish(cell_offer(&self.cell, now))",
+    ),
+    (
+        "opportunity epochs",
+        "backend/crates/apps/qip-edge-node/src/scheduler.rs",
+        "port.try_publish(cell_offer(&self.cell, now))",
+    ),
+    (
+        "bounded-loss multi-leg sagas",
+        "backend/crates/apps/qip-edge-node/src/main.rs",
+        "qip_peer_link::spawn(settings, Arc::clone(&clock))",
+    ),
+];

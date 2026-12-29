@@ -239,6 +239,99 @@ fn mirroring_other_than_none_is_refused_naming_c8() {
     assert!(err.to_string().contains("C8"), "{err}");
 }
 
+/// R12-FABRIC-7142 / ADR 0119 §1: the asynchronous mirror arm is admitted on
+/// P0 control and P1 outcomes only; P2-P4 stay regional and are refused by
+/// name. The catalogue's compact `async` spelling carries the same arm, while
+/// the legacy `selective`/`full` spellings remain refused (C8).
+///
+/// Mutations: admit `Async` for every class; refuse it for P0/P1; drop the
+/// `targets` round-trip or accept legacy `selective` on a P0/P1 stream —
+/// each matching assertion below fails.
+#[test]
+fn async_mirroring_is_admitted_on_control_and_outcomes_and_refused_on_p2_to_p4() {
+    use qip_events::RetentionClass;
+    use qip_events::event_fabric::policy::{
+        Entitlement, Mirroring, Ordering, OverloadPolicy, QosClass, StreamPolicy, StreamPolicySpec,
+    };
+
+    let spec = |class: QosClass| StreamPolicySpec {
+        qos_class: class,
+        partition_key: "cell".to_string(),
+        ordering: Ordering::PerPartition,
+        retention: RetentionClass::DerivedState,
+        replication_factor: 1,
+        mirroring: Mirroring::Async {
+            targets: vec!["eu-west4".to_string()],
+        },
+        overload_policy: OverloadPolicy::RefuseProducer,
+        ack_profile: class.ack_floor(),
+        byte_quota_per_producer: 1 << 20,
+        message_quota_per_producer: 1_000,
+        lag_limit: 10_000,
+        entitlement: Entitlement::new("market-data", "research").expect("a valid entitlement"),
+        seal_age_ms: 60_000,
+        peak_bytes_per_second: 1 << 16,
+    };
+
+    for class in [QosClass::P0Control, QosClass::P1Outcomes] {
+        let policy = StreamPolicy::new(spec(class))
+            .unwrap_or_else(|error| panic!("premise: {class:?} admits async mirroring: {error}"));
+        assert_eq!(
+            policy.mirroring(),
+            Mirroring::Async {
+                targets: vec!["eu-west4".to_string()]
+            },
+            "{class:?}"
+        );
+        assert!(policy.mirroring().is_async(), "{class:?}");
+    }
+    for class in [
+        QosClass::P2MarketJournal,
+        QosClass::P3Research,
+        QosClass::P4Telemetry,
+    ] {
+        let refused =
+            StreamPolicy::new(spec(class)).expect_err("async mirroring was admitted below P1");
+        assert!(
+            refused.message().contains(class.as_str()),
+            "{}",
+            refused.message()
+        );
+        assert!(
+            refused.message().contains("ADR 0119"),
+            "{}",
+            refused.message()
+        );
+    }
+
+    let control = valid_stream_json("control", "p0_control", "archived", 1, "async", vec![]);
+    let outcomes = valid_stream_json("outcomes", "p1_outcomes", "archived", 1, "async", vec![]);
+    let catalogue = Catalogue::parse(&catalogue_bytes(vec![control, outcomes], vec![]))
+        .expect("P0/P1 streams declaring async are admitted");
+    for name in ["control", "outcomes"] {
+        let declaration = catalogue.stream(name).expect("declared");
+        assert!(
+            declaration.policy.mirroring().is_async(),
+            "{name} did not load the async arm: {:?}",
+            declaration.policy.mirroring()
+        );
+    }
+    for (name, class, ack) in [
+        ("journal", "p2_market_journal", "leader_only"),
+        ("research", "p3_research", "leader_only"),
+        ("telemetry", "p4_telemetry", "none"),
+    ] {
+        let bad = valid_stream_json(name, class, ack, 1, "async", vec![]);
+        let err = Catalogue::parse(&catalogue_bytes(vec![bad], vec![]))
+            .expect_err("async mirroring was admitted on a P2-P4 stream");
+        assert!(err.to_string().contains(class), "{err}");
+    }
+    let legacy = valid_stream_json("control", "p0_control", "archived", 1, "selective", vec![]);
+    let err = Catalogue::parse(&catalogue_bytes(vec![legacy], vec![]))
+        .expect_err("legacy selective mirroring was admitted on P0");
+    assert!(err.to_string().contains("(C8)"), "{err}");
+}
+
 #[test]
 fn a_stream_admitting_a_transient_topic_outside_p4_is_refused() {
     // Assert the premise: `market.tick` really is lossy-tolerable, so the

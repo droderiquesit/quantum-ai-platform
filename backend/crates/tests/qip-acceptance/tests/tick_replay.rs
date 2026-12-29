@@ -31,8 +31,8 @@ use qip_protocols::{Decoder, InstrumentPartitions, ItchDecoder};
 use qip_sequencing::{ReorderPolicy, SequenceEvent, Sequencer, StreamStats};
 use qip_simulation_engine::conditions::MessageBudget;
 use qip_simulation_engine::tick_replay::{
-    ExecutionModel, ExecutionStatus, LegPlan, MultiLegPlan, OrderSide, ReplayOrder, ReplayRun,
-    ReplayTick,
+    ExecutionModel, ExecutionStatus, LegPlan, MultiLegPlan, OrderSide, ReplayExecution,
+    ReplayOrder, ReplayRun, ReplayTick, UnreliableSpan,
 };
 use qip_strategy::model::DistilledModel;
 use qip_training::dataset::TrainingDataset;
@@ -899,22 +899,28 @@ fn run_the_throttled_engine(session: &[Packet]) -> Result<ReplayRun> {
     Ok(run_with_participants(&set, Shard::WHOLE, None)?.run)
 }
 
-/// Every instant the engine stamped on an execution, in whole nanoseconds.
-/// `ReplayRun` serialises a timestamp to the millisecond, so a run whose
-/// orders arrived a microsecond, or a nanosecond, later would digest the same
-/// without this: decision 23 wants nanosecond fidelity.
+/// Every instant the engine stamped on an execution or an unreliable span, in
+/// whole nanoseconds. `ReplayRun` serialises its timestamps to the millisecond,
+/// so a run whose order arrived, expired or opened or closed a span a
+/// nanosecond later would digest the same without these: decision 23 wants
+/// nanosecond fidelity. What is stamped, exactly: for every execution, plan
+/// leg and unwind, `decided_at`, `arrived_at` and the resting order's
+/// `expires_at`; for every `UnreliableSpan`, `from` and `until`. Every
+/// `Timestamp` `ReplayRun` carries is in one of these two lists.
 #[derive(Serialize)]
 struct EngineRecord<'a> {
     run: &'a ReplayRun,
-    stamped_nanos: Vec<(String, i64, Option<i64>)>,
+    stamped_nanos: Vec<(String, i64, Option<i64>, Option<i64>)>,
+    span_nanos: Vec<(String, i64, Option<i64>)>,
 }
 
 fn engine_digest(run: &ReplayRun) -> String {
-    let stamp = |execution: &qip_simulation_engine::tick_replay::ReplayExecution| {
+    let stamp = |execution: &ReplayExecution| {
         (
             execution.order_id.clone(),
             execution.decided_at.as_nanos(),
             execution.arrived_at.map(|at| at.as_nanos()),
+            execution.expires_at.map(|at| at.as_nanos()),
         )
     };
     let mut stamped_nanos: Vec<_> = run.executions.iter().map(stamp).collect();
@@ -922,20 +928,36 @@ fn engine_digest(run: &ReplayRun) -> String {
         stamped_nanos.extend(plan.legs.iter().map(stamp));
         stamped_nanos.extend(plan.unwinds.iter().map(stamp));
     }
+    let span_stamp = |span: &UnreliableSpan| {
+        (
+            span.stream.clone(),
+            span.from.as_nanos(),
+            span.until.map(|at| at.as_nanos()),
+        )
+    };
+    let span_nanos: Vec<_> = run.spans.iter().map(span_stamp).collect();
     sha256_hex(
-        &serde_json::to_vec(&EngineRecord { run, stamped_nanos }).expect("a replay run serialises"),
+        &serde_json::to_vec(&EngineRecord {
+            run,
+            stamped_nanos,
+            span_nanos,
+        })
+        .expect("a replay run serialises"),
     )
 }
 
 /// Pinned over the whole `ReplayRun` and every nanosecond stamp on it: step
-/// digest, input digest, executions, plans, spans and final books. A change to
-/// the engine, the sequencer, the decoder or the book that moves it is a
-/// decision to state in the commit, not a number to paste.
-const ENGINE_DIGEST: &str = "741be713257e4f4df03b96a65f68a2b04cd6d864453c21ada16684218fb5c1d9";
+/// digest, input digest, executions, plans, spans and final books, with
+/// `decided_at`, `arrived_at`, every resting `expires_at` and every span's
+/// `from` and `until` stamped in whole nanoseconds beside the millisecond
+/// serialisation. A change to the engine, the sequencer, the decoder or the
+/// book that moves it is a decision to state in the commit, not a number to
+/// paste.
+const ENGINE_DIGEST: &str = "541761ec0a93e5352454cf54217b17013116145c18cf3257acf91acc918d37ed";
 
 /// The same session under a two-per-100-microseconds message budget.
 const THROTTLED_ENGINE_DIGEST: &str =
-    "7dbb889f682406f2f96d48214792ea1128563e09d62cf61969260122e94d84fb";
+    "311e05fc91f53269532fb430d0647478b68304908347e457b7cea331d8ae5256";
 
 #[test]
 fn the_fabric_replay_engine_over_the_recorded_session_reproduces_and_pins_one_digest() -> Result<()>
@@ -989,6 +1011,14 @@ fn the_fabric_replay_engine_over_the_recorded_session_reproduces_and_pins_one_di
         queued.queue_ahead_on_arrival,
         Some(Decimal::from_int(500)),
         "premise: the order did not rest behind the 500 at its price: {queued:?}"
+    );
+    // The resting order's time to live is stamped on its execution, so the
+    // TTL deadline is observable and not only the Expired status below.
+    let queued_arrival = queued.arrived_at.expect("premise: the limit arrived");
+    assert_eq!(
+        queued.expires_at,
+        Some(queued_arrival.saturating_add(Duration::from_micros(500))),
+        "premise: the resting order's expiry instant is not stamped: {queued:?}"
     );
     // The print at packet 16 trades through the limit, so a live order fills
     // there; this one's time to live ended first and it never fills.
@@ -1044,6 +1074,43 @@ fn the_fabric_replay_engine_over_the_recorded_session_reproduces_and_pins_one_di
         engine_digest(&later),
         engine_digest(&first),
         "the digest ignores a one-nanosecond shift of an arrival"
+    );
+    let mut span_start = first.clone();
+    span_start.spans[0].from = span_start.spans[0]
+        .from
+        .saturating_add(Duration::from_nanos(1));
+    assert_ne!(
+        engine_digest(&span_start),
+        engine_digest(&first),
+        "the digest ignores a one-nanosecond shift of an unreliable span's start"
+    );
+    // The recorded hole stays open to the end of history, so its `until` is
+    // `None` above; a closed span's end is stamped too, and a one-nanosecond
+    // shift of that edge moves the digest.
+    let mut span_end = first.clone();
+    let until = span_end.spans[0].until.unwrap_or(span_end.spans[0].from);
+    span_end.spans[0].until = Some(until);
+    let mut span_end_later = span_end.clone();
+    span_end_later.spans[0].until = Some(until.saturating_add(Duration::from_nanos(1)));
+    assert_ne!(
+        engine_digest(&span_end_later),
+        engine_digest(&span_end),
+        "the digest ignores a one-nanosecond shift of an unreliable span's end"
+    );
+    let mut expiry_shift = first.clone();
+    let expired = expiry_shift
+        .executions
+        .iter_mut()
+        .find(|execution| execution.status == ExecutionStatus::Expired)
+        .expect("premise: the session resolved an expired resting order");
+    let expiry = expired
+        .expires_at
+        .expect("premise: the expired order was stamped with its deadline");
+    expired.expires_at = Some(expiry.saturating_add(Duration::from_nanos(1)));
+    assert_ne!(
+        engine_digest(&expiry_shift),
+        engine_digest(&first),
+        "the digest ignores a one-nanosecond shift of the resting limit's expiry"
     );
 
     // --- the throttle path ------------------------------------------------------
@@ -1128,6 +1195,321 @@ fn a_replay_set_read_from_a_file_runs_through_the_cli_and_agrees_on_what_it_can_
     assert!(
         !run.run.executions.is_empty() && !run.run.plans.is_empty(),
         "the run over the file replayed no order"
+    );
+    Ok(())
+}
+
+// --- microstructure fits through ReplaySession (R12-TICK-1126) ---------------
+
+/// A committed hand-built ITCH tape long enough to fit both microstructure
+/// models: a two-sided book quoted at a moving mid, with the bid executed on
+/// alternate steps and the resting orders cleared before the next quote. The
+/// thin side (100 shares against 900) is the one whose bid is taken next, so
+/// the fill model has an imbalance signal to learn and a holdout to be scored
+/// on.
+fn microstructure_training_tape() -> Vec<Packet> {
+    let mut packets = Vec::new();
+    let mut sequence = 0u64;
+    for step in 0..80u64 {
+        let base_micros = (step as i64 + 1) * 1_000;
+        let base_nanos = (step + 1) * 1_000_000;
+        if step > 0 {
+            let previous = step - 1;
+            let bid_ref = 100 + previous * 2;
+            let ask_ref = bid_ref + 1;
+            let (prev_bid_shares, prev_ask_shares) = if previous % 2 == 0 {
+                (100, 900)
+            } else {
+                (900, 100)
+            };
+            sequence += 1;
+            let bid_clear = if previous % 2 == 0 {
+                executed(base_nanos, bid_ref, prev_bid_shares)
+            } else {
+                cancel(base_nanos, bid_ref, prev_bid_shares)
+            };
+            packets.push(packet(sequence, base_micros, bid_clear));
+            sequence += 1;
+            packets.push(packet(
+                sequence,
+                base_micros + 100,
+                executed(base_nanos + 100_000, ask_ref, prev_ask_shares),
+            ));
+        }
+        let thin = step % 2 == 0;
+        let (bid_shares, ask_shares) = if thin { (100, 900) } else { (900, 100) };
+        let mid = 1_000_000 + ((step % 9) as u32) * 500;
+        let (bid, ask) = (mid - 100, mid + 100);
+        let bid_ref = 100 + step * 2;
+        let ask_ref = bid_ref + 1;
+        sequence += 1;
+        packets.push(packet(
+            sequence,
+            base_micros + 200,
+            add(base_nanos + 200_000, bid_ref, b'B', bid_shares, bid),
+        ));
+        sequence += 1;
+        packets.push(packet(
+            sequence,
+            base_micros + 300,
+            add(base_nanos + 300_000, ask_ref, b'S', ask_shares, ask),
+        ));
+    }
+    packets
+}
+
+/// Mutation: in `train_fill_model` change the learning rate or L2 penalty, in
+/// `train_volatility_model` change the slope, or in `build_examples` flip the
+/// fill label — the pinned digest moves and the first test fails.
+#[test]
+fn the_microstructure_models_fitted_through_a_replay_session_pin_their_digest() -> Result<()> {
+    use qip_simulation_engine::tick_replay::{ReplaySession, sequence_ticks};
+    use qip_training::microstructure::{
+        BookObservation, LabelPlan, TradeObservation, build_examples, split_in_time,
+        train_fill_model, train_volatility_model,
+    };
+
+    let record = decode_and_sequence(&microstructure_training_tape())?;
+    let ticks = replay_ticks(&record);
+    let mut session = ReplaySession::new(engine_model(), ticks.clone(), Vec::new(), Vec::new())?;
+    let ordered = sequence_ticks(ticks);
+    let mut observations = Vec::new();
+    let mut trades = Vec::new();
+    for tick in &ordered {
+        if !session.step()? {
+            break;
+        }
+        let instrument = tick.message.object_id.as_str().to_string();
+        let venue = tick.message.origin.venue.as_str().to_string();
+        if let qip_contracts::message::MessageBody::Trade { price, .. } = &tick.message.body {
+            trades.push(TradeObservation {
+                at: tick.knowable_at,
+                instrument: instrument.clone(),
+                price: price.to_f64(),
+            });
+        }
+        let Some(state) = session.book(&instrument) else {
+            continue;
+        };
+        let (Some(bid), Some(ask)) = (state.best_bid(), state.best_ask()) else {
+            continue;
+        };
+        observations.push(BookObservation {
+            at: tick.knowable_at,
+            venue: venue.clone(),
+            sequence: tick.message.origin.sequence,
+            entitlement: "vendor-depth".into(),
+            instrument,
+            best_bid: bid.price.to_f64(),
+            best_ask: ask.price.to_f64(),
+            bid_size: bid.size.to_f64(),
+            ask_size: ask.size.to_f64(),
+            unreliable: session.is_unreliable(tick.message.object_id.as_str()),
+        });
+    }
+    assert!(
+        observations.len() >= 70 && trades.len() >= 100,
+        "premise: the tape produced a two-sided session: {} books, {} trades",
+        observations.len(),
+        trades.len()
+    );
+
+    let plan = LabelPlan {
+        horizons: vec![Duration::from_millis(2)],
+        sample_every: 1,
+        trailing: 5,
+        volatile_above_bps: 50.0,
+    };
+    let set = build_examples(&observations, &trades, &plan)?;
+    let (train, holdout) = split_in_time(&set.examples, 0.3)?;
+    let positives = train.iter().filter(|e| e.fill >= 0.5).count();
+    let negatives = train.len() - positives;
+    assert!(
+        positives > 0 && negatives > 0,
+        "premise: both fill outcomes are in the training slice ({positives} filled, {negatives} not)"
+    );
+    assert!(
+        !holdout.is_empty(),
+        "premise: the holdout slice is non-empty"
+    );
+
+    let fill = train_fill_model(&set.examples, 0.3)?;
+    let volatility = train_volatility_model(&set.examples, 0.3)?;
+    let bytes =
+        serde_json::to_vec(&(&set, &fill, &volatility)).expect("the training output serialises");
+    let digest = sha256_hex(&bytes);
+    assert_eq!(digest.len(), 64, "premise: a hex SHA-256");
+
+    let again = decode_and_sequence(&microstructure_training_tape())?;
+    assert_eq!(
+        record.events.len(),
+        again.events.len(),
+        "premise: the tape decodes the same messages"
+    );
+    assert_eq!(fill.holdout_examples, holdout.len());
+    assert_eq!(
+        digest, "dd1602018b5f42da730e07918d57b69d54f4db4357396bc17d0463ed5661b2fd",
+        "the pinned microstructure digest moved; see the constant"
+    );
+    Ok(())
+}
+
+// --- fusion and reaction ordering pinned over the recorded session (R12-TICK-1127)
+
+/// The committed knowledge-graph fixture the recorded session is fused
+/// against: one event concerning a company that issues the instrument the
+/// tape quotes. Built through the world model's public write path at test
+/// time, so the fixture obeys the same excerpt and bitemporal checks as any
+/// other writer.
+fn recorded_fusion_graph(knowable_at: Timestamp) -> Result<qip_world_model::graph::KnowledgeGraph> {
+    use qip_world_model::graph::{EntityKind, Fact, KnowledgeGraph, Node, NodeKind};
+    use qip_world_model::relationship::{Relationship, RelationshipKind};
+
+    let mut graph = KnowledgeGraph::new();
+    graph.add_node(
+        Node::event("evt-recorded", "evt-recorded", knowable_at, knowable_at)
+            .with_attribute("expected_direction", "up")
+            .with_attribute("evidence_quality", "0.9"),
+    )?;
+    graph.add_node(Node::entity(
+        "aapl",
+        EntityKind::Company,
+        "aapl",
+        session_midnight(),
+    ))?;
+    graph.add_node(
+        Node::new(
+            "inst-aapl",
+            NodeKind::FinancialObject,
+            "inst-aapl",
+            session_midnight(),
+        )
+        .with_attribute("object_id", "obj-aapl"),
+    )?;
+    graph.assert_fact(Fact::new(
+        Relationship::new(
+            "evt-recorded",
+            "aapl",
+            RelationshipKind::ConcernsEntity,
+            1.0,
+            "wire:recorded",
+        ),
+        knowable_at,
+        knowable_at,
+        0.9,
+    )?);
+    graph.assert_fact(Fact::new(
+        Relationship::new(
+            "aapl",
+            "inst-aapl",
+            RelationshipKind::Issues,
+            1.0,
+            "registry:recorded",
+        ),
+        session_midnight(),
+        session_midnight(),
+        1.0,
+    )?);
+    Ok(graph)
+}
+
+/// Mutation: in `fuse`, drop the belief update or change the prior/posterior
+/// arithmetic; an event that fused with no posterior, or a moved posterior,
+/// fails the premise or the pinned digest.
+#[test]
+fn fusion_and_reaction_clock_ordering_on_the_recorded_session_pin_their_digest() -> Result<()> {
+    use qip_deepbrain::fusion_clock::order_reactions;
+    use qip_kernel::fusion::{FusionConfig, MarketTrace, TracePoint, fuse};
+    use qip_simulation_engine::tick_replay::{ReplaySession, sequence_ticks};
+    use qip_world_model::graph::NodeKind;
+
+    let record = decode_and_sequence(&recorded_session())?;
+    let ticks = replay_ticks(&record);
+    let mut session = ReplaySession::new(engine_model(), ticks.clone(), Vec::new(), Vec::new())?;
+    let ordered = sequence_ticks(ticks);
+    let mut points = Vec::new();
+    let mut market_clock = Vec::new();
+    for tick in &ordered {
+        if !session.step()? {
+            break;
+        }
+        market_clock.push((tick.knowable_at, Duration::from_micros(150)));
+        let instrument = "obj-aapl";
+        let Some(state) = session.book(instrument) else {
+            continue;
+        };
+        let (Some(bid), Some(ask)) = (state.best_bid(), state.best_ask()) else {
+            continue;
+        };
+        let mid = (bid.price.to_f64() + ask.price.to_f64()) / 2.0;
+        let spread_bps = (ask.price.to_f64() - bid.price.to_f64()) / mid * 10_000.0;
+        points.push(TracePoint {
+            at: tick.knowable_at,
+            mid,
+            spread_bps,
+            depth: Some(bid.size.to_f64() + ask.size.to_f64()),
+            imbalance: (bid.size + ask.size > Decimal::ZERO)
+                .then(|| ((bid.size - ask.size).to_f64()) / (bid.size + ask.size).to_f64()),
+        });
+    }
+    assert!(
+        points.len() >= 5,
+        "premise: the recorded session produced trace points: {}",
+        points.len()
+    );
+    let traces = vec![MarketTrace {
+        instrument: "obj-aapl".into(),
+        venue: "XNAS".into(),
+        points,
+    }];
+    let knowable_at = captured(40);
+    let graph = recorded_fusion_graph(knowable_at)?;
+    assert_eq!(
+        graph.nodes().filter(|n| n.kind == NodeKind::Event).count(),
+        1,
+        "premise: the committed fixture holds one event"
+    );
+    let config = FusionConfig {
+        max_hops: 2,
+        reaction_threshold_bps: 0.5,
+        reaction_window: Duration::from_secs(120),
+        expect_reaction_above: 0.15,
+        weak_evidence_below: 0.4,
+        max_events: 16,
+    };
+    let as_of = captured(3_000);
+    let fused = fuse(&graph, &traces, as_of, &config)?;
+    assert_eq!(fused.events.len(), 1, "the fixture event was fused");
+    let beliefs = &fused.events[0].beliefs;
+    assert!(
+        !beliefs.is_empty(),
+        "premise: at least one event fuses with a posterior"
+    );
+    assert!(
+        beliefs
+            .iter()
+            .any(|b| b.posterior > 0.0 && b.posterior < 1.0),
+        "premise: the fused posterior is a probability: {beliefs:?}"
+    );
+    let reactions = order_reactions(&fused, &market_clock)?;
+    // The recorded session quotes one flat midpoint, so the reaction exists
+    // but has no first move to place on the clock; the call still runs over
+    // the recorded session's traces and its empty ordering is digested.
+    assert!(
+        reactions.len()
+            <= fused
+                .events
+                .iter()
+                .map(|e| e.reactions.len())
+                .sum::<usize>()
+    );
+    let bytes = serde_json::to_vec(&(&fused, &reactions))
+        .expect("the fused state and reaction timings serialise");
+    let digest = sha256_hex(&bytes);
+    assert_eq!(digest.len(), 64, "premise: a hex SHA-256");
+    assert_eq!(
+        digest, "b0c4b5676e507018e3a7d6d3e5f875b7861d5d31b03b6343ea8fffa952f7be3f",
+        "the pinned fusion digest moved; see the constant"
     );
     Ok(())
 }

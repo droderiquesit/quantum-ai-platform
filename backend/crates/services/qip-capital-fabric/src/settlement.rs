@@ -275,6 +275,55 @@ impl SettlementCalendar {
         Ok(day.saturating_add(time_of_day))
     }
 
+    /// The instant `days` settlement days after `from`, counting a day only
+    /// when both this (home) calendar and `venue` are open (R12-REASON-3055).
+    ///
+    /// A subject's venue can close on a day the home jurisdiction settles; a
+    /// trade there cannot settle on a day its own venue is shut. Holiday sets
+    /// remain the caller's: no dates are invented here, and both calendars'
+    /// holiday sets stay empty unless an outside calendar supplied one.
+    pub fn after_settlement_days_with(
+        &self,
+        venue: &SettlementCalendar,
+        from: Timestamp,
+        days: u32,
+    ) -> Result<Timestamp> {
+        let mut day = self.common_settlement_day_at_or_after(venue, from)?;
+        let time_of_day = if day == from.start_of_day() {
+            from.since(day)
+        } else {
+            Duration::ZERO
+        };
+        for _ in 0..days {
+            day = self.common_settlement_day_at_or_after(
+                venue,
+                day.saturating_add(Duration::from_days(1)),
+            )?;
+        }
+        Ok(day.saturating_add(time_of_day))
+    }
+
+    /// The next day at or after `from` on which both calendars settle.
+    fn common_settlement_day_at_or_after(
+        &self,
+        venue: &SettlementCalendar,
+        from: Timestamp,
+    ) -> Result<Timestamp> {
+        let mut cursor = from.start_of_day();
+        for _ in 0..Self::MAXIMUM_ROLL_DAYS {
+            if self.is_settlement_day(cursor) && venue.is_settlement_day(cursor) {
+                return Ok(cursor);
+            }
+            cursor = cursor.saturating_add(Duration::from_days(1));
+        }
+        Err(Error::unavailable(format!(
+            "no settlement day found within {} days of {}; the home and venue calendars share \
+             no open day",
+            Self::MAXIMUM_ROLL_DAYS,
+            from.to_date_string()
+        )))
+    }
+
     /// Quote an instruction: value date, settlement date and availability.
     ///
     /// The value date is the first settlement day the instruction can be dated

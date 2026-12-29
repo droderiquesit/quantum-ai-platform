@@ -488,7 +488,7 @@ fn a_cells_regional_episode_crosses_the_wire_into_the_central_store() -> Result<
         "the order-entry channel reports a fill on order london-1-9 and the cell has no open \
          order under that id"
             .to_string(),
-    )
+    )?
     .with_occurred_at(start());
     let mut carrying = delta(14);
     carrying.episodes = vec![episode.clone()];

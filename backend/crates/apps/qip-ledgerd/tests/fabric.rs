@@ -1421,3 +1421,91 @@ fn a_ledger_with_a_booked_fill_and_a_parked_cell_measures_lag_mismatch_age_and_a
     ledger.stop();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// R12-OBS-9162: the ledger's objectives reach a scrape. A ledger started
+/// with `QIP_LEDGER_METRICS_LISTEN` serves its registry at `/metrics` in
+/// plaintext on that loopback socket, so the machine's Ops Agent — which
+/// cannot present the read API's in-memory client certificate — can carry
+/// `qip_ledger_lag_checks_total` to Cloud Monitoring. The test reads the
+/// series off the socket, not off `Running::metrics`, because the failure
+/// this prevents is a series that is recorded and reaches nothing.
+///
+/// It also pins what the listener refuses: `/health` (which names every
+/// stream and partition) and `/api/v1/ledger/balance` answer 404, and a POST
+/// is 405. The premise half: the read API's own address answers `/health`,
+/// so the 404 is the listener's choice and not a dead socket.
+///
+/// Mutation: in `MetricsOnly::handle`, drop the `request.path != "/metrics"`
+/// refusal — the `/health` assertion fails. Mutation: in `start`, bind the
+/// listener but pass an empty `Metrics::new("x")` to `MetricsOnly` — the wait
+/// for the lag series times out. Mutation: in `LedgerTelemetry::lag`, delete
+/// the `self.check(names::LEDGER_LAG_CHECKS, ..)` call — the wait times out.
+#[test]
+fn a_ledger_with_a_metrics_listener_serves_its_lag_checks_to_a_loopback_scrape() {
+    let mut fabric = Fabric::start();
+    let mut cell = Journal::new("cell-a");
+    let fill = cell.fill("o-1", 3, "100", true);
+    fabric.produce(0, vec![fill]);
+
+    let dir = temp_dir("metrics-listener");
+    let ledger = start(
+        &ledger_config_with(
+            &dir,
+            &fabric,
+            &[(qip_ledgerd::config::METRICS_LISTEN, "127.0.0.1:0")],
+        ),
+        Arc::new(SystemClock),
+        Arc::new(ThreadSleeper),
+        fabric.connect(),
+    )
+    .expect("the ledger starts with a metrics listener");
+    let metrics_address = ledger
+        .metrics_address()
+        .expect("a configured listener has a bound address")
+        .to_string();
+    assert_ne!(
+        metrics_address,
+        ledger.address(),
+        "premise: the metrics listener is a socket of its own"
+    );
+    let (status, _) = http_get(ledger.address(), "/health");
+    assert_eq!(status, 200, "premise: the read API answers /health");
+
+    wait_until("the lag series is served on the metrics socket", || {
+        let (status, body) = http_get(&metrics_address, "/metrics");
+        status == 200 && body.contains("qip_ledger_lag_checks_total{")
+    });
+    let (status, body) = http_get(&metrics_address, "/metrics");
+    assert_eq!(status, 200);
+    assert!(
+        body.lines().any(|line| {
+            line.starts_with("qip_ledger_lag_checks_total{") && line.contains("outcome=")
+        }),
+        "the exposition names the lag checks by outcome:\n{body}"
+    );
+    for path in ["/health", "/", "/api/v1/ledger/balance?account=x&unit=y"] {
+        let (status, _) = http_get(&metrics_address, path);
+        assert_eq!(
+            status, 404,
+            "{path} must not be served on the plaintext listener"
+        );
+    }
+    ledger.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The other half: a ledger started without the variable opens no second
+/// port, so a deployment that never names one serves metrics only behind
+/// mutual TLS, as before.
+///
+/// Mutation: make `start` bind a listener on `127.0.0.1:0` when
+/// `metrics_listen` is `None` — `metrics_address()` is `Some` and this fails.
+#[test]
+fn a_ledger_without_a_metrics_listener_opens_no_second_port() {
+    let fabric = Fabric::start();
+    let dir = temp_dir("no-metrics-listener");
+    let ledger = start_ledger(&dir, &fabric);
+    assert!(ledger.metrics_address().is_none());
+    ledger.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}

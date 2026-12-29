@@ -38,6 +38,62 @@ acceptance commands and its budget — see `scripts/agent-lanes.mjs`'s header
 for the shape. Commit the manifest to the default branch before dispatching
 `agent-sandbox.yml` against a lane branch.
 
+## Dispatch recipe for a metered lane (R12-CICD-9082)
+
+Manifest `scripts/lanes/round-3.json`, lane `r3-agents-tooling` (role
+`cloud-platform-engineer`, branch `ccr-dc3c4d84-dayxv0-r3-agents`), budget 240
+minutes, USD 5 and 200,000 tokens. Its `owns` list holds `.worker-spend.jsonl`,
+the root ledger that `scripts/model-gateway.mjs` writes and `.gitignore`
+ignores; no role's "Paths you may change" names that root file, so
+`agent-lanes.mjs validate` admits this one exact metering path and refuses any
+other root file. On a lane branch such as `agent/r3-agents-tooling-spend` off
+the default branch, commit the ledger with `git add -f .worker-spend.jsonl`
+and push the branch. The recipe uses two ledger files:
+
+- **Within budget**, committed as `.worker-spend.jsonl` on the lane branch:
+
+  ```json
+  {"agent":"r3-agents-tooling","billed":true,"model":"google/gemini-2.5-flash-lite","prompt_tokens":1000,"completion_tokens":1000}
+  ```
+
+  It spends 2,000 tokens and USD 0.0005, inside the 200,000-token and USD 5
+  budget.
+- **Over budget**, written outside the lane as `/tmp/over-spend.jsonl`:
+
+  ```json
+  {"agent":"r3-agents-tooling","billed":true,"model":"google/gemini-2.5-flash-lite","prompt_tokens":200000,"completion_tokens":12500000}
+  ```
+
+  It spends 12,700,000 tokens and USD 5.02, over both limits.
+
+Run on the lane branch (the diff holds only `.worker-spend.jsonl`, or other
+paths inside the lane's `owns`):
+
+```sh
+node scripts/agent-lanes.mjs validate --policy scripts/agent-policy.json \
+  --manifest scripts/lanes/round-3.json
+git diff --name-only origin/main...HEAD > /tmp/lane-changed.txt
+node scripts/agent-lanes.mjs check-diff --policy scripts/agent-policy.json \
+  --manifest scripts/lanes/round-3.json --lane r3-agents-tooling --files /tmp/lane-changed.txt
+node scripts/agent-lanes.mjs spend --policy scripts/agent-policy.json \
+  --manifest scripts/lanes/round-3.json --lane r3-agents-tooling --ledger .worker-spend.jsonl
+node scripts/agent-lanes.mjs spend --policy scripts/agent-policy.json \
+  --manifest scripts/lanes/round-3.json --lane r3-agents-tooling --ledger /tmp/over-spend.jsonl
+```
+
+The validate and check-diff commands exit 0, the spend command over the
+committed ledger exits 0, and the spend command over the over-budget ledger
+exits 1. Once the B20 protected patch in decision 33.55 is applied, dispatch
+the lane with:
+
+```sh
+gh workflow run agent-sandbox.yml -f manifest=scripts/lanes/round-3.json \
+  -f lane=r3-agents-tooling -f ref=agent/r3-agents-tooling-spend
+```
+
+A run with the within-budget ledger has the spend step green; a run whose
+branch commits the over-budget ledger has it red.
+
 ## Signing your own protected changes
 
 A change you push yourself, with no agent marker, that touches a protected

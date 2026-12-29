@@ -30,3 +30,6 @@ pub mod reflex_package;
 pub mod registrations;
 pub mod replay;
 pub mod simulate;
+pub mod source_manifest;
+#[rustfmt::skip]
+pub mod quantum_benchmark;

@@ -1693,6 +1693,54 @@ fn the_blueprint_views_are_what_their_sources_render_to() {
 }
 
 #[test]
+fn the_roadmap_orders_the_v13_phases_and_keeps_live_capital_a_separate_owner_decision() {
+    // v13.0 §39 adds Phase 11, Phase 12 and Phase 13 to the build order in
+    // that order, and makes live-capital activation a separate owner decision
+    // rather than a phase (R13-ARCH-11038). Read the headings themselves, so a
+    // sentence elsewhere that names a phase cannot satisfy the order check.
+    let text = read("docs/MASTER_ROADMAP.md");
+    let heading = |title: &str| {
+        let needle = format!("\n## {title}\n");
+        text.find(&needle)
+            .unwrap_or_else(|| panic!("MASTER_ROADMAP.md has no heading {title:?}"))
+    };
+    let ingestion = heading("Phase 11 - Worldwide Data Ingestion (v13.0)");
+    let money = heading("Phase 12 - Money Engine (v13.0)");
+    let scale_out = heading("Phase 13 - Quantum and Frontier AI scale-out (v13.0)");
+    assert!(
+        ingestion < money && money < scale_out,
+        "the roadmap must order Phase 11 before Phase 12 before Phase 13, found them at \
+         {ingestion}, {money} and {scale_out}"
+    );
+    let live_capital = heading("Live-capital activation is an owner decision, not a phase");
+    assert!(
+        live_capital > scale_out,
+        "live-capital activation must be recorded after the build phases as a separate owner \
+         decision, not inside the build order"
+    );
+    let phase_headings: Vec<&str> = text
+        .lines()
+        .filter(|line| line.starts_with("## Phase "))
+        .collect();
+    assert_eq!(
+        phase_headings
+            .iter()
+            .filter(|line| line.contains("(v13.0)"))
+            .count(),
+        3,
+        "the v13.0 additions must be exactly Phase 11, Phase 12 and Phase 13: {phase_headings:?}"
+    );
+    assert!(
+        !phase_headings.iter().any(|line| {
+            let lowered = line.to_lowercase();
+            lowered.contains("live capital") || lowered.contains("live-capital")
+        }),
+        "live-capital activation is an owner decision and must not be a phase heading: \
+         {phase_headings:?}"
+    );
+}
+
+#[test]
 fn the_chief_orchestrator_planner_assigns_tasks_to_each_specialist_and_traces_back_to_the_goal() {
     // CICD-010 acceptance criterion: "given a scoped goal, the planner emits a
     // plan in which each task is assigned to one of the specialist roles and
