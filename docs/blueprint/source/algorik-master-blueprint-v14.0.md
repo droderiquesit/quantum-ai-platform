@@ -9,7 +9,7 @@
 | Status | Owner-directed. It sets the target. It switches nothing on |
 | Source of record | This file (`docs/blueprint/source/algorik-master-blueprint-v14.0.md`), SHA-256 in `docs/blueprint/README.md` |
 | Carries forward | v13.0, v12.0 and GCP v3.0, except where §44.3 says otherwise |
-| Adds | §44 Purpose, §45 Five Locks, §46 Zero to First Capital, §47 Ways to Earn, §48 Trading, §49 Treasury, §50 Company, Law and Taxes, §51 Learning, §52 Own Intelligence, §53 Own Language, §54 Building Itself, §55 Healing Itself, §56 Quantum, §57 Running Itself, §58 Architecture, §59 Four Doors, §60 Build Order, §61 Scoreboard, §62 Invariants, §63 Honest Odds, §64 Final Definition, and the addendum of 2026-12-29: §65 Intelligence Stack, §66 Risk Intelligence, §67 Autonomy Ladder, §68 Advancing Itself |
+| Adds | §44 Purpose, §45 Five Locks, §46 Zero to First Capital, §47 Ways to Earn, §48 Trading, §49 Treasury, §50 Company, Law and Taxes, §51 Learning, §52 Own Intelligence, §53 Own Language, §54 Building Itself, §55 Healing Itself, §56 Quantum, §57 Running Itself, §58 Architecture, §59 Four Doors, §60 Build Order, §61 Scoreboard, §62 Invariants, §63 Honest Odds, §64 Final Definition, and the addendum of 2026-12-29: §65 Intelligence Stack, §66 Risk Intelligence, §67 Autonomy Ladder, §68 Advancing Itself, §69 Running a Business, §70 Accounts and Access, §71 Nervous System |
 | Decision record | [ADR 0768](../../adr/0768-the-blueprint-targets-real-money-earned-before-it-is-traded-through-four-doors-only-the-owner-opens-and-five-locks-stay.md), proposed |
 
 > **What changes.** The target is real money. v13.0 counted success in a paper
@@ -1636,6 +1636,146 @@ More intelligence gives it no more permission.
   predictions scored.
 - Its estimates of what would help are better than chance, by its own scored
   record.
+
+---
+
+## 69. Running a Business by Itself (addendum, 2026-12-29)
+
+§47 lists the ways to earn. This section lays out the work of a business as
+layers, so that each one can be built, measured and handed to the system in
+turn. Everything here that touches the outside world waits for Door 1, and
+everything that moves money waits for Door 4.
+
+### 69.1 The business layers
+
+| Layer | It does | Proof it works |
+|---|---|---|
+| B1 Demand | Finds people with a problem they already pay to solve (§46.4) | Ten people asked for it before it was built |
+| B2 Offer | Chooses the product, the price and the promise | One in fifty visitors buys, or the offer changes |
+| B3 Build | Makes the product through the factory (§54) | It passes the judge and a first customer uses it |
+| B4 Reach | Publishes, lists and answers where customers already are, as itself and labelled as automated | Cost to win a customer is under a third of what that customer pays in a year |
+| B5 Sell | Takes orders, signs standard terms, takes payment | Every sale is in the books the same day |
+| B6 Serve | Delivers, answers questions, fixes faults, refunds | Nine in ten questions closed without the owner |
+| B7 Keep | Renewals, improvements, asking why customers left | Fewer than one in twenty leave each month |
+| B8 Supply | Buys computing, data, tools and outside work, and cancels what does not pay | Every supplier has a cost and a number it helps |
+| B9 Account | Books, invoices, cost by cause, tax set aside (§49, §50) | The books close daily and match the accounts |
+| B10 Comply | Keeps the legal page for each activity and each place it sells (§50.2) | No activity runs without its page |
+| B11 Portfolio | Starts, doubles and closes whole lines of business (§47.3) | A losing line is closed inside its kill rule |
+
+### 69.2 One business, many at once
+
+Each line of business is a lane with its own book, budget, customers and kill
+rule, the same shape as a trading lane (§65.6). The system runs as many lanes as
+its proof supports. Lanes share skills, tools and the language. They do not
+share a budget.
+
+### 69.3 What it may not do to win
+
+Lock 1 decides. No fake people, reviews or urgency. No hidden promotion. No
+claim it cannot support. No scraping or signing up where the terms forbid it. A
+customer who asks whether they are talking to a machine is told yes.
+
+### 69.4 Done when
+
+- One line of business ran B1 to B9 for 90 days and the owner did nothing but
+  read the weekly letter.
+- Three lines ran at once and one was closed by its own kill rule.
+
+---
+
+## 70. Accounts and Access
+
+The system needs accounts to work: computing, data, shops, payment, venues,
+banks. It may open and use them. Whose name is on each one is fixed.
+
+### 70.1 Three kinds of account
+
+| Kind | Examples | Who opens it | Who holds the credential |
+|---|---|---|---|
+| Open | Cloud free tiers, data feeds, code hosts, marketplaces and contests that allow automated sign-up | The system, in the legal person's name | The kernel's vault |
+| Verified | Payment processors, brokers, exchanges, banks, tax portals: anything that checks identity | The owner, or the system prepares everything and the owner signs and passes the identity check | The kernel's vault, one narrow credential for each account |
+| Delegated | An account the owner already has and shares | The owner grants a scoped right and can withdraw it | The owner. The system holds a revocable token |
+
+### 70.2 Rules
+
+- Every account is in the legal person's real name (§49.1). The system never
+  invents a person, borrows an identity or opens a second account to get round
+  a limit or a ban.
+- It signs up only where the provider's terms allow an automated agent, and
+  says what it is when asked. Where the terms are silent it asks the provider or
+  the owner.
+- It does not defeat a check meant to keep automation out.
+- Each account has one purpose, one credential, a spending limit and an entry in
+  the account register: what it is for, what it costs, what it earns, how to
+  close it.
+- Credentials live in the kernel's vault. No model, prompt, log or reader-zone
+  process ever sees one (I15). Work is done through a narrow call that uses the
+  credential without revealing it.
+- Rights are the smallest that do the job: read before write, trade before
+  withdraw. A venue credential cannot withdraw. Withdrawals go only to the
+  payout account the owner named.
+- The system rotates credentials on a schedule and at once after any incident.
+- An account that has not paid its way for 90 days is closed and its data kept
+  as the law requires.
+- The owner can list, freeze and close every account from the owner's page.
+
+### 70.3 Done when
+
+- The account register matches what the providers report, checked monthly.
+- A planted leaked credential is rotated within an hour.
+- No account exists that the owner's page does not show.
+
+---
+
+## 71. The Nervous System: Fast and Smart
+
+Earlier editions separated fast regional execution from central intelligence
+(ADR 0008, ADR 0024). This section names that split as six speeds. Each speed
+decides only what it has time to decide well.
+
+### 71.1 Six speeds
+
+| Speed | Time to answer | What runs there | What it may decide | In the tree now |
+|---|---|---|---|---|
+| S1 Reflex | Under a millisecond | Fixed rules in the regional cell: limits, halts, quote withdrawal | Refuse, cancel, halt. Never a new risk | `qip-edge`, the cell's pass and its gates |
+| S2 Reaction | Milliseconds | Small compiled models: fill probability, short-horizon price, routing | Place and adjust orders inside the envelope it was given | The `qip-fastbrain` binary |
+| S3 Tactics | Seconds to minutes | The decision cycle: sense, understand, reason, size, act | Which opportunity to take now, and how large | The kernel's eight-stage cycle |
+| S4 Deliberation | Minutes to hours | The panel of specialists, the world model, causal tests | Which strategies run today, and with what budget | The `qip-deepbrain` binary |
+| S5 Learning | Hours to days | Retraining, calibration, drift checks, strategy search | Which models and strategies are promoted or retired | Scoring exists and is not yet called (§58.2) |
+| S6 Evolution | Days to weeks | The factory, the judge, the self-improvement loop (§68) | What the system itself becomes | Missing (§58.2) |
+
+The last column names the nearest part that exists. It does not say that part
+already does everything in its row, and nothing is deployed.
+
+### 71.2 How the speeds work together
+
+- **Slow sets the envelope. Fast acts inside it.** S4 gives S2 a budget, a set
+  of venues and a size range. S2 never asks S4 for permission during a trade.
+- **Fast never waits for slow.** When a slower layer is late or unreachable, the
+  faster one keeps working inside its last envelope and tightens as that
+  envelope ages (ADR 0008).
+- **Surprise travels upward.** A reflex that fires, a forecast that misses, a
+  cost that differs from its estimate: each becomes a record that the slower
+  layers learn from.
+- **Skill travels downward.** When S4 solves the same problem often enough, S5
+  compiles the answer into a small model or a rule for S2. That is how the
+  system gets faster as it gets smarter.
+- **Risk sits at every speed.** R0 lives in S1. R1 and R2 run in S3. R3 to R5
+  run in S4 and S5. No speed can raise a limit held by a faster one.
+
+### 71.3 Speed where it pays
+
+Speed costs money. The system measures what a millisecond is worth for each
+strategy and buys speed only where that pays. It does not race firms that own
+the fastest links. It wins where being well-read and slow is enough (§48.1), and
+uses its fast layers to act cheaply and stop quickly.
+
+### 71.4 Done when
+
+- Each speed has a measured time to answer, on the owner's page.
+- Cutting S4 off for an hour leaves S1 to S3 running inside their envelopes.
+- At least ten decisions that S4 once made are now made by S2, at the same
+  quality and lower cost.
 
 ---
 
