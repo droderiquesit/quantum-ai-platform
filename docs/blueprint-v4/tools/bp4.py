@@ -1507,6 +1507,57 @@ def cmd_backlog(_args) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- readiness
+
+READINESS_STATES = {"EVIDENCE TODAY": "EVIDENCE", "PARTIAL": "PARTIAL", "FAILS": "FAILS",
+                    "NOT BUILT": "NOTBUILT", "NEEDS OPERATION": "OPERATION", "OWNER": "OWNER"}
+
+
+def check_readiness() -> tuple[bool, str, list[str]]:
+    """The gate table is well formed and the verdict's counts are the table's.
+
+    A readiness document whose headline count drifts from its own table is
+    the same defect it exists to prevent: a claim nobody recomputed."""
+    p = doc_files().get("110")
+    if not p:
+        return (False, "document 110 missing", ["110-Production-Readiness.md"])
+    text = p.read_text(encoding="utf-8")
+    rows = table_rows(text, "<!-- readiness:gates -->")
+    bad: list[str] = []
+    counts = {v: 0 for v in READINESS_STATES.values()}
+    for i, r in enumerate(rows, 1):
+        if len(r) != 8:
+            bad.append(f"row {i}: {len(r)} cells, expected 8")
+            continue
+        if r[0] != f"RG-{i:02d}":
+            bad.append(f"row {i}: gate is {r[0]}, expected RG-{i:02d}")
+        if r[5] not in ("`P0`", "`P1`"):
+            bad.append(f"{r[0]}: priority {r[5]}")
+        if not re.fullmatch(r"all|\d+", r[6]):
+            bad.append(f"{r[0]}: 'Exit of' is {r[6]}, expected a phase number or all")
+        elif r[6] != "all" and not 0 <= int(r[6]) <= 26:
+            bad.append(f"{r[0]}: phase {r[6]} does not exist")
+        state = next((s for s in READINESS_STATES if r[7] == s or r[7].startswith(s + ":")), None)
+        if not state:
+            bad.append(f"{r[0]}: 'Today' is not one of the six states")
+        else:
+            counts[READINESS_STATES[state]] += 1
+        if any(not c for c in r):
+            bad.append(f"{r[0]}: an empty cell")
+    if len(rows) < 20:
+        bad.append(f"only {len(rows)} gates found")
+    m = re.search(r"<!-- readiness:counts ((?:[A-Z]+=\d+ ?)+)-->", text)
+    if not m:
+        bad.append("no readiness:counts marker")
+    else:
+        stated = dict(kv.split("=") for kv in m.group(1).split())
+        for k, v in counts.items():
+            if int(stated.get(k, -1)) != v:
+                bad.append(f"verdict states {k}={stated.get(k)}, the table has {v}")
+    return (not bad, f"{len(rows)} readiness gates, each with evidence, a judge, a phase and a state; "
+            + ", ".join(f"{k} {v}" for k, v in counts.items()), bad)
+
+
 # ---------------------------------------------------------------- matrix
 
 def esc(s: str) -> str:
@@ -1748,7 +1799,7 @@ CHECKS = [("files", check_files), ("substance", check_substance), ("links", chec
           ("phrases", check_phrases), ("mermaid", check_mermaid), ("names", check_names),
           ("privacy", check_privacy), ("scorecard", check_scorecard),
           ("failures", check_failures), ("finops", check_finops),
-          ("dealmodel", check_dealmodel), ("crates", check_crates), ("roadmap", check_roadmap), ("backlog", check_backlog),
+          ("dealmodel", check_dealmodel), ("crates", check_crates), ("roadmap", check_roadmap), ("backlog", check_backlog), ("readiness", check_readiness),
           ("contracts", check_contracts), ("refs", check_refs),
           ("coverage", check_coverage), ("matrix", check_matrix)]
 
