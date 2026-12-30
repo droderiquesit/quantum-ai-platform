@@ -33,7 +33,7 @@ fresh cloud session on 2026-12-30:
 |---|---|---|
 | The session picker | The main conversation's model, and so every subagent that names none. | It is the only way to choose it. |
 | The task | `model: haiku` passed with a delegated lookup. An instruction in `CLAUDE.md`; nothing enforces it. | Yes: the subagent ran on Haiku. |
-| The agent file | `model:` in a role's file. The two reviewers pin distinct models, which `cicd_gates.rs` (CICD-021) requires, and the architect asks for Opus. | Yes: in a session on a third model, each reviewer ran on the model its file names. |
+| The agent file | `model:` in a role's file. The two reviewers pin distinct models, which `cicd_gates.rs` (CICD-021) requires, and the architect asks for Opus. | Yes: in a session on a third model, each reviewer ran on the model its file names; in a fresh session on Haiku, the architect ran on Opus. |
 | The repository's settings | Nothing. `CLAUDE_CODE_SUBAGENT_MODEL` in `.claude/settings.json` was tried: the variable never reached the session and a subagent ran on the parent's model. It is not set. | No. |
 
 So the repository does not route routine work to a mid model. Choose one in
@@ -68,6 +68,9 @@ the agent file, then the parent ([subagents](https://code.claude.com/docs/en/sub
 `/mobile-status`. Each is a short file under `.claude/skills/` marked
 `disable-model-invocation`, so it costs no context until it is typed. Each
 routes to the existing skill or agent and ends with the five-line report.
+A fresh session on 2026-12-30 listed all twelve among its slash commands.
+None was run by typing it: a session started by another session cannot
+type, so the first use from a phone is the first live run.
 
 There is no project `/review`. That name already runs the bundled code review
 (it is an alias of `/code-review`), which also checks a diff against
@@ -110,9 +113,11 @@ at 80 lines and labelled as a record to check against the tree. Run
 
 | What | Before | After | Command |
 |---|---|---|---|
-| Instruction text loaded into every session | 67,500 bytes | 33,616 bytes | `wc -c CLAUDE.md` plus the rule files with no `paths:` line |
+| Instruction text loaded into every session | 67,500 bytes | 33,626 bytes | `wc -c CLAUDE.md` plus the rule files with no `paths:` line |
 | `CLAUDE.md` | 137 lines | 99 lines | `wc -l CLAUDE.md` |
-| Start-up bootstrap in a fresh container | not there | 12 s, then 0 s | the `bootstrap: result:` line at session start |
+| Start-up bootstrap in a fresh container | not there | 12 s and 8 s in two fresh sessions, 0 s once the tools are there | the `bootstrap: result:` line at session start |
+| A fresh session's first request | not measured | 117,072 input tokens | `first_request_input_tokens` in the session's first result event |
+| A subagent's start: a role with a tool list, and the general-purpose agent | not measured | about 20,000 and about 84,000 tokens | the `total_tokens` of a subagent asked for one word |
 | A pull request's CI | 16 to 17 minutes, about 104 job-minutes | unchanged | the run's jobs, from the Actions API |
 | Tokens in this container's transcripts, two days, other tools' experiments included | 575 million, 94.7% of them cache reads | not yet comparable | `scripts/session-usage.sh --since 20261229` |
 
@@ -124,6 +129,16 @@ loaded: `infrastructure.md` forbids commands, not edits, so no file read
 would bring it in, and the other two are too small to be worth a second
 exception. These are measurements of size, not a promise about cost: compare
 `scripts/session-usage.sh` over a week before and after.
+
+Most of what a session carries is not the repository's. A fresh session
+listed 412 tools, two of them Context7's; the rest are the harness's own and
+the account's connectors and plugins. The gap between the last row's two
+numbers is those tools, which is why `CLAUDE.md` says to delegate to a role:
+a role's file lists the few tools it gets. One part of it was measured in
+this session's own transcript: the connectors for travel services, which no
+task here uses, put 13,772 bytes of instructions and 161 tool names (6,944
+bytes) in front of the model, against 33,626 bytes for the whole working
+agreement.
 
 CI was not restructured. It already cancels superseded runs on every branch
 but `main`, caches the Rust build, splits the tests four ways and pins its
@@ -139,6 +154,11 @@ documents, which are required checks.
 - **A Context7 key**, optional. The server answered without one on
   2026-12-30, and its anonymous limit is not published. A key belongs in the
   environment's secrets and never in `.mcp.json`.
+- **Connectors and plugins**, in the account's connector settings. Each one
+  that is connected adds its instructions and tool names to every session
+  here, whatever the repository. Turning off those development never uses
+  (the travel ones are measured above) is a saving no file in this
+  repository can make.
 - **Deleting merged branches.** The session's git proxy refuses it.
 
 ## Not available in a cloud session

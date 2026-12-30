@@ -79,14 +79,14 @@ cd backend && cargo clippy --workspace --all-targets  # must be zero warnings
 
 ## Sessions: agents, cloud and mobile
 
-- One primary agent, two subagents at most, none delegating. A lookup needing
-  no judgement takes `model: haiku`; never pass one to a `.claude/agents/` role.
+- One primary agent, two subagents at most, none delegating. Delegate to a role
+  in `.claude/agents/`: the general-purpose agent loads every connected tool at
+  each start. Never pass a role a model; a broad lookup takes `model: haiku`.
 - Unfinished work goes in the branch's handoff note (`scripts/handoff.sh`):
   state only, no credentials, transcript or private reasoning.
 - Finish with five short lines: STATUS, CHANGES, TESTS, RISKS, NEXT ACTION.
   No whole files, no long logs; quote the line that is the evidence.
-- Context7 answers library questions: send it a library name and an API
-  question, never this repository's code.
+- Context7: send a library name and an API question, never this repository's code.
 
 ## Where the rest lives
 
