@@ -24,6 +24,10 @@ must prove, and when it stops. Whether to build a business at all is in
 - **An experiment that reached too few people has not failed. It has not
   happened.** Every test states how many people it must reach, not only how
   many days it may run.
+- **Selling needs a decision the owner has not made** (`OD-21`). v13.0 section
+  34.7 is in force and marks outside customers as blocked "until the owner
+  records a decision that permits it". v14.0 puts the same behind its first two
+  doors, which open together: earning, and real books for what is earned.
 - **Do not build**: a storefront, a billing system, a marketing machine, a
   ranking model over three routes, or anything that writes to strangers.
 
@@ -36,7 +40,7 @@ must prove, and when it stops. Whether to build a business at all is in
 | Stages from nothing to scale, G0 to G5 | Blueprint v14.0 section 46.2 | DOCUMENTED | `KEEP`; G1, the first dollar, is this document's goal |
 | A scoring formula with cash, days and the scarcest resource | Blueprint v14.0 section 47.2 | DOCUMENTED | `DEFER`: with three tests every input is a guess |
 | The statistics behind an honesty check | `backend/crates/libs/qip-numerics/src/validation.rs` | TESTED | No page, no account, no price around it |
-| Scored forecasts | `backend/crates/services/qip-prediction` | TESTED on simulated data | The bot a contest needs does not exist |
+| Scored forecasts | `backend/crates/services/qip-prediction` | TESTED on simulated data | The bot a contest needs does not exist, and today a model may not supply its numbers ([29](29-Decision-Intelligence.md) section 3.2) |
 | A real receipt, a refund, a tax set-aside | — | Absent | [44](44-Financial-Accounting.md) |
 
 ## 3. Design
@@ -187,6 +191,7 @@ register of [47](47-Deal-Origination.md) under its rules.
 | Act | Level | Note |
 |---|---|---|
 | Rank routes, draft a test, draft a page or an offer | `L2` | |
+| Open a route to income at all | `L5` | `OD-21`, one named route at a time |
 | Approve an experiment and its cap | `L5` | Once per experiment |
 | Speak to a person, publish, take a payment, refund, sign terms | `L5` | The owner's act, recorded |
 | Spend inside an approved cap | `L3` | Stops at the cap |

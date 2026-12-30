@@ -99,6 +99,20 @@
    "answer": "The storage refusals stand",
    "remove": [],
    "effect": "Phase 1 keeps every new record on the journal. Queries across cases cost more to write, and Phase 11 has no vector index"
+  },
+  {
+   "decision": "OD-20",
+   "answer": "The small start waits with the rest of ADR 0768",
+   "remove": [],
+   "effect": "The written start stays three execution regions, which the budget cannot pay for. Phase 1 is built and tested, and nothing is deployed until the record changes"
+  },
+  {
+   "decision": "OD-21",
+   "answer": "No income from outside yet",
+   "remove": [
+    8
+   ],
+   "effect": "Phase 8 is struck. Every month is then paid from savings, and the checkpoints of {97} that count customers cannot be met"
   }
  ],
  "brief_map": [
@@ -548,7 +562,7 @@
     2
    ],
    "decisions": [
-    "OD-01"
+    "OD-21"
    ],
    "weeks": [
     4,
@@ -560,7 +574,7 @@
    "objectives": "Find someone who pays, by the cheapest test, without real-money trading",
    "technical": "An experiment record with a hypothesis, a cost cap, a success measure written beforehand and an end date ({71}); the income routes of blueprint v14.0 and {06} ranked by cost to test; real receipts recorded as real money ({44})",
    "deliverables": "Three experiments at most, each closed with a result; a ranking of routes by evidence",
-   "entry": "Phase 2 has exited and the runtime has run for thirty days ({01} section 3.2); `OD-01` accepts customers as a goal",
+   "entry": "Phase 2 has exited and the runtime has run for thirty days ({01} section 3.2); `OD-21` opens one route, and real books for what it receives",
    "exit": "One experiment with a paying customer or a won prize, or three closed with written reasons",
    "acceptance": "No experiment without a pre-registered measure and cap; every receipt reconciles to the books; nothing promises a return",
    "risks": "A product nobody wants; time taken from Phases 3 to 7; selling research invites duties the owner has not accepted",

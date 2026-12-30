@@ -13,9 +13,9 @@ here by its identifier (`R-07`) and do not restate the source.
 - The second is about **odds**. Published search-fund returns are high in
   aggregate and roughly half of searchers never buy a company (`R-16`,
   `R-17`). Both halves belong in every model.
-- The third is about **what was not found**. Seven items could not be verified
-  in this review and are marked `[U]`. They are open questions, not gaps to
-  paper over (section 6).
+- The third is about **what was not found**. Nine of the 57 rows are marked
+  `[U]`: the seven of section 6, and `R-15` and `R-22`. They are open questions,
+  not gaps to paper over.
 - Sources marked *secondary* are law-firm, lender, vendor or trade-press
   summaries of a primary rule. They are good enough to design against and not
   good enough to sign against: the primary text is read by counsel or the

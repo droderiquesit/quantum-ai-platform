@@ -199,6 +199,7 @@ number is not stored (`F46`).
 | Read the books; import a statement | `L1`, `L2` | |
 | Post a match between a line and an expected entry | `L3` | Reversible by a reversing entry |
 | Post an entry for a protected act | `L5` | Only after an attestation ([43](43-Financial-Execution.md)) |
+| Book the first real receipt | `L5` | Opens with `OD-21`. Income that is not booked breaks the fourth of v14.0's locks (section 59.2) |
 | Close a period; add an account; change a tax rule | `L5` | The owner; the rate comes from the accountant |
 | Edit or delete an entry | Not available | |
 

@@ -64,6 +64,7 @@ Verified by reading each record's status line on 2026-12-30.
 | `BP4-D04` | ADR 0759 | Proposed 2026-12-18 | "No further service is split"; a fourth central service fails until that record is amended | The ADR that admits `qip-hq` amends or declines it |
 | `BP4-D04` | Cloud blueprint v3.0 section 3, held in force by ADR 0769 decision 5 | Accepted 2026-12-30 | v14.0's small start waits for ADR 0768. Until then the start is three execution regions, which ADR 0035 and ADR 0114 narrow to one node and no service cluster | `OD-20` |
 | `BP4-D04`, `BP4-D08` | Cloud blueprint v3.0 section 28 | In force | One database for every kind of record is an anti-pattern | Nothing for Version A: the reasons are met inside one database ([105](105-Database-Design.md) section 7) |
+| `BP4-D25` | Blueprint v13.0 section 34.7, held in force by ADR 0769 decision 5 | Accepted 2026-12-30 | Outside customers are blocked "until the owner records a decision that permits it" | `OD-21`, before the first income test |
 
 Compliant, not departing: [23](23-Data-Architecture.md) keeps world
 documents as references because ADR 0180 and ADR 0416 forbid copies;

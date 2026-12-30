@@ -87,7 +87,7 @@ owner's signature and an act the owner performs outside the platform.
 |---|---|---|---|---|
 | Evidence | Records with a source and a knowable time, against the required list for the class | (a), with (b) extraction behind a typed check | `svc.data.documents`, `svc.know.graph`, `svc.sec.guard` | A required item is missing or its source has no licence record |
 | Options | Two or more, each with its cost and whether it can be undone | (b) drafts, (a) checks | `svc.ai.agents` | Doing nothing was not among them |
-| Forecast with interval | A ledger row for the outcome each option turns on | (a); a model may supply one scored input | `svc.ai.evals` | No baseline, no interval or no resolution rule |
+| Forecast with interval | A ledger row for the outcome each option turns on | (a); a model may choose a word, and code turns it into a number (section 3.2) | `svc.ai.evals` | No baseline, no interval or no resolution rule |
 | Independent challenge | The four-part record of [85](85-Independent-Challenge.md) | (a) checks first, then (b) reading | `svc.risk.challenge` | Author and challenger are one principal; a blocker is unanswered |
 | Sizing | An amount inside every limit | (a) only | `svc.fin.portfolio`, `svc.acct.capital`, `svc.risk.enterprise` | Any limit or reserve fails; the size came from a model |
 | Authorization by level | A grant or the owner's signature | (a) | `svc.sec.authority` | Class unknown, grant missing or door closed |
@@ -98,11 +98,17 @@ owner's signature and an act the owner performs outside the platform.
 
 | Content of a decision | Code computes | A model may | A model never |
 |---|---|---|---|
-| Debt service coverage | Cash flow over debt service, at historical cash flow (`R-02`, `R-03`) | Extract statement lines, which must reconcile to their totals | Computes or judges the ratio |
+| Debt service coverage | Cash flow over debt service, at historical cash flow (`R-02`, `R-03`) | Say where a statement line stands. Code reads it there, and the lines must reconcile to their totals | Computes or judges the ratio |
 | Valuation | Normalized earnings times a range of multiples, with sensitivities | Propose add-backs, each needing a document | Sets the price |
 | Eligibility | A rule table whose rows carry a source and a read date | Draft the difference when a rule changes | Decides eligibility |
 | Limits, reserves, balances | Comparisons and double-entry sums | — | Is asked |
-| Size | The rule of section 3.3 | Supply one scored input to a forecast | Sets a size (v14.0 invariant I3) |
+| Forecast | The number, its interval and its score | Choose a word from a fixed list, such as "likely". Code gives each word the rate at which it has come true | Gives a probability as a number (v13.0 invariant I3, in force) |
+| Size | The rule of section 3.3 | — | Sets a size |
+
+v14.0 would let a model's own number be one scored input to a forecast. That
+waits for ADR 0768 ([02](02-Existing-Architecture-Audit.md) section 4.4). Until
+then a number in a model's answer is refused by the code
+(`backend/crates/libs/qip-ai/src/language.rs`) [V], and words are all it gives.
 
 Four reasons, each checkable:
 

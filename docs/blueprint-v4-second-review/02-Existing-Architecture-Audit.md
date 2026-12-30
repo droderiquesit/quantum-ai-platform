@@ -276,7 +276,7 @@ read only as text, because a script draws its contents.
 | Master Blueprint v13.0 | 950 lines | The Money Engine and its eight profit centres, worldwide ingestion, twelve invariants, the daily profit mandate | All of it, the daily target and its quota included, until the owner accepts ADR 0768 | IMPROVE: keep the cost accounting, the invariants and the daily close; end the quota |
 | Master Blueprint v14.0 | 2,041 lines | Real money through four doors, income before trading, five locks, a small start, stop rules | It governs scope and architecture (ADR 0769), except its list of replacements and its doors | KEEP as the governing text |
 
-Side by side, they show seven things that the newest edition alone does not.
+Side by side, they show eight things that the newest edition alone does not.
 
 1. **The small start is not in force, and neither is the end of the daily
    quota.** v14.0 says both (sections 58.3 and 44.2). Its section 44.3 lists
@@ -285,36 +285,42 @@ Side by side, they show seven things that the newest edition alone does not.
    also changes six powers of the system, and one of them lets it release its
    own tested changes. Two harmless rows are waiting behind those six. `OD-20`
    asks to accept the two alone.
-2. **A small business may be bought only from 250,000 dollars of capital.**
+2. **Earning from a customer is blocked.** v13.0 section 34.7 marks outside
+   customers as blocked "until the owner records a decision that permits it", and
+   the working agreement excludes them. v14.0 wants income first and puts it
+   behind two doors that open together: selling, and real books. The answer of
+   2026-12-30 kept every engine and opened no door. `OD-21` asks for the first
+   route.
+3. **A small business may be bought only from 250,000 dollars of capital.**
    That is v14.0's last stage (section 47.1, way P13). Its second lock also
    forbids the guarantee a lender asks for. The brief wants a purchase with
    little of the buyer's own money, and the example in
    [55](55-Acquisition-Financing.md) needs 42,099 dollars. Both texts cannot be
    followed at once. `OD-02` now asks about both rules.
-3. **A language model may not supply a number.** v13.0 says so (invariant I3),
+4. **A language model may not supply a number.** v13.0 says so (invariant I3),
    it is in force, and the code holds it: a model's answer has no numeric kind
    of field, and a number in one is refused
    (`backend/crates/libs/qip-ai/src/language.rs`) [V]. The first draft of this
    set had a reader that returned amounts from documents, and it could not have
    been built. The reader now says where an amount stands, and code reads it
    there ([50](50-Financial-Due-Diligence.md) section 3.3).
-4. **One phase number means several things.** Phase 16 is "Meta-Intelligence"
+5. **One phase number means several things.** Phase 16 is "Meta-Intelligence"
    in the cloud blueprint, "First dollar" in v14.0, "Global and multi-region
    expansion" in the owner's delivery plan and the readiness review in this
    set. v12.0 and the cloud blueprint both count from 0 to 10 for different
    work. The delivery plan is the plan of record, so new text should use its
    numbers only, with a `D` in front, as [107](107-Implementation-Roadmap.md)
    does.
-5. **"COMPLETE TARGET" appears 93 times** in the three older editions and not
+6. **"COMPLETE TARGET" appears 93 times** in the three older editions and not
    once in v14.0 [V]. Ten of those targets are scored one by one against the
    register, and two of the ten are complete [V]. v12.0 gave the warning
    itself: building everything at once "would produce an impressive diagram and
    an untestable system" (section 30).
-6. **Buying a company to run it is new.** The older editions know private
+7. **Buying a company to run it is new.** The older editions know private
    equity, credit and funds as things to hold: commitments, calls, marks,
    lock-ups (v12.0 sections 9.1 and 12). None has a seller, a lender to the
    buyer, or a company to run.
-7. **One line crosses the paper boundary.** The cloud blueprint gives `prod`
+8. **One line crosses the paper boundary.** The cloud blueprint gives `prod`
    the purpose "Live bounded execution" (section 24). The rules files outrank
    it, ADR 0099 records the conflict, and nothing in this set relies on it.
 

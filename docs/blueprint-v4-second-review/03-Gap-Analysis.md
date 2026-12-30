@@ -57,13 +57,14 @@ the reason is stated; none is defended because of who made it.
 | 6 | Budget: 50 dollars a month, or 940 to 1,290, or up to 10,000 | v14.0 versus the November plan versus the brief | 250 dollars until the first income | `OD-06` |
 | 7 | v14.0 governs but is not in the requirement register | v14.0 versus the register | **Settled**: v14.0 governs and is updated in place (ADR 0769); this set is advice. Whether its rows enter the register is open (`Q-02`) | `OD-07` |
 | 8 | v14.0 starts small and ends the daily profit quota, but both wait for ADR 0768. Until then the cloud blueprint's placement and v13.0's quota stand | v14.0 versus the older editions ([02](02-Existing-Architecture-Audit.md) section 4.4) | v14.0 is right. Put these two rows in force by a record of their own | `OD-20` |
+| 9 | The plan must earn, and v13.0 section 34.7 blocks outside customers until the owner records a decision. `CLAUDE.md` and the vision exclude them | v14.0 and brief versus v13.0 and rules | Open one named route, with real books for what it receives | `OD-21` |
 
 ```mermaid
 flowchart TB
     R["Rules files and accepted ADRs"] -->|"govern"| D{"Conflict"}
     V["Blueprint v14.0"] -->|"is the record"| D
     B["The brief"] -->|"asks for more"| D
-    D --> O["Owner decisions OD-01 to OD-20"]
+    D --> O["Owner decisions OD-01 to OD-21"]
     O --> A["ADR in docs/adr"]
     A --> N["Next blueprint edition or register rows"]
     D -.->|"until decided"| H["The stricter rule holds"]

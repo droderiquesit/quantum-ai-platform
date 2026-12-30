@@ -123,7 +123,7 @@ documents whose dates are not the dates they became known.
 | Official statistic | The reference period | Publication of that vintage. A revision is a new row, never an overwrite |
 | A seller's financial statement | The period it covers | The day the platform received it, not the statement date |
 | Undated document | Unknown | Receipt. It supports nothing earlier |
-| A figure a model extracted | The source document's | The extraction run |
+| A figure read from a document at the place a model named | The source document's | The extraction run |
 | The owner's attestation of an outside act | When it was done | When it was recorded |
 
 A forecast's horizon is one of the fixed horizons and must cover the period

@@ -129,7 +129,7 @@ only on Phase 2, and runs beside Phases 3 to 7 at about one day a week
 | 5 | Financing model | A | `P1` | 4 | `OD-02`, `OD-03` | 3 to 4 | $250 |
 | 6 | Due diligence and capital allocation | A | `P1` | 4, 5 | `OD-13` | 4 to 6 | $250 |
 | 7 | Counterparties | A | `P2` | 5, 6 | `OD-14` | 3 to 5 | $250 |
-| 8 | First revenue experiments | A | `P1` | 2 | `OD-01` | 4 to 8 | $250 |
+| 8 | First revenue experiments | A | `P1` | 2 | `OD-21` | 4 to 8 | $250 |
 | 9 | Research discipline and sandbox | A | `P1` | 1 | `OD-17` | 3 to 5 | $250 |
 | 10 | Books and enterprise risk | A | `P1` | 2 | `OD-04` | 4 to 6 | $250 |
 | 11 | Knowledge and memory | A | `P2` | 1, 4 | — | 3 to 5 | $250 |
@@ -275,6 +275,8 @@ flowchart TB
 | `OD-14` | Outside money is never raised | 60 to 97 | Phase 7 keeps sellers, brokers and lenders and drops investor research. Phase 20 is bounded by the owner's own capital |
 | `OD-17` | No language but Rust, anywhere | 60 to 97 | Phase 9 builds the sandbox in Rust or not at all. Statistical work that needs a mature library waits for an audited crate |
 | `OD-19` | The storage refusals stand | 60 to 97 | Phase 1 keeps every new record on the journal. Queries across cases cost more to write, and Phase 11 has no vector index |
+| `OD-20` | The small start waits with the rest of ADR 0768 | 60 to 97 | The written start stays three execution regions, which the budget cannot pay for. Phase 1 is built and tested, and nothing is deployed until the record changes |
+| `OD-21` | No income from outside yet | 56 to 89 | Phase 8 is struck. Every month is then paid from savings, and the checkpoints of {97} that count customers cannot be met |
 
 ### Phase 0: Decide, connect, measure
 
@@ -444,9 +446,9 @@ Version A, priority `P1`. In the brief's numbering: "Phase 23 — Additional rev
 |---|---|
 | Objectives | Find someone who pays, by the cheapest test, without real-money trading |
 | Technical requirements | An experiment record with a hypothesis, a cost cap, a success measure written beforehand and an end date ([71](71-Revenue-Generation.md)); the income routes of blueprint v14.0 and [06](06-Business-Capabilities.md) ranked by cost to test; real receipts recorded as real money ([44](44-Financial-Accounting.md)) |
-| Dependencies | Phases 2; owner decisions `OD-01` |
+| Dependencies | Phases 2; owner decisions `OD-21` |
 | Deliverables | Three experiments at most, each closed with a result; a ranking of routes by evidence |
-| Entry criteria | Phase 2 has exited and the runtime has run for thirty days ([01](01-Platform-Mission.md) section 3.2); `OD-01` accepts customers as a goal |
+| Entry criteria | Phase 2 has exited and the runtime has run for thirty days ([01](01-Platform-Mission.md) section 3.2); `OD-21` opens one route, and real books for what it receives |
 | Exit criteria | One experiment with a paying customer or a won prize, or three closed with written reasons |
 | Acceptance criteria | No experiment without a pre-registered measure and cap; every receipt reconciles to the books; nothing promises a return |
 | Estimated effort | 4 to 8 elapsed weeks [E], confidence low |
@@ -854,7 +856,7 @@ flowchart TB
 | Re-estimate at every phase exit | Actual weeks are recorded beside the estimate. A phase past one and a half times its high estimate stops for a re-plan | An estimate nobody ever checks |
 | Mutation-verify every new test | Break the code, watch the test fail for the right reason, restore | A test that passes forever and guards nothing |
 
-What only the owner does, and no agent session replaces: the twenty owner
+What only the owner does, and no agent session replaces: the twenty-one owner
 decisions; every approval at `L5`; reading a contract or a marketplace's
 terms where the reading is a commitment; talking to sellers, brokers, lenders
 and advisers; and supplying bank, tax and eligibility facts, which stay off a

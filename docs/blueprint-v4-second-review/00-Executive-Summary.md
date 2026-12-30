@@ -196,8 +196,9 @@ second cloud, no vector database, no quantum hardware
 - No quantum computer has ever run a job here. The simulator stops at 24 qubits,
   and ordinary search is exact up to 22 variables
   ([36](36-Quantum-Architecture.md)).
-- No money for hardware. One question a year, with a cap on hours and a date to
-  stop.
+- No money for hardware. A yearly cap on hours. If nothing beats the ordinary
+  method, the track pauses for a year
+  ([107](107-Implementation-Roadmap.md) phase 24).
 
 ### 12. Autonomous evolution architecture
 
@@ -341,13 +342,15 @@ date. The owner's phases D0 to D18 stay the plan of record.
 
 ### 25. Outstanding decisions
 
-- Twenty in all, in the [decision register](decision-register.md). Two were
+- Twenty-one in all, in the [decision register](decision-register.md). Two were
   answered on 2026-12-30.
 - **Now**: `OD-06`, `OD-09`, `OD-10`, `OD-11`.
 - **Before Phases 1 and 2**: who may approve what (`OD-16`), where it runs
   (`OD-18`), a database or not (`OD-19`), and whether v14.0's small start is in
   force (`OD-20`). Today it waits for ADR 0768, so three regions are still the
   written start.
+- **Before the first sale**: opening one route to income, with real books for
+  it (`OD-21`). The older blueprint in force blocks outside customers until then.
 - **Before a listing is read**: capital set aside (`OD-04`), who would run the
   business (`OD-05`), which marketplaces (`OD-15`).
 - **Before a loan is modelled**: the guarantee (`OD-02`), eligibility
@@ -398,7 +401,7 @@ run. If something needs me, say it in one line and go on with the rest.
 | "Treat every existing architectural decision as an unverified proposal" | Each existing decision was judged as an unverified architectural proposal: 163 technologies ([100](100-Technology-Selection.md)), every crate ([106](106-Repository-Structure.md)) and every service ([102](102-Service-Catalog.md)). To treat is not to discard: most were kept |
 | "Do not defend previous architectural decisions simply because you created them" | Nothing is defended because of who created it. A decision that stays has its reason beside it ([101](101-Architecture-Decisions.md)). This review also corrected its own: the scores of its first draft, a test count and a freeze the owner declined |
 | "Think beyond the capabilities explicitly described in this prompt" | Nine capabilities that the prompt never described explicitly, such as what happens when the owner is ill ([115](115-Executive-Recommendations.md) section 3.4) |
-| "Research additional technologies, intelligence, mathematical methods, architectural patterns, investment opportunities and business models" | 57 outside sources were read, and additional methods, patterns and business models that could materially improve the platform are weighed with them ([112](112-Research-References.md)) |
+| "Research additional technologies, intelligence, mathematical methods, architectural patterns, investment opportunities and business models" | 57 entries of research, nine of which say what could not be found. Additional methods, patterns and business models that could materially improve the platform are weighed with them ([112](112-Research-References.md)) |
 | "Create a comprehensive, technically detailed, implementation-ready and economically realistic master architecture" | The whole is in [116](116-Master-Blueprint.md). It is detailed enough to build Phases 0 to 4. Later phases are drawn on purpose with less detail, because the evidence will change them. That is the honest limit of "implementation-ready" |
 | "Preserve all previous blueprint versions" | v14.0, v13.0, v12.0, the cloud blueprint and the first review of this brief stand unchanged where they were |
 

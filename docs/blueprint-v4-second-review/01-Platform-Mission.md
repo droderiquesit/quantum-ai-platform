@@ -75,7 +75,7 @@ flowchart TB
 |---|---|---|---|
 | 1 | Always in force | Hold the locks; refuse what is unlawful or irreversible without the owner | Never |
 | 2 | Always in force | Books, evidence classes, a log that replays | Never |
-| 3 | The lean runtime has run for thirty days | Find someone who pays, by the cheapest test | Income covers running cost three months running |
+| 3 | The lean runtime has run for thirty days, and the owner has opened one route (`OD-21`) | Find someone who pays, by the cheapest test | Income covers running cost three months running |
 | 4 | `OD-04` and `OD-05` are answered | Find, screen, value and test the financing of candidates. Research only | A candidate clears every screen and the owner chooses to pursue it |
 | 5 | A purchase has closed, by the owner's acts | Report, plan, monitor and improve one company | Twelve months of results at or above the plan |
 | 6 | More than one pool holds real money | Compare every use of capital with every other and with cash | Never |

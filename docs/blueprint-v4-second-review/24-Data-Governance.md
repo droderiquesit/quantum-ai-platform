@@ -146,7 +146,7 @@ legal liability and a storage cost the evidence does not need"
 |---|---|---|
 | Type | Outside bytes are untrusted by type until validated | Yes (ADR 0158) |
 | Structure | Fetching code has no path to agents, models, execution or capital; a body cannot invoke a tool, change a policy or spend a budget | Yes |
-| Content | Text is screened for instructions and passed to a model as quoted data; extraction returns typed fields | New |
+| Content | Text is screened for instructions and passed to a model as quoted data; extraction returns text, and an amount only as the place where it stands | New |
 | Corroboration | Official record over aggregator over commentary; one unverified source may inform and may not decide | Yes, as logic |
 | Reputation | Quarantine with a reason; a quarantined source is not contacted again | Yes, as logic |
 | Provenance | Content hash, licence snapshot, sender checks for mail | Partly; mail is new |

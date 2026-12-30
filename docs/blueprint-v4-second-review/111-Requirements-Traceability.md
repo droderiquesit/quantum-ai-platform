@@ -170,7 +170,7 @@ Section 2 asks to "create a complete requirements traceability matrix". That is
 | "Use bounded parallel agents where beneficial" | Two helpers at most, each with a fixed list of documents, none starting others | [audit-progress.md](audit-progress.md) |
 | "Maintain consistent terminology and service names" | Every service, event, path and table is declared once; a name declared nowhere is refused | [102](102-Service-Catalog.md); gates `names`, `contracts`, `refs` |
 | "Use deterministic scripts for document validation, calculations and consistency checks" | One script with no dependencies and a gate for each rule | `tools/bp4.py` |
-| "Research current official documentation, financial requirements and technology capabilities where available" | 53 sources, with the date read and what each supports | [112](112-Research-References.md) |
+| "Research current official documentation, financial requirements and technology capabilities where available" | 57 entries: 48 facts with a source, and nine that say what could not be found | [112](112-Research-References.md) |
 | "Clearly distinguish verified information, assumptions, estimates and unresolved questions" | Four marks: [V], [A], [E], [U] | [README](README.md), [113](113-Open-Questions.md) |
 | "Save progress regularly" | A commit after each block of documents, pushed the same hour | The branch's history |
 | "If context becomes limited, prepare a complete handoff before losing relevant context" | Kept ready the whole time | [next-session.md](next-session.md) |

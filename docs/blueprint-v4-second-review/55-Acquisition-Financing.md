@@ -55,8 +55,9 @@ Valuation is in [49](49-Business-Valuation.md); lenders are in
 `svc.acq.financing` is the financing intelligence engine: it evaluates how
 to finance each potential business acquisition. It takes a valued deal and
 returns every structure that survives the rules, each with its numbers, its
-stress results and its exposure. It is deterministic code. A model may read a term sheet into typed
-fields; it never computes a ratio and never decides eligibility.
+stress results and its exposure. It is deterministic code. A model may say where
+each term stands in a term sheet, and code reads it there. It never computes a
+ratio and never decides eligibility.
 
 ```mermaid
 flowchart TB

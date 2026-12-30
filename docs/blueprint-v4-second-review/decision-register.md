@@ -54,6 +54,7 @@ in [107](107-Implementation-Roadmap.md).
 | OD-18 | Where Version A runs: the smallest footprint in the cloud already used, a low-cost host, or the owner's hardware | Cost, a possible new account, and who patches the machine | The same cloud, for keyless identity, but a new and empty project: the existing one has state nobody can read and contents nobody listed. The low-cost host is the fallback if the monthly cost exceeds the budget ([87](87-Cloud-Infrastructure.md)) | Phase 1 |
 | OD-19 | Supersede the storage refusals for the new domains, or keep every new record on the journal | ADR 0113 was accepted by the owner and ADR 0707 under the owner's delegation; ADR 0707 says the refusal reopens only by an ADR that names the amendment, a measured need and a monthly ceiling. ADR 0638 also has agents read evidence only from the warehouse. The cloud blueprint asks for a PostgreSQL-compatible store for operational records (section 9), so the refusal stands in the decision records and not in the blueprint | Supersede for the new domains only, with a ceiling; leave the simulated ledger's Spanner decision alone because nothing in Version A needs it. If declined, deals and approvals are modelled on the existing journal with projections: no new dependency, more code, no database constraints (`Q-134`, [23](23-Data-Architecture.md), [101](101-Architecture-Decisions.md)) | Phase 1 |
 | OD-20 | Put two statements of v14.0 in force now, ahead of the rest of ADR 0768: the small start (section 58), and the daily number as a report and not a quota (section 44.2) | ADR 0769 decision 5 holds every row of v14.0's section 44.3 until the owner accepts ADR 0768. Until then the cloud blueprint's three regions are the starting placement, and v13.0's daily profit target with its daily quota stands ([02](02-Existing-Architecture-Audit.md) section 4.4) | Accept these two by a short record of their own that amends ADR 0769 decision 5. Neither opens a door or gives the system a new power. ADR 0768 stays open for the rest, which does both | Phase 1 |
+| OD-21 | Open the first two of v14.0's doors, narrowly: one named route to income at a time, and real books for what it receives | v13.0 section 34.7 is in force and marks outside customers as blocked "until the owner records a decision that permits it". `CLAUDE.md` and the vision exclude them. ADR 0114 leaves publishing and selling to a person, and ADR 0153 books no tax until a person states the facts. The answer of 2026-12-30 was not the acceptance of any door | Yes, for the route [71](71-Revenue-Generation.md) tests first. The owner speaks, sells and is paid. The platform drafts, records and sets the tax aside. Each further route is asked for again, and a missed stop condition closes the one that is open | Phase 8 |
 
 ```mermaid
 flowchart LR
@@ -79,6 +80,8 @@ flowchart LR
     OD13["OD-13 advisers"] --> P5
     OD14["OD-14 outside money"] --> P5
     P5 --> L5["Any real act is a separate L5 approval"]
+    P1 --> P8["Phase 8: first income"]
+    OD21["OD-21 one route to income"] --> P8
 ```
 
 ## Review decisions

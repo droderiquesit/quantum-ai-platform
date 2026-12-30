@@ -86,7 +86,7 @@ flowchart TB
 | Process | Reads hostile text | Holds something private | Can act outside |
 |---|---|---|---|
 | Reader | Yes | No | Fetches from listed hosts; writes nothing out |
-| Model call that extracts | Yes | The one document | No. It returns typed fields, and one it was not asked for is dropped |
+| Model call that extracts | Yes | The one document | No. It returns text and places, never an amount, and a field it was not asked for is dropped |
 | Analyst agents | Quoted, and marked as quoted | Yes | No. Drafts and requests only |
 | Authority kernel | Never | Yes | Yes, with a signature or a grant |
 | Research session | Yes | No | No push, no connected accounts |
