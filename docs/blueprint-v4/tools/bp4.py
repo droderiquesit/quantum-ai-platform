@@ -524,7 +524,71 @@ def check_failures() -> tuple[bool, str, list[str]]:
         bad.append(f"{len(ids)} scenarios, the brief asks for at least 75")
     if len(ids) != len(set(ids)):
         bad.append("duplicate scenario identifiers")
-    return (not bad, f"{len(ids)} failure scenarios, ten attributes each", bad)
+    m = re.search(r"<!-- failstats:begin -->\n(.*?)\n<!-- failstats:end -->", text, flags=re.S)
+    if not m:
+        bad.append("no computed summary block; run: bp4.py failures")
+    elif m.group(1).strip() != failures_block(text).strip():
+        bad.append("summary block differs from the rows; run: bp4.py failures")
+    return (not bad, f"{len(ids)} failure scenarios, ten attributes each, summary equals the rows", bad)
+
+
+PROB_ORDER = ("Rare", "Unlikely", "Possible", "Likely", "Expected")
+
+
+def failures_block(text: str) -> str:
+    """Counts by probability and severity, taken from the rows themselves.
+
+    A hand-written "most scenarios are minor" would drift from the table the
+    first time a row was edited; this cannot."""
+    grid: dict[tuple[str, str], list[str]] = {}
+    rows = 0
+    for l in text.split("\n"):
+        if not re.match(r"^\| F\d{2,3} \|", l):
+            continue
+        cells = [c.strip() for c in l.strip().strip("|").split("|")]
+        if len(cells) < 4:
+            continue
+        pm = re.search(r"\b(" + "|".join(PROB_ORDER) + r")\b", cells[2])
+        sm = re.search(r"\bS([1-5])\b", cells[3])
+        if not pm or not sm:
+            raise SystemExit(f"failures: {cells[0]} has no probability class or severity")
+        grid.setdefault((pm.group(1), "S" + sm.group(1)), []).append(cells[0])
+        rows += 1
+    sev = [f"S{i}" for i in range(1, 6)]
+    out = [f"{rows} scenarios. Each is counted at the first probability class and the first severity "
+           "its row states, which is its state in Version A where a row gives two.",
+           "",
+           "| Probability | " + " | ".join(sev) + " | Total |",
+           "|---|" + "---|" * (len(sev) + 1)]
+    for p in PROB_ORDER:
+        counts = [len(grid.get((p, s), [])) for s in sev]
+        out.append(f"| {p} | " + " | ".join(str(c) for c in counts) + f" | {sum(counts)} |")
+    totals = [sum(len(grid.get((p, s), [])) for p in PROB_ORDER) for s in sev]
+    out.append("| Total | " + " | ".join(str(c) for c in totals) + f" | {sum(totals)} |")
+    out.append("")
+    worst = sorted(i for (p, s), ids in grid.items() if s == "S5" for i in ids)
+    hot = sorted(i for (p, s), ids in grid.items()
+                 if s in ("S4", "S5") and p in ("Likely", "Expected") for i in ids)
+    out.append(f"Existential (S5): {', '.join(worst) if worst else 'none'}.")
+    out.append("")
+    out.append(f"Severe or existential and at least likely: {', '.join(hot) if hot else 'none'}.")
+    return "\n".join(out)
+
+
+def cmd_failures(_args) -> int:
+    p = doc_files().get("97")
+    if not p:
+        print("document 97 not written yet")
+        return 1
+    text = p.read_text(encoding="utf-8")
+    new, n = re.subn(r"(<!-- failstats:begin -->\n)(?:.*?\n)??(<!-- failstats:end -->)",
+                     lambda m: m.group(1) + failures_block(text) + "\n" + m.group(2), text, flags=re.S)
+    if not n:
+        print(f"{p.name}: no failstats markers; nothing written")
+        return 1
+    p.write_text(new, encoding="utf-8")
+    print(f"wrote the summary block in {p.name}")
+    return 0
 
 
 # ---------------------------------------------------------------- finops
@@ -1230,6 +1294,7 @@ def main() -> int:
     sub.add_parser("finops").set_defaults(fn=cmd_finops)
     sub.add_parser("contracts").set_defaults(fn=cmd_contracts)
     sub.add_parser("deal").set_defaults(fn=cmd_deal)
+    sub.add_parser("failures").set_defaults(fn=cmd_failures)
     args = ap.parse_args()
     return args.fn(args)
 
