@@ -20,7 +20,8 @@
 //! let a legality assessment be made against a robots.txt nobody fetched.
 
 use crate::endpoint::SourceEndpoint;
-use crate::robots::RobotsPolicy;
+use crate::legal::Legality;
+use crate::robots::{PathVerdict, RobotsPolicy};
 use crate::schema::SourceSchema;
 use qip_core::error::{Error, Result};
 use qip_core::untrusted::Untrusted;
@@ -244,6 +245,90 @@ pub trait SourceProbe: std::fmt::Debug {
     fn sample(&mut self, endpoint: &SourceEndpoint, at: Timestamp) -> Result<PayloadSample>;
 }
 
+/// What robots.txt answered for one endpoint, and whether that lets it be read.
+///
+/// The only way to one is [`Self::ask`], and [`ProbeEvidence::gather`] will
+/// not read a page without one that permits it. The two used to be a single
+/// call that fetched robots.txt and then read the page whatever it said.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RobotsPermission {
+    url: String,
+    record: RobotsRecord,
+    policy: Option<RobotsPolicy>,
+    legality: Legality,
+}
+
+impl RobotsPermission {
+    /// Ask the host, for a mechanism robots.txt governs, and read the answer
+    /// for this user agent and path.
+    ///
+    /// A file whose rules permit or forbid is an answer. Anything else —
+    /// absent, unreachable, unparsed — is undetermined, which does not permit:
+    /// a 404 on robots.txt is the most common way a source has no stated
+    /// position, and reading "no prohibition" as "permission" is the inference
+    /// this crate refuses to make.
+    pub fn ask(
+        probe: &mut dyn SourceProbe,
+        endpoint: &SourceEndpoint,
+        user_agent: &str,
+        at: Timestamp,
+    ) -> Result<Self> {
+        let host = endpoint.host();
+        if !endpoint.mechanism().is_governed_by_robots() {
+            return Ok(Self {
+                url: endpoint.url(),
+                record: RobotsRecord::Absent {
+                    status: 0,
+                    latency: Duration::ZERO,
+                },
+                policy: None,
+                legality: Legality::permitted(format!(
+                    "robots.txt does not govern a {} source; its terms are settled by its licence",
+                    endpoint.mechanism().kind()
+                )),
+            });
+        }
+        let fetched = probe.robots(host, at)?;
+        let policy = fetched.policy();
+        let record = RobotsRecord::retain(&fetched);
+        let legality = match policy
+            .as_ref()
+            .map(|policy| policy.verdict(user_agent, endpoint.path()))
+        {
+            None => Legality::unknown(format!(
+                "{} for `{host}`; the absence of a robots.txt is not a permission to crawl it",
+                record.describe()
+            )),
+            Some(PathVerdict::NoApplicableGroup) => Legality::permitted(format!(
+                "robots.txt for `{host}` was served and {}",
+                PathVerdict::NoApplicableGroup.describe()
+            )),
+            Some(verdict) => {
+                let finding = format!(
+                    "robots.txt for `{host}` {} for `{}`",
+                    verdict.describe(),
+                    endpoint.path()
+                );
+                if verdict.permits() {
+                    Legality::permitted(finding)
+                } else {
+                    Legality::forbidden(finding)
+                }
+            }
+        };
+        Ok(Self {
+            url: endpoint.url(),
+            record,
+            policy,
+            legality,
+        })
+    }
+
+    pub fn legality(&self) -> &Legality {
+        &self.legality
+    }
+}
+
 /// Everything one probing of a candidate produced.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProbeEvidence {
@@ -256,26 +341,30 @@ pub struct ProbeEvidence {
 }
 
 impl ProbeEvidence {
-    /// Run the whole probe against one endpoint.
+    /// Read one endpoint, under the permission robots.txt gave for it.
     ///
-    /// robots.txt is fetched before the endpoint is read, and only for
-    /// mechanisms robots.txt governs. Reading the payload first and asking
-    /// permission afterwards would make the check ceremonial.
+    /// Refuses a permission that does not permit, or one given for another
+    /// address, before any request is made.
     pub fn gather(
         probe: &mut dyn SourceProbe,
         endpoint: &SourceEndpoint,
+        permission: RobotsPermission,
         at: Timestamp,
     ) -> Result<Self> {
-        let robots = if endpoint.mechanism().is_governed_by_robots() {
-            probe.robots(endpoint.host(), at)?
-        } else {
-            RobotsFetch::Absent {
-                status: 0,
-                latency: Duration::ZERO,
-            }
-        };
-        let robots_policy = robots.policy();
-        let robots = RobotsRecord::retain(&robots);
+        let url = endpoint.url();
+        if permission.url != url {
+            return Err(Error::denied(format!(
+                "permission to read `{}` is not permission to read `{url}`; ask robots.txt \
+                 about the address being read",
+                permission.url
+            )));
+        }
+        permission.legality.require_permitted(&url)?;
+        let RobotsPermission {
+            record: robots,
+            policy: robots_policy,
+            ..
+        } = permission;
         let head = probe.head(endpoint, at)?;
         let sample = probe.sample(endpoint, at)?;
         // Measured and hashed before the body is consumed, without reading

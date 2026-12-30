@@ -36,7 +36,9 @@ fn probe_for_hosts(urls: &[(&str, &str)]) -> InMemoryProbe {
 
 /// A probed source built outside the registry, for the replacement pool.
 fn probed(candidate: SourceCandidate, probe: &mut InMemoryProbe) -> Result<Source> {
-    let evidence = ProbeEvidence::gather(probe, candidate.endpoint(), now())?;
+    let robots =
+        qip_data_finder::RobotsPermission::ask(probe, candidate.endpoint(), common::AGENT, now())?;
+    let evidence = ProbeEvidence::gather(probe, candidate.endpoint(), robots, now())?;
     Ok(Source::from_evidence(candidate, evidence))
 }
 

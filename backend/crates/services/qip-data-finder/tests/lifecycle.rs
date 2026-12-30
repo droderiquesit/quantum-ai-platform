@@ -240,7 +240,13 @@ fn a_probed_source_and_an_unprobed_candidate_are_different_types() -> Result<()>
         .with_head(URL, ok_head())
         .with_sample(URL, sample(common::QUOTE_PAYLOAD));
 
-    let evidence = ProbeEvidence::gather(&mut probe, candidate.endpoint(), now())?;
+    let robots = qip_data_finder::RobotsPermission::ask(
+        &mut probe,
+        candidate.endpoint(),
+        common::AGENT,
+        now(),
+    )?;
+    let evidence = ProbeEvidence::gather(&mut probe, candidate.endpoint(), robots, now())?;
     let source = Source::from_evidence(candidate.clone(), evidence);
 
     // The candidate's coverage is a claim; the source's schema is observed.

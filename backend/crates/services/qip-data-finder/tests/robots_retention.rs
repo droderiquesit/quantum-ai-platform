@@ -28,7 +28,9 @@ fn a_served_robots_body_never_reaches_the_serialised_evidence() -> Result<()> {
     )?;
     let body = format!("User-agent: *\n{CANARY}\nDisallow: /private/\n");
     let mut probe = probe_for(url, "example.com", robots_served(&body));
-    let evidence = ProbeEvidence::gather(&mut probe, c.endpoint(), now())?;
+    let robots =
+        qip_data_finder::RobotsPermission::ask(&mut probe, c.endpoint(), common::AGENT, now())?;
+    let evidence = ProbeEvidence::gather(&mut probe, c.endpoint(), robots, now())?;
 
     // Premise: the text was served and parsed — the policy exists and the
     // record knows its size — so absence below is the narrowing's doing.
