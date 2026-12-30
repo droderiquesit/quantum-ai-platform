@@ -18,7 +18,7 @@ import { expect, test } from "@playwright/test";
 import { healthy, servePlatform } from "./support/platform";
 
 const BASIS =
-  "simulated fills, realised only, net of venue fees and of compute and model use at the cost router's tariff; open positions are not marked, and data licences are not charged";
+  "simulated fills, realised only, net of venue fees and of compute and model use at the cost router's tariff; open positions are not marked, and data licences are not charged; the live book confirms the profit and the fees, not the compute";
 
 const row = (centre: string, net: string) => ({
   centre,

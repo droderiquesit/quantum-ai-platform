@@ -3360,7 +3360,7 @@
     "phase": 1,
     "priority": "P1",
     "effort": "none recorded",
-    "status": "Integrated",
+    "status": "Tested",
     "next": "None open; keep its tests passing."
   },
   {
@@ -3399,7 +3399,7 @@
     "phase": 16,
     "priority": "P16",
     "effort": "none recorded",
-    "status": "Integrated",
+    "status": "Tested",
     "next": "None open; keep its tests passing."
   },
   {
@@ -4586,7 +4586,7 @@
     "phase": 9,
     "priority": "P9",
     "effort": "none recorded",
-    "status": "Integrated",
+    "status": "Tested",
     "next": "Put a profit centre on each fill so the ledger stops defaulting to the desk's two centres."
   },
   {
@@ -11362,7 +11362,7 @@
     "phase": 7,
     "priority": "P7",
     "effort": "none recorded",
-    "status": "Integrated",
+    "status": "Tested",
     "next": "None open; keep its tests passing."
   },
   {
@@ -13496,7 +13496,7 @@
     "phase": 13,
     "priority": "P13",
     "effort": "none recorded",
-    "status": "Integrated",
+    "status": "Tested",
     "next": "Read statements into cited figures (CMP-PL-STATEMENTS), so a screen stops relying on typed-in numbers."
   },
   {
@@ -13615,7 +13615,7 @@
     "phase": 8,
     "priority": "P8",
     "effort": "none recorded",
-    "status": "Integrated",
+    "status": "Tested",
     "next": "None open; keep its tests passing."
   },
   {
@@ -14134,7 +14134,7 @@
     "phase": 18,
     "priority": "P18",
     "effort": "none recorded",
-    "status": "Integrated",
+    "status": "Tested",
     "next": "Link to qip-cli so a release evidence bundle can be produced and checked offline."
   },
   {
@@ -15502,7 +15502,7 @@
     "phase": 1,
     "priority": "P1",
     "effort": "none recorded",
-    "status": "Integrated",
+    "status": "Tested",
     "next": "None open; keep its tests passing."
   },
   {
@@ -16214,7 +16214,7 @@
     "phase": 9,
     "priority": "P9",
     "effort": "none recorded",
-    "status": "Integrated",
+    "status": "Tested",
     "next": "None open; keep its tests passing."
   },
   {

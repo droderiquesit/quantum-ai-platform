@@ -4,15 +4,16 @@
 
 183 components. Every field is in [`register.json`](register.json); this is the short view.
 
-No complete full test run is recorded, so nothing here is called Tested.
+Last full test run read: 13282 tests run: 13282 passed (19 slow), 0 skipped on commit `d5886fbbfd18e17091d7a83cbda1547c4749e12f`.
 
 | Status | Components |
 |---|---:|
 | Designed | 2 |
 | Implemented | 22 |
-| Integrated | 39 |
+| Integrated | 30 |
 | Partially implemented | 105 |
 | Planned | 15 |
+| Tested | 9 |
 
 ## Artificial intelligence
 
@@ -58,7 +59,7 @@ No complete full test run is recorded, so nothing here is called Tested.
 | CMP-RS-qip-deepbrain | 7 | Partially implemented | 137 | Refuse to start on an in-memory event log unless it is asked for by name. |
 | CMP-RS-qip-frontier-ai | 7 | Implemented | 0 | Reconcile with the live model gateway in qip-ai and qip-language-providers, then link the budget and grounding checks. |
 | CMP-RS-qip-investment-agents | 7 | Partially implemented | 11 | Close R12-AMBIENT-7146: Phase 8 exit: governed autonomy with ambient mesh and attention router. |
-| CMP-RS-qip-language-providers | 7 | Integrated | 0 | None open; keep its tests passing. |
+| CMP-RS-qip-language-providers | 7 | Tested | 0 | None open; keep its tests passing. |
 | CMP-RS-qip-reasoning-engine | 7 | Partially implemented | 17 | Close R12-CONTRACT-7063: BeliefState contract carries its required fields. |
 | CMP-RS-qip-training | 7 | Partially implemented | 31 | Close R12-MODEL-1082: Rust-first execution; Python/JAX/PyTorch allowed for research. |
 | CMP-RS-qip-learning-engine | 10 | Partially implemented | 10 | Close R12-ASSET-4069: Exit plan and attribution per position. |
@@ -95,7 +96,7 @@ No complete full test run is recorded, so nothing here is called Tested.
 
 | Id | Phase | Status | Open | Next task |
 |---|---:|---|---:|---|
-| CMP-RS-qip-compliance | 1 | Integrated | 0 | None open; keep its tests passing. |
+| CMP-RS-qip-compliance | 1 | Tested | 0 | None open; keep its tests passing. |
 | CMP-PL-ENTITY | 5 | Planned | 1 | Decision record on the ledger row change, then an entity on postings. |
 | CMP-RS-qip-capital-fabric | 5 | Partially implemented | 7 | Close R12-CAPITAL-1100: Settlement Brain is a first-class domain with explicit contracts. |
 | CMP-RS-qip-desk-ship | 5 | Partially implemented | 3 | Close R12-LEDGER-10179: Every financial outcome commits exactly once in effect via event-id idempotency. |
@@ -107,7 +108,7 @@ No complete full test run is recorded, so nothing here is called Tested.
 | CMP-RS-qip-risk | 6 | Partially implemented | 3 | Close R12-RISK-3022: Hard risk limits enforced by deterministic gates, not the Risk Brain. |
 | CMP-RS-qip-risk-engine | 6 | Partially implemented | 2 | Close R12-COVERAGE-7157: Checklist: Asset, Capital, Risk, Treasury, Ledger and Settlement brains. |
 | CMP-RS-qip-survival | 6 | Partially implemented | 6 | Close R12-CAPITAL-4078: Cash, stable-value, short-duration and idle-cash yield routing. |
-| CMP-RS-qip-daily-mandate | 9 | Integrated | 0 | Put a profit centre on each fill so the ledger stops defaulting to the desk's two centres. |
+| CMP-RS-qip-daily-mandate | 9 | Tested | 0 | Put a profit centre on each fill so the ledger stops defaulting to the desk's two centres. |
 
 ## Global investment intelligence
 
@@ -122,7 +123,7 @@ No complete full test run is recorded, so nothing here is called Tested.
 | CMP-RS-qip-opportunity-engine | 8 | Partially implemented | 2 | Close R12-AMBIENT-3069: Opportunity sentinels. |
 | CMP-RS-qip-portfolio-engine | 8 | Partially implemented | 5 | Close R12-ASSET-1160: Asset management capability scope. |
 | CMP-RS-qip-prediction | 8 | Partially implemented | 15 | Close R12-COVERAGE-7161: Checklist: Prediction/event markets are first-class; regulated wagering is isolated. |
-| CMP-RS-qip-quant | 8 | Integrated | 0 | None open; keep its tests passing. |
+| CMP-RS-qip-quant | 8 | Tested | 0 | None open; keep its tests passing. |
 | CMP-RS-qip-simulation-engine | 8 | Partially implemented | 14 | Close R12-ARCH-7135: Phase 0 exit: contracts, ledger, simulation, observability, CI/CD, identity, venue SDK. |
 | CMP-RS-qip-strategy | 8 | Partially implemented | 9 | Close R12-MODEL-1083: Export hardened inference artifacts to Rust reflex nodes. |
 | CMP-RS-qip-brokers | 9 | Partially implemented | 2 | Close R12-ARCH-7135: Phase 0 exit: contracts, ledger, simulation, observability, CI/CD, identity, venue SDK. |
@@ -135,7 +136,7 @@ No complete full test run is recorded, so nothing here is called Tested.
 | Id | Phase | Status | Open | Next task |
 |---|---:|---|---:|---|
 | CMP-RS-qip-acceptance | 0 | Partially implemented | 212 | Close R12-FABRIC-8109: Fabric sinks on dedicated, lag-scaled pools. |
-| CMP-RS-qip-tls | 1 | Integrated | 0 | None open; keep its tests passing. |
+| CMP-RS-qip-tls | 1 | Tested | 0 | None open; keep its tests passing. |
 | CMP-TF-binaryauthorization | 1 | Partially implemented | 3 | Close R12-CICD-10160: Build phase 1: Supply chain. |
 | CMP-TF-iap-edge | 1 | Partially implemented | 3 | Close R12-API-9058: Static content cached; dynamic BFF on Cloud Run behind serverless backends. |
 | CMP-TF-iap-run | 1 | Partially implemented | 2 | Close R12-SEC-10022: IAP protects every admin interface. |
@@ -199,18 +200,18 @@ No complete full test run is recorded, so nothing here is called Tested.
 | CMP-IF-REST | 9 | Partially implemented | 0 | Follows CMP-RS-qip-api. |
 | CMP-RS-qip-api | 9 | Partially implemented | 22 | Close R12-CAPITAL-4086: Deterministic Capital Kernel enforces balances, obligations, hard limits. |
 | CMP-RS-qip-kernel | 9 | Partially implemented | 252 | Carry the profit centre from decision to fill. |
-| CMP-RS-qip-web | 9 | Integrated | 0 | None open; keep its tests passing. |
+| CMP-RS-qip-web | 9 | Tested | 0 | None open; keep its tests passing. |
 | CMP-WF-agent-boundary | 12 | Implemented | 0 | None open; keep its tests passing. |
 | CMP-WF-agent-sandbox | 12 | Partially implemented | 1 | Close R12-CICD-9076: Agent workers are ephemeral with scoped service accounts. |
 | CMP-IF-PEER | 16 | Partially implemented | 0 | Follows CMP-RS-qip-peer. |
-| CMP-RS-qip-confidential | 16 | Integrated | 0 | None open; keep its tests passing. |
+| CMP-RS-qip-confidential | 16 | Tested | 0 | None open; keep its tests passing. |
 | CMP-RS-qip-peer | 16 | Partially implemented | 12 | Close R12-CAPITAL-5067: Inventory drift becomes a rebalancing task. |
 | CMP-RS-qip-peer-link | 16 | Partially implemented | 10 | Close R12-CAPITAL-5067: Inventory drift becomes a rebalancing task. |
 | CMP-TF-edge-cells-deployment | 16 | Partially implemented | 1 | Close R12-MESH-10166: Build phase 7: Multi-region. |
 | CMP-TF-edge-mesh | 16 | Partially implemented | 1 | Close R12-MESH-10166: Build phase 7: Multi-region. |
 | CMP-FE-LANDING | 18 | Implemented | 0 | None open; keep its tests passing. |
 | CMP-FE-MOBILE | 18 | Designed | 0 | None open; keep its tests passing. |
-| CMP-RS-qip-release-assurance | 18 | Integrated | 0 | Link to qip-cli so a release evidence bundle can be produced and checked offline. |
+| CMP-RS-qip-release-assurance | 18 | Tested | 0 | Link to qip-cli so a release evidence bundle can be produced and checked offline. |
 | CMP-TF-backup | 18 | Implemented | 0 | None open; keep its tests passing. |
 
 ## Business acquisition and private markets
@@ -221,7 +222,7 @@ No complete full test run is recorded, so nothing here is called Tested.
 | CMP-PL-MNA | 13 | Planned | 1 | Structure model after valuation lands. |
 | CMP-PL-SOURCING | 13 | Planned | 1 | Define the Listing record and its fingerprint in a library crate, fed from fixture files only. |
 | CMP-PL-STATEMENTS | 13 | Planned | 1 | Typed statement record with a citation on every line. |
-| CMP-RS-qip-private-markets | 13 | Integrated | 0 | Read statements into cited figures (CMP-PL-STATEMENTS), so a screen stops relying on typed-in numbers. |
+| CMP-RS-qip-private-markets | 13 | Tested | 0 | Read statements into cited figures (CMP-PL-STATEMENTS), so a screen stops relying on typed-in numbers. |
 | CMP-PL-FINANCING | 14 | Planned | 1 | Check current lending rules against primary sources, then encode them as dated data. |
 | CMP-PL-FUNDS | 14 | Planned | 1 | Dated cash-flow return with exact fees. |
 | CMP-PL-LENDERS | 14 | Planned | 1 | Read-only profile record. |

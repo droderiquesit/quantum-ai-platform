@@ -10,11 +10,11 @@ In order. Take the first `ready` item. `ready` means it needs no approval, not t
 | BL-002 | CMP-RS-qip-daily-mandate | 9 | Serve reconciled paper profit from the event log | done |
 | BL-003 | CMP-RS-qip-deepbrain | 1 | Refuse an in-memory event log unless asked for by name | done |
 | BL-004 | CMP-RS-qip-daily-mandate | 5 | Charge compute and model use to the daily ledger from each cycle's own record | done |
+| BL-007 | CMP-FE-PORTAL | 1 | Move Next.js off the version with a known vulnerability, which can stop the portal build, then triage the other npm audit findings | ready |
 | BL-023 | CMP-RS-qip-money-engine | 5 | Charge data licences and set tax aside beside the daily ledger | ready |
 | BL-024 | CMP-AG-event-prediction-analyst | 7 | Build the event prediction analyst: it has a manifest and no code | ready |
 | BL-005 | CMP-RS-qip-kernel | 9 | Carry a profit centre from decision to fill | ready |
 | BL-006 | CMP-TF-root | 1 | Leave venue_adapter_type as a declaration: the node template pins the simulated feed as a literal, and wiring the variable in would turn a safety pin into a setting | closed, no change |
-| BL-007 | CMP-FE-PORTAL | 1 | Triage the npm audit findings (12 on 2026-12-30, most in development tools) | ready |
 | BL-008 | CMP-RS-qip-release-assurance | 18 | Judge a release candidate against the tree with qip release check | done |
 | BL-009 | CMP-RS-qip-ingest-fabric | 3 | Put the lawful-fetch decision ahead of the connectors | ready |
 | BL-010 | CMP-RS-qip-web-trust | 3 | Link corroboration and personal-data minimisation to the evidence path | ready |

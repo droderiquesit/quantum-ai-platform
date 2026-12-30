@@ -1,6 +1,6 @@
 {
-  "workspace_complete": false,
-  "commit": "",
-  "summary": "",
+  "workspace_complete": true,
+  "commit": "d5886fbbfd18e17091d7a83cbda1547c4749e12f",
+  "summary": "13282 tests run: 13282 passed (19 slow), 0 skipped",
   "failing_crates": []
 }
