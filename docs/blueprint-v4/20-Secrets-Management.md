@@ -11,7 +11,7 @@ they open are in [17](17-Account-Management.md); who is asking is in
 - **Secrets at rest are handled well; brokered use does not exist.**
   Values arrive as files, are never in infrastructure state, cannot be
   serialised and print as redacted [V]. But the resolver hands the value
-  to its caller as text, and 15 files outside the core library call it
+  to its caller as text, and sixteen files outside the core library name it
   [V]. Class `KEEP` for the first half, `IMPROVE` for the second,
   priority `P1`.
 - **The resolver still accepts a value from the environment.** Its own
@@ -225,4 +225,4 @@ fail); remove the destination binding (the second must fail).
 |---|---|---|---|
 | Q-151 | Is the broker a module inside the one process in Version A, accepting that other code in that process could read its memory, or a separate small process from the start? The proposal is a module with a private type | The ADR for `qip-authority` | Phase 2 |
 | Q-152 | Which rotations are pre-approved at L3? The proposal is only those a provider's own interface performs within the same account and scope | Owner, as `Q-129` asks for feed repairs | Phase 2 |
-| Q-153 | Do the existing binaries move behind the broker, or keep the resolver? Sixteen files call it today. The proposal is to leave them | Engineering | Phase 2 |
+| Q-153 | Do the existing binaries move behind the broker, or keep the resolver? Sixteen files name it today. The proposal is to leave them | Engineering | Phase 2 |

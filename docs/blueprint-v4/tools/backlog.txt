@@ -19,11 +19,11 @@ S owner | the non-goals in the working agreement and the vision document amended
 T Propose the amended text as a diff for the owner
 T Extend the documentation acceptance suite to compare the stated users and non-goals of the three texts
 F Public repository hygiene | P0
-S owner | nothing public that should not be: the identifiers in two root files, and three purchased template packages whose licence forbids redistribution | I can choose between a private repository and a cleaned one | Either the repository is private, or the identifier scan passes and the template packages are out of the tree, and a note records what history retains and which licence the code carries (`OD-10`, `R-39`) | L5
+S owner | nothing public that should not be: the identifiers in at least five tracked files, and purchased template material whose licence forbids redistribution, in `vendor/templates`, the landing site and the portal | I can choose between a private repository and a cleaned one | Either the repository is private, or the identifier scan passes and no purchased file is left in any of the three places, and a note records what history retains and which licence the code carries (`OD-10`, `R-39`) | L5
 T Write the one-page choice, with the cost of a private repository (`R-20`)
-T Replace the identifiers with placeholders in the two files
+T Replace the identifiers with placeholders in the files the scan names
 T Add the identifier patterns to the secret scan and prove the scan fails on a planted example
-T Move the template packages out of the public tree
+T List every purchased file in the three places, then move or replace each one
 S owner | the abandoned development project closed, or funded on purpose | nothing I own holds data, exposes keys or fails every day without anyone having decided it | The owner's check of the console is recorded with a date, and no scheduled workflow fails every day (`OD-11`, `R-45`) | L5
 T Write the three console checks the owner runs, and what each answer means
 T Switch off the publish and drift triggers until Phase 1 needs them
@@ -97,6 +97,11 @@ F Nightly paper cycle | P1
 S owner | the existing decision cycle run once a night on paper and recorded | the built platform produces evidence instead of waiting | Seven consecutive nights are recorded, each labelled paper trading | L2
 T Choose the binary and where it runs (`Q-53`, `Q-08`)
 T Record each run's outcome and duration
+F Forecast ledger | P1
+S owner | every forecast recorded with its horizon, and later with its score | confidence is earned | No forecast past its horizon lacks a score, by nightly check | L2
+T Implement the ledger of {11}
+T Call the scorer that exists and is not called
+T Add the nightly check
 F Backup and restore | P0
 S owner | a backup every night that is restored in test | a backup never restored is only a hope | The restore drill passes and its duration is recorded (`F64`) | L2
 T Implement encrypted backup to the object store
@@ -145,9 +150,9 @@ T Implement intake with a read-only scope ({18})
 T Classify each message and treat its content as untrusted
 E Oversight
 F Approvals inbox and stop switch | P0
-S owner | to approve, refuse and stop from my phone | control does not depend on being at a desk | A request is approved on a phone by a signature, and the stop switch halts every job within a minute, by drill | L5
+S owner | to approve, refuse and stop from my phone | control does not depend on being at a desk | A request is approved on a phone by a signature, and the stop switch halts every job within a minute, by drill, and no restart lifts it | L5
 T Add the inbox view over request records
-T Implement stop as a state every job checks before it works
+T Implement stop as a stored state every job checks before it works, read back at start-up
 T Run the stop drill
 F Independent challenge | P1
 S owner | every `L4` and `L5` request to carry a challenge written by a role that did not write the request | I read the case against before I decide | A request with no challenge, or with one by its own author, cannot be presented | L4
@@ -293,12 +298,7 @@ T Implement receipt entry
 T Reconcile monthly
 
 P 9
-E Scored forecasts
-F Forecast ledger | P1
-S owner | every forecast recorded with its horizon, and later with its score | confidence is earned | No forecast past its horizon lacks a score, by nightly check | L2
-T Implement the ledger of {11}
-T Call the scorer that exists and is not called
-T Add the nightly check
+E Calibrated forecasts
 F Calibration | P1
 S owner | stated confidence corrected by past accuracy | a claimed 80% means 80% | The calibration applied to a forecast is recorded with it | L3
 T Compute calibration for each forecast family

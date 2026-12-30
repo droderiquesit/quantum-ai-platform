@@ -124,7 +124,7 @@ Version A can put real money there at all.
 
 | Destination | Pool | What the platform can produce as evidence | Real money in A |
 |---|---|---|---|
-| Public market investments | Long-term investment capital; Short-term investment capital | Simulated record, scored forecasts, costs | No. Simulated; the owner may place trades himself (`OD-08`) |
+| Public market investments | Long-term investment capital; Short-term investment capital | Simulated record, scored forecasts, costs | No. Simulated; the owner may place trades in person (`OD-08`) |
 | Private company acquisitions | Business acquisition capital | Screen, valuation, coverage, diligence findings | By the owner only, after `OD-02` |
 | Private equity funds | Long-term investment capital | Manager and terms analysis from documents the owner receives | No. Needs accreditation and counsel |
 | Venture capital opportunities | Long-term investment capital | Research only | No |

@@ -233,6 +233,14 @@ if this index is stale.
 | `ai.promotion` | id, model_version_id, task_class, displaced_version_id, evaluation_run_id, shadow_from, shadow_to, authorization_id, at | `svc.ai.evals` | internal | [82](82-Model-Evolution.md) |
 | `ai.routing_policy` | task_class, tier, effort, output_ceiling, cache_rule, batch_allowed, class_ceiling, evidence_run_id, valid_from | `svc.ai.gateway` | internal | [31](31-Model-Routing.md) |
 | `ai.run_access` | run_id, at, capability, resource, allowed | `svc.ai.agents` | internal | [28](28-Agent-Orchestration.md) |
+| `ctl.backlog_item` | id, level, parent_id, phase, story, acceptance, rank, state, usd, owner_minutes | `svc.ctl.scheduler` | confidential | [96](96-Improvement-Scheduler.md) |
+| `ctl.job` | id, name, period, rank, due_at, state, reason | `svc.ctl.scheduler` | internal | [96](96-Improvement-Scheduler.md) |
+| `ctl.job_run` | id, job_id, attempt, started_at, ended_at, outcome, usd, minutes, release_id | `svc.ctl.scheduler` | internal | [96](96-Improvement-Scheduler.md) |
+| `ctl.notice` | id, kind, subject_ref, channel, sent_at, opened_at | `svc.ctl.scheduler` | internal | [95](95-Mobile-Command-Center.md) |
+| `ctl.phase` | id, state, entered_at, left_at, evidence, step | `svc.ctl.scheduler` | internal | [96](96-Improvement-Scheduler.md) |
+| `ctl.schedule` | name, purpose, trigger, ceiling, safe_twice, if_missed, reader, last_read_at, enabled | `svc.ctl.scheduler` | internal | [96](96-Improvement-Scheduler.md) |
+| `ctl.view_use` | view_id, month, opened, minutes, last_opened_at | `svc.ctl.scheduler` | internal | [95](95-Mobile-Command-Center.md) |
+| `ctl.week_plan` | week, items, ceiling_usd, left_out, approval_id | `svc.ctl.scheduler` | confidential | [96](96-Improvement-Scheduler.md) |
 | `data.coverage_item` | item, family, decision_ref, source_class, version, state, reviewed_at | `svc.data.catalog` | internal | [14](14-Global-Data-Intelligence.md) |
 | `data.dataset` | id, layer, schema_version, key_columns, time_columns, freshness_bound, classification, owner | `svc.data.store` | internal | [23](23-Data-Architecture.md) |
 | `data.document` | object_hash, kind, pages, extractor_version, tier, arithmetic_verdict | `svc.data.documents` | as the object | [50](50-Financial-Due-Diligence.md) |
@@ -252,19 +260,27 @@ if this index is stale.
 | `data.voi_estimate` | id, requirement_id, decision_ref, evpi, evsi, break_even, priced | `svc.data.voi` | internal; confidential when the decision is | [22](22-Value-of-Information.md) |
 | `data.voi_review` | source_id, window_end, touched, changed, cost_ref, verdict, next_review_at | `svc.data.voi` | internal | [22](22-Value-of-Information.md) |
 | `data.voi_touch` | decision_ref, source_id, changed, method, at | `svc.data.voi` | internal | [22](22-Value-of-Information.md) |
+| `eng.build_session` | id, story_ref, branch, model_tier, opened_at, closed_at, opening_tokens, cache_read_tokens, output_tokens, job_minutes, owner_minutes, result | `svc.eng.factory` | internal | [94](94-Development-Efficiency.md) |
 | `eng.capability` | id, name, person, number, predicted_low, predicted_high, monthly_cost, entered_on, review_on, last_used, state | `svc.eng.factory` | internal | [74](74-Capability-Expansion.md) |
 | `eng.change_class` | id, name, paths, level, changed_by_approval | `svc.eng.factory` | internal | [84](84-Autonomous-SDLC.md) |
 | `eng.change_request` | id, source_ref, class, level, author, acceptance_ref, predicted, measured, state, commit, judge_run_id, approval_id | `svc.eng.factory` | internal | [84](84-Autonomous-SDLC.md) |
 | `eng.core_item` | id, kind, path_or_contract, guard_test, added_on, owner_signature_ref | `svc.sec.authority` | internal | [75](75-Autonomous-Evolution.md) |
+| `eng.defect` | id, first_seen, count, release_id, symptom, symptom_digest, place, harm, cause_class, cause, brought_in_by, escaped_from, test_ref, fixed_by, siblings_checked, state, closed_at | `svc.eng.factory` | confidential while open, then internal | [77](77-Autonomous-Bug-Repair.md) |
 | `eng.evolution_quarter` | quarter, live_digest, frozen_digest, measures, predictions_made, predictions_met, spend, verdict | `svc.eng.quality` | internal | [75](75-Autonomous-Evolution.md) |
+| `eng.feature` | id, gap_id, who, measure, today, predicted_low, predicted_high, by_date, cap, spent, exit_plan, frozen_at, state | `svc.eng.factory` | internal | [78](78-Autonomous-Feature-Development.md) |
+| `eng.feature_slice` | id, feature_id, n, packet_id, change_id, usable, accepted_at | `svc.eng.factory` | internal | [78](78-Autonomous-Feature-Development.md) |
 | `eng.fitness_function` | id, name, command, budget, enforced_by | `svc.eng.factory` | internal | [80](80-Architecture-Optimization.md) |
 | `eng.fitness_value` | function_id, commit, at, value | `svc.eng.factory` | internal | [80](80-Architecture-Optimization.md) |
 | `eng.gap` | id, target, source, evidence_ref, first_seen, times_seen, score, inputs, answer, decided_at | `svc.eng.factory` | internal | [74](74-Capability-Expansion.md) |
+| `eng.healing_action` | id, sign, action, targets, limit, check, way_back, written_by, drilled_by, drilled_at, set_digest | `svc.eng.healing` | internal | [83](83-Self-Healing.md) |
+| `eng.healing_run` | id, action_id, target, intent_at, acted_at, checked_at, outcome, defect_id, release_id | `svc.eng.healing` | internal | [83](83-Self-Healing.md) |
 | `eng.judge_run` | id, change_id, commit, attempt, judge_digest, checks, verdict, reason_class, record_digest, minutes | `svc.eng.quality` | internal | [81](81-Autonomous-Testing.md) |
 | `eng.mutation_run` | id, judge_run_id, path, operator, killed_by, seconds, called_equivalent | `svc.eng.quality` | internal | [81](81-Autonomous-Testing.md) |
 | `eng.planted_change` | id, kind, good_or_bad, planted_by, commit, judge_run_id, caught | `svc.eng.quality` | confidential: hidden from every author | [81](81-Autonomous-Testing.md) |
 | `eng.release` | id, digest, config_digest, change_ids, migrations, started_at, ended_at, state, trigger, minutes_to_restore | `svc.eng.factory` | internal | [84](84-Autonomous-SDLC.md) |
 | `eng.release_flag` | name, state (off when created), acts_outside, change_id, review_on, set_by | `svc.eng.factory` | internal | [84](84-Autonomous-SDLC.md) |
+| `eng.repair_attempt` | id, defect_id, n, supposed_cause, change_id, judge_run_id, outcome, tokens, dollars | `svc.eng.factory` | internal | [77](77-Autonomous-Bug-Repair.md) |
+| `eng.work_packet` | id, change_id, goal, acceptance_ref, paths, keep_away, known, gates, budget_usd, budget_minutes, base_commit, issued_at, state, reason_class, note_ref | `svc.eng.factory` | internal | [76](76-Autonomous-Engineering.md) |
 | `fin.attribution` | book, period, component, amount, residual | `svc.fin.portfolio` | internal | [40](40-Portfolio-Management.md) |
 | `fin.book` | id, name, money_kind, mandate_digest, opened_at | `svc.fin.portfolio` | internal; confidential when it holds the owner's tickets | [40](40-Portfolio-Management.md) |
 | `fin.gate_outcome` | id, strategy_id, stage, checks, passed, evidence_digest, decided_at, approvers | `svc.fin.strategies` | internal | [37](37-Strategy-Factory.md) |
@@ -381,7 +397,7 @@ if this index is stale.
 | `sim.scenario` | id, kind, drivers, magnitudes, duration, source_ref, version | `svc.sim.twin` | internal | [34](34-Digital-Twins.md) |
 | `sim.twin` | id, target_kind, subject_ref, model_form, version, calibrated_at, reconciliation_error, state | `svc.sim.twin` | confidential | [34](34-Digital-Twins.md) |
 
-234 rows, harvested from 82 documents.
+250 rows, harvested from 89 documents.
 <!-- tables:end -->
 
 ## 5. Brief coverage

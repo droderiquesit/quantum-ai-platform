@@ -190,6 +190,9 @@ this index is stale.
 | Q-88 | How long may an attested act wait for a statement before its pool freezes? | Owner | Phase 17 | [43](43-Financial-Execution.md) |
 | Q-89 | Does a legal entity exist for the platform's income and costs, or is everything the owner's own for now? | Owner, with the accountant (`OD-13`) | Phase 8 | [44](44-Financial-Accounting.md) |
 | Q-90 | Which accounting software does the accountant want exports for? | Owner's accountant (`OD-13`) | Phase 10 | [44](44-Financial-Accounting.md) |
+| Q-91 | Who outside this vendor scores rows 17 to 23 once: an accountant, a broker or an owner who has sold a company? The proposal is the accountant of `OD-13`, in the first engagement | Owner | Nothing before Phase 4 | [99](99-Architecture-Scorecard.md) |
+| Q-92 | Which delivery phase takes "a first outside payment, or a written no" as its deliverable, and by what date? | Owner | Recommendation 4; the ninety-day checkpoint | [115](115-Executive-Recommendations.md) |
+| Q-93 | Who else at home must agree before a guarantee is capped, and where is that agreement kept, outside this repository? | Owner; a lawyer for what the law requires | `OD-02` | [115](115-Executive-Recommendations.md) |
 | Q-100 | Does the owner accept that six capabilities are reframed as measurable functions and that swarm intelligence is not built as named? | Owner | The intelligence epics in [108](108-Prioritized-Backlog.md) | [07](07-Intelligence-Architecture.md) |
 | Q-101 | Which forecast categories get a ledger first: event contracts, deal screens, the platform's own cost and time estimates, or valuation ranges? | Owner, on the recommendation in [11](11-World-Models.md) | Phase 1 | [07](07-Intelligence-Architecture.md) |
 | Q-102 | For categories that will never reach a few hundred outcomes, which interval and band does the owner accept, and is the base rate alone enough? | Owner | Phase 1 thresholds | [08](08-Metacognition.md) |
@@ -239,7 +242,7 @@ this index is stale.
 | Q-150 | Does key enrolment stay a reviewed file in the image, as ADR 0120 has it, or become a row written by the kernel on the owner's signature? A file cannot be altered by a running agent; a row can be rotated without a release | The ADR for `qip-authority` | Phase 2 | [19](19-Identity-Architecture.md) |
 | Q-151 | Is the broker a module inside the one process in Version A, accepting that other code in that process could read its memory, or a separate small process from the start? The proposal is a module with a private type | The ADR for `qip-authority` | Phase 2 | [20](20-Secrets-Management.md) |
 | Q-152 | Which rotations are pre-approved at L3? The proposal is only those a provider's own interface performs within the same account and scope | Owner, as `Q-129` asks for feed repairs | Phase 2 | [20](20-Secrets-Management.md) |
-| Q-153 | Do the existing binaries move behind the broker, or keep the resolver? Sixteen files call it today. The proposal is to leave them | Engineering | Phase 2 | [20](20-Secrets-Management.md) |
+| Q-153 | Do the existing binaries move behind the broker, or keep the resolver? Sixteen files name it today. The proposal is to leave them | Engineering | Phase 2 | [20](20-Secrets-Management.md) |
 | Q-154 | Counterparties arrive in Phase 7 and the graph in Phase 11. Are lenders, brokers and investors held as rows of their own service until then and linked afterwards, as proposed, or does the graph move earlier? | Owner, on engineering's recommendation | Phases 7 and 11 | [25](25-Knowledge-Graph.md) |
 | Q-155 | What makes a fact verified, and who may mark one by hand? The proposal is one primary source, or two independent sources that agree, and by hand only at L3 with the source named | Owner | Phase 11 | [25](25-Knowledge-Graph.md) |
 | Q-156 | Two types are named `KnowledgeGraph`. Which is the persisted one, and does a takedown recorded in the second retract the relations of the first? The proposal is one type, with the takedown calling the retraction by source | Engineering, in the ADR that persists the graph | Phase 11 | [25](25-Knowledge-Graph.md) |
@@ -347,15 +350,23 @@ this index is stale.
 | Q-301 | Can the Rust and web package tools in use enforce a waiting period themselves, or does the check have to? | The build agent, from the tools' own documentation | Phase 13 | [79](79-Technology-Intelligence.md) |
 | Q-320 | Does the owner suspend decision 2 of ADR 0124 until the six conditions hold, and accept a record that replaces it? | Owner | Phase 13 | [84](84-Autonomous-SDLC.md) |
 | Q-321 | In what order are the 191 waiting protected decisions read? The proposal is a few at a time, those the next release needs first | Owner | The first release | [84](84-Autonomous-SDLC.md) |
-| Q-322 | Does an objective nobody measured pass or block a release? Two crates disagree. The proposal is that it blocks | A decision record | Phase 13 | [84](84-Autonomous-SDLC.md) |
 | Q-324 | Will the owner open the judge's private repository, under rights no session holds? | Owner | Phase 13 | [81](81-Autonomous-Testing.md) |
 | Q-325 | Is the second reader from another vendor worth a second prepaid account, or does another family of the same vendor do? Decide after the first 59 planted changes | Owner | Nothing in Version A | [81](81-Autonomous-Testing.md) |
 | Q-326 | Does a mutation tool beat the hand procedure on one money crate, in minutes and in survivors found? If not, the sampled operators are a small script | The build agent, by trial | Check 5 | [81](81-Autonomous-Testing.md) |
+| Q-328 | Who works ten deals by hand: the owner, or an accountant at a fee? The proposal is the accountant, once, with the engagement of `OD-13` | Owner | Phase 5 | [109](109-Testing-Strategy.md) |
+| Q-329 | Are the two register rows that lean on hollow suites regraded now, or when the suite is replaced? | Owner | Nothing here | [109](109-Testing-Strategy.md) |
+| Q-332 | Is the owner told of each escaped defect at once? The proposal: only when it reached money, a record or a control. The rest is monthly | Owner | Phase 13 | [77](77-Autonomous-Bug-Repair.md) |
+| Q-336 | What counts as use when the owner is the only user? The proposal: three different days in thirty | Owner | The first day-30 review | [78](78-Autonomous-Feature-Development.md) |
+| Q-337 | May the record of opened views ([95](95-Mobile-Command-Center.md)) start now, on the 75 pages of today's portal, for 60 days, so that the next work goes where the owner is? Only page names, kept inside the platform | Owner | Nothing | [78](78-Autonomous-Feature-Development.md) |
+| Q-339 | Can a running session's spend be read by something other than the session, so that the cap is dollars and not minutes? | The build agent, from the tool's documentation | Phase 13 | [76](76-Autonomous-Engineering.md) |
+| Q-343 | Which of the nine act alone from the first day? The proposal: 1, 2, 5, 7 and 9. The rest wait for their first passed drill | Owner | Phase 13 | [83](83-Self-Healing.md) |
+| Q-346 | In which time zone does the night end at 07:00, and on which day is the week signed? A period is a date, so a change of the clocks cannot run a night twice | Owner | Phase 1 | [96](96-Improvement-Scheduler.md) |
+| Q-347 | Is a fifth of the build line the right reserve for risk and cost work? The proposal is to start with it and look again after a quarter | Owner | Phase 1 | [96](96-Improvement-Scheduler.md) |
 | Q-350 | What does the smallest x86-64 machine with 4 GB, its disk and its outbound address cost a month in this cloud, on the day of adoption? | The owner, from the provider's price page | `OD-18`, Phase 1 | [87](87-Cloud-Infrastructure.md) |
 | Q-351 | Why is there no billing account: closed by the owner, suspended by the provider, or expired? Can a new project be billed at all? | Owner | `OD-18`, `OD-11` | [87](87-Cloud-Infrastructure.md) |
 | Q-352 | Does the portal stay on the managed runtime, or move onto the host behind a tunnel, once its free allowance is known (`R-44`)? | The Phase 1 session, on a month of invoices | Phase 15 | [87](87-Cloud-Infrastructure.md) |
 | Q-354 | Can the provider's firewall match host names at this price, or only address ranges? With ranges, "port 443 anywhere" is all it can say, and the proxy is the only control by name | The Phase 1 session, from the provider's documentation | Barrier 5 | [88](88-Network-Architecture.md) |
-| Q-355 | Is the loopback gate applied to the order-entry adapter now, before `Q-77` decides where the adapter lives? The change is one call and one test | Owner | Phase 0 | [88](88-Network-Architecture.md) |
+| Q-355 | When does the loopback gate on the order-entry adapter reach `main`? It is written and tested in pull request 370 and need not wait for `Q-77` | Owner | Phase 0 | [88](88-Network-Architecture.md) |
 | Q-356 | On the low-cost host there is no private network between portal and machine. Does the machine dial out to a tunnel, and whose? | The owner, only if option 2 is chosen | `OD-18` | [88](88-Network-Architecture.md) |
 | Q-357 | Which outside accounts are connected to the assistant account that runs development sessions, and which of them does development need? The proposal is none | Owner | Phase 0 | [89](89-Security-Architecture.md) |
 | Q-358 | Do sessions open pull requests under a machine identity of their own, and is the agent-boundary check made required? | Owner, in the code host's settings | Phase 0 | [89](89-Security-Architecture.md) |
@@ -369,8 +380,14 @@ this index is stale.
 | Q-368 | Where is copy 3: an encrypted drive at another address, or storage at a second provider? | Owner | Phase 1 | [92](92-Disaster-Recovery.md) |
 | Q-369 | How long does the provider keep the data of a project with no billing, and has any deadline passed for what is still there? | Owner, from the console and the provider's terms | `OD-11` | [92](92-Disaster-Recovery.md) |
 | Q-370 | On `Q-108`: is it enough to keep each released image for a year, and for the life of any loan or holding it helped to decide? | Owner | Phase 13 | [92](92-Disaster-Recovery.md) |
+| Q-372 | How long is the first build in a fresh session, and does a cached target directory repay its size? | The Phase 0 session, by measurement | Phase 0 | [94](94-Development-Efficiency.md) |
+| Q-373 | Does code scanning move before the merge, become a nightly report, or end with the move to private? | Owner, with `OD-10` | Phase 0 | [94](94-Development-Efficiency.md) |
+| Q-376 | Today's five tabs come from section 40.8 of an earlier blueprint, and a test holds their names. Do they give way to these five? | Owner | Phase 15 | [95](95-Mobile-Command-Center.md) |
+| Q-377 | Do a wider grant, limit or ceiling wait until the next morning before they take effect? The proposal is yes | Owner | Phase 2 | [95](95-Mobile-Command-Center.md) |
+| Q-378 | May a question that names a deal go to a model vendor? | Owner, with `OD-12` | Phase 15 | [95](95-Mobile-Command-Center.md) |
+| Q-379 | Does the first revenue experiment need a public page, and is it the existing site or one page of its own? Until then the eleven public pages stay off | Owner | Phase 8 | [95](95-Mobile-Command-Center.md) |
 
-268 rows, harvested from 101 documents.
+285 rows, harvested from 111 documents.
 <!-- questions:end -->
 
 ## 5. Brief coverage

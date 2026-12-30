@@ -109,7 +109,7 @@ the message or moves the money, and then records that it was done.
 | Principals | The owner; each agent role; each service; the challenger; the judge | Author, challenger and authorizer must be three different principals (`BP4-D17`) |
 | Grants | Data: principal, class, resource scope, budget, expiry | A grant is written only by the kernel, on the owner's signature. No other code path writes the table |
 | Approval | A signature by a key on the owner's device over the hash of the request: class, parameters, amount, counterparty, deadline | The platform serves the page but cannot produce the signature. Changing one field invalidates it |
-| The stop | Any principal can engage it. Only the owner can release it | Stopping is easy and restarting is not, as in the existing controller |
+| The stop | Any principal can engage it. Only the owner can release it, and a restart does not | Stopping is easy and starting again is not. The existing controller holds the first half only: today a restart of the process lifts a halt a person set, and records nobody who decided it [V, `docs/ops/RUNBOOK.md` section 4.2] |
 | The record | Every request, challenge, decision and grant change, appended to the chain | Reproducible from the log alone |
 
 Rules the kernel enforces, each of which becomes a named test:
@@ -222,7 +222,7 @@ The kernel is the control, so its own protection matters most.
 |---|---|
 | An agent edits the kernel | The crate is owner-only in the code-owners file; a change to it is a protected class; the judge's tests for it are outside the author's reach |
 | An agent is talked into requesting something harmful | It can only draft. The challenge record and the owner's reading stand between a draft and an act |
-| The approvals page is altered to show one thing and sign another | The owner's device displays and signs the request hash; the page cannot choose what is signed |
+| The approvals page is altered to show one thing and sign another | The device signs the hash but its prompt names only the site [A], so three things stand in for a display: the page hashes the fields it shows and the kernel compares, nothing from outside runs on that page, and the kernel names each signed act by another road ([95](95-Mobile-Command-Center.md) section 3.3) |
 | Approval fatigue | Requests are few by design in Version A; each shows its worst case in dollars first; bulk approval does not exist |
 | The owner's device is lost | A second registered key kept offline; until it is used, every protected act simply waits |
 | The owner is unavailable | Nothing protected happens. This is the intended failure |

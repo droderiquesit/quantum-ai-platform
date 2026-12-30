@@ -506,6 +506,49 @@ def check_scorecard() -> tuple[bool, str, list[str]]:
     return (not bad, f"{len(rows)} dimensions, means recomputed from the table", bad)
 
 
+ANSWER_STATES = ("TESTED", "PARTLY", "DESIGN", "UNKNOWN")
+
+
+def check_answers() -> tuple[bool, str, list[str]]:
+    """The forty closing questions: each once, in the brief's words, with a
+    state, a correction and a measure, and a verdict that counts them right."""
+    p = doc_files().get("115")
+    if not p:
+        return (False, "recommendations document 115 missing", ["115-Executive-Recommendations.md"])
+    text = p.read_text(encoding="utf-8")
+    want = {r["question"]: r["lead"] for r in requirements() if r.get("question")}
+    seen: dict[int, list[str]] = {}
+    bad: list[str] = []
+    for l in text.split("\n"):
+        m = re.match(r"^\| Q(\d{1,2}) \|", l)
+        if not m:
+            continue
+        cells = [c.strip() for c in l.strip().strip("|").split(" | ")]
+        n = int(m.group(1))
+        if n in seen:
+            bad.append(f"Q{n} is answered twice")
+        seen[n] = cells
+        if len(cells) != 5 or any(c == "" for c in cells):
+            bad.append(f"Q{n}: {len(cells)} cells, expected question, answer, today and correction")
+            continue
+        if n in want and norm(cells[1]) != norm(want[n]):
+            bad.append(f"Q{n}: the question is not in the brief's words")
+        if not re.match(rf"({'|'.join(ANSWER_STATES)})\b", cells[3]):
+            bad.append(f"Q{n}: Today does not start with one of the four states")
+        if "Measure:" not in cells[4]:
+            bad.append(f"Q{n}: the correction has no measure")
+    for n in sorted(set(want) - set(seen)):
+        bad.append(f"Q{n} is not answered")
+    for n in sorted(set(seen) - set(want)):
+        bad.append(f"Q{n} is not a question of the brief")
+    counts = {s: sum(1 for c in seen.values() if len(c) == 5 and re.match(rf"{s}\b", c[3]))
+              for s in ANSWER_STATES}
+    line = "<!-- answers: " + " ".join(f"{s} {counts[s]}" for s in ANSWER_STATES) + " -->"
+    if line not in text:
+        bad.append(f"the verdict's counts differ from the tables; expected {line}")
+    return (not bad, f"{len(seen)} of {len(want)} closing questions answered, each with a state and a measure", bad)
+
+
 def check_failures() -> tuple[bool, str, list[str]]:
     p = doc_files().get("97")
     if not p:
@@ -1881,7 +1924,7 @@ def check_refs() -> tuple[bool, str, list[str]]:
 
 CHECKS = [("files", check_files), ("substance", check_substance), ("links", check_links),
           ("phrases", check_phrases), ("mermaid", check_mermaid), ("names", check_names),
-          ("privacy", check_privacy), ("scorecard", check_scorecard),
+          ("privacy", check_privacy), ("scorecard", check_scorecard), ("answers", check_answers),
           ("failures", check_failures), ("finops", check_finops),
           ("dealmodel", check_dealmodel), ("crates", check_crates), ("roadmap", check_roadmap), ("backlog", check_backlog), ("readiness", check_readiness),
           ("contracts", check_contracts), ("refs", check_refs),

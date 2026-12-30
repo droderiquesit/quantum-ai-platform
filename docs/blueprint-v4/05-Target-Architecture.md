@@ -12,7 +12,8 @@ in [107](107-Implementation-Roadmap.md).
   person can hold it in their head and pay for it out of pocket (`BP4-D04`).
 - **The existing platform is not rewritten and not deleted.** Its decision
   cycle runs as a scheduled paper job, unchanged. New work goes into at most
-  five new crates. Everything else is frozen in place (`BP4-D05`).
+  five new crates. Every existing crate stays open to work, and stays
+  switched off until something needs it (`BP4-D05`).
 - **Logical services, not deployed ones.** The 58 services are boundaries of
   responsibility. Moving one out of the process later is a change of
   deployment, not of contract, which is what makes the migration paths cheap.

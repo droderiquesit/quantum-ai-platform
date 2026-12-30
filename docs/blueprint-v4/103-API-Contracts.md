@@ -229,6 +229,18 @@ if this index is stale.
 | `GET /v1/ai/runs/{id}` | One run with its accesses, handoffs and lineage | L1 | — | [28](28-Agent-Orchestration.md) |
 | `POST /v1/ai/runs/{id}/stop` | Stop one run | L3; any principal | reason | [28](28-Agent-Orchestration.md) |
 | `GET /v1/ai/self-model` | What has a record, what has none, what is drifting | L1 | categories in each state, each with its resolved count | [08](08-Metacognition.md) |
+| `GET /v1/ctl/backlog` | Stories with rank, state and cost | L1 | phase, state | [96](96-Improvement-Scheduler.md) |
+| `POST /v1/ctl/backlog` | Propose a story | L2 | story, acceptance, evidence_ref | [96](96-Improvement-Scheduler.md) |
+| `GET /v1/ctl/jobs` | Waiting, running, finished, missed, refused | L1 | state, day | [96](96-Improvement-Scheduler.md) |
+| `POST /v1/ctl/jobs/{id}/cancel` | End one job | Any principal; an obligation: the owner | reason | [96](96-Improvement-Scheduler.md) |
+| `POST /v1/ctl/phases/{id}/state` | Record that a phase was entered or left | The owner | evidence refs | [96](96-Improvement-Scheduler.md) |
+| `GET /v1/ctl/schedules` | The list: when, reader, last result | L1 | — | [96](96-Improvement-Scheduler.md) |
+| `PUT /v1/ctl/schedules/{name}` | Change one job | L3 if rarer or cheaper; the owner if new, dearer or more often | fields of 3.2 | [96](96-Improvement-Scheduler.md) |
+| `POST /v1/ctl/search` | A command, words or a question, answered by a stored view | L1 | text in the body, so no log holds it; view, filters and links out | [95](95-Mobile-Command-Center.md) |
+| `GET /v1/ctl/today` | The state of the stop, the five parts, the nine measures | L1 | none in; each figure out with its record and age | [95](95-Mobile-Command-Center.md) |
+| `GET /v1/ctl/views` | The views that have a record, and how long each was open. That gives most of the owner's hours without a diary (`Q-52`) | L1 | month | [95](95-Mobile-Command-Center.md) |
+| `GET /v1/ctl/week` | The page | L1 | week | [96](96-Improvement-Scheduler.md) |
+| `POST /v1/ctl/week/approval` | Sign it | The owner | signature | [96](96-Improvement-Scheduler.md) |
 | `GET /v1/data/candidates` | Candidates with verdicts and reasons | L1 | requirement and verdict filters | [15](15-Data-Discovery.md) |
 | `GET /v1/data/coverage` | The coverage record: every item, its decision, class, Version and state | L1 | family and state filters in; rows and counts by state out | [14](14-Global-Data-Intelligence.md) |
 | `GET /v1/data/datasets` | Datasets with layer, schema version, freshness and classification | L1 | layer and source filters | [23](23-Data-Architecture.md) |
@@ -247,19 +259,31 @@ if this index is stale.
 | `POST /v1/data/takedowns` | Record a takedown or destruction request and walk its lineage | L3 to record; deletion as in section 6 | object or source, basis, requester | [24](24-Data-Governance.md) |
 | `GET /v1/data/voi` | The ledger: per source, cost, touches, changes, verdicts | L1 | source and window filters | [22](22-Value-of-Information.md) |
 | `POST /v1/data/voi/estimates` | Record an estimate before acquisition | L2 | decision id, prior, payoffs, signal quality, evidence classes | [22](22-Value-of-Information.md) |
+| `GET /v1/eng/build-sessions` | Sessions with cost and result; the median cost of a merged change | L1 | month | [94](94-Development-Efficiency.md) |
 | `GET /v1/eng/capabilities` | What exists, what it costs, when it was last used | L1 | idle_days | [74](74-Capability-Expansion.md) |
 | `PUT /v1/eng/change-classes/{id}` | Change a row of 3.2 | L5 to loosen; automatic to tighten | level, paths, reason | [84](84-Autonomous-SDLC.md) |
 | `POST /v1/eng/changes` | Open a change request | L2 | source, acceptance, prediction, paths; class and level out | [84](84-Autonomous-SDLC.md) |
 | `GET /v1/eng/changes/{id}` | One change with every gate, verdict and approval | L1 | — | [84](84-Autonomous-SDLC.md) |
 | `GET /v1/eng/core` | The protected core, with the test that guards each item | L1 | — | [75](75-Autonomous-Evolution.md) |
+| `GET /v1/eng/defects` | Search | L1 | symptom, file, cause, state | [77](77-Autonomous-Bug-Repair.md) |
+| `POST /v1/eng/defects` | Record one | L2 | symptom, evidence, release | [77](77-Autonomous-Bug-Repair.md) |
+| `POST /v1/eng/defects/{id}/attempts` | Record an attempt and its result | L2 | supposed cause, change_id, spend | [77](77-Autonomous-Bug-Repair.md) |
 | `GET /v1/eng/evolution` | Each quarter's five numbers and the verdict | L1 | quarter | [75](75-Autonomous-Evolution.md) |
+| `GET /v1/eng/features` | Pages, state, spend, results | L1 | state | [78](78-Autonomous-Feature-Development.md) |
+| `POST /v1/eng/features` | Write the page of 3.2 | L2 | who, number, today, range, cap, exit | [78](78-Autonomous-Feature-Development.md) |
+| `POST /v1/eng/features/{id}/result` | Record a reading | L2 | day, observed, what else changed | [78](78-Autonomous-Feature-Development.md) |
+| `POST /v1/eng/features/{id}/start` | Freeze the page and begin | L4: the owner | cap | [78](78-Autonomous-Feature-Development.md) |
 | `GET /v1/eng/fitness` | Every function's value, budget and trend | L1 | — | [80](80-Architecture-Optimization.md) |
 | `PUT /v1/eng/fitness/{id}/budget` | Set a budget | L3 to tighten; the owner to loosen | budget, reason | [80](80-Architecture-Optimization.md) |
 | `GET /v1/eng/gaps` | The list with scores and inputs | L1 | target, state | [74](74-Capability-Expansion.md) |
 | `POST /v1/eng/gaps` | Raise a gap; the owner's one line uses this path | L2 | target, text, evidence_ref | [74](74-Capability-Expansion.md) |
 | `POST /v1/eng/gaps/{id}/decision` | Record the answer chosen | L4: the owner confirms | answer, reason | [74](74-Capability-Expansion.md) |
+| `GET /v1/eng/healing/actions` | The list, with each last drill | L1 | — | [83](83-Self-Healing.md) |
+| `GET /v1/eng/healing/runs` | What was done, held or refused | L1 | from, action | [83](83-Self-Healing.md) |
 | `GET /v1/eng/judge/examinations` | Catches, wrong refusals and what they support | L1 | window | [81](81-Autonomous-Testing.md) |
 | `GET /v1/eng/judge/runs` | Verdicts with their reason class | L1 | change_id, from, to | [81](81-Autonomous-Testing.md) |
+| `POST /v1/eng/packets` | Issue a packet from an accepted story, defect or slice | L2 inside the week's budget | the fields of 3.2 | [76](76-Autonomous-Engineering.md) |
+| `GET /v1/eng/packets/{id}` | The page, its state and its note | L1 | — | [76](76-Autonomous-Engineering.md) |
 | `PUT /v1/eng/release-flags/{name}` | Turn one switch off or on | L3 off; L4 on; L5 on if it acts outside | state, reason | [84](84-Autonomous-SDLC.md) |
 | `POST /v1/eng/releases` | Start a release | L4 | digest, change_ids | [84](84-Autonomous-SDLC.md) |
 | `POST /v1/eng/releases/{id}/rollback` | Return to the previous digest | L3 | trigger | [84](84-Autonomous-SDLC.md) |
@@ -402,7 +426,7 @@ if this index is stale.
 | `POST /v1/sim/twins` | Create a twin for a subject | L2 | target kind, subject ref, model form; id | [34](34-Digital-Twins.md) |
 | `PUT /v1/sim/twins/{id}/assumptions` | Set or change assumptions; a change makes a new version | L2 | name, value, range, source ref, evidence class; the version | [34](34-Digital-Twins.md) |
 
-279 rows, harvested from 82 documents.
+303 rows, harvested from 89 documents.
 <!-- apis:end -->
 
 ## 5. Brief coverage

@@ -100,7 +100,7 @@ only on Phase 2, and runs beside Phases 3 to 7 at about one day a week
 | Phase 8 — Financial accounting and risk | 10 Books and enterprise risk | Kept. Real and simulated money are separated in types and every limit is proven to fire before any real act is recorded |
 | Phase 9 — Investment research | 12 Investment research and paper-trading validation | Merged with paper trading into one test of the existing cycle against baselines |
 | Phase 10 — Paper trading | 12 Investment research and paper-trading validation | Already built. What is missing is the proof that it earns its keep and replays from its log |
-| Phase 11 — Business acquisition discovery | 3 Sourcing | Moved earlier. It is the primary business capability and nothing of it exists |
+| Phase 11 — Business acquisition discovery | 3 Sourcing | Moved earlier. Finding companies is the first step of that engine, and nothing of it exists |
 | Phase 12 — Valuation and due diligence | 4 Valuation and document intake, 6 Due diligence and capital allocation | Split, because valuation needs only documents and arithmetic while diligence needs advisers and capital decisions |
 | Phase 13 — Financing and investor intelligence | 5 Financing model, 7 Counterparties | Split. The financing model is deterministic and comes first; counterparty research waits for the securities and guarantee decisions |
 | Phase 14 — Private equity fund evaluation | 22 Private equity fund evaluation | Moved late and deferred. It needs capital that could be committed and facts about the owner that are not on record |
@@ -303,9 +303,9 @@ Version A, priority `P0`. In the brief's numbering: "Phase 1 — Core platform f
 | Attribute | Content |
 |---|---|
 | Objectives | Run one always-on process that a single person can understand and pay for, with every dollar it spends metered and capped |
-| Technical requirements | The composition root `qip-hq`, linking an allow-list of existing crates and not the decision kernel (`Q-07`); the system of record that `OD-19` chooses, with migrations and an outbox; the object store for raw documents and backups; the cost ledger and budgets of [93](93-FinOps.md); the existing model gateway linked behind that ledger; the existing paper cycle run as a nightly job (`Q-53`); a nightly backup with a restore test |
+| Technical requirements | The composition root `qip-hq`, linking an allow-list of existing crates and not the decision kernel (`Q-07`); the system of record that `OD-19` chooses, with migrations and an outbox; the object store for raw documents and backups; the cost ledger and budgets of [93](93-FinOps.md); the existing model gateway linked behind that ledger; the existing paper cycle run as a nightly job (`Q-53`), with every forecast it makes written to the ledger of [11](11-World-Models.md) and scored at its horizon, because a record can only be earned with time; a nightly backup with a restore test |
 | Dependencies | Phases 0; owner decisions `OD-18`, `OD-19` |
-| Deliverables | The process running where `OD-18` puts it; a weekly cost digest; a green restore test; the nightly paper cycle recorded; a record for the envelope reuse of [104](104-Event-Schemas.md) (`Q-57`) |
+| Deliverables | The process running where `OD-18` puts it; a weekly cost digest; a green restore test; the nightly paper cycle recorded, and its forecasts with it; a record for the envelope reuse of [104](104-Event-Schemas.md) (`Q-57`) |
 | Entry criteria | Phase 0 has exited; `OD-18` and `OD-19` are answered |
 | Exit criteria | Seven consecutive days in which the paper cycle ran, the backup restored in test, every model call was metered, and a budget stop was demonstrated |
 | Acceptance criteria | A job that would cross its budget is refused and the refusal is a record; the restore drill `F64` passes; the allow-list test fails when the root is made to link the kernel; no secret is read from the environment |
@@ -462,10 +462,10 @@ Version A, priority `P1`. In the brief's numbering: "Phase 7 — Scientific rese
 
 | Attribute | Content |
 |---|---|
-| Objectives | Make every forecast a scored record and every research claim reproducible, in a sandbox that holds no credential |
-| Technical requirements | The forecast ledger and scoring of [08](08-Metacognition.md) and [11](11-World-Models.md), wiring the scorer that exists and is not called; pre-registration and the experiment registry ([33](33-Scientific-Discovery.md)); a sandbox with no network and no secrets that returns evidence files only (`OD-17`); a baseline with every method ([35](35-Mathematical-Intelligence.md)) |
+| Objectives | Correct every forecast by its own record and make every research claim reproducible, in a sandbox that holds no credential |
+| Technical requirements | Calibration by [08](08-Metacognition.md) over the forecast ledger that Phase 1 started ([11](11-World-Models.md)); pre-registration and the experiment registry ([33](33-Scientific-Discovery.md)); a sandbox with no network and no secrets that returns evidence files only (`OD-17`); a baseline with every method ([35](35-Mathematical-Intelligence.md)) |
 | Dependencies | Phases 1; owner decisions `OD-17` |
-| Deliverables | The scored forecast ledger; the sandbox contract and its tests; a calibration report |
+| Deliverables | Calibration applied and recorded with each forecast; the sandbox contract and its tests; a calibration report |
 | Entry criteria | Phase 1 has exited; `OD-17` is answered |
 | Exit criteria | Every forecast past its horizon has a score, and calibration is applied to the next one |
 | Acceptance criteria | A sandbox job that tries the network or a secret fails by test; a result without a pre-registered hypothesis is labelled exploratory; a forecast past its horizon without a score fails the nightly check |

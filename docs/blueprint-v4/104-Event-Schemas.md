@@ -192,6 +192,11 @@ this index is stale.
 | `evt.ai.panel-disagreed.v1` | `svc.ai.agents` | session id, spread, bar, crux, evidence requested | `svc.risk.challenge`, `svc.data.voi`, `svc.fin.portfolio` | [13](13-Collective-Intelligence.md) |
 | `evt.ai.roster-changed.v1` | `svc.ai.agents` | role id, change (added, capability changed, ceiling changed, suspended, retired, review lapsed), manifest digest, approval id, roster size, cap | `svc.id.principals`, `svc.sec.authority`, `svc.obs.audit` | [27](27-Agent-Organization.md) |
 | `evt.ai.routing-policy-changed.v1` | `svc.ai.gateway` | task class, old and new tier and effort, evidence run id, authorizer | `svc.obs.audit`, `svc.ai.evals` | [31](31-Model-Routing.md) |
+| `evt.ctl.job-finished.v1` | `svc.ctl.scheduler` | job, period, outcome, dollars, minutes, release_id | `svc.acct.finops`, `svc.obs.slo` | [96](96-Improvement-Scheduler.md) |
+| `evt.ctl.job-missed.v1` | `svc.ctl.scheduler` | job, period, reason, what was done | `svc.obs.slo`, the weekly letter | [96](96-Improvement-Scheduler.md) |
+| `evt.ctl.notice-sent.v1` | `svc.ctl.scheduler` | notice id, kind, subject reference, channel, sent at | `svc.obs.audit`, `svc.obs.slo` | [95](95-Mobile-Command-Center.md) |
+| `evt.ctl.phase-changed.v1` | `svc.ctl.scheduler` | phase, from, to, evidence refs, approval_id | `svc.eng.factory`, `svc.obs.audit` | [96](96-Improvement-Scheduler.md) |
+| `evt.ctl.week-planned.v1` | `svc.ctl.scheduler` | week, items, ceiling, left out, approval_id | `svc.eng.factory`, `svc.obs.audit` | [96](96-Improvement-Scheduler.md) |
 | `evt.data.candidate-assessed.v1` | `svc.data.catalog` | candidate id, requirement id, verdict (permitted, refused, dropped, redundant), reason, licence record digest | `svc.data.procure`, `svc.obs.audit` | [15](15-Data-Discovery.md) |
 | `evt.data.classification-assigned.v1` | `svc.sec.guard` | object hash, class, basis (channel, declared source or content finding) | `svc.data.store`, `svc.ai.gateway` | [24](24-Data-Governance.md) |
 | `evt.data.correction-recorded.v1` | `svc.data.quality` | dataset id, key, superseded row, new row, corrected at, decisions that cited the old row | The deciding services, `svc.data.voi` | [23](23-Data-Architecture.md) |
@@ -209,20 +214,29 @@ this index is stale.
 | `evt.data.source-registered.v1` | `svc.data.catalog` | source id, case id, licence record digest, method, classification, review date | `svc.data.ingest`, `svc.data.voi` | [16](16-Data-Procurement.md) |
 | `evt.data.source-retired.v1` | `svc.data.catalog` | source id, reason, what happens to held data | `svc.data.ingest`, `svc.data.store`, `svc.id.accounts` | [16](16-Data-Procurement.md) |
 | `evt.data.voi-reviewed.v1` | `svc.data.voi` | source id, window, touched, changed, cost, verdict, next review date | `svc.data.procure`, `svc.data.catalog`, the weekly digest | [22](22-Value-of-Information.md) |
+| `evt.eng.build-session-closed.v1` | `svc.eng.factory` | session id, story, tokens by kind, job-minutes, result (merged, handed over, abandoned) | `svc.acct.finops`, `svc.obs.slo` | [94](94-Development-Efficiency.md) |
 | `evt.eng.capability-reviewed.v1` | `svc.eng.factory` | capability_id, day, used, predicted, observed, verdict | `svc.acct.finops`, `svc.ctl.command` | [74](74-Capability-Expansion.md) |
 | `evt.eng.change-judged.v1` | `svc.eng.quality` | change_id, commit, attempt, verdict, reason class, record digest | `svc.eng.factory`, `svc.obs.audit` | [81](81-Autonomous-Testing.md) |
 | `evt.eng.change-merged.v1` | `svc.eng.factory` | change_id, commit, class, judge_run_id, approval_id, merged_by | `svc.obs.audit` | [84](84-Autonomous-SDLC.md) |
 | `evt.eng.change-requested.v1` | `svc.eng.factory` | change_id, source, class, level, prediction | `svc.ctl.scheduler` | [84](84-Autonomous-SDLC.md) |
 | `evt.eng.class-tightened.v1` | `svc.eng.factory` | class, from, to, defect_ids | The approvals inbox, `svc.sec.authority` | [84](84-Autonomous-SDLC.md) |
 | `evt.eng.core-change-refused.v1` | `svc.sec.authority` | request_ref, core_item, requester, reason | `svc.obs.audit`, `svc.ctl.command` | [75](75-Autonomous-Evolution.md) |
+| `evt.eng.defect-closed.v1` | `svc.eng.factory` | defect_id, cause, escaped_from, test, commit | `svc.know.memory`, `svc.eng.quality` | [77](77-Autonomous-Bug-Repair.md) |
+| `evt.eng.defect-recorded.v1` | `svc.eng.factory` | defect_id, source, harm, symptom digest, release_id | `svc.ctl.scheduler`, `svc.ctl.command` | [77](77-Autonomous-Bug-Repair.md) |
 | `evt.eng.evolution-scored.v1` | `svc.eng.quality` | quarter, live_digest, frozen_digest, measures, verdict | `svc.ctl.command`, `svc.acct.finops` | [75](75-Autonomous-Evolution.md) |
+| `evt.eng.feature-measured.v1` | `svc.eng.factory` | feature_id, day, used_days, predicted, observed, verdict | `svc.know.memory`, `svc.ctl.command` | [78](78-Autonomous-Feature-Development.md) |
 | `evt.eng.fitness-breached.v1` | `svc.eng.factory` | function id, value, budget, the change that crossed it | The approvals inbox | [80](80-Architecture-Optimization.md) |
 | `evt.eng.fitness-measured.v1` | `svc.eng.factory` | function id, value, budget, commit | `svc.obs.telemetry` | [80](80-Architecture-Optimization.md) |
 | `evt.eng.gap-decided.v1` | `svc.eng.factory` | gap_id, answer, score, inputs_digest, reason | `svc.know.memory`, `svc.obs.audit` | [74](74-Capability-Expansion.md) |
 | `evt.eng.gap-raised.v1` | `svc.eng.factory` | gap_id, target, source, evidence_ref, times_seen | `svc.ctl.scheduler` | [74](74-Capability-Expansion.md) |
+| `evt.eng.healing-applied.v1` | `svc.eng.healing` | run_id, action, target, sign, check result, seconds | `svc.obs.slo`, `svc.obs.audit` | [83](83-Self-Healing.md) |
+| `evt.eng.healing-refused.v1` | `svc.eng.healing` | sign, reason: none, two, undrilled, repeated or forbidden | `svc.eng.factory`, the digest | [83](83-Self-Healing.md) |
 | `evt.eng.judge-examined.v1` | `svc.eng.quality` | window, planted, caught, good, wrongly refused, lower bound | `svc.eng.factory`, `svc.ctl.command` | [81](81-Autonomous-Testing.md) |
+| `evt.eng.packet-issued.v1` | `svc.eng.factory` | packet_id, change_id, class, paths digest, budget, base commit | `svc.ctl.scheduler`, `svc.acct.finops` | [76](76-Autonomous-Engineering.md) |
 | `evt.eng.release-completed.v1` | `svc.eng.factory` | release_id, digest, change_ids, differences seen in the dry run | `svc.obs.telemetry`, `svc.ctl.command` | [84](84-Autonomous-SDLC.md) |
 | `evt.eng.release-rolled-back.v1` | `svc.eng.factory` | release_id, trigger, minutes to restore, defect_id | The approvals inbox, `svc.eng.healing` | [84](84-Autonomous-SDLC.md) |
+| `evt.eng.repair-attempted.v1` | `svc.eng.factory` | defect_id, attempt, supposed cause, outcome, spend | `svc.acct.finops` | [77](77-Autonomous-Bug-Repair.md) |
+| `evt.eng.slice-accepted.v1` | `svc.eng.factory` | slice_id, feature_id, release_id, spent, left of the cap | `svc.ctl.scheduler`, `svc.acct.finops` | [78](78-Autonomous-Feature-Development.md) |
 | `evt.fin.attribution-computed.v1` | `svc.fin.portfolio` | book, period, total, components, residual | `svc.ai.evals`, `svc.fin.strategies` | [40](40-Portfolio-Management.md) |
 | `evt.fin.execution-variance.v1` | `svc.fin.advisory` | request_id, expected, obtained, difference, statement_ref | `svc.sim.backtest`, `svc.ai.evals` | [43](43-Financial-Execution.md) |
 | `evt.fin.paper-fill-recorded.v1` | `svc.fin.paper` | order_id, strategy_id, instrument, quantity, price, costs, money_kind | `svc.acct.ledger`, `svc.fin.portfolio` | [39](39-Paper-Trading.md) |
@@ -318,7 +332,7 @@ this index is stale.
 | `evt.sim.run-completed.v1` | `svc.sim.twin` | run id, twin id and version, scenario ids, method, seed, paths, measure with interval and standard error, top assumptions by sensitivity | `svc.acq.valuation`, `svc.acq.financing`, `svc.risk.enterprise`, `svc.ai.evals` | [34](34-Digital-Twins.md) |
 | `evt.sim.twin-calibrated.v1` | `svc.sim.twin` | twin id, target kind, subject ref, data digests, reconciliation error, assumptions version, checked by | `svc.acq.valuation`, `svc.obs.audit` | [34](34-Digital-Twins.md) |
 
-194 rows, harvested from 77 documents.
+208 rows, harvested from 84 documents.
 <!-- events:end -->
 
 ## 5. Brief coverage
