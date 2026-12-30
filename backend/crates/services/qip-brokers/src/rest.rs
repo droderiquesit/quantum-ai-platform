@@ -136,11 +136,13 @@
 //! crate's type system permits — there is no `Live` variant to report. But
 //! nothing in this code can tell a venue's sandbox host from its production
 //! host: point [`RestVenueConfig::base_url`] at the latter and the orders are
-//! real while [`Broker::is_simulated`] still answers `true`. That is a
-//! deployment control (egress policy, and the operator enablement the
-//! requirement list names), and it is the first item in
-//! [`RestOrderEntryAdapter::REQUIREMENTS`] because it is the one this crate
-//! cannot enforce for itself.
+//! real while [`Broker::is_simulated`] still answers `true`. So no host off
+//! this machine is accepted at all: [`require_admitted_destination`] admits a
+//! loopback listener of the egress proxy and refuses the rest before an adapter
+//! exists. What the listener forwards to stays a deployment control: the
+//! proxy's committed bootstrap, which names no venue. That remainder is the
+//! first item in [`RestOrderEntryAdapter::REQUIREMENTS`] because it is the one
+//! this crate cannot enforce for itself.
 //!
 //! # What it keeps, and for how long
 //!
@@ -257,9 +259,9 @@ pub struct RestVenueConfig {
     /// `http://host[:port]` of the venue. `None` means unconfigured, which is
     /// what makes the adapter report itself unavailable rather than guess.
     ///
-    /// This is the field that decides whether the orders are real. See the
-    /// module documentation: nothing in this code can tell a sandbox host from
-    /// a production one.
+    /// This is the field that decides whether the orders are real. Only a
+    /// loopback listener of the egress proxy is accepted; see
+    /// [`require_admitted_destination`] and the module documentation.
     pub base_url: Option<String>,
     /// Path of the order collection. May not carry a query string: this adapter
     /// builds the query itself, and a second `?` would put the order id
@@ -328,6 +330,32 @@ impl Default for RestVenueConfig {
             },
         }
     }
+}
+
+/// Refuse a venue address that is not the egress proxy on loopback.
+///
+/// The adapter logs in at start-up, so an address is a place a credential goes
+/// before any order exists. Until 2026-12-30 any `http://` host was accepted
+/// and an operator typing it twice was the only control: the pass loop never
+/// hands this adapter an order, but nothing stopped a paper process from
+/// opening an authenticated session at a production venue.
+///
+/// The rule is the one every other credential-carrying seam already has,
+/// [`qip_transport::http::require_loopback_egress`], which checks the host the
+/// client itself would connect to. It closes the route rather than classifying
+/// the host: the only way off this machine is then the proxy, whose committed
+/// bootstrap names no venue (`qip-acceptance`'s
+/// `the_proxy_offers_no_route_to_a_venue_and_cannot_carry_an_order`). It holds
+/// at every autonomy ceiling. It is not ADR 0108's precondition P2, which asks
+/// for a committed host-to-class list and a class for the credential too.
+pub fn require_admitted_destination(base_url: &str) -> Result<()> {
+    qip_transport::http::require_loopback_egress(base_url).map_err(|refusal| {
+        Error::denied(format!(
+            "only the egress proxy on loopback, http://127.0.0.1:<port>, may receive a venue \
+             credential or an order: {}",
+            refusal.message()
+        ))
+    })
 }
 
 /// What the venue said about an order, or the fact that nobody knows.
@@ -506,10 +534,10 @@ impl RestOrderEntryAdapter {
     /// not by itself a venue anyone should be trading through.
     pub const REQUIREMENTS: [&'static str; 6] = [
         "an endpoint that is the venue's *sandbox*, enforced by egress policy rather than by this \
-         code: nothing here can tell a sandbox host from a production one, so a `base_url` \
-         pointing at production sends real orders while `is_simulated()` still answers true. This \
-         is the requirement the crate cannot enforce for itself and therefore the one a \
-         deployment has to",
+         code: this adapter admits only a loopback listener of the egress proxy, and nothing here \
+         can tell a sandbox host from a production one behind it, so a listener routed to \
+         production sends real orders while `is_simulated()` still answers true. This is the \
+         requirement the crate cannot enforce for itself and therefore the one a deployment has to",
         "a TLS-terminating egress proxy in front of this adapter, or a venue reachable over the \
          cluster network: `qip_transport::http` has no TLS stack and refuses `https` by name \
          rather than downgrading it, so a credential sent straight to a public venue would cross \
@@ -530,8 +558,9 @@ impl RestOrderEntryAdapter {
     /// Build an adapter. Succeeds even when nothing is configured: an adapter
     /// that cannot send still has to exist in order to say so.
     ///
-    /// Fails only on configuration that is present and wrong — an unparseable
-    /// address, a path carrying a query, a header name that cannot be written.
+    /// Fails only on configuration that is present and wrong — an address
+    /// [`require_admitted_destination`] refuses, a path carrying a query, a
+    /// header name that cannot be written.
     pub fn new(venue: VenueId, config: RestVenueConfig, at: Timestamp) -> Result<Self> {
         if venue.as_str().trim().is_empty() {
             return Err(Error::invalid(
@@ -562,6 +591,7 @@ impl RestOrderEntryAdapter {
 
         let (orders_endpoint, health_endpoint) = match &config.base_url {
             Some(base) => {
+                require_admitted_destination(base)?;
                 let url = Url::parse(base).map_err(Error::from)?;
                 (
                     Some(url.with_path(&config.orders_path).map_err(Error::from)?),

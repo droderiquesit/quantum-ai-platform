@@ -110,10 +110,20 @@ and `Sandbox` and `is_paper()` is true for both. The gate fires the moment a
 class exists that answers false, which is why it is there; it has never fired
 outside tests and cannot today. Do not cite a zero counter as a tested control.
 
-**The residual risk is a credential and a socket, not an order.** A node
-misconfigured with a production endpoint holds order-entry credentials it
-should not and connects to a host it should not. That is worth preventing, and
-it is a different and much smaller claim than orders being submitted.
+**The residual risk was a credential and a socket, not an order, and since
+2026-12-30 the address is refused.** Until then a node given a production
+endpoint, typed twice, logged in there at start-up. Now
+`qip_brokers::rest::require_admitted_destination` admits only
+`http://127.0.0.1:<port>`, a listener of the egress proxy, at every autonomy
+ceiling. It is checked twice: `VenueChoice::read` refuses before the credential
+is read, and `RestOrderEntryAdapter::new` refuses to exist. The client follows
+no redirect. The proxy's committed bootstrap names no venue, and
+`the_proxy_offers_no_route_to_a_venue_and_cannot_carry_an_order` holds that.
+
+What remains: the process cannot see where a loopback listener forwards to, so
+a proxy configured by hand with a venue route would carry a login. No order
+follows it, for the reasons above. This is also not ADR 0108's precondition P2,
+which asks for a host-to-class list and a class for the credential itself.
 
 ## Reporting
 

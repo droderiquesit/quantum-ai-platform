@@ -9,8 +9,8 @@
 | Status | Owner-directed. It sets the target. It switches nothing on |
 | Source of record | This file (`docs/blueprint/source/algorik-master-blueprint-v14.0.md`), SHA-256 in `docs/blueprint/README.md` |
 | Carries forward | v13.0, v12.0 and GCP v3.0, except where §44.3 says otherwise |
-| Adds | §44 Purpose, §45 Five Locks, §46 Zero to First Capital, §47 Ways to Earn, §48 Trading, §49 Treasury, §50 Company, Law and Taxes, §51 Learning, §52 Own Intelligence, §53 Own Language, §54 Building Itself, §55 Healing Itself, §56 Quantum, §57 Running Itself, §58 Architecture, §59 Four Doors, §60 Build Order, §61 Scoreboard, §62 Invariants, §63 Honest Odds, §64 Final Definition, and the addendum of 2026-12-29: §65 Intelligence Stack, §66 Risk Intelligence, §67 Autonomy Ladder, §68 Advancing Itself, §69 Running a Business, §70 Accounts and Access, §71 Nervous System, §72 Sources of Edge |
-| Decision record | [ADR 0768](../../adr/0768-the-blueprint-targets-real-money-earned-before-it-is-traded-through-four-doors-only-the-owner-opens-and-five-locks-stay.md), proposed |
+| Adds | §44 Purpose, §45 Five Locks, §46 Zero to First Capital, §47 Ways to Earn, §48 Trading, §49 Treasury, §50 Company, Law and Taxes, §51 Learning, §52 Own Intelligence, §53 Own Language, §54 Building Itself, §55 Healing Itself, §56 Quantum, §57 Running Itself, §58 Architecture, §59 Four Doors, §60 Build Order, §61 Scoreboard, §62 Invariants, §63 Honest Odds, §64 Final Definition, and the addendum of 2026-12-29: §65 Intelligence Stack, §66 Risk Intelligence, §67 Autonomy Ladder, §68 Advancing Itself, §69 Running a Business, §70 Accounts and Access, §71 Nervous System, §72 Sources of Edge, and the addendum of 2026-12-30: §73 The Whole Platform, §74 Decision Path, §75 What the Review Changed, §76 Where Progress Lives |
+| Decision record | [ADR 0768](../../adr/0768-the-blueprint-targets-real-money-earned-before-it-is-traded-through-four-doors-only-the-owner-opens-and-five-locks-stay.md), proposed. [ADR 0769](../../adr/0769-v14-governs-scope-and-architecture-the-full-vision-is-kept-and-building-is-separated-from-switching-on.md) makes this edition the governing blueprint for scope and architecture |
 
 > **What changes.** The target is real money. v13.0 counted success in a paper
 > ledger. This edition counts dollars the owner could withdraw.
@@ -1853,6 +1853,136 @@ lose the accounts.
 - Six sources run in shadow with a scored record each.
 - At least one source has been retired by its own test.
 - At least one source on the list was found by the system.
+
+---
+
+## 73. The Whole Platform, Built Before It Is Switched On (addendum, 2026-12-30)
+
+The owner directed on 2026-12-30 that the breadth of this platform is
+intentional and stays ([ADR 0769](../../adr/0769-v14-governs-scope-and-architecture-the-full-vision-is-kept-and-building-is-separated-from-switching-on.md)).
+This section names all of it in one place. It opens no door of §59.
+
+### 73.1 What the platform is
+
+A global, autonomous, self-learning, self-expanding and self-improving quantum AI
+investment and economic intelligence platform. Trading is one engine. So is buying
+and running businesses. No engine is the purpose of the others.
+
+### 73.2 Eight engines
+
+| Engine | Capabilities kept in scope | Detail |
+|---|---|---|
+| Global data intelligence | Source discovery, lawful collection, interfaces, permitted scraping and custom feeds, streaming and history, documents and mail, quality, lineage and provenance, onboarding and replacing sources, account and credential lifecycle, knowledge | §51, §65.2, §70, v13.0 §35 |
+| Artificial intelligence | Research and hypotheses, training, learning from outcomes, forecasting, several models at once, specialist agents, independent challengers, benchmarks, drift, economic and geopolitical analysis, cause and uncertainty | §51, §52, §65, v13.0 §37 |
+| Quantum computing | IBM Quantum and Qiskit, hybrid runs, optimisation, machine-learning research, portfolio experiments, repeatable benchmarks, a classical fallback, promotion on evidence | §56, v13.0 §36 |
+| Global investment intelligence | Listed markets, digital assets, commodities, currencies, derivatives, prediction markets, alternatives, market making, multi-leg and cross-region trades, portfolio construction, allocation, short to long horizons, physical commerce | §47, §48, §72, v12.0 |
+| Business acquisition and private markets | Finding businesses for sale, screening, valuation, statements, diligence, financing scenarios, lenders and investors, mergers, private equity and funds, transformation, portfolio company operations, growth and forecasts | §69, §73.4 |
+| Financial management | One authoritative ledger, accounts for each entity, treasury and liquidity, wallets, exposure and concentration, independent risk, reconciliation and settlement, forecasts, capital preservation, profit | §49, §50, §66, v13.0 §34, §43 |
+| Autonomous platform evolution | Finding defects and causes, writing and testing fixes, finding missing functions and new technology, improving design, cost and models, isolated changes, regression, independent evaluation, rollback | §54, §55, §68 |
+| Global platform engineering | Google Cloud, regional execution, the Rust Fabric, deterministic regions, Terraform, delivery, identity and secrets, observability, recovery and continuity, cost, the full web and mobile experience, one place for approvals | §58, §71, GCP v3.0 |
+
+Anything an earlier edition names and this table does not is still in scope.
+
+### 73.3 Built is not switched on
+
+| State | Meaning | Who moves it here |
+|---|---|---|
+| Planned or designed | A record says what it must do | Any session |
+| Built, off | Code and tests exist, and its switch refuses | Any session |
+| Local | Runs on simulated or recorded data with no outside effect | Any session |
+| Shadow or paper | Runs beside the real thing and is scored | Its evidence gate |
+| On | Has an outside effect | The owner, for that capability alone |
+
+A switch is off by default, is checked by code other than the code that wants it,
+and refuses when its setting is missing or unreadable. One switch never turns on
+another. Cost, difficulty or lack of an early use moves a capability later in the
+order. It does not remove it.
+
+### 73.4 Business acquisition and private markets
+
+This engine finds, checks, values, compares ways to finance, and later helps run
+companies. It is built from recorded and invented cases first. It contacts nobody,
+signs nothing and commits no money: each of those is a separate switch behind Door
+1 or Door 4. Lending rules, tax rules and prices are stored as dated facts with a
+primary source, and a stale fact blocks the scenario that uses it. A figure that
+cannot be found is reported as missing.
+
+### 73.5 What the platform may never do to itself
+
+It may propose any change. It may not weaken its own security, financial controls,
+authority limits or the tests that judge it. A proposal that touches one of those
+goes to the owner, whatever its score (§45, §62).
+
+### 73.6 Done when
+
+- Every engine above has components in the register with a next task.
+- Every capability with an outside effect has a switch, and a test in which the
+  switch refuses.
+
+---
+
+## 74. The Decision Path That Every Engine Shares (addendum, 2026-12-30)
+
+```
+MarketEvent -> RegionalState -> Opportunity -> TradeDecision
+            -> OrderPlan -> ExecutionReport -> LearningRecord
+```
+
+### 74.1 Rules of the path
+
+1. Regions decide alone. Global intelligence sends plans and limits ahead of time.
+2. No step on the latency-critical path waits for a quantum service, a language
+   model, a central database or another region.
+3. Risk is independent of the engine that proposes, and runs before an order
+   exists.
+4. The same input gives the same decision. The same event twice changes nothing.
+5. Every step is recorded so that a restart or a replay reaches the same books.
+6. A step may be skipped only by refusing.
+
+### 74.2 What the tree has today
+
+On 2026-12-30, `MarketEvent`, `RegionalState`, `Opportunity`, `ExecutionReport`
+and `LearningRecord` exist as types, some of them in more than one crate. No type
+is named `TradeDecision` or `OrderPlan`: approved proposals and execution orders
+in the kernel and execution engine do that work. The behaviour is proven end to
+end by `paper_workflow` in the acceptance suite. Whether to unify the names is
+open and needs its own record, because these types are persisted.
+
+---
+
+## 75. What the Review of 2026-12-30 Changed (addendum, 2026-12-30)
+
+`docs/blueprint-v4` is advice. This is the list of what was taken from it.
+
+| Finding | Checked | Result |
+|---|---|---|
+| The venue adapter could sign in to an address other than the local proxy | Reproduced by a failing test | Fixed: the address is refused before the credential is read |
+| Seven finished crates are linked by no binary | Confirmed from the manifests | Connect them. `qip-daily-mandate` is the first |
+| The deep brain keeps its event log in memory by default | In the backlog | Refuse unless asked for by name |
+| A Terraform variable that looks like a safety setting is read by nothing | In the backlog | Connect it or remove it |
+| Data, compute and model costs are not charged to profit | Confirmed | Compute and model use are now charged from each cycle's own record. Data licences are next |
+| Postings do not name a legal entity | Confirmed | Entity accounting, delivery phase 5 |
+| Rules and prices go stale | Accepted | Dated facts with a primary source (§73.4) |
+
+Not taken: making acquisition the mission (P3), a separate deal-desk context as the
+first build (P4), parking the cloud design (P6), removing the unlinked crates (P7),
+and freezing quantum, mesh and regional cells (P11). The other proposals remain
+open for the owner.
+
+---
+
+## 76. Where Progress Lives (addendum, 2026-12-30)
+
+| Question | Answer |
+|---|---|
+| What exists, and in what state? | `docs/blueprint/components/inventory.md` and `register.json` |
+| What is missing? | `docs/blueprint/components/gap-matrix.md` |
+| In what order? | `docs/blueprint/components/delivery-plan.md`, phases 0 to 18 |
+| What is next? | `docs/blueprint/components/backlog.md` |
+| What did the requirements score? | `docs/blueprint/assessment` |
+
+These pages are rendered by `qip blueprint render` from the tree. A status
+is derived from links, tests and scored requirements, and nobody types one in.
 
 ---
 

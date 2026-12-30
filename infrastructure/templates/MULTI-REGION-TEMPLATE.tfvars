@@ -240,6 +240,7 @@ wallet_statement_file    = null
 capital_fabric_file      = null
 central_horizons_file    = null
 risk_limits_file         = null
+source_removals_file     = null
 source_candidates_file   = null
 
 enable_bigquery                = false

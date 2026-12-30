@@ -198,6 +198,10 @@ pub fn step_with(
     // forgot, have a node refusing every fetch as unadmitted. The feed's
     // admission is the licensing gate's decision; the platform holding it is
     // what lets its reference ledger name the licence a digest arrived under.
+    // A removed source is refused here, before the poll sends anything.
+    if let Some(source) = feed.admitted_source() {
+        platform.refuse_removed_source(source.source_id())?;
+    }
     // Copied whenever the two differ, not only when the platform holds none:
     // a re-admission gives the feed a fresh decision, and the API's
     // `readmit_connector` copies that one across unconditionally — a step

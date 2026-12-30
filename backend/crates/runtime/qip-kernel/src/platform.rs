@@ -459,6 +459,9 @@ pub struct Platform {
     /// provenance. Fields are `pub(crate)` for `crate::references`, which is
     /// the one module that reads and writes them.
     pub(crate) admitted_sources: BTreeMap<String, qip_data_finder::admission::AdmittedSource>,
+    /// The sources an operator has had removed, and the requests that did it,
+    /// read back from the log at assembly.
+    pub(crate) source_removals: crate::evidence_removal::SourceRemovals,
     /// What was fetched, keyed on the extent it describes, and the revisions
     /// the ledger caught — bounded by count on both axes, so a ticker polled
     /// every two seconds for a week cannot become three hundred thousand
@@ -6244,6 +6247,11 @@ pub struct LotAdjusted {
 /// is shared with the cells' deltas and the retirement dispositions.
 const BOOK_ORIGIN: &str = "kernel/book";
 
+/// The producer of [`CycleJournalEntry`]. Named once, so the report that reads
+/// a cycle's bill back cannot spell it differently from the writer and charge
+/// nothing.
+const CYCLE_ORIGIN: &str = "kernel/journal";
+
 /// The journalled watermark of the desk's ledger records: the fabric has
 /// acknowledged every record through this chain position, so `qip-ledgerd`
 /// holds them.
@@ -7451,6 +7459,7 @@ impl Platform {
         // next claim on either side is admitted as if it were the first.
         let mut world_model = WorldModel::new();
         world_model.rebuild_evidence(Self::journaled_evidence_in(&event_log)?)?;
+        let source_removals = crate::evidence_removal::SourceRemovals::from_log(&event_log)?;
         // The committed counterfactual arms resolved against the universe
         // before it moves into the market view (R12-CAPITAL-4091); the menu
         // below reads them.
@@ -7809,6 +7818,7 @@ impl Platform {
             central,
             insights: crate::central::insights::CellInsights::new(config.seed),
             data_finder,
+            source_removals,
             admitted_sources: BTreeMap::new(),
             references: Self::resume_references(&event_log)?,
             model_provider,
@@ -14462,6 +14472,139 @@ impl Platform {
         Ok(fills)
     }
 
+    /// What the desk's paper book earned: the day `as_of` falls in, the rolling
+    /// windows and the total, computed from the event log.
+    ///
+    /// Refused rather than approximated when the log and the live book
+    /// disagree; see [`crate::daily_profit`].
+    pub fn daily_profit(&self, as_of: Timestamp) -> Result<crate::daily_profit::DailyProfit> {
+        crate::daily_profit::compute(
+            &self.booked_results()?,
+            self.realised_pnl(),
+            self.trading_costs(),
+            as_of,
+        )
+    }
+
+    /// What each record that moved the book realised, folded in log order
+    /// through [`TrackedCapital`], the arithmetic the live book uses, so there
+    /// is no second average-cost rule to drift from the first; and what each
+    /// cycle's own sealed record says it cost to run.
+    fn booked_results(&self) -> Result<Vec<crate::daily_profit::BookedResult>> {
+        use crate::daily_profit::{BookedResult, ResultKind};
+        // A released log starts part-way through. The book would catch a
+        // missing fill; nothing would catch a missing compute bill.
+        if let Some(released) = self.event_log.checkpoint() {
+            return Err(Error::guard(format!(
+                "this log released its records through {} to stay inside its memory ceiling, so \
+                 what the earlier cycles cost is no longer in it and any profit read from the \
+                 rest would be too high; serve the report from a log kept in a file",
+                released.through
+            )));
+        }
+        let mut book = TrackedCapital::new(self.config.initial_equity, Timestamp::EPOCH);
+        let mut results = Vec::new();
+        for record in self.event_log.records() {
+            let producer = record.event.lineage.producer.as_str();
+            let topic = record.event.topic;
+            let fill = if producer == BOOK_ORIGIN && topic == FillBooked::TOPIC {
+                let fill = StreamEnvelope::from_frame(&record.event)?
+                    .decode::<FillBooked>()?
+                    .body;
+                (
+                    ResultKind::Fill,
+                    format!("{}/{}", fill.order_id, fill.fill_id),
+                    fill,
+                )
+            } else if producer == REPO_MATURITY_ORIGIN && topic == RepoMatured::TOPIC {
+                let matured = StreamEnvelope::from_frame(&record.event)?
+                    .decode::<RepoMatured>()?
+                    .body;
+                let qip_contracts::ledger_operation::OperationKind::RepoMaturity {
+                    venue,
+                    repo,
+                    units,
+                    ..
+                } = matured.operation.kind.clone()
+                else {
+                    return Err(Error::invalid(
+                        "a repo-maturity record carries an operation of another kind",
+                    ));
+                };
+                (
+                    ResultKind::RepoMaturity,
+                    format!("{repo}/{}", matured.operation.sequence),
+                    FillBooked {
+                        order_id: String::new(),
+                        fill_id: String::new(),
+                        object_id: repo,
+                        venue,
+                        side: Side::Sell,
+                        quantity: units,
+                        price: matured.repurchase_price,
+                        costs: Decimal::ZERO,
+                        at: matured.at,
+                        simulated: true,
+                    },
+                )
+            } else if producer == BOOK_ORIGIN && topic == LotAdjusted::TOPIC {
+                let adjusted = StreamEnvelope::from_frame(&record.event)?
+                    .decode::<LotAdjusted>()?
+                    .body;
+                book.adjust_lot(
+                    &adjusted.action,
+                    &adjusted.object_id,
+                    adjusted.quantity_factor,
+                )?;
+                continue;
+            } else if producer == CYCLE_ORIGIN && topic == CycleJournalEntry::TOPIC {
+                let cycle = StreamEnvelope::from_frame(&record.event)?
+                    .decode::<CycleJournalEntry>()?
+                    .body;
+                results.push(BookedResult {
+                    kind: ResultKind::CycleBill,
+                    // Cycle numbers restart with the process; with the instant
+                    // it started, one names one cycle.
+                    reference: format!("cycle {}@{}", cycle.cycle, cycle.started_at),
+                    realised: Decimal::ZERO,
+                    fees: Decimal::ZERO,
+                    compute: cycle.compute_cost,
+                    gross_at_cost: Decimal::ZERO,
+                    at: cycle.finished_at,
+                    simulated: true,
+                });
+                continue;
+            } else {
+                continue;
+            };
+            let (kind, reference, fill) = fill;
+            let before = book.realised_pnl;
+            book.apply_fill(
+                &fill.object_id,
+                fill.side,
+                fill.price,
+                fill.quantity,
+                fill.costs,
+                fill.at,
+            );
+            results.push(BookedResult {
+                kind,
+                reference,
+                realised: book.realised_pnl - before,
+                fees: fill.costs,
+                compute: Decimal::ZERO,
+                gross_at_cost: book
+                    .positions
+                    .values()
+                    .map(|lot| lot.quantity.abs() * lot.average_price)
+                    .fold(Decimal::ZERO, |sum, notional| sum + notional),
+                at: fill.at,
+                simulated: fill.simulated,
+            });
+        }
+        Ok(results)
+    }
+
     /// Every portfolio-outcome record the production cycle journaled, in log
     /// order (R12-TICK-10121). Reads the records under
     /// [`PORTFOLIO_OUTCOMES_ORIGIN`] through [`PortfolioOutcomeRecorded`], so a
@@ -17852,6 +17995,10 @@ impl Platform {
             }
         }
 
+        // Cleared first: were the ledger below refused, the last cycle's would
+        // still be here, and its bill would be sealed into this cycle's record
+        // and charged to the desk twice.
+        self.cycle_ledger = None;
         // Attributed to the platform's region and to no strategy or source: a
         // cycle's compute serves every strategy it looked at, and billing it
         // to one would be a number nobody computed (R12-FINOPS-10136).
@@ -18025,7 +18172,7 @@ impl Platform {
         );
         let envelope = StreamEnvelope::seal(
             self.context.ids().generate::<EventKind>(now),
-            Lineage::root(report.correlation_id.clone(), "kernel/journal"),
+            Lineage::root(report.correlation_id.clone(), CYCLE_ORIGIN),
             entry,
             now,
             now,
@@ -31823,6 +31970,34 @@ impl Platform {
         &self.catalog
     }
 
+    /// Stop the catalogue offering a source's dataset, where it holds one.
+    pub(crate) fn stop_offering(
+        &mut self,
+        source: &str,
+        why: String,
+        now: Timestamp,
+    ) -> Result<()> {
+        let dataset = format!("source.{source}");
+        if self.catalog.get(&dataset).is_some() {
+            self.catalog.quarantine(&dataset, why, now)?;
+        }
+        Ok(())
+    }
+
+    /// Withdraw every open claim that stood on `source`, naming why, and
+    /// return the hypotheses it touched. DECIDE sizes from this queue, so a
+    /// source the world stops believing must also stop moving it.
+    pub(crate) fn withdraw_claims_citing(&mut self, source: &str, reason: &str) -> Vec<String> {
+        let mut touched = Vec::new();
+        for prediction in &mut self.predictions {
+            if prediction.is_open() && prediction.cites(source) {
+                prediction.withdrawn = Some(reason.to_string());
+                touched.push(prediction.hypothesis.clone());
+            }
+        }
+        touched
+    }
+
     /// Run the source lifecycle over a candidate set and catalogue what
     /// registers.
     ///
@@ -31859,6 +32034,11 @@ impl Platform {
         now: Timestamp,
         checks: crate::scout_record::ScoutChecks,
     ) -> Result<SourceAssessment> {
+        // A removed source is not asked again: the pass would request its
+        // robots policy and its page, which is the contact an opt-out ends.
+        let (candidates, barred): (Vec<_>, Vec<_>) = candidates
+            .into_iter()
+            .partition(|c| self.source_removals.admits(c.id()).is_ok());
         // Read before the finder registers anything: after the pass every
         // accepted candidate is held, and "first pass" would read false.
         let held_before: std::collections::BTreeSet<String> =
@@ -31911,14 +32091,13 @@ impl Platform {
                 let source = transition.source_id.clone();
                 self.world
                     .update(|world| world.quarantine_source(&source, now));
-                for prediction in &mut self.predictions {
-                    if prediction.is_open() && prediction.cites(&source) {
-                        prediction.withdrawn = Some(format!(
-                            "source `{source}` quarantined: the claim stood on evidence the                              platform no longer believes"
-                        ));
-                        claims_invalidated.push(prediction.hypothesis.clone());
-                    }
-                }
+                claims_invalidated.extend(self.withdraw_claims_citing(
+                    &source,
+                    &format!(
+                        "source `{source}` quarantined: the claim stood on evidence the \
+                         platform no longer believes"
+                    ),
+                ));
             }
             if transition.action == LifecycleAction::Retired {
                 let source = transition.source_id.clone();
@@ -31953,7 +32132,11 @@ impl Platform {
             }
         }
         let mut catalogued = Vec::new();
-        let mut catalogue_problems = Vec::new();
+        let mut catalogue_problems: Vec<String> = barred
+            .iter()
+            .filter_map(|c| self.source_removals.admits(c.id()).err())
+            .map(|refusal| format!("not assessed: {}", refusal.message()))
+            .collect();
         let mut entries = Vec::new();
         // The owner is validated once, as a `NamedOperator`, before any entry
         // is built (R12-DATA-2020). The configured default is the process's

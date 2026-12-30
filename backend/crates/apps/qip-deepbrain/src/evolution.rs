@@ -7387,6 +7387,87 @@ mod tests {
         Ok(())
     }
 
+    /// Counts the requests a source would have seen.
+    #[derive(Debug)]
+    struct Counted {
+        source: qip_market_ingestion::connector::emulator::SourceEmulator,
+        requests: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl qip_market_ingestion::connector::transport::SourceTransport for Counted {
+        fn describe(&self) -> String {
+            self.source.describe()
+        }
+
+        fn request(
+            &mut self,
+            request: &qip_market_ingestion::connector::transport::SourceRequest,
+            at: Timestamp,
+        ) -> Result<qip_market_ingestion::connector::transport::SourceResponse> {
+            self.requests
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.source.request(request, at)
+        }
+    }
+
+    /// The refusal has to come before the request: a publisher who opted out
+    /// and still sees this platform in their access log has not been removed.
+    #[test]
+    fn an_opted_out_source_is_refused_before_any_request_is_sent() -> Result<()> {
+        use qip_data_finder::registration::RegistrationRegistry;
+        use qip_kernel::evidence_removal::{RemovalKind, RemovalRequest};
+        use qip_market_ingestion::connector::emulator::SourceEmulator;
+        use qip_market_ingestion::connectors::CoinbaseTickerConnector;
+        let now = start().saturating_add(Duration::from_mins(1));
+        let mut manifest = CoinbaseTickerConnector::shipped_manifest()?;
+        manifest.endpoint.base_url = Some("http://127.0.0.1:1".to_string());
+        let requests = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = || requests.load(std::sync::atomic::Ordering::SeqCst);
+        let body = format!(
+            r#"{{"ask":"64231.55","bid":"64230.11","volume":"9184.4","trade_id":712553481,"price":"64230.99","size":"0.0018","time":"{}"}}"#,
+            now.to_rfc3339()
+        );
+        let mut arm = ConnectorArm::over_transport(
+            Box::new(CoinbaseTickerConnector::new(
+                manifest.clone(),
+                "BTC-USD",
+                ObjectId::from_string("BTC-USD"),
+                CoinbaseTickerConnector::VENUE,
+            )?),
+            manifest.clone(),
+            Box::new(Counted {
+                source: SourceEmulator::serving(manifest.endpoint.path.clone(), body),
+                requests: requests.clone(),
+            }),
+            &RegistrationRegistry::shipped(),
+            7,
+            now,
+        )?;
+        let mut platform = platform()?;
+        let opened = seen();
+        arm.poll(&mut platform, now)?;
+        let polled = seen();
+        assert!(polled > opened, "premise: a poll reaches the source");
+
+        platform.remove_source_evidence(
+            RemovalRequest {
+                id: "r1".to_string(),
+                kind: RemovalKind::OptOut,
+                source_id: manifest.source_id,
+                reason: "The publisher asked not to be used.".to_string(),
+                operator: "research-desk".to_string(),
+                received_at: start(),
+            },
+            now,
+        )?;
+        assert_eq!(platform.evidence_held(), 0);
+        let later = now.saturating_add(Duration::from_mins(5));
+        assert!(arm.poll(&mut platform, later).is_err());
+        assert!(arm.refetch(&mut platform, 1, later).is_err());
+        assert_eq!(seen(), polled, "the source was contacted after opting out");
+        Ok(())
+    }
+
     /// The station-observations arm over its recorded fixture: a document-
     /// sized GeoJSON body, the shape knowledge packs exist for.
     fn nws_arm(at: Timestamp) -> Result<ConnectorArm> {

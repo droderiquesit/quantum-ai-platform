@@ -14,9 +14,9 @@ deployment. It is not COMPLETE, and blueprint completion does not count it.
 | Blueprint completion (COMPLETE) | 680 | 42.9% |
 | Implemented (behaviour exists in code) | 1459 | 92.1% |
 | Tested (a named test demonstrates it) | 1404 | 88.6% |
-| Integrated (reached from a composition root) | 964 | 60.9% |
+| Integrated (reached from a composition root) | 969 | 61.2% |
 | Deployable (provisionable from committed config) | 210 | 13.3% |
-| End-to-end demonstrated | 20 | 1.3% |
+| End-to-end demonstrated | 22 | 1.4% |
 
 | Status | Requirements |
 |---|---|
@@ -40,7 +40,7 @@ deployment. It is not COMPLETE, and blueprint completion does not count it.
 | [RISK](#risk) | 52 | 39 | 6 | 7 | 0 | 0 | 0 | 51 | 51 | 0 |
 | [CAPITAL](#capital) | 47 | 20 | 1 | 23 | 1 | 2 | 0 | 43 | 43 | 1 |
 | [ASSET](#asset) | 16 | 8 | 0 | 8 | 0 | 0 | 0 | 15 | 15 | 0 |
-| [LEDGER](#ledger) | 53 | 19 | 6 | 25 | 0 | 3 | 0 | 49 | 45 | 0 |
+| [LEDGER](#ledger) | 53 | 19 | 6 | 25 | 0 | 3 | 0 | 49 | 45 | 1 |
 | [DATA](#data) | 103 | 30 | 3 | 62 | 8 | 0 | 0 | 93 | 85 | 1 |
 | [EVID](#evid) | 26 | 3 | 0 | 23 | 0 | 0 | 0 | 25 | 24 | 0 |
 | [TICK](#tick) | 97 | 28 | 0 | 66 | 3 | 0 | 0 | 93 | 87 | 1 |
@@ -55,7 +55,7 @@ deployment. It is not COMPLETE, and blueprint completion does not count it.
 | [COMMERCE](#commerce) | 18 | 11 | 1 | 5 | 0 | 1 | 0 | 17 | 17 | 0 |
 | [GOV](#gov) | 32 | 18 | 7 | 4 | 0 | 3 | 0 | 30 | 30 | 2 |
 | [SEC](#sec) | 60 | 26 | 18 | 16 | 0 | 0 | 0 | 59 | 55 | 0 |
-| [OBS](#obs) | 53 | 25 | 6 | 21 | 1 | 0 | 0 | 52 | 51 | 1 |
+| [OBS](#obs) | 53 | 25 | 6 | 21 | 1 | 0 | 0 | 52 | 51 | 2 |
 | [CICD](#cicd) | 61 | 18 | 16 | 19 | 0 | 8 | 0 | 50 | 46 | 0 |
 | [GCP](#gcp) | 54 | 9 | 5 | 30 | 4 | 6 | 0 | 44 | 37 | 0 |
 | [API](#api) | 8 | 1 | 0 | 7 | 0 | 0 | 0 | 8 | 7 | 0 |
@@ -561,7 +561,7 @@ deployment. It is not COMPLETE, and blueprint completion does not count it.
 | R12-LEDGER-7009 | Global ledger on strongly consistent multi-region transactional store | Spanner instance is declared but gated off in every environment; qip-ledgerd exists as a binary. | PARTIAL | 2026-10-31 owner ruling (STAY_PARTIAL_DEPLOY), missing: deployment evidence. The ledger of record goes to Spanner as ADR 0113 says, but not before the base deploy runs and an ADR states the measured need and a ceiling. At $2,705 to $8,140 a month it is the largest single bill on the plan, its instance config name is unverified and ledgerd has no boot image, so decision 5 stands and the row stays PARTIAL; ledgerd's refusal of a local store in a deployed environment is the fail-closed half already built. Closes on: Owner enables billing and an ADR sets the Spanner ceiling; then verify the instance config name, set enable_spanner in protected tfvars, show the plan, deploy ledgerd and record a commit through Spanner and a refused commit with it disabled. Earlier: enable_spanner=false everywhere; ledgerd not wired to a multi-region transactional store. |  | P0 | terraform plan with enable_spanner=true; ledgerd integration test against the store |  |
 | R13-LEDGER-11006 | Profit is recognised only from double-entry postings with zero attribution residual | Profit, cost and fee recognition come only from double-entry postings; attribution by centre, strategy, model, forecast, data source and execution path must reconcile with zero residual, and non-zero residual or unposted profit is refused. | COMPLETE |  | R13-CAPITAL-11002 | P0 | cd backend && cargo test -p qip-money-engine --test money_engine |  |
 | R13-LEDGER-11053 | Profit-centre subledgers close with zero unexplained difference | Profit-centre subledgers close against the ledger, positions, cash and cost statements; a one-unit unexplained difference blocks the close and records a break and an incident. | COMPLETE |  | R13-LEDGER-11006 | P0 | cd backend && cargo test -p qip-money-engine --test money_engine |  |
-| R13-LEDGER-11063 | Daily profit report reconciles to the ledger with no manual edits | The daily profit report is computed from the ledger against simulated fills, costs and cash; a one-unit break blocks the report and opens an incident, and booked entries cannot be hand-edited. | COMPLETE |  | R13-CAPITAL-11057, R13-LEDGER-11053 | P0 | cd backend && cargo test -p qip-daily-mandate --test daily_report |  |
+| R13-LEDGER-11063 | Daily profit report reconciles to the ledger with no manual edits | The daily profit report is computed from the ledger against simulated fills, costs and cash; a one-unit break blocks the report and opens an incident, and booked entries cannot be hand-edited. | COMPLETE |  | R13-CAPITAL-11057, R13-LEDGER-11053 | P0 | cd backend && cargo test -p qip-daily-mandate --test daily_report && cargo test -p qip-acceptance --test paper_workflow |  |
 
 ## DATA
 
@@ -1503,7 +1503,7 @@ deployment. It is not COMPLETE, and blueprint completion does not count it.
 | R12-OBS-7132 | Channel health: identity integrity, reach, provenance, violations, coordination | The agency guard records qip_agency_channel_health_total {channel, dimension, outcome} for identity_integrity, reach, provenance, violations and coordination at the seam where it decides (ActionGuard::preflight_observed, folded by the ambient intake door), plus qip_agency_drafts_appended_total {channel}; the deep brain's ambient agency route writes them into the platform Telemetry served at /metrics, on its default path (research every cycle unless QIP_DEEPBRAIN_RESEARCH_EVERY=0). Since 2026-10-25 qip-agency engine::execute also calls preflight_observed and returns Report::health, and `qip-cli agency` records each verdict per channel (channel bounded by the policy's registered tool channels, others under `unconfigured`) and prints one line per verdict. | COMPLETE | None against the requirement's check. Recorded caveats (not gaps under the bar): the CLI's registry is in-process and only its printed lines outlive the one-shot command (they are lost if a later step of the pass errors); no test drives engine::execute with an adapter that accepts the call, so reach=pass on the engine path is unproven (the deep brain's reach pass is tested); no collector scrapes the deep brain, which the requirement does not ask for. |  | P2 | cd backend && cargo test -p qip-deepbrain --test ambient_agency each_channel_health && cargo test -p qip-agency --lib every_check_the_guard_runs && cargo test -p qip-cli --test agency_channel_health |  |
 | R13-OBS-11024 | Ingestion coverage, freshness, error and quarantine observability | Ingestion exports coverage by region, language and class, freshness lag, fetch and parse error rate, valid evidence per source, cost per useful evidence item and quarantine count, and traces a fetch by manifest hash to the evidence it produced. | COMPLETE |  | R13-DATA-11014 | P1 | cd backend && cargo test -p qip-ingest-fabric --test observability |  |
 | R13-OBS-11045 | v13.0 planes declare service-level objectives and alerts | The four v13.0 planes (Ingestion, Money Engine, Quantum, Frontier AI) declare 20 objectives with a window, target and alert rule; every objective exports its series, missing data is Unmeasured and never green, a breach fires the alert and blocks release, and an exhausted error budget breaches. | COMPLETE |  | R13-OBS-11024 | P1 | cd backend && cargo test -p qip-release-assurance --test slo |  |
-| R13-OBS-11062 | Daily and rolling profit scoreboard is computed and posted per centre | Daily and rolling seven- and thirty-day net profit, hit rate, cost ratio, capacity and drawdown are computed from the ledger and posted per centre and for the firm; a hand-edited or missing-centre scoreboard is refused. | COMPLETE |  | R13-CAPITAL-11056 | P1 | cd backend && cargo test -p qip-daily-mandate --test scoreboard |  |
+| R13-OBS-11062 | Daily and rolling profit scoreboard is computed and posted per centre | Daily and rolling seven- and thirty-day net profit, hit rate, cost ratio, capacity and drawdown are computed from the ledger and posted per centre and for the firm; a hand-edited or missing-centre scoreboard is refused. | COMPLETE |  | R13-CAPITAL-11056 | P1 | cd backend && cargo test -p qip-daily-mandate --test scoreboard && cargo test -p qip-acceptance --test paper_workflow |  |
 
 ## CICD
 

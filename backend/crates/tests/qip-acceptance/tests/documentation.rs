@@ -1690,6 +1690,25 @@ fn the_blueprint_views_are_what_their_sources_render_to() {
          Run `cargo run -p qip-cli --bin qip -- blueprint render --root ..` from backend/ \
          and commit the result; never edit a view by hand"
     );
+
+    // The component register, plan and backlog (ADR 0769). Rendering refuses a
+    // crate with no row and a row with no crate, so a new crate cannot arrive
+    // without saying which engine and phase it belongs to.
+    let pages = qip_cli::components::render(&root).expect("the component register renders");
+    let register = pages
+        .iter()
+        .find(|page| page.path.ends_with("register.json"))
+        .expect("premise: the register is one of the pages");
+    assert!(
+        register.body.contains("\"CMP-RS-qip-kernel\""),
+        "premise: the register holds the workspace's crates"
+    );
+    let stale = qip_cli::components::stale(&root, &pages);
+    assert!(
+        stale.is_empty(),
+        "these component pages are stale: {stale:?}. Run `cargo run -p qip-cli --bin qip -- \
+         blueprint render --root ..` from backend/ and commit the result"
+    );
 }
 
 #[test]

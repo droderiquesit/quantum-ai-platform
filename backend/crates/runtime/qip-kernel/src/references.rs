@@ -346,6 +346,7 @@ impl Platform {
         digest: &FetchDigest,
         now: Timestamp,
     ) -> Result<RecordedReference> {
+        self.source_removals.admits(digest.source_id())?;
         let admitted = self
             .admitted_sources
             .get(digest.source_id())

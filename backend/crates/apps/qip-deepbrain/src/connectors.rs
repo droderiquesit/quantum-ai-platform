@@ -579,6 +579,9 @@ impl ConnectorArm {
     /// itself. Until this call the feed held its evidence, bounded, until it
     /// dropped the oldest: `drain_evidence` had no caller in any binary.
     pub fn poll(&mut self, platform: &mut Platform, until: Timestamp) -> Result<Vec<SensedRecord>> {
+        // Before the gate and the request: a source that asked not to be
+        // read is not contacted to find that out again.
+        platform.refuse_removed_source(self.admitted.source_id())?;
         match self
             .admission
             .check(until)
@@ -702,6 +705,7 @@ impl ConnectorArm {
         at: Timestamp,
         wanted: impl Fn(&DataReference) -> bool,
     ) -> Result<Vec<ReFetchFinding>> {
+        platform.refuse_removed_source(self.admitted.source_id())?;
         if let Err(refusal) = self
             .admission
             .check(at)

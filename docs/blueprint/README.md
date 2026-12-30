@@ -49,7 +49,7 @@ assessment decomposed from them. They are in git history at `f65c2c48`.
 | `source/algorik-master-blueprint-v12.0.txt` | `pdftotext -layout` of the v12.0 PDF, with `=== page N ===` markers | 51 | `a2ff5d8a6cb63039fc543e8b6d740e41cbc9b4b87eb62548f087396d53cc9ee7` |
 | `source/algorik-gcp-platform-blueprint-v3.0.txt` | The same for the GCP v3.0 PDF | 30 | `e9e39b673e6be4e3ed605bcd92c2c4e41dcfa9f3b0b58c50752e817aea4f238e` |
 | `source/algorik-master-blueprint-v13.0.md` | Master Blueprint v13.0, "Financial Money Engine, Worldwide Data Ingestion, Quantum and Frontier AI" — owner-directed additive edition written in-repo, 2026-12-23, with §42 and §43 addenda | — | `d7aaab26caeb71082a8fb060cbb69417ef9877b21f503ff78df1171613a61d1e` |
-| `source/algorik-master-blueprint-v14.0.md` | Master Blueprint v14.0, "A Self-Running, Self-Building System That Makes Real Money" — owner-directed edition written in-repo, 2026-12-29; a target that opens nothing (ADR 0768, proposed), with the §65 to §72 addendum on layered intelligence, risk, autonomy, running a business, accounts, speed and sources of edge | — | `f6dcc65c351b1b190d8d555c3894db2eea283b10a338d5805fbdcd87f5f174dc` |
+| `source/algorik-master-blueprint-v14.0.md` | Master Blueprint v14.0, "A Self-Running, Self-Building System That Makes Real Money" — owner-directed edition written in-repo, 2026-12-29; a target that opens nothing (ADR 0768, proposed), with the §65 to §72 addendum on layered intelligence, risk, autonomy, running a business, accounts, speed and sources of edge, and the §73 to §76 addendum on full scope, activation, the decision path and where progress lives | — | `c10b7b89eaaf2e1a027ef15a71d5d6d5c76ff3254ef1117d0d8154958a9273a0` |
 
 The `.txt` files exist so that requirements can be cited by page and found
 with `grep`. They are derived from the PDFs mechanically. If a `.txt` and its
@@ -66,9 +66,11 @@ only there; the conformance tests in `qip-data-finder` and
 
 ## Precedence
 
-1. v14.0 states the target. What its §44.3 replaces takes effect when the owner
-   accepts ADR 0768, and what a door in its §59 opens takes effect only when the
-   owner accepts that door. Until then the next line governs.
+1. **v14.0 is the governing blueprint** for scope and architecture
+   ([ADR 0769](../adr/0769-v14-governs-scope-and-architecture-the-full-vision-is-kept-and-building-is-separated-from-switching-on.md), 2026-12-30). Two parts of
+   it wait: what its §44.3 replaces takes effect when the owner accepts ADR 0768,
+   and what a door in its §59 opens takes effect only when the owner accepts that
+   door. On those two parts the next line governs.
 2. v13.0 governs **what** the system does where it adds or restates (it
    carries v12.0 and GCP v3.0 forward); v12.0 governs the sections v13.0 does
    not touch.
@@ -85,6 +87,8 @@ only there; the conformance tests in `qip-data-finder` and
 
 - `source/` — the seven files above. A new edition is added together with its row:
   the README table and the files on disk must match exactly.
+- [`components/`](components/README.md) — what is built, what is missing, the
+  delivery phases 0 to 18 and the backlog. **Start here to pick up work.**
 - [`v12-delta-master.md`](v12-delta-master.md) and
   [`v12-delta-gcp.md`](v12-delta-gcp.md) — what v12.0 and v3.0 add to the
   editions before them, page by page. The starting point for the v12.0
@@ -114,7 +118,8 @@ work; add a new one.
   [2026-11-30](owner-decisions-2026-11-30.md),
   [2026-12-04](owner-decisions-2026-12-04.md),
   [2026-12-06](owner-decisions-2026-12-06.md),
-  [2026-12-10](owner-decisions-2026-12-10.md).
+  [2026-12-10](owner-decisions-2026-12-10.md),
+  [2026-12-30](owner-decisions-2026-12-30.md).
 - Working records: [`plan-2026-11-28.md`](plan-2026-11-28.md),
   [`readiness-2026-11-30.md`](readiness-2026-11-30.md),
   [`deploy-brief-2026-11-29.md`](deploy-brief-2026-11-29.md) and

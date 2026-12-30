@@ -127,7 +127,7 @@ fn the_simulated_venue_still_replays_because_its_seed_is_configuration() -> Resu
 
 #[test]
 fn the_live_adapter_is_selected_only_when_an_operator_names_the_endpoint() -> Result<()> {
-    let endpoint = "http://venue-egress.internal:9443";
+    let endpoint = "http://127.0.0.1:9443";
 
     // The premise, stated as an assertion rather than assumed: without the
     // acknowledgement this configuration is complete in every other respect —
@@ -173,30 +173,103 @@ fn the_live_adapter_is_selected_only_when_an_operator_names_the_endpoint() -> Re
 
 #[test]
 fn an_acknowledgement_of_a_different_address_acknowledges_nothing() -> Result<()> {
-    // This is the sandbox-to-production edit, which is the whole reason the
-    // acknowledgement is the endpoint rather than a boolean: a flag set once
-    // would still be set after somebody changed the host underneath it.
-    let mut env = live_env("http://venue-production.example:443");
+    // Two listeners of the loopback proxy. The proxy has one listener per
+    // destination, so a changed port is a changed destination, and a flag set
+    // once would still be set after somebody changed it. An address off
+    // loopback never gets this far; the next test covers it.
+    let mut env = live_env("http://127.0.0.1:9444");
     env.push((
         ACKNOWLEDGEMENT_VARIABLE,
-        "http://venue-sandbox.example:443".to_string(),
+        "http://127.0.0.1:9443".to_string(),
     ));
     let error = read(&with(env), false).expect_err("a stale acknowledgement was accepted");
 
     assert_eq!(error.code(), "denied", "{}", error.message());
     assert!(
-        error.message().contains("venue-production.example")
-            && error.message().contains("venue-sandbox.example"),
+        error.message().contains("127.0.0.1:9444") && error.message().contains("127.0.0.1:9443"),
         "the refusal must show both addresses so an operator can see which moved: {}",
         error.message()
     );
     Ok(())
 }
 
+/// Every address the node must refuse to log in to, whatever acknowledges it.
+///
+/// Until 2026-12-30 the acknowledgement was the only control: a paper node
+/// given a production host, typed twice, sent its credential there at
+/// start-up. No order could follow it (the pass loop takes the simulated
+/// gateway by type), but the login itself is a real session at a real venue.
+const DESTINATIONS_OFF_LOOPBACK: [&str; 11] = [
+    "http://venue-production.example:443",
+    "https://venue-production.example",
+    // A name is a resolver's answer, and the resolver is not ours.
+    "http://localhost:9443",
+    // The literal as a prefix, a suffix, and the part before an `@`.
+    "http://127.0.0.1.venue-production.example:9443",
+    "http://venue-production.example.127.0.0.1:9443",
+    "http://127.0.0.1:9443@venue-production.example",
+    // Other spellings of loopback, and of everything.
+    "http://127.1:9443",
+    "http://2130706433:9443",
+    "http://0.0.0.0:9443",
+    "http://[::1]:9443",
+    // No port names no listener.
+    "http://127.0.0.1",
+];
+
+#[test]
+fn a_destination_off_loopback_is_refused_before_the_credential_is_read() -> Result<()> {
+    // The premise: the same environment at a loopback address is accepted, so
+    // a refusal below is about the destination and nothing else.
+    let admitted = "http://127.0.0.1:9443";
+    let mut env = live_env(admitted);
+    env.push((ACKNOWLEDGEMENT_VARIABLE, admitted.to_string()));
+    assert!(matches!(read(&with(env), false)?, VenueChoice::Live(_)));
+
+    for endpoint in DESTINATIONS_OFF_LOOPBACK {
+        for ceiling_permits_live in [false, true] {
+            let mut env = live_env(endpoint);
+            env.push((ACKNOWLEDGEMENT_VARIABLE, endpoint.to_string()));
+            // Fully enabled too, so no other refusal can answer first.
+            env.push(("QIP_SANDBOX_VENUE_ENABLED", VENUE.to_string()));
+            let env = with(env);
+            let asked = std::cell::RefCell::new(Vec::new());
+            let outcome = VenueChoice::read(
+                &|name| {
+                    asked.borrow_mut().push(name.to_string());
+                    env.get(name).cloned()
+                },
+                &venue(),
+                ceiling_permits_live,
+            );
+            // Refused, and in particular not answered with the simulator: a
+            // fallback would hide the mistake somebody has to see.
+            let error = match outcome {
+                Ok(choice) => panic!("{endpoint} was accepted as {choice:?}"),
+                Err(error) => error,
+            };
+            assert_eq!(error.code(), "denied", "{endpoint}: {}", error.message());
+            assert!(
+                error.message().contains("QIP_SANDBOX_VENUE_ENDPOINT"),
+                "the refusal must name the variable to fix: {}",
+                error.message()
+            );
+            assert!(
+                !asked
+                    .borrow()
+                    .iter()
+                    .any(|name| name == "QIP_SANDBOX_VENUE_CREDENTIAL"),
+                "{endpoint}: the credential was read for a destination that was refused"
+            );
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn a_live_venue_under_a_ceiling_that_permits_live_trading_needs_an_explicit_enablement()
 -> Result<()> {
-    let endpoint = "http://venue-egress.internal:9443";
+    let endpoint = "http://127.0.0.1:9443";
     let mut acknowledged = live_env(endpoint);
     acknowledged.push((ACKNOWLEDGEMENT_VARIABLE, endpoint.to_string()));
     let env = with(acknowledged);
@@ -242,7 +315,7 @@ fn a_live_venue_under_a_ceiling_that_permits_live_trading_needs_an_explicit_enab
 
 #[test]
 fn an_enablement_copied_from_another_venue_does_not_enable_this_one() -> Result<()> {
-    let endpoint = "http://venue-egress.internal:9443";
+    let endpoint = "http://127.0.0.1:9443";
     let mut env = live_env(endpoint);
     env.push((ACKNOWLEDGEMENT_VARIABLE, endpoint.to_string()));
     env.push(("QIP_SANDBOX_VENUE_ENABLED", "some-other-venue".to_string()));
@@ -284,7 +357,7 @@ fn an_adapter_name_this_node_cannot_build_is_refused_rather_than_defaulted() -> 
 fn a_live_selection_missing_its_credential_names_every_variable_at_once() -> Result<()> {
     let env = lookup(&[
         (ADAPTER_VARIABLE, REST_ADAPTER),
-        (ACKNOWLEDGEMENT_VARIABLE, "http://venue.internal:9443"),
+        (ACKNOWLEDGEMENT_VARIABLE, "http://127.0.0.1:9443"),
     ]);
     let error = read(&env, false).expect_err("an unconfigured live venue was selected");
 
@@ -308,10 +381,10 @@ fn a_credential_resolved_to_the_empty_string_counts_as_absent() -> Result<()> {
     // unset variable, and that is the failure that looks exactly like success.
     let env = lookup(&[
         (ADAPTER_VARIABLE, REST_ADAPTER),
-        ("QIP_SANDBOX_VENUE_ENDPOINT", "http://venue.internal:9443"),
+        ("QIP_SANDBOX_VENUE_ENDPOINT", "http://127.0.0.1:9443"),
         ("QIP_SANDBOX_VENUE_CREDENTIAL", "   "),
         ("QIP_SANDBOX_VENUE_ACCOUNT", ACCOUNT),
-        (ACKNOWLEDGEMENT_VARIABLE, "http://venue.internal:9443"),
+        (ACKNOWLEDGEMENT_VARIABLE, "http://127.0.0.1:9443"),
     ]);
     let error = read(&env, false).expect_err("a blank credential was accepted");
     assert!(
@@ -324,7 +397,7 @@ fn a_credential_resolved_to_the_empty_string_counts_as_absent() -> Result<()> {
 
 #[test]
 fn an_idempotency_setting_the_adapter_cannot_honour_is_refused() -> Result<()> {
-    let endpoint = "http://venue.internal:9443";
+    let endpoint = "http://127.0.0.1:9443";
     let mut env = live_env(endpoint);
     env.push((ACKNOWLEDGEMENT_VARIABLE, endpoint.to_string()));
     env.push((IDEMPOTENCY_VARIABLE, "probably".to_string()));
@@ -342,7 +415,7 @@ fn an_idempotency_setting_the_adapter_cannot_honour_is_refused() -> Result<()> {
 
 #[test]
 fn the_banner_names_the_venue_the_orders_will_actually_reach() -> Result<()> {
-    let endpoint = "http://venue-egress.internal:9443";
+    let endpoint = "http://127.0.0.1:9443";
     let mut env = live_env(endpoint);
     env.push((ACKNOWLEDGEMENT_VARIABLE, endpoint.to_string()));
     let choice = read(&with(env), false)?;

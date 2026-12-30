@@ -9,21 +9,24 @@ that lists what is inside it. Read the map first, then the folder you need.
    (Master Blueprint v14.0, which sets a real-money target and carries v13.0,
    v12.0 and GCP v3.0), its source hashes, the requirement register and the
    rendered views.
-2. [`MASTER_ROADMAP.md`](MASTER_ROADMAP.md) — the phases of work that take the
+2. [`blueprint/components/README.md`](blueprint/components/README.md) — what is
+   built, what is missing, delivery phases 0 to 18 and the backlog.
+3. [`MASTER_ROADMAP.md`](MASTER_ROADMAP.md) — the phases of work that take the
    register to COMPLETE.
-3. [`architecture/README.md`](architecture/README.md) — how the system fits
+4. [`architecture/README.md`](architecture/README.md) — how the system fits
    together and the guarantees the code enforces.
-4. [`adr/README.md`](adr/README.md) — why it fits together that way.
-5. [`operations/README.md`](operations/README.md) — runbooks for what actually
+5. [`adr/README.md`](adr/README.md) — why it fits together that way.
+6. [`operations/README.md`](operations/README.md) — runbooks for what actually
    happens, and [`ops/README.md`](ops/README.md) — operator, security and
    policy pages.
-6. [`developer/README.md`](developer/README.md) — how to work on the platform.
+7. [`developer/README.md`](developer/README.md) — how to work on the platform.
 
 ## Folders
 
 | Folder or page | What it holds |
 |---|---|
 | [`blueprint/`](blueprint/README.md) | Blueprint sources and hashes, requirements and assessment JSON, rendered views, gap analysis, dated owner decisions and lane records |
+| [`blueprint-v4/`](blueprint-v4/README.md) | Advice, not in force: the independent review of 2026-12-30. What was taken from it is in v14.0 §75 |
 | [`architecture/`](architecture/README.md) | The shape of the system, its stages, crates and structural guarantees |
 | [`adr/`](adr/README.md) | Numbered architecture decisions, one file each, with status |
 | [`operations/`](operations/README.md) | Runbooks for operating the platform |

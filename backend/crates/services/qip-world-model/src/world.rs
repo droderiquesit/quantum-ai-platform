@@ -100,6 +100,26 @@ impl Default for WorldModel {
     }
 }
 
+/// What removing a source would leave, not yet in force.
+#[derive(Clone, Debug)]
+pub struct SourceRemovalPlan {
+    source: String,
+    evidence: EvidenceFabric,
+    beliefs_narrowed: Vec<String>,
+    beliefs_withdrawn: Vec<String>,
+}
+
+/// What a removal took out of the world model.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SourceRemoved {
+    pub relationships_retracted: usize,
+    pub nodes_dropped: usize,
+    /// Beliefs that also rested on another source and now rest on that alone.
+    pub beliefs_narrowed: Vec<String>,
+    /// Beliefs with nothing left to rest on.
+    pub beliefs_withdrawn: Vec<String>,
+}
+
 impl WorldModel {
     pub fn new() -> Self {
         let embedder: Arc<dyn Embedder> = Arc::new(HashingEmbedder::default());
@@ -213,8 +233,95 @@ impl WorldModel {
                  is admitted; this one already holds claims",
             ));
         }
-        self.evidence = EvidenceFabric::default().rebuild(claims)?;
+        self.evidence = Self::evidence_from(claims)?;
         Ok(())
+    }
+
+    /// The fabric `claims` describe, on the one configuration this model runs.
+    fn evidence_from(claims: Vec<JournaledClaim>) -> Result<EvidenceFabric> {
+        EvidenceFabric::default().rebuild(claims)
+    }
+
+    /// Work out what removing `source` leaves, without changing anything.
+    ///
+    /// `surviving` is every journaled claim the removal does not cover. The
+    /// fabric is derived again from those rather than edited in place: a
+    /// deleted claim had already corroborated others, opened contests and
+    /// moved source histories, and an edit that took out the claim and left
+    /// what it did would keep the source's influence and lose its name. It is
+    /// also exactly what a restart derives, so the two cannot disagree.
+    ///
+    /// Separate from [`Self::commit_source_removal`] so a refusal here comes
+    /// before the caller writes the removal to its log.
+    pub fn plan_source_removal(
+        &self,
+        source: &str,
+        surviving: Vec<JournaledClaim>,
+    ) -> Result<SourceRemovalPlan> {
+        let mut evidence = Self::evidence_from(surviving)?;
+        let mut beliefs_narrowed = Vec::new();
+        let mut beliefs_withdrawn = Vec::new();
+        for (belief, claims) in self.evidence.graph().beliefs() {
+            let from_source = |claim: &String| {
+                self.evidence
+                    .get(claim)
+                    .is_some_and(|held| held.record.source_identity == source)
+            };
+            let kept: std::collections::BTreeSet<String> = claims
+                .iter()
+                .filter(|claim| evidence.get(claim).is_some())
+                .cloned()
+                .collect();
+            // A claim gone for any other reason already broke this belief's
+            // trace. Rebinding it to what is left would turn a refusal into a
+            // shorter answer, so it is withdrawn instead.
+            let explained = claims
+                .iter()
+                .all(|claim| kept.contains(claim) || from_source(claim));
+            if kept.is_empty() || !explained {
+                beliefs_withdrawn.push(belief.to_string());
+            } else {
+                if kept.len() < claims.len() {
+                    beliefs_narrowed.push(belief.to_string());
+                }
+                evidence.bind_belief(belief, &kept)?;
+            }
+        }
+        Ok(SourceRemovalPlan {
+            source: source.to_string(),
+            evidence,
+            beliefs_narrowed,
+            beliefs_withdrawn,
+        })
+    }
+
+    /// Put a plan in force: swap in the fabric, retract what the source
+    /// stated in the graph and drop the values it supplied.
+    pub fn commit_source_removal(
+        &mut self,
+        plan: SourceRemovalPlan,
+        at: Timestamp,
+    ) -> SourceRemoved {
+        self.evidence = plan.evidence;
+        let relationships = self.graph.retract_source(&plan.source, at);
+        for key in &relationships {
+            self.journal.push(Change::new(
+                ChangeKind::RelationshipRetracted,
+                key.clone(),
+                format!(
+                    "source `{}` removed; its statement is no longer believed",
+                    plan.source
+                ),
+                0.5,
+                at,
+            ));
+        }
+        SourceRemoved {
+            relationships_retracted: relationships.len(),
+            nodes_dropped: self.graph.forget_source_nodes(&plan.source).len(),
+            beliefs_narrowed: plan.beliefs_narrowed,
+            beliefs_withdrawn: plan.beliefs_withdrawn,
+        }
     }
 
     /// Admit one world-source claim through the evidence fabric — the

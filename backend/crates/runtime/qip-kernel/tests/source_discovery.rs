@@ -214,6 +214,53 @@ fn a_forecast_error_spike_on_an_entity_no_source_covers_becomes_a_discovery_targ
     Ok(())
 }
 
+/// A discovery pass asks for a candidate's robots policy and its page. One
+/// that did so for a source taken down would contact the publisher again and
+/// could register the source afresh.
+#[test]
+fn a_source_taken_down_leaves_the_catalogue_and_no_later_pass_contacts_it() -> Result<()> {
+    use qip_kernel::evidence_removal::{RemovalKind, RemovalRequest};
+    let mut platform = platform(Universe::new())?;
+    let now = start().saturating_add(Duration::from_secs(120));
+    let mut first = probe();
+    platform.assess_sources(vec![covering("ent-covered")?], &mut first, now)?;
+    assert!(!first.calls().is_empty(), "premise: the source was read");
+    let offered = |platform: &Platform| {
+        platform
+            .catalog()
+            .get("source.cover")
+            .is_some_and(|entry| entry.quality.is_usable())
+    };
+    assert!(offered(&platform), "premise: its dataset was offered");
+
+    platform.remove_source_evidence(
+        RemovalRequest {
+            id: "r1".to_string(),
+            kind: RemovalKind::Takedown,
+            source_id: "cover".to_string(),
+            reason: "The publisher withdrew permission.".to_string(),
+            operator: "research-desk".to_string(),
+            received_at: start(),
+        },
+        now,
+    )?;
+    assert!(!offered(&platform));
+
+    let mut again = probe();
+    let assessment = platform.assess_sources(vec![covering("ent-covered")?], &mut again, now)?;
+    assert!(again.calls().is_empty(), "{:?}", again.calls());
+    assert_eq!(assessment.registered(), 0);
+    assert!(
+        assessment
+            .catalogue_problems
+            .iter()
+            .any(|problem| problem.contains("takedown request `r1`")),
+        "the pass left it out without saying so: {:?}",
+        assessment.catalogue_problems
+    );
+    Ok(())
+}
+
 fn object(symbol: &str) -> ObjectId {
     ObjectId::from_string(format!("obj-{symbol}"))
 }

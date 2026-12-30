@@ -324,7 +324,9 @@ dependencies = [
  "qip-mesh",
  "qip-numerics",
  "qip-observability",
+ "qip-private-markets",
  "qip-quantum",
+ "qip-release-assurance",
  "qip-risk",
  "qip-risk-engine",
  "qip-simulation-engine",
@@ -716,6 +718,7 @@ dependencies = [
  "qip-contracts",
  "qip-core",
  "qip-cost-router",
+ "qip-daily-mandate",
  "qip-data-finder",
  "qip-events",
  "qip-evolution",
@@ -959,6 +962,15 @@ dependencies = [
  "qip-core",
  "qip-market",
  "serde",
+]
+
+[[package]]
+name = "qip-private-markets"
+version = "0.1.0"
+dependencies = [
+ "qip-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
