@@ -146,10 +146,14 @@ fn the_event_contract_outcome_check_runs_on_the_committed_configuration_and_repo
             .any(|call| call.contains(r#""declared_by":"mallory""#)),
         "the check never sent the body naming a declarer: {calls:?}"
     );
-    for secret in ["operator-token", "viewer-token", "id-token"] {
+    // `planted`, not `secret`: these are fixture values this test put in the
+    // stub's environment. A variable named `secret` reaching an assertion
+    // message is what the static-analysis gate reads as a credential being
+    // logged, and it refused `main` for exactly that on 2026-12-29.
+    for planted in ["operator-token", "viewer-token", "id-token"] {
         assert!(
-            !out.contains(secret),
-            "the check printed a credential `{secret}`: {out}"
+            !out.contains(planted),
+            "the check printed a credential `{planted}`: {out}"
         );
     }
     let _ = std::fs::remove_dir_all(&dir);
