@@ -233,7 +233,7 @@ are **not** adopted by this map (HERMES_MISSION.md s2.4).
 | Release profile | opt-level 3, thin LTO, 1 codegen unit, `panic = "abort"` | | `backend/Cargo.toml` |
 | Policy | `deny.toml` repeats the 11-name allowlist and licence set for `cargo deny` | | `backend/deny.toml`, `.github/workflows/ci.yml` comments |
 | Backend runtime | Blocking `std` I/O, no async runtime; in-tree HTTP/1.1 client and server, RESP, SHA-256/HMAC, RNG | | `CLAUDE.md`, ADR 0001, 0002, 0009, 0011, 0043, 0100 |
-| Frontend | Next.js | `16.3.5` (portal and landing) | `frontend/portal/package.json`, `frontend/landing/package.json` |
+| Frontend | Next.js | `16.5.3` (portal and landing) | `frontend/portal/package.json`, `frontend/landing/package.json` |
 | Frontend | React, react-dom | `19.2.8` | same |
 | Frontend | chart.js `^4.5.1`; tailwindcss `^4`; TypeScript `^5`; eslint `^9`; `@types/node ^20`; `@playwright/test 1.56.1` (portal), `^1.56.1` (landing); swiper `^12.1.2` (landing) | as written | same |
 | Frontend | Eleven workspace packages `@algorik/{analytics,api-client,auth,brand,charts,design-tokens,feature-flags,shared-types,testing,ui,validation}` | `*` | `frontend/packages/*/package.json` |
