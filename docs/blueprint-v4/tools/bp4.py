@@ -573,6 +573,31 @@ def finops_block() -> str:
     for sc in d["scenarios"]:
         b = Decimal(sc["budget"])
         out.append(f"| {money(b)} | {money(b * 12)} | {money(b * 12 / rf)} | {money(b / gm)} / month |")
+    sens = d.get("sensitivity")
+    if sens:
+        # How far the same dollars go depends more on the shape of the work
+        # than on the tier: the share of input that is a cache read, whether
+        # the call can wait for a batch, and how much is read per token
+        # written. Cache writes are left out, so the cached columns flatter.
+        sc = next(s for s in d["scenarios"] if s["budget"] == sens["scenario"])
+        spend = Decimal(str(sc["allocation"]["models"]))
+        pin = Decimal(str(prices[sens["model"]]["input"]))
+        pout = Decimal(str(prices[sens["model"]]["output"]))
+        share = Decimal(str(sens["cache_read_share"]))
+        mult = Decimal(str(sens["cache_read_multiplier"]))
+        batch = Decimal(str(sens["batch_discount"]))
+        cached_in = pin * (share * mult + (1 - share))
+        out.append("")
+        out.append(f"| Input tokens per output token | Output tokens for {money(spend)} at list price (M) | "
+                   f"With {int(share * 100)}% of input read from cache (M) | Cached and batched (M) |")
+        out.append("|---|---|---|---|")
+        q = Decimal("0.01")
+        for r in sens["ratios"]:
+            r = Decimal(str(r))
+            a = spend / (r * pin + pout)
+            b = spend / (r * cached_in + pout)
+            c = spend / ((r * cached_in + pout) * batch)
+            out.append(f"| {r} | {a.quantize(q)} | {b.quantize(q)} | {c.quantize(q)} |")
     return "\n".join(out)
 
 
@@ -766,7 +791,7 @@ def generated_block(kind: str) -> str:
 
 
 def block_pattern(kind: str):
-    return re.compile(rf"(<!-- {kind}s:begin -->\n).*?(\n<!-- {kind}s:end -->)", flags=re.S)
+    return re.compile(rf"(<!-- {kind}s:begin -->\n)(?:.*?\n)??(<!-- {kind}s:end -->)", flags=re.S)
 
 
 def check_contracts() -> tuple[bool, str, list[str]]:
@@ -786,7 +811,7 @@ def check_contracts() -> tuple[bool, str, list[str]]:
         m = block_pattern(kind).search(p.read_text(encoding="utf-8"))
         if not m:
             bad.append(f"{p.name}: no generated {kind} block")
-        elif p.read_text(encoding="utf-8")[m.start():m.end()] != m.group(1) + generated_block(kind) + m.group(2):
+        elif p.read_text(encoding="utf-8")[m.start():m.end()] != m.group(1) + generated_block(kind) + "\n" + m.group(2):
             bad.append(f"{p.name}: generated {kind} block is stale (run bp4.py contracts)")
     return (not bad, f"{n} events, paths, tables and questions each declared once and indexed", bad)
 
@@ -894,8 +919,13 @@ def cmd_matrix(_args) -> int:
 def cmd_finops(_args) -> int:
     p = doc_files()["93"]
     text = p.read_text(encoding="utf-8")
-    new = re.sub(r"(<!-- finops:begin -->\n).*?(\n<!-- finops:end -->)",
-                 lambda m: m.group(1) + finops_block() + m.group(2), text, flags=re.S)
+    # An empty block (the two markers on adjacent lines) must be writable
+    # too: the first run of a new document is exactly that case.
+    new, n = re.subn(r"(<!-- finops:begin -->\n)(?:.*?\n)??(<!-- finops:end -->)",
+                     lambda m: m.group(1) + finops_block() + "\n" + m.group(2), text, flags=re.S)
+    if not n:
+        print(f"{p.name}: no finops markers; nothing written")
+        return 1
     p.write_text(new, encoding="utf-8")
     print(f"wrote the computed block in {p.name}")
     return 0
@@ -909,7 +939,7 @@ def cmd_contracts(_args) -> int:
             print(f"document {home} missing; skipped")
             continue
         text = p.read_text(encoding="utf-8")
-        new, n = block_pattern(kind).subn(lambda m: m.group(1) + generated_block(kind) + m.group(2), text)
+        new, n = block_pattern(kind).subn(lambda m: m.group(1) + generated_block(kind) + "\n" + m.group(2), text)
         if not n:
             print(f"{p.name}: no <!-- {kind}s:begin --> block; skipped")
             continue

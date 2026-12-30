@@ -88,6 +88,7 @@ All rows read on 2026-12-30.
 | R-30 | [V] primary | One low-cost host adjusted prices from 2026-06-15; its smallest ARM virtual machine was about 5.99 euros a month and its smallest x86 plan 5.49 euros. Its cheapest plans were reported unavailable to order on several dates in autumn 2026 | [Host price adjustment](https://docs.hetzner.com/general/infrastructure-and-availability/price-adjustment/) |
 | R-31 | [V] repository | The deployment planned in November 2026 was estimated at 940 to 1,290 dollars a month, and blueprint v14.0 sets a ceiling of 50 dollars a month until the first 1,000 dollars is earned | `docs/blueprint/source/algorik-master-blueprint-v14.0.md` section 58.3 |
 | R-32 | [V] repository, not re-read at source | Blueprint v14.0's evidence appendix cites: public experiments in which language-model traders lost 16% to 30.8%, a study finding no significant excess return in 91 runs, and a study in which 97% of persistent day traders lost money | The same file, Appendix A, which carries the original links |
+| R-33 | [V] repository, not re-read at source | Blueprint v14.0 cites a three-month Treasury bill yield of 4.46% on 2026-12-29 as the hurdle idle money can earn. This review uses it as the risk-free rate in [93](93-FinOps.md) and [73](73-Opportunity-Cost.md); it moves daily | The same file, section 47, which carries the original link |
 
 ## 6. Looked for and not found
 

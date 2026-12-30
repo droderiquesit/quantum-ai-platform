@@ -1,0 +1,149 @@
+{
+  "_note": "Inputs to the computed tables in 93-FinOps.md. Unit prices are research row R-25 (read 2026-12-10). Allocations are the review's recommended ceilings per category, not vendor quotes. The ratio and margin are assumptions; the rate is research row R-33.",
+  "token_prices_usd_per_million": {
+    "small": {
+      "input": 0.1,
+      "output": 0.5,
+      "source": "R-25"
+    },
+    "balanced": {
+      "input": 2,
+      "output": 10,
+      "source": "R-25"
+    },
+    "large": {
+      "input": 4,
+      "output": 20,
+      "source": "R-25"
+    },
+    "frontier": {
+      "input": 8,
+      "output": 40,
+      "source": "R-25"
+    }
+  },
+  "categories": [
+    {
+      "key": "build",
+      "name": "Build (agent sessions, CI)"
+    },
+    {
+      "key": "models",
+      "name": "Runtime models"
+    },
+    {
+      "key": "infra",
+      "name": "Infrastructure"
+    },
+    {
+      "key": "data",
+      "name": "Data and services"
+    },
+    {
+      "key": "reserve",
+      "name": "Reserve"
+    }
+  ],
+  "scenarios": [
+    {
+      "budget": "100",
+      "allocation": {
+        "build": 20,
+        "models": 40,
+        "infra": 25,
+        "data": 0,
+        "reserve": 15
+      }
+    },
+    {
+      "budget": "250",
+      "allocation": {
+        "build": 100,
+        "models": 75,
+        "infra": 35,
+        "data": 0,
+        "reserve": 40
+      }
+    },
+    {
+      "budget": "500",
+      "allocation": {
+        "build": 200,
+        "models": 150,
+        "infra": 60,
+        "data": 40,
+        "reserve": 50
+      }
+    },
+    {
+      "budget": "1000",
+      "allocation": {
+        "build": 300,
+        "models": 350,
+        "infra": 120,
+        "data": 130,
+        "reserve": 100
+      }
+    },
+    {
+      "budget": "2500",
+      "allocation": {
+        "build": 500,
+        "models": 900,
+        "infra": 350,
+        "data": 500,
+        "reserve": 250
+      }
+    },
+    {
+      "budget": "5000",
+      "allocation": {
+        "build": 800,
+        "models": 1800,
+        "infra": 800,
+        "data": 1100,
+        "reserve": 500
+      }
+    },
+    {
+      "budget": "10000",
+      "allocation": {
+        "build": 1200,
+        "models": 3500,
+        "infra": 2000,
+        "data": 2300,
+        "reserve": 1000
+      }
+    }
+  ],
+  "mix_models": [
+    {
+      "key": "small",
+      "name": "Small tier"
+    },
+    {
+      "key": "balanced",
+      "name": "Balanced tier"
+    },
+    {
+      "key": "large",
+      "name": "Large tier"
+    }
+  ],
+  "input_to_output_ratio": 8,
+  "risk_free_rate": 0.0446,
+  "gross_margin_assumption": 0.7,
+  "sensitivity": {
+    "scenario": "250",
+    "model": "balanced",
+    "ratios": [
+      4,
+      8,
+      20,
+      50
+    ],
+    "cache_read_share": 0.9,
+    "cache_read_multiplier": 0.1,
+    "batch_discount": 0.5
+  }
+}

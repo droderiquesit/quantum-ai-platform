@@ -1,0 +1,264 @@
+# 02 — Existing Architecture Audit
+
+What exists, measured on 2026-12-30, and a verdict for each component. The
+gaps this audit exposes are argued in [03](03-Gap-Analysis.md); the
+thirty-four architecture views the brief lists are assessed in
+[04](04-Enterprise-Architecture.md); the verdict for each of the 78 crates is
+in [106](106-Repository-Structure.md).
+
+## 1. Verdict
+
+- **This is one of the most carefully governed codebases a single owner could
+  have, and it has never run.** 1,407,586 lines of Rust in 78 crates, 13,299
+  test functions, 335 decision records, a 1,584-row requirement register, and
+  **nothing deployed, no income, no real loss** [V]. Every capability is at
+  most TESTED. None is verified in production.
+- **The mass is the main risk.** Each new change pays for the whole: 16 to 17
+  minutes and about 104 job-minutes of CI per pull request, 117,072 input
+  tokens to open a fresh agent session, 1,085 commits in 25 days [V]. Motion
+  is very high. Evidence that any of it earns is zero.
+- **The platform wrote its own machinery where it could have rented it**: an
+  HTTP stack, a storage engine, a message broker, a numerics library, a
+  quantum simulator, seven regional cells. These are well made. They are also
+  why there is no relational database and no acquisition code.
+- **The brief's primary new capability does not exist.** A scan of every Rust
+  file finds zero mentions of debt service coverage or due diligence, and one
+  of the lending programme the financing design rests on [V]. The portal has
+  75 pages and none for a deal, a valuation, a lender or an owned company.
+- **The current blueprint is better than the code it sits on.** Blueprint
+  v14.0 already says to start lean, to earn before trading, and to stop if
+  the evidence says stop. The review's main disagreement with v14.0 is not its
+  direction. It is that the repository has not followed it yet.
+- **What to keep is clear**: the hash-chained record, the ledger, the risk
+  limits, the paper boundary in three layers, the cost router, the licence
+  gate on data, and the culture of quoting evidence. They are the assets a
+  real enterprise would need and cannot improvise later.
+
+## 2. What exists today, measured
+
+Every row was produced by a command run in this review. The commands are
+recorded in [audit-progress.md](audit-progress.md).
+
+| Measure | Value | Class |
+|---|---|---|
+| Rust source and test lines under `backend/` | 1,407,586 in 2,377 files | [V] |
+| Crates | 78: 37 services, 19 libraries, 9 edge, 8 apps, 2 runtime, 1 each of agents, quant, tests | [V] |
+| Largest crate | `qip-kernel`: 130,699 source and 87,604 test lines | [V] |
+| Test functions | 13,299 | [V] |
+| Cross-cutting acceptance suites | 331 files, 203,476 lines | [V] |
+| Decision records | 335 files; a status scan finds 262 accepted, 76 proposed and 2 superseded markers (a file can carry more than one) | [V] |
+| Markdown under `docs/` | 550 files and 115,392 lines, six of the files being this review's | [V] |
+| Requirement register | 1,584 rows: 680 COMPLETE, 85 DEPLOY-READY, 727 PARTIAL, 57 MISSING, 34 BLOCKED, 1 NEEDS-VALIDATION | [V] |
+| Register flags | implemented 1,459; tested 1,404; deployable 210 | [V] |
+| Terraform | 35 modules, 32,198 lines | [V] |
+| Workflows | 13 files, 8,403 lines | [V] |
+| Frontend | 45,531 lines of TypeScript; 75 portal pages; `frontend/mobile` is a README | [V] |
+| Scripts | 146 tracked files under `scripts/` | [V] |
+| Commit rate | 1,085 commits visible between 2026-12-06 and 2026-12-30 (a shallow clone) | [V] |
+| Pull-request CI | 16 to 17 minutes, about 104 job-minutes | [V] `docs/claude/CLOUD_SESSIONS.md` |
+| Fresh agent session | 117,072 input tokens before the first instruction | [V] same file |
+| Third-party packages | 42 on the allow-list on 2026-10-17 (a dated figure; recount before quoting) | [V] rules file |
+| Deployed services | None. Deployment is paused by owner decision | [V] `docs/blueprint/README.md` |
+| Income and realized loss | None | [V] blueprint v14.0 |
+| Planned running cost | 940 to 1,290 dollars a month in the November plan | [V] `R-31` |
+
+### Terms that appear in the Rust source
+
+A count of files that mention a term, case-insensitive. It is a crude probe,
+and it is enough to show where the code is and is not.
+
+| Present | Files | Absent or nearly so | Files |
+|---|---|---|---|
+| valuation (of instruments) | 322 | debt service coverage ratio | 0 |
+| Spanner | 69 | due diligence | 0 |
+| acquisition (mostly data acquisition) | 48 | vector store | 0 |
+| Redis | 40 | the small-business lending programme | 1 |
+| BigQuery | 38 | private equity | 3 |
+| knowledge graph | 28 | OpenTelemetry | 3 |
+| capital call | 25 | PostgreSQL | 5 |
+| double entry | 23 | lender | 8 |
+
+## 3. How the audit was done
+
+```mermaid
+flowchart LR
+    B["Blueprint v14.0, read in full"] --> C["Claims: what should exist"]
+    R["Register: 1,584 assessed rows"] --> C
+    S["Source: crate docs, sizes, term scan"] --> F["Facts: what does exist"]
+    T["Tests and CI configuration"] --> F
+    I["Terraform, workflows, deploy records"] --> F
+    C --> G{"Compare"}
+    F --> G
+    G --> D["Documented only"]
+    G --> M["Implemented"]
+    G --> TS["Tested"]
+    G --> P["Verified in production: none"]
+    D --> V["Verdict per component"]
+    M --> V
+    TS --> V
+    P --> V
+    V --> X["Gap analysis in 03"]
+```
+
+Limits of the method, stated plainly: the source was sampled by crate
+documentation, size and a term scan, not read line by line; no test was run
+for this audit, so "tested" means a test exists, not that it passed today;
+and the clone is shallow, so history before 2026-12-06 was not seen.
+
+## 4. Component audit
+
+Twenty-two components, each with the seventeen attributes the brief asks for,
+in three tables. Classes are the brief's: KEEP, IMPROVE, REPLACE, REMOVE, ADD,
+CONSOLIDATE, DEFER, RESEARCH. The eight are all used somewhere below or in
+[106](106-Repository-Structure.md); `REPLACE` and `REMOVE` are rare on
+purpose, because the rules forbid discarding work without a decision record.
+
+### 4.1 Purpose, current status, strengths, weaknesses, missing capabilities
+
+| # | Component | Purpose | Current status | Strengths | Weaknesses | Missing capabilities |
+|---|---|---|---|---|---|---|
+| C01 | Decision cycle (`qip-kernel`) | Compose eight stages into one reproducible cycle | Implemented, tested; 218,303 lines in one crate | Reproducible from the log; exact attribution | Size: one crate is 15% of the workspace | A second, lean composition root |
+| C02 | Regional edge cells and mesh | Decide near a venue when the centre is unreachable | Implemented, tested; nine crates, 115,188 lines | The cell type cannot be constructed above paper | Built for a latency problem that does not exist while every order is simulated | A venue, by design |
+| C03 | Data ingestion and catalogue | Bring the world in under a licence record | Implemented, tested | Licence checked before use (ADR 0157); bitemporal records | No connected live feed in a deployment | Documents, private-company data, mail |
+| C04 | Knowledge and world model | Entities, relations, causes, features in two times | Implemented, tested | Bitemporal; point-in-time discipline | In-memory and file-backed; no query language | Companies, people, lenders; retrieval over text |
+| C05 | Model gateway and agents | One door to models; a panel of specialists | Implemented, tested; one hosted provider | Budgets and failover; the generalist model cannot link into the fast path | Eighteen agents with no scored record of contribution | Evaluation sets; routing by measured quality |
+| C06 | Learning, training, evolution | Improve from outcomes | Partly implemented; scoring exists and nothing calls it | Trial ledger; deflated statistics | The loop is open: no test-then-train | The loop itself |
+| C07 | Simulation, twin, backtest | Try before acting | Implemented, tested | Walk-forward and purged splits | Simulates markets only | Business and financing scenarios |
+| C08 | Quantum | Optimization research, honestly scoped | Implemented on a simulator | A classical baseline every time (ADR 0006) | No demonstrated benefit | Nothing that should be added now |
+| C09 | Strategy, portfolio, paper execution | From thesis to a simulated order | Implemented, tested | Typed strategy form; simulated broker | No strategy has passed the proof ladder | A scored public record |
+| C10 | Risk and limits | Refuse before an order exists | Implemented, tested | Limits proven able to fire; never routed to a model | Market risk only | Liquidity, leverage, covenant and concentration risk across all assets |
+| C11 | Ledger, treasury, capital | Exact books | Implemented, tested | Double entry; hash chain; one writer | Simulated money only; tax and close types unused | Real entries; a private company's statements |
+| C12 | Identity, secrets, authorization | Who may do what | Partly implemented | Federation only; secrets as files; a live ceiling stops the process | No registry of external accounts; approvals spread over three crates | The authority kernel as one small thing |
+| C13 | In-tree infrastructure libraries | Transport, TLS glue, storage engine, numerics | Implemented, tested; about 60,000 lines | Small audited surface; proven against published vectors | Maintenance carried by one person; no relational store | A database client |
+| C14 | Operator interfaces | See and steer | Implemented: an API, a 75-page portal, a second server-rendered interface, a command line | PAPER TRADING label enforced | Two web interfaces for one operator | Deals, valuations, lenders, companies, approvals inbox |
+| C15 | Cloud infrastructure and deployment | Run it | Written, validated, **not applied** (one small slice excepted) | Binary authorization; no keys; production refused by workflow | Designed for a cost the platform cannot carry | A lean footprint |
+| C16 | Observability | See it run | Implemented; a drain to an external store | Service objectives are typed | Nothing runs, so nothing is observed | Cost by cause |
+| C17 | Delivery system | Change it safely | Operating daily | Evidence rule; mutation verification; guard hooks | Cost per change; reliance on one vendor's agent sessions | A judge the author cannot edit |
+| C18 | Blueprint, ADRs, register | Say what is intended and what is done | Operating daily | Hash-pinned sources; generated views | 1,584 rows and 335 records to keep true; v14.0 itself is not in the register | Pruning |
+| C19 | Acquisition research | Find, value, finance and diligence a business | **Absent** | — | — | All of it |
+| C20 | Portfolio operations and holding company | Run what is owned | **Absent** | — | — | All of it |
+| C21 | Account registry and procurement | Know every outside account and what it costs | **Absent** (described in v14.0 section 70) | — | — | All of it |
+| C22 | Mobile command center | Decide from a phone | A README | The portal is responsive web | No approval flow | Approvals inbox, stop switch, digests |
+
+### 4.2 Dependencies, integration, limits and failure
+
+| # | Technical dependencies | Business dependencies | Integration requirements | Performance limitations | Scalability constraints | Failure conditions |
+|---|---|---|---|---|---|---|
+| C01 | Every service crate | A strategy worth running | New domains must not be added to it | Compile and test time | One crate cannot be split cheaply | A change anywhere rebuilds it |
+| C02 | Transport, sequencing, protocols | A live venue, which the rules forbid | None until Door 3 | Unknown in production | Seven regions designed, none running | Complexity with no user |
+| C03 | Storage, transport, egress proxy | A licence for each source | A document lane; a mail lane | Plain HTTP client needs the proxy in front | One process per source family | A source changes its terms or format |
+| C04 | Storage | Entities worth knowing | A relational store | Memory-bound | One node | Stale or poisoned facts |
+| C05 | One hosted provider; cost router | A model budget | A second provider only on a measured need | Vendor latency | Vendor limits | Vendor outage; injected instructions |
+| C06 | Prediction, lifecycle | Outcomes to learn from | Wire scoring into the cycle | — | — | Learning from false records |
+| C07 | Numerics | A decision that simulation can change | Business scenario inputs | Single machine | — | A simulator that flatters |
+| C08 | Numerics | None today | None | Simulator size | Qubits simulated | Spending on hardware without the entry test |
+| C09 | Risk, ledger, brokers | An edge that survives costs | Advisory tickets, gated | — | — | Overfitting; costs ignored |
+| C10 | Ledger, portfolio | A stated risk appetite | Enterprise exposures | — | — | A limit that cannot fire |
+| C11 | Event fabric; one writer | Real receipts (Door 2) | Bank and accounting feeds, read-only | One writer by design | A distributed database is planned, not needed | Books that disagree with an account |
+| C12 | Secret manager; identity provider | The owner's decisions on authority | Every acting service | — | — | Authority spread so thin nobody can read it |
+| C13 | None by design | — | An ADR to admit a database client | Hand-rolled code paths | One maintainer | A flaw in in-tree protocol code |
+| C14 | API | An operator | New pages for new planes | — | — | Two interfaces drift apart |
+| C15 | A cloud project | A budget | A lean module set | Not measured | Designed far past need | An unowned running resource |
+| C16 | Drain, external store | — | Cost attribution | — | — | Silence mistaken for health |
+| C17 | CI minutes; agent sessions | The owner's attention | A private test set | 16 to 17 minutes per change | Session limits | An agent editing its own gate |
+| C18 | The render tool | The owner's reading time | This review, if accepted | — | Row count | Documents that drift from code |
+| C19 | C03, C04, C05, C11, C12 | `OD-01`, `OD-04`, `OD-05` | Mail alerts, registries, documents | — | — | Garbage listings; fraud in statements |
+| C20 | C11, C19 | An owned company | Accounting systems, read-only | — | — | Bad data from the company |
+| C21 | C12 | Accounts in the owner's name | Providers' own consoles | — | — | An account nobody remembers |
+| C22 | C14, C12 | The owner's phone | Hardware-backed approval | — | — | An approval the system could forge |
+
+### 4.3 Economics, security, alternatives, recommendation, priority
+
+Operating expense is what the component costs to run if deployed as designed.
+No figure is given where none was measured.
+
+| # | Economic contribution | Operating expenses | Security considerations | Available alternatives | Recommended improvements | Class | Implementation priority |
+|---|---|---|---|---|---|---|---|
+| C01 | None yet | Compute; high change cost | Composition root reads configuration, services do not | A smaller root for Version A | Freeze growth; add `qip-hq` beside it | IMPROVE | P1 |
+| C02 | None; negative as carried cost | Seven regions if deployed [U] | Holds one of the three paper layers: its tests must keep running | A single process | Leave the default build path; keep boundary suites | DEFER | P3 |
+| C03 | Enables every decision | Vendor fees where paid [U] | Hostile input; licence breach | Vendor platforms (held, document 100) | Add document and mail lanes; freeze market-feed breadth | IMPROVE | P1 |
+| C04 | Enables | Storage | Poisoning | A graph database (held) | Back it with PostgreSQL; add business entities | IMPROVE | P1 |
+| C05 | Enables | Tokens, by far the largest variable cost | Injection; data sent to a vendor | A package gateway (refused, `R-24`) | Route by measured quality per dollar; evaluation sets | IMPROVE | P1 |
+| C06 | Would compound everything, if closed | Compute | Self-scoring | — | Close the loop before adding learners | IMPROVE | P1 |
+| C07 | Avoided losses | Compute | — | A second engine (held) | Add business and financing scenarios | IMPROVE | P2 |
+| C08 | None demonstrated (`R-28`) | Simulator only | — | Classical solvers | Hold at research | DEFER | P3 |
+| C09 | None yet; evidence says odds are poor (`R-32`) | Compute | Paper boundary | Index exposure and bills | Run one strategy through the whole ladder before adding styles | KEEP | P2 |
+| C10 | Capital preserved | — | A looser limit must never be self-granted | — | Extend to enterprise risk | IMPROVE | P1 |
+| C11 | Truth, taxes, any sale | Storage | Append only | A commercial ledger for an owned company | Real and simulated types; statement model for private companies | IMPROVE | P1 |
+| C12 | Prevents the irreversible mistake | — | The centre of the security design | A full identity platform (held) | Consolidate into a small authority kernel; add the account registry | CONSOLIDATE | P0 |
+| C13 | None directly | Maintenance by one person | Hand-written protocol code is a standing risk the decision records already debate | Audited crates under ADR 0109 | No new in-tree protocols; prefer audited crates; admit a database client | RESEARCH | P2 |
+| C14 | The owner's leverage | Hosting | Sign-in; no order control | One interface | Make the portal the one interface; add the new planes and the approvals inbox | CONSOLIDATE | P1 |
+| C15 | None until something runs | 940 to 1,290 dollars a month as planned (`R-31`) | Strong as written | One machine | Version A footprint; resolve `OD-11` | REPLACE for Version A | P0 |
+| C16 | Shortens every outage | Store [U] | Logs must hold no secret | — | Add cost by cause | KEEP | P2 |
+| C17 | Makes change safe | CI minutes; subscription [U] `R-43` | Agents cannot reach secrets | Other coding agents (held) | A smaller default path; a judge with private tests | IMPROVE | P1 |
+| C18 | Keeps intent and state honest | Reading time | Public repository: `OD-10` | — | Prune; register v14.0 or retire the claim that it governs | IMPROVE | P0 |
+| C19 | The brief's primary source of value | Tokens; advisers | Confidential documents (`OD-12`) | Brokers and advisers do this by hand | Build Version A of the plane | ADD | P1 |
+| C20 | Value after a purchase | — | Access to a company's systems | Off-the-shelf business software | Design now, build after a purchase is likely | ADD | P2 |
+| C21 | Stops waste and lockout | — | The registry is a map for an attacker: classify it | A spreadsheet | Build small, early | ADD | P1 |
+| C22 | The owner's minutes | — | Approval must be unforgeable | A native application (not needed) | Extend the portal | ADD | P1 |
+
+Daily profit quota: one component is classed `REMOVE`. `qip-daily-mandate`
+implements v13.0's daily profit mandate, and v14.0 section 45.1 removed the
+daily quota. It stays in the tree and leaves the default build path
+([106](106-Repository-Structure.md)).
+
+## 5. The four truths, by component
+
+| Component | Documented | Implemented | Tested | Verified in production |
+|---|---|---|---|---|
+| C01 to C11, C13, C14, C16, C17, C18 | Yes | Yes | Yes | **No** |
+| C12 | Yes | Partly | Partly | **No** |
+| C15 | Yes | Written and validated | Contract suites | **No**: nothing applied except one small slice whose state is unknown (`OD-11`) |
+| C19, C20 | Only in the brief and, as one line, in v14.0 (way P13) | No | No | No |
+| C21 | v14.0 section 70 | No | No | No |
+| C22 | The brief; a README | No | No | No |
+
+The register's own flags agree: 1,459 rows implemented, 1,404 tested and 210
+deployable, with nothing deployed [V]. A reader who sees "680 COMPLETE" should
+read it as "680 rows whose code and tests exist", not as 680 things that work
+in the world.
+
+## 6. Controls and authorization
+
+This document is an inspection and changes nothing. Two findings concern
+controls and are raised to the owner rather than acted on:
+
+- **Public identifiers.** Two files at the repository root carry a phone
+  number, a billing identifier, an organization name and project identifiers,
+  and one of them asserts a waiver of per-action approval that the rules
+  files outrank. The values are not repeated here. Decision `OD-10`.
+- **A possibly running slice.** A small set of cloud resources was applied to
+  a development project in October. Whether it still runs was not
+  determinable from the repository. Decision `OD-11`.
+
+## 7. Cost and value
+
+The audit's economic finding in one line: **the platform's carrying cost is
+real today and its income is zero, so every month spent adding breadth
+lengthens the distance to break-even.** The arithmetic is in
+[93](93-FinOps.md); the evidence about the odds of the income routes is in
+[112](112-Research-References.md) (`R-16`, `R-17`, `R-32`).
+
+## 8. Validation
+
+- Every [V] figure in section 2 can be reproduced with the commands in
+  [audit-progress.md](audit-progress.md).
+- The term scan is reproducible: a case-insensitive count of files under
+  `backend/` that match each term.
+- The component verdicts are judgement. They are open to challenge through
+  [85](85-Independent-Challenge.md), and the register of what the owner must
+  decide is [decision-register.md](decision-register.md).
+
+## 9. Risks and open questions
+
+| Risk | Effect | Control |
+|---|---|---|
+| The audit sampled, it did not read every line | A verdict may be wrong for a crate | Each verdict is revisited by the crate's owner session before any freeze |
+| "Tested" was not re-run | A test may be failing today | The nightly full run in [80](80-Architecture-Optimization.md) is the standing evidence |
+| The shallow clone hides history | Trends before December are unknown | Stated wherever a rate is quoted |
+
+| ID | Question | Who answers | Blocks |
+|---|---|---|---|
+| Q-01 | Is the October development slice still running, and what does it cost? | Owner, from the cloud console | Phase 0 |
+| Q-02 | Should v14.0 enter the register, or does this review's outcome replace that step? | Owner (`OD-07`) | Phase 0 |
+| Q-03 | Which of the 76 proposed decision records are still wanted? An unaccepted record is a design nobody has agreed to | Owner, in a pruning session | Phase 1 |

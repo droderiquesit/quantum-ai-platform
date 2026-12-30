@@ -259,6 +259,9 @@ workspace already has [V].
   existing crate nor declared in section 4, and counts the proposed ones.
 - The lean closure is to be held by an acceptance test once `qip-hq` exists:
   the crates it links are an allow-list, in the manner of `lane_placement.rs`.
-- Open points: whether `svc.sec.authority` is extracted from the existing
-  gates or written fresh (`Q-05`), and whether `qip-web` or the portal is the
-  one operator interface (`Q-06`), both in [113](113-Open-Questions.md).
+- Two points stay open, indexed in [113](113-Open-Questions.md):
+
+| ID | Question | Who answers | Blocks |
+|---|---|---|---|
+| Q-05 | Is `svc.sec.authority` extracted from the existing gates in the capital, treasury and governance crates, or written fresh and the old gates pointed at it? Extraction keeps tested behaviour; a fresh kernel is easier to keep under 5,000 lines | The solution-architect session that writes the ADR for `qip-authority` | Phase 2 |
+| Q-06 | Which is the one operator interface: the server-rendered `qip-web` or the portal? Two interfaces for one operator drift | Owner, on a recommendation in [95](95-Mobile-Command-Center.md) | Phase 1 |

@@ -296,5 +296,13 @@ Measured facts are from `docs/claude/CLOUD_SESSIONS.md` (2026-12-30) [V].
   result after two quarters moves to `HOLD`.
 - `bp4.py check` verifies that each technology the brief names appears in the
   document its section maps to; those documents cite this table.
-- Unknowns that affect a verdict (prices, free tiers, current licence text)
-  are open questions `Q-20` to `Q-24` in [113](113-Open-Questions.md).
+- Unknowns that affect a verdict are the questions below, indexed with every
+  other open question in [113](113-Open-Questions.md).
+
+| ID | Question | Who answers | Blocks |
+|---|---|---|---|
+| Q-20 | What do the Version A database, object store and host cost on the day they are adopted? Only two host prices were read (`R-30`) | Owner, from the providers' price pages at adoption | Phase 1 |
+| Q-21 | What are the free-tier limits of the managed runtime the Terraform targets (`R-44`)? They decide whether Version A can run at no infrastructure cost | Owner, from the provider's price page | Phase 1 |
+| Q-22 | What does the developer subscription cost, and what are its session limits (`R-43`)? It is the largest fixed cost of the bootstrap budget | Owner, from the invoice | Phase 0 |
+| Q-23 | Is the licence of every `ADOPT` and `TRIAL` component still the one assumed here? Several data projects have changed licence in recent years | The session that admits each component, quoting the licence file in its ADR | The ADR for each component |
+| Q-24 | Do the retention terms of each model tier permit the documents it is meant to read (`R-27`, `OD-12`)? | Owner, with counsel for documents under a confidentiality agreement | Phase 4 |
