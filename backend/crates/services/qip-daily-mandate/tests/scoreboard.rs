@@ -228,3 +228,48 @@ fn a_posted_scoreboard_is_computed_from_the_ledger_and_refuses_a_second_post_for
     );
     assert_eq!(board.posted().len(), 1);
 }
+
+#[test]
+fn a_day_the_desk_only_thought_costs_money_and_is_not_a_day_it_traded_and_lost() {
+    let today = fixture_day();
+    let yesterday = today.offset(-1).expect("the day before");
+    let mut ledger = Ledger::new();
+    ledger
+        .record_fill(
+            yesterday,
+            ProfitCentre::SystematicAlpha,
+            "momentum-v1",
+            d("100"),
+            d("5"),
+            d("0"),
+            d("200"),
+            "a winning day",
+        )
+        .expect("balanced fill");
+    ledger
+        .record_cost(
+            today,
+            ProfitCentre::SystematicAlpha,
+            "momentum-v1",
+            d("3"),
+            "a cycle's compute",
+        )
+        .expect("balanced cost");
+    let board = DailyScoreboard::compute(&ledger, today).expect("a scoreboard");
+    let week = &board.rolling_seven_day.firm;
+    assert_eq!(week.net_profit, d("92"), "the cost is charged");
+    assert_eq!(week.hit_rate, Decimal::ONE, "one traded day, and it won");
+    assert_eq!(ledger.simulated_fill_count(today), 0);
+    assert!(
+        ledger
+            .record_cost(
+                today,
+                ProfitCentre::SystematicAlpha,
+                "x",
+                d("-1"),
+                "a credit"
+            )
+            .is_err(),
+        "a negative cost would be income nobody earned"
+    );
+}

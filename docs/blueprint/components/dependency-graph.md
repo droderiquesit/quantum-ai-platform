@@ -69,11 +69,12 @@ Every edge is in [`register.json`](register.json), field `depends_on`.
 | qip-portfolio-engine | 1 | qip-contracts, qip-core, qip-optimization-engine |
 | qip-prediction | 1 | qip-contracts, qip-core, qip-market |
 | qip-private-markets | 1 | qip-core |
+| qip-release-assurance | 1 | qip-core |
 | qip-survival | 1 | qip-capital, qip-contracts, qip-core |
 | qip-treasury | 1 | qip-core |
 | qip-web | 1 | nothing |
 | qip-acceptance | 0 | nothing |
-| qip-cli | 0 | qip-agency, qip-agents, qip-api, qip-brokers, qip-capital, qip-capital-fabric, qip-compliance, qip-contracts, qip-core, qip-data-finder, qip-edge, qip-events, qip-execution-engine, qip-feature-dag, qip-financial, qip-kernel, qip-market-ingestion, qip-mesh, qip-numerics, qip-observability, qip-private-markets, qip-quantum, qip-risk, qip-risk-engine, qip-simulation-engine, qip-storage, qip-strategy, qip-streaming, qip-transport, qip-twin |
+| qip-cli | 0 | qip-agency, qip-agents, qip-api, qip-brokers, qip-capital, qip-capital-fabric, qip-compliance, qip-contracts, qip-core, qip-data-finder, qip-edge, qip-events, qip-execution-engine, qip-feature-dag, qip-financial, qip-kernel, qip-market-ingestion, qip-mesh, qip-numerics, qip-observability, qip-private-markets, qip-quantum, qip-release-assurance, qip-risk, qip-risk-engine, qip-simulation-engine, qip-storage, qip-strategy, qip-streaming, qip-transport, qip-twin |
 | qip-deepbrain | 0 | qip-agency, qip-agents, qip-ai, qip-capital-fabric, qip-contracts, qip-core, qip-data-finder, qip-desk-ship, qip-events, qip-evolution, qip-execution-engine, qip-expansion, qip-financial, qip-investment-agents, qip-kernel, qip-language-providers, qip-learning-engine, qip-lifecycle, qip-market, qip-market-ingestion, qip-mesh, qip-numerics, qip-observability, qip-opportunity-engine, qip-quant, qip-reasoning-engine, qip-risk, qip-risk-engine, qip-sequencing, qip-simulation-engine, qip-storage, qip-strategy, qip-telemetry-drain, qip-training, qip-transport, qip-twin, qip-world-model |
 | qip-edge-node | 0 | qip-arbitrage, qip-brokers, qip-contracts, qip-core, qip-edge, qip-events, qip-execution-engine, qip-feature-dag, qip-financial, qip-observability, qip-orderbook, qip-peer-link, qip-protocols, qip-risk, qip-routing, qip-sequencing, qip-storage, qip-strategy, qip-transport |
 | qip-fabricd | 0 | qip-core, qip-events, qip-observability, qip-storage, qip-streaming, qip-telemetry-drain, qip-transport |
@@ -83,5 +84,4 @@ Every edge is in [`register.json`](register.json), field `depends_on`.
 | qip-ledgerd | 0 | qip-contracts, qip-core, qip-events, qip-observability, qip-portfolio, qip-storage, qip-telemetry-drain, qip-transport |
 | qip-money-engine | 0 | qip-core |
 | qip-quantum-profit | 0 | qip-core |
-| qip-release-assurance | 0 | qip-core |
 | qip-web-trust | 0 | qip-core |

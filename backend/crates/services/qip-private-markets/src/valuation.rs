@@ -9,7 +9,7 @@
 //! the price at which it would change its mind.
 //!
 //! The method and the seven stress cases are those of
-//! `docs/blueprint-v4/tools/deal_model.py`; `tests/golden.rs` holds this code
+//! `docs/blueprint-v4/tools/deal_model.py`; `tests/screen.rs` holds this code
 //! to that model's figures, to the cent.
 //!
 //! Lending terms are data with a source and an end date, never constants here:
@@ -169,7 +169,8 @@ pub struct Screen {
     pub cover: Option<Decimal>,
     pub stresses: Vec<Stress>,
     pub findings: Vec<Finding>,
-    /// The highest price at which both cover rules hold. `None` when nothing
+    /// The highest price at which both cover rules hold. The other rules do
+    /// not depend on price, so one of those refusing stands at any. `None` when nothing
     /// is borrowed, because cover then limits no price. Zero or less means no
     /// price works.
     pub flips_at_price: Option<Decimal>,
@@ -404,6 +405,13 @@ impl Structure {
                  price is paid by nobody"
             )));
         }
+        if self.standby_share.is_positive() && self.bank_share.is_zero() {
+            return Err(Error::invalid(
+                "a standby note is paid after the bank, and this deal has no bank loan, so the \
+                 note would never fall due and no cover rule could see it; enter it as \
+                 seller_note_share with its rate and term",
+            ));
+        }
         Ok(())
     }
 
@@ -539,23 +547,26 @@ impl Deal {
         let base_cover = cover(cash_flow, service)?;
         let worst = stresses.iter().filter_map(|stress| stress.cover).min();
         // With no debt there is no cover to measure, and a business that loses
-        // money is still not a pass.
-        let holds = |measured: Option<Decimal>, limit: Decimal| {
-            measured.map_or(cash_flow.is_positive(), |cover| cover >= limit)
-        };
+        // money is still not a pass: in the base case for the first rule, in
+        // any case for the second.
+        let never_loses = stresses.iter().all(|stress| stress.cash_flow.is_positive());
         let unsupported = div(target.unsupported_addbacks, target.reported_earnings)?;
         let findings = vec![
             Finding {
                 rule: "Cash flow covers the debt",
                 measured: base_cover,
                 limit: self.policy.minimum_cover,
-                passed: holds(base_cover, self.policy.minimum_cover),
+                passed: base_cover.map_or(cash_flow.is_positive(), |cover| {
+                    cover >= self.policy.minimum_cover
+                }),
             },
             Finding {
                 rule: "Cash flow covers the debt in the worst stress case",
                 measured: worst,
                 limit: self.policy.minimum_stressed_cover,
-                passed: holds(worst, self.policy.minimum_stressed_cover),
+                passed: worst.map_or(never_loses, |cover| {
+                    cover >= self.policy.minimum_stressed_cover
+                }),
             },
             Finding {
                 rule: "No customer is too large a share of revenue",

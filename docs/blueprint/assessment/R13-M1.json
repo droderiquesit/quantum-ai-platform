@@ -1012,12 +1012,13 @@
       "backend/crates/services/qip-release-assurance/src/bundle.rs",
       "backend/crates/services/qip-release-assurance/tests/evidence_bundle.rs::a_complete_row_with_a_named_test_mutation_evidence_and_gates_is_valid_and_ready",
       "backend/crates/services/qip-release-assurance/tests/committed_bundle.rs::the_committed_v13_release_candidate_bundle_is_valid_and_traceable",
-      "docs/blueprint/release-candidates/v13.0-rc1.json"
+      "docs/blueprint/release-candidates/v13.0-rc1.json",
+      "Reached by an operator binary: `qip release check` in backend/crates/apps/qip-cli/src/release.rs, held by backend/crates/apps/qip-cli/tests/release.rs"
     ],
     "gap": "",
     "implemented": true,
     "tested": true,
-    "integrated": false,
+    "integrated": true,
     "deployable": false,
     "e2e": false,
     "depends_on": [],
@@ -1061,12 +1062,13 @@
       "backend/crates/services/qip-release-assurance/tests/owner_switches.rs::every_v13_capability_starts_off_under_its_named_switch_with_a_cost_ceiling",
       "backend/crates/services/qip-release-assurance/tests/owner_switches.rs::enabling_a_capability_without_a_recorded_owner_decision_is_refused",
       "backend/crates/services/qip-release-assurance/tests/docs_assurance.rs::the_owner_switches_runbook_matches_the_code_switch_register",
-      "docs/ops/runbooks/owner-switches.md"
+      "docs/ops/runbooks/owner-switches.md",
+      "Reached by an operator binary: `qip release check` in backend/crates/apps/qip-cli/src/release.rs, held by backend/crates/apps/qip-cli/tests/release.rs"
     ],
     "gap": "",
     "implemented": true,
     "tested": true,
-    "integrated": false,
+    "integrated": true,
     "deployable": false,
     "e2e": false,
     "depends_on": [],
@@ -1143,12 +1145,13 @@
       "docs/ops/game-days/v13-crawler-scout-zone-loss.json",
       "docs/ops/game-days/v13-qpu-timeout-cancel.json",
       "docs/ops/game-days/v13-bad-model-rollback.json",
-      "docs/ops/game-days/v13-loss-budget-stop.json"
+      "docs/ops/game-days/v13-loss-budget-stop.json",
+      "Reached by an operator binary: `qip release check` in backend/crates/apps/qip-cli/src/release.rs, held by backend/crates/apps/qip-cli/tests/release.rs"
     ],
     "gap": "",
     "implemented": true,
     "tested": true,
-    "integrated": false,
+    "integrated": true,
     "deployable": false,
     "e2e": false,
     "depends_on": [

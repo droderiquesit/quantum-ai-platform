@@ -129,6 +129,7 @@ fn main() {
             })
         }
         "deal" => deal_command(&arguments[1..]),
+        "release" => release_command(&arguments[1..]),
         "source-manifest" => qip_cli::source_manifest::run(
             &arguments[1..],
             SystemClock.now(),
@@ -156,6 +157,37 @@ fn main() {
         // otherwise.
         Ok(code) => std::process::exit(i32::from(code)),
     }
+}
+
+/// `qip release check [--root <path>] [--candidate <path>]`.
+fn release_command(arguments: &[String]) -> Result<u8> {
+    let usage = || Error::invalid("usage: qip release check [--root <path>] [--candidate <path>]");
+    let Some(("check", options)) = arguments
+        .split_first()
+        .map(|(action, options)| (action.as_str(), options))
+    else {
+        return Err(usage());
+    };
+    let mut root = PathBuf::from(".");
+    let mut candidate = qip_cli::release::DEFAULT_CANDIDATE.to_string();
+    let mut options = options.iter();
+    while let Some(option) = options.next() {
+        let value = options.next().ok_or_else(usage)?;
+        match option.as_str() {
+            "--root" => root = PathBuf::from(value),
+            "--candidate" => candidate.clone_from(value),
+            _ => return Err(usage()),
+        }
+    }
+    let verdict = qip_cli::release::check(&root, &candidate)?;
+    for line in qip_cli::release::lines(&verdict) {
+        println!("{line}");
+    }
+    Ok(if verdict.is_ready() {
+        OK
+    } else {
+        qip_cli::release::NOT_READY
+    })
 }
 
 /// `qip deal screen <deal.json> [--json]`. A refused deal exits with
@@ -202,6 +234,9 @@ fn print_help() {
     println!("  deal screen <deal.json> [--json]");
     println!("                    value a business and test it against stated rules;");
     println!("                    exit 3 if a rule refuses it");
+    println!("  release check [--root <path>] [--candidate <path>]");
+    println!("                    judge a release candidate against the repository;");
+    println!("                    exit 3 if it is not ready");
     println!("  storage           the configured store, and what survives a restart");
     println!("  registrations [--config <path>]");
     println!("  registrations propose --candidates <path> [--config <path>]");

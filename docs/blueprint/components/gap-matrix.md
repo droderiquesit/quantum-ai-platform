@@ -40,7 +40,7 @@ Counted from `docs/blueprint/assessment`. Each figure is the register's score, n
 
 ## Built but connected to nothing that runs
 
-114 rows are scored COMPLETE while `integrated` is false. The code and its tests exist, so these are the cheapest gaps to close.
+111 rows are scored COMPLETE while `integrated` is false. The code and its tests exist, so these are the cheapest gaps to close.
 
 | Crate | Rows |
 |---|---:|
@@ -50,10 +50,10 @@ Counted from `docs/blueprint/assessment`. Each figure is the register's score, n
 | qip-daily-mandate | 10 |
 | qip-agency | 8 |
 | qip-frontier-ai | 8 |
-| qip-release-assurance | 8 |
 | qip-quantum-profit | 7 |
 | qip-contracts | 6 |
 | qip-kernel | 6 |
+| qip-release-assurance | 5 |
 | qip-edge-node | 4 |
 | qip-web-trust | 4 |
 | qip-peer | 2 |
@@ -97,10 +97,10 @@ Every open requirement is in [`register.json`](register.json), field `missing`.
 | CMP-RS-qip-kernel | 252 | 20 S, 106 M, 102 L, 24 XL |
 | CMP-RS-qip-acceptance | 212 | 35 S, 85 M, 64 L, 28 XL |
 | CMP-RS-qip-deepbrain | 137 | 10 S, 61 M, 51 L, 15 XL |
-| CMP-TF-root | 137 | 33 S, 53 M, 42 L, 9 XL |
 | CMP-RS-qip-contracts | 110 | 7 S, 46 M, 25 L, 32 XL |
 | CMP-RS-qip-edge-node | 94 | 6 S, 50 M, 30 L, 8 XL |
 | CMP-RS-qip-edge | 70 | 5 S, 37 M, 19 L, 9 XL |
+| CMP-TF-root | 48 | 5 S, 22 M, 18 L, 3 XL |
 | CMP-RS-qip-fabricd | 42 | 3 S, 16 M, 11 L, 12 XL |
 | CMP-RS-qip-world-model | 39 | 1 S, 7 M, 21 L, 10 XL |
 | CMP-RS-qip-data-finder | 38 | 10 S, 23 M, 2 L, 3 XL |

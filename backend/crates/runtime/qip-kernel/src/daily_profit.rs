@@ -28,8 +28,13 @@
 //! otherwise is refused.
 //!
 //! The log is the source for the bill, not `Platform::compute_spend`: that
-//! counter starts at zero in every process, so a restart would have made the
-//! same day look more profitable.
+//! counter starts at zero in every process, so on a log that is kept, a restart
+//! would have made the same day look more profitable. On a log held in memory a
+//! restart loses the bills and the fills together.
+//!
+//! The live book checks the realised profit and the fees. It never sees the
+//! compute, so nothing checks that total, and a log that has released its
+//! oldest records is refused rather than read as a cheaper desk.
 //!
 //! The desk's fills carry no profit centre, so the whole trading book reports
 //! as systematic alpha, and repo interest as treasury yield. The other six
@@ -48,7 +53,7 @@ pub use qip_daily_mandate::{DailyReport, ProfitCentre, TradingDay};
 /// What every figure is stated on, for a reader who sees only the figures.
 pub const BASIS: &str = "simulated fills, realised only, net of venue fees and of \
     compute and model use at the cost router's tariff; open positions are not marked, and data \
-    licences are not charged";
+    licences are not charged; the live book confirms the profit and the fees, not the compute";
 
 /// The strategy the desk's book is held under in the daily ledger.
 const DESK: &str = "central-desk";
@@ -159,16 +164,21 @@ pub fn compute(
             ResultKind::RepoMaturity => (ProfitCentre::TreasuryYield, "repo maturity"),
             ResultKind::CycleBill => (ProfitCentre::SystematicAlpha, "cycle bill"),
         };
-        ledger.record_fill(
-            booked_on,
-            centre,
-            DESK,
-            result.realised,
-            result.fees,
-            result.compute,
-            result.gross_at_cost,
-            &format!("{what} {}", result.reference),
-        )?;
+        let what = format!("{what} {}", result.reference);
+        if result.kind == ResultKind::CycleBill {
+            ledger.record_cost(booked_on, centre, DESK, result.compute, &what)?;
+        } else {
+            ledger.record_fill(
+                booked_on,
+                centre,
+                DESK,
+                result.realised,
+                result.fees,
+                result.compute,
+                result.gross_at_cost,
+                &what,
+            )?;
+        }
         total_realised = total_realised
             .checked_add(result.realised)
             .ok_or_else(overflow)?;
@@ -275,6 +285,7 @@ mod tests {
             "the book has no compute line, so mixing it into the fees would break the comparison"
         );
         assert_eq!(profit.fills, 1);
+        assert_eq!(profit.report.simulated_fills, 1);
     }
 
     #[test]

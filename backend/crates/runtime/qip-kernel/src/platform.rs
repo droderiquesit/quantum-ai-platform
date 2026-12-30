@@ -14487,6 +14487,16 @@ impl Platform {
     /// cycle's own sealed record says it cost to run.
     fn booked_results(&self) -> Result<Vec<crate::daily_profit::BookedResult>> {
         use crate::daily_profit::{BookedResult, ResultKind};
+        // A released log starts part-way through. The book would catch a
+        // missing fill; nothing would catch a missing compute bill.
+        if let Some(released) = self.event_log.checkpoint() {
+            return Err(Error::guard(format!(
+                "this log released its records through {} to stay inside its memory ceiling, so \
+                 what the earlier cycles cost is no longer in it and any profit read from the \
+                 rest would be too high; serve the report from a log kept in a file",
+                released.through
+            )));
+        }
         let mut book = TrackedCapital::new(self.config.initial_equity, Timestamp::EPOCH);
         let mut results = Vec::new();
         for record in self.event_log.records() {
@@ -17980,6 +17990,10 @@ impl Platform {
             }
         }
 
+        // Cleared first: were the ledger below refused, the last cycle's would
+        // still be here, and its bill would be sealed into this cycle's record
+        // and charged to the desk twice.
+        self.cycle_ledger = None;
         // Attributed to the platform's region and to no strategy or source: a
         // cycle's compute serves every strategy it looked at, and billing it
         // to one would be a number nobody computed (R12-FINOPS-10136).

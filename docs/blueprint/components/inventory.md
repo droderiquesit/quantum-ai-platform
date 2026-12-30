@@ -4,10 +4,12 @@
 
 183 components. Every field is in [`register.json`](register.json); this is the short view.
 
+No complete full test run is recorded, so nothing here is called Tested.
+
 | Status | Components |
 |---|---:|
-| Designed | 1 |
-| Implemented | 23 |
+| Designed | 2 |
+| Implemented | 22 |
 | Integrated | 39 |
 | Partially implemented | 105 |
 | Planned | 15 |
@@ -29,7 +31,7 @@
 | CMP-AG-crypto-onchain-brain | 7 | Integrated | 0 | Score its findings against outcomes and against the panel without it. |
 | CMP-AG-derivatives-analyst | 7 | Integrated | 0 | Score its findings against outcomes and against the panel without it. |
 | CMP-AG-equity-analyst | 7 | Integrated | 0 | Score its findings against outcomes and against the panel without it. |
-| CMP-AG-event-prediction-analyst | 7 | Integrated | 0 | Score its findings against outcomes and against the panel without it. |
+| CMP-AG-event-prediction-analyst | 7 | Designed | 0 | Build it: the manifest grants it duties and no code performs them. |
 | CMP-AG-execution-trader | 7 | Integrated | 0 | Score its findings against outcomes and against the panel without it. |
 | CMP-AG-fx-rates-analyst | 7 | Integrated | 0 | Score its findings against outcomes and against the panel without it. |
 | CMP-AG-learning-attribution | 7 | Integrated | 0 | Score its findings against outcomes and against the panel without it. |
@@ -172,7 +174,7 @@
 | CMP-TF-public-edge | 2 | Partially implemented | 6 | Close R12-API-10017: Global ALB is the only public ingress for portal and API. |
 | CMP-TF-registry | 2 | Partially implemented | 4 | Close R12-CICD-8008: Engineering plane: Cloud Build pools, Artifact Registry, GitOps controllers. |
 | CMP-TF-resource-hierarchy | 2 | Partially implemented | 10 | Close R12-GCP-10001: Projects and folders isolate blast radius per environment. |
-| CMP-TF-root | 2 | Partially implemented | 137 | Close R12-DATA-8016: Bigtable holds fast derived knowledge state. |
+| CMP-TF-root | 2 | Partially implemented | 48 | Close R12-DATA-8128: Knowledge Catalog registers lineage and evidence contracts. |
 | CMP-TF-services | 2 | Implemented | 0 | None open; keep its tests passing. |
 | CMP-TF-spki-hex | 2 | Implemented | 0 | None open; keep its tests passing. |
 | CMP-WF-branch-cleanup | 2 | Implemented | 0 | None open; keep its tests passing. |
@@ -208,7 +210,7 @@
 | CMP-TF-edge-mesh | 16 | Partially implemented | 1 | Close R12-MESH-10166: Build phase 7: Multi-region. |
 | CMP-FE-LANDING | 18 | Implemented | 0 | None open; keep its tests passing. |
 | CMP-FE-MOBILE | 18 | Designed | 0 | None open; keep its tests passing. |
-| CMP-RS-qip-release-assurance | 18 | Implemented | 0 | Link to qip-cli so a release evidence bundle can be produced and checked offline. |
+| CMP-RS-qip-release-assurance | 18 | Integrated | 0 | Link to qip-cli so a release evidence bundle can be produced and checked offline. |
 | CMP-TF-backup | 18 | Implemented | 0 | None open; keep its tests passing. |
 
 ## Business acquisition and private markets

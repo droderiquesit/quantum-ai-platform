@@ -166,6 +166,43 @@ fn a_business_that_loses_money_does_not_pass_because_nothing_was_borrowed() {
 }
 
 #[test]
+fn an_all_cash_deal_that_one_customer_leaving_would_sink_is_refused_by_the_stress_rule() {
+    let mut deal = sound();
+    deal.structure.bank_share = Decimal::ZERO;
+    deal.structure.buyer_cash_share = Decimal::ONE;
+    assert!(
+        refused(&deal).is_empty(),
+        "premise: it passes while it holds up"
+    );
+    // Still profitable, and no longer able to lose a tenth of its revenue.
+    deal.target.replacement_manager = dec!("500000");
+    let screen = deal.screen(today()).unwrap();
+    assert!(
+        screen.cash_flow.is_positive(),
+        "premise: the base case earns"
+    );
+    assert_eq!(
+        refused(&deal),
+        ["Cash flow covers the debt in the worst stress case"]
+    );
+}
+
+#[test]
+fn a_standby_note_with_no_bank_ahead_of_it_is_refused_because_nothing_would_measure_it() {
+    let mut deal = sound();
+    deal.structure.standby_share = dec!("0.05");
+    deal.structure.buyer_cash_share = dec!("0.05");
+    assert!(
+        deal.screen(today()).is_ok(),
+        "premise: behind a bank it is fine"
+    );
+    deal.structure.bank_share = Decimal::ZERO;
+    deal.structure.standby_share = dec!("0.95");
+    let refusal = deal.screen(today()).unwrap_err();
+    assert!(refusal.message().contains("no bank loan"), "{refusal:?}");
+}
+
+#[test]
 fn lending_terms_past_their_last_day_price_nothing_and_secondary_ones_say_so() {
     let mut deal = example();
     let screen = deal.screen(today()).unwrap();

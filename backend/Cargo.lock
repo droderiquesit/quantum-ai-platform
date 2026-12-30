@@ -326,6 +326,7 @@ dependencies = [
  "qip-observability",
  "qip-private-markets",
  "qip-quantum",
+ "qip-release-assurance",
  "qip-risk",
  "qip-risk-engine",
  "qip-simulation-engine",

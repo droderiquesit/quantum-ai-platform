@@ -3022,9 +3022,12 @@
       "R12-TICK-1125",
       "R12-TICK-9006",
       "R12-TICK-9036",
-      "R12-WORLD-9004"
+      "R12-WORLD-9004",
+      "R13-GOV-11042",
+      "R13-GOV-11044",
+      "R13-RES-11047"
     ],
-    "existing": "26 modules, reached by qip-cli",
+    "existing": "27 modules, reached by qip-cli",
     "paths": [
       "backend/crates/apps/qip-cli"
     ],
@@ -3052,6 +3055,7 @@
       "quantum_benchmark",
       "reflex_package",
       "registrations",
+      "release",
       "replay",
       "simulate",
       "source_manifest"
@@ -3079,6 +3083,7 @@
       "CMP-RS-qip-observability",
       "CMP-RS-qip-private-markets",
       "CMP-RS-qip-quantum",
+      "CMP-RS-qip-release-assurance",
       "CMP-RS-qip-risk",
       "CMP-RS-qip-risk-engine",
       "CMP-RS-qip-simulation-engine",
@@ -3111,6 +3116,7 @@
       "CMP-RS-qip-observability",
       "CMP-RS-qip-private-markets",
       "CMP-RS-qip-quantum",
+      "CMP-RS-qip-release-assurance",
       "CMP-RS-qip-risk",
       "CMP-RS-qip-risk-engine",
       "CMP-RS-qip-simulation-engine",
@@ -14096,7 +14102,7 @@
       "R13-RES-11048",
       "R13-SEC-11049"
     ],
-    "existing": "6 modules, reached by no binary",
+    "existing": "6 modules, reached by qip-cli",
     "paths": [
       "backend/crates/services/qip-release-assurance"
     ],
@@ -14114,11 +14120,12 @@
     "upstream": [
       "CMP-RS-qip-core"
     ],
-    "downstream": [],
+    "downstream": [
+      "CMP-RS-qip-cli"
+    ],
     "missing": [],
     "technical_debt": [
-      "Linked by no binary, so nothing that runs calls it.",
-      "8 requirement(s) scored COMPLETE are not integrated."
+      "5 requirement(s) scored COMPLETE are not integrated."
     ],
     "security": ".claude/rules/domains/core-rust.md and .claude/rules/01-security-and-safety.md",
     "performance": "Off the latency-critical path; bounded memory, and a timeout on every outside call.",
@@ -14127,7 +14134,7 @@
     "phase": 18,
     "priority": "P18",
     "effort": "none recorded",
-    "status": "Implemented",
+    "status": "Integrated",
     "next": "Link to qip-cli so a release evidence bundle can be produced and checked offline."
   },
   {
@@ -16963,7 +16970,7 @@
     "engine": "Artificial intelligence",
     "purpose": "assesses event contracts and betting markets, forming outcome probability distributions and fair-value pricing from structural and information models",
     "required_capabilities": [],
-    "existing": "Governed manifest and implementation",
+    "existing": "Governed manifest only",
     "paths": [
       "backend/crates/agents/qip-investment-agents/src/manifests.rs"
     ],
@@ -16988,8 +16995,8 @@
     "phase": 7,
     "priority": "P7",
     "effort": "none recorded",
-    "status": "Integrated",
-    "next": "Score its findings against outcomes and against the panel without it."
+    "status": "Designed",
+    "next": "Build it: the manifest grants it duties and no code performs them."
   },
   {
     "id": "CMP-AG-adversarial-reviewer",
@@ -17699,199 +17706,67 @@
     "purpose": "The platform's infrastructure.",
     "required_capabilities": [
       "R12-AMBIENT-7026",
-      "R12-API-10017",
-      "R12-API-10020",
       "R12-API-8054",
-      "R12-API-9057",
-      "R12-API-9058",
-      "R12-API-9059",
       "R12-ARCH-10061",
       "R12-ARCH-10159",
       "R12-CAPITAL-1097",
       "R12-CICD-10045",
-      "R12-CICD-10046",
-      "R12-CICD-10048",
-      "R12-CICD-10160",
       "R12-CICD-7118",
       "R12-CICD-8008",
-      "R12-CICD-8030",
       "R12-CICD-8033",
-      "R12-CICD-9073",
       "R12-CICD-9097",
-      "R12-CICD-9107",
-      "R12-DATA-10033",
-      "R12-DATA-10035",
-      "R12-DATA-10036",
-      "R12-DATA-10039",
-      "R12-DATA-10040",
       "R12-DATA-10079",
-      "R12-DATA-10164",
-      "R12-DATA-10206",
-      "R12-DATA-7013",
-      "R12-DATA-8006",
-      "R12-DATA-8012",
-      "R12-DATA-8016",
-      "R12-DATA-8017",
-      "R12-DATA-8019",
-      "R12-DATA-8112",
-      "R12-DATA-8121",
-      "R12-DATA-8123",
       "R12-DATA-8124",
-      "R12-DATA-8125",
-      "R12-DATA-8126",
-      "R12-DATA-8127",
       "R12-DATA-8128",
-      "R12-DATA-8130",
       "R12-DATA-8131",
-      "R12-DATA-9052",
-      "R12-DATA-9053",
-      "R12-DATA-9055",
-      "R12-DATA-9184",
-      "R12-DATA-9185",
-      "R12-DATA-9187",
-      "R12-EVID-10106",
       "R12-EVID-7010",
-      "R12-FABRIC-10016",
       "R12-FABRIC-10026",
-      "R12-FABRIC-10027",
       "R12-FABRIC-10178",
-      "R12-FABRIC-1027",
-      "R12-FABRIC-1028",
       "R12-FABRIC-7011",
-      "R12-FABRIC-7034",
-      "R12-FABRIC-7136",
       "R12-FABRIC-8004",
-      "R12-FABRIC-8096",
       "R12-FABRIC-8097",
-      "R12-FABRIC-8098",
-      "R12-FABRIC-8099",
       "R12-FABRIC-8101",
-      "R12-FABRIC-8102",
-      "R12-FABRIC-9182",
-      "R12-FINOPS-10028",
       "R12-FINOPS-10134",
-      "R12-FINOPS-10138",
-      "R12-FINOPS-10142",
-      "R12-FINOPS-8040",
       "R12-FINOPS-8041",
-      "R12-FINOPS-9186",
-      "R12-GCP-10001",
-      "R12-GCP-10008",
-      "R12-GCP-10010",
-      "R12-GCP-10011",
-      "R12-GCP-10012",
-      "R12-GCP-10014",
-      "R12-GCP-10015",
       "R12-GCP-10030",
       "R12-GCP-10032",
-      "R12-GCP-10060",
       "R12-GCP-10144",
       "R12-GCP-10165",
-      "R12-GCP-10199",
       "R12-GCP-7001",
-      "R12-GCP-7002",
       "R12-GCP-7005",
       "R12-GCP-7006",
       "R12-GCP-8005",
-      "R12-GCP-8036",
-      "R12-GCP-8037",
       "R12-GCP-8042",
-      "R12-GCP-8043",
-      "R12-GCP-8044",
-      "R12-GCP-8045",
-      "R12-GCP-8046",
-      "R12-GCP-8047",
-      "R12-GCP-8048",
-      "R12-GCP-8049",
-      "R12-GCP-8050",
-      "R12-GCP-8051",
       "R12-GCP-8052",
-      "R12-GCP-8053",
-      "R12-GCP-8059",
-      "R12-GCP-8060",
-      "R12-GCP-8061",
       "R12-GCP-8104",
       "R12-GCP-8114",
-      "R12-GCP-8115",
       "R12-GCP-8116",
-      "R12-GCP-9015",
-      "R12-GCP-9086",
       "R12-GOV-10004",
       "R12-GOV-10005",
       "R12-GOV-6119",
       "R12-LEDGER-10041",
       "R12-LEDGER-10163",
       "R12-LEDGER-10179",
-      "R12-LEDGER-10197",
-      "R12-LEDGER-5006",
-      "R12-LEDGER-5011",
       "R12-LEDGER-5013",
-      "R12-LEDGER-5018",
-      "R12-LEDGER-7009",
-      "R12-LEDGER-8007",
-      "R12-LEDGER-8132",
-      "R12-LEDGER-8133",
-      "R12-LEDGER-8136",
-      "R12-LEDGER-8137",
-      "R12-LEDGER-8138",
-      "R12-LEDGER-8140",
       "R12-LEDGER-8141",
       "R12-MESH-10112",
       "R12-MESH-10113",
-      "R12-MESH-10166",
       "R12-MESH-1073",
       "R12-MESH-1074",
       "R12-MESH-1075",
       "R12-MESH-5052",
-      "R12-MESH-5063",
       "R12-MESH-5065",
-      "R12-MODEL-7007",
-      "R12-MODEL-9002",
-      "R12-OBS-10057",
-      "R12-OBS-10058",
-      "R12-OBS-3118",
       "R12-OBS-7017",
       "R12-OBS-7115",
-      "R12-OBS-9141",
-      "R12-OBS-9143",
-      "R12-OBS-9150",
-      "R12-OBS-9155",
       "R12-OBS-9156",
       "R12-QUANT-9040",
-      "R12-QUANT-9042",
-      "R12-REFLEX-10024",
       "R12-REFLEX-10200",
-      "R12-REFLEX-10205",
       "R12-REFLEX-1196",
-      "R12-REFLEX-7003",
       "R12-REFLEX-8002",
-      "R12-REFLEX-8063",
-      "R12-REFLEX-8064",
-      "R12-REFLEX-8065",
-      "R12-REFLEX-8069",
-      "R12-REFLEX-9011",
-      "R12-REFLEX-9180",
-      "R12-RES-10125",
-      "R12-RES-10152",
-      "R12-RES-8038",
-      "R12-RES-9171",
-      "R12-RES-9173",
-      "R12-RES-9174",
-      "R12-RES-9176",
-      "R12-RES-9177",
       "R12-SEC-10002",
       "R12-SEC-10003",
-      "R12-SEC-10006",
       "R12-SEC-10007",
       "R12-SEC-10013",
-      "R12-SEC-10019",
-      "R12-SEC-10021",
-      "R12-SEC-10022",
-      "R12-SEC-10023",
-      "R12-SEC-10029",
-      "R12-SEC-10047",
-      "R12-SEC-10049",
-      "R12-SEC-10052",
       "R12-SEC-10053",
       "R12-SEC-10054",
       "R12-SEC-10055",
@@ -17901,31 +17776,14 @@
       "R12-SEC-8062",
       "R12-SEC-8100",
       "R12-SEC-8118",
-      "R12-SEC-9060",
-      "R12-SEC-9064",
       "R12-SEC-9096",
-      "R12-SEC-9110",
-      "R12-SEC-9122",
       "R12-SEC-9123",
-      "R12-SEC-9124",
-      "R12-SEC-9125",
-      "R12-SEC-9126",
       "R12-SEC-9127",
       "R12-SEC-9128",
       "R12-SEC-9129",
-      "R12-SEC-9130",
-      "R12-SEC-9131",
-      "R12-SEC-9132",
-      "R12-SEC-9133",
       "R12-SEC-9134",
       "R12-SEC-9135",
-      "R12-SEC-9136",
-      "R12-SEC-9137",
-      "R12-SEC-9138",
-      "R12-SEC-9139",
-      "R12-TICK-1201",
-      "R12-TICK-2048",
-      "R13-DATA-11013"
+      "R12-SEC-9137"
     ],
     "existing": "59 resource blocks",
     "paths": [
@@ -17937,11 +17795,6 @@
     "downstream": [],
     "missing": [
       {
-        "requirement": "R12-DATA-8016",
-        "status": "MISSING",
-        "title": "Bigtable holds fast derived knowledge state"
-      },
-      {
         "requirement": "R12-DATA-8128",
         "status": "MISSING",
         "title": "Knowledge Catalog registers lineage and evidence contracts"
@@ -17952,64 +17805,14 @@
         "title": "Dataflow/Dataproc for batch reprocessing only"
       },
       {
-        "requirement": "R12-FABRIC-8102",
-        "status": "MISSING",
-        "title": "Scale by adding brokers and rebalancing, not reactive autoscale"
-      },
-      {
-        "requirement": "R12-FINOPS-9186",
-        "status": "MISSING",
-        "title": "BigQuery separate research, backtest and BI reservations"
-      },
-      {
-        "requirement": "R12-RES-10125",
-        "status": "MISSING",
-        "title": "Fabric loss: platform alerts immediately and replays segments"
-      },
-      {
-        "requirement": "R12-RES-10152",
-        "status": "MISSING",
-        "title": "Monthly zonal failure game day"
-      },
-      {
-        "requirement": "R12-API-10017",
-        "status": "PARTIAL",
-        "title": "Global ALB is the only public ingress for portal and API"
-      },
-      {
-        "requirement": "R12-API-10020",
-        "status": "PARTIAL",
-        "title": "Cloud CDN accelerates public static content only"
-      },
-      {
         "requirement": "R12-API-8054",
         "status": "PARTIAL",
         "title": "Public entry via DNS, global LB, Cloud Armor, CDN, Certificate Manager"
       },
       {
-        "requirement": "R12-API-9057",
-        "status": "PARTIAL",
-        "title": "Public edge: Cloud DNS, global ALB, Cloud Armor, CDN, Certificate Manager"
-      },
-      {
-        "requirement": "R12-API-9058",
-        "status": "PARTIAL",
-        "title": "Static content cached; dynamic BFF on Cloud Run behind serverless backends"
-      },
-      {
-        "requirement": "R12-API-9059",
-        "status": "PARTIAL",
-        "title": "Customer identity on Identity Platform with strong MFA/passkeys"
-      },
-      {
         "requirement": "R12-ARCH-10159",
         "status": "PARTIAL",
         "title": "Build phase 0: Foundations"
-      },
-      {
-        "requirement": "R12-CICD-10160",
-        "status": "PARTIAL",
-        "title": "Build phase 1: Supply chain"
       },
       {
         "requirement": "R12-CICD-8008",
@@ -18022,119 +17825,14 @@
         "title": "Builds run in a Cloud Build private pool, reproducibly"
       },
       {
-        "requirement": "R12-DATA-10033",
-        "status": "PARTIAL",
-        "title": "Cloud Storage holds replay lake, segment archive, models and evidence"
-      },
-      {
-        "requirement": "R12-DATA-10035",
-        "status": "PARTIAL",
-        "title": "Bigtable holds rebuildable high-rate derived state"
-      },
-      {
-        "requirement": "R12-DATA-10036",
-        "status": "PARTIAL",
-        "title": "BigQuery serves research and may lag without trading impact"
-      },
-      {
-        "requirement": "R12-DATA-10040",
-        "status": "PARTIAL",
-        "title": "AlloyDB holds operational relational metadata"
-      },
-      {
-        "requirement": "R12-DATA-10164",
-        "status": "PARTIAL",
-        "title": "Build phase 5: Data plane"
-      },
-      {
-        "requirement": "R12-DATA-10206",
-        "status": "PARTIAL",
-        "title": "Bigtable app profiles match consistency needs"
-      },
-      {
-        "requirement": "R12-DATA-7013",
-        "status": "PARTIAL",
-        "title": "Cloud Storage holds artifacts, manifests, packages, simulation outputs"
-      },
-      {
-        "requirement": "R12-DATA-8006",
-        "status": "PARTIAL",
-        "title": "Data/Intelligence plane on GCS, Bigtable, BigQuery, Catalog, Spanner Graph"
-      },
-      {
-        "requirement": "R12-DATA-8017",
-        "status": "PARTIAL",
-        "title": "Knowledge packs in GCS with lifecycle tiers"
-      },
-      {
-        "requirement": "R12-DATA-8019",
-        "status": "PARTIAL",
-        "title": "Tick and internal financial data are separate retained classes (Tier T)"
-      },
-      {
-        "requirement": "R12-DATA-8112",
-        "status": "PARTIAL",
-        "title": "Crawler/scout workers isolated from trading"
-      },
-      {
-        "requirement": "R12-DATA-8123",
-        "status": "PARTIAL",
-        "title": "Tier K3 BigQuery holds derived facts, not copied documents"
-      },
-      {
         "requirement": "R12-DATA-8124",
         "status": "PARTIAL",
         "title": "GCS regional landing for tick/internal segments via private APIs"
       },
       {
-        "requirement": "R12-DATA-8125",
-        "status": "PARTIAL",
-        "title": "Durable research/archive with Bucket Lock and versioning"
-      },
-      {
-        "requirement": "R12-DATA-8126",
-        "status": "PARTIAL",
-        "title": "Bigtable multi-cluster with routing app profiles"
-      },
-      {
-        "requirement": "R12-DATA-8130",
-        "status": "PARTIAL",
-        "title": "AlloyDB for non-financial operational metadata"
-      },
-      {
-        "requirement": "R12-DATA-9052",
-        "status": "PARTIAL",
-        "title": "Spanner Graph holds promoted durable entities, never agent scratchpads"
-      },
-      {
-        "requirement": "R12-DATA-9053",
-        "status": "PARTIAL",
-        "title": "Bigtable holds high-rate ambient state, reputation, scores, features, branch indexes"
-      },
-      {
-        "requirement": "R12-DATA-9184",
-        "status": "PARTIAL",
-        "title": "Bigtable autoscaling with hotspot-safe row keys and per-workload app profiles"
-      },
-      {
-        "requirement": "R12-DATA-9187",
-        "status": "PARTIAL",
-        "title": "GCS partitioned, immutable, reasonably sized segments; tiny objects compacted async"
-      },
-      {
-        "requirement": "R12-EVID-10106",
-        "status": "PARTIAL",
-        "title": "Observations carry source identity and provenance into immutable evidence"
-      },
-      {
         "requirement": "R12-EVID-7010",
         "status": "PARTIAL",
         "title": "Append-only object/event archive holds immutable evidence"
-      },
-      {
-        "requirement": "R12-FABRIC-10027",
-        "status": "PARTIAL",
-        "title": "Fabric journal is RF3 across zones with quorum before durable ack"
       },
       {
         "requirement": "R12-FABRIC-10178",
@@ -18147,34 +17845,9 @@
         "title": "Fabric runs on dedicated regional GCE nodes across three zones"
       },
       {
-        "requirement": "R12-FABRIC-7034",
-        "status": "PARTIAL",
-        "title": "Brokers enforce per-stream retention"
-      },
-      {
-        "requirement": "R12-FABRIC-7136",
-        "status": "PARTIAL",
-        "title": "Phase 0 includes fabric contracts, 3-zone quorum, SDK, benchmark harness"
-      },
-      {
         "requirement": "R12-FABRIC-8004",
         "status": "PARTIAL",
         "title": "Fabric runs on dedicated Rust broker VMs per region"
-      },
-      {
-        "requirement": "R12-FABRIC-8096",
-        "status": "PARTIAL",
-        "title": "Five brokers per production region across three zones"
-      },
-      {
-        "requirement": "R12-FABRIC-8098",
-        "status": "PARTIAL",
-        "title": "Discovery via Cloud DNS SRV; live map from metadata"
-      },
-      {
-        "requirement": "R12-FABRIC-8099",
-        "status": "PARTIAL",
-        "title": "Stable internal broker addresses; no public endpoint"
       },
       {
         "requirement": "R12-FABRIC-8101",
@@ -18182,49 +17855,14 @@
         "title": "Content-addressed segments to regional GCS landing buckets"
       },
       {
-        "requirement": "R12-FINOPS-10028",
-        "status": "PARTIAL",
-        "title": "Reservations guarantee production hot capacity"
-      },
-      {
         "requirement": "R12-FINOPS-10134",
         "status": "PARTIAL",
         "title": "Every resource labelled by plane, region, environment, owner and workload"
       },
       {
-        "requirement": "R12-FINOPS-10138",
-        "status": "PARTIAL",
-        "title": "Retention is tiered and derived duplicates are bounded"
-      },
-      {
         "requirement": "R12-FINOPS-8041",
         "status": "PARTIAL",
         "title": "Warm, data and AI components autoscale"
-      },
-      {
-        "requirement": "R12-GCP-10001",
-        "status": "PARTIAL",
-        "title": "Projects and folders isolate blast radius per environment"
-      },
-      {
-        "requirement": "R12-GCP-10010",
-        "status": "PARTIAL",
-        "title": "Cloud Router provides dynamic BGP for Interconnect and VPN"
-      },
-      {
-        "requirement": "R12-GCP-10011",
-        "status": "PARTIAL",
-        "title": "Private provider connectivity with HA VPN fallback"
-      },
-      {
-        "requirement": "R12-GCP-10012",
-        "status": "PARTIAL",
-        "title": "Cloud NAT controls egress for non-latency-critical workloads"
-      },
-      {
-        "requirement": "R12-GCP-10014",
-        "status": "PARTIAL",
-        "title": "Private Service Connect for managed APIs, never on the hot path"
       },
       {
         "requirement": "R12-GCP-10165",
@@ -18237,19 +17875,9 @@
         "title": "Place workloads by lane: Google Cloud plus IBM Quantum"
       },
       {
-        "requirement": "R12-GCP-7002",
-        "status": "PARTIAL",
-        "title": "Reflex cells run on dedicated C3/C3D-class low-latency VMs"
-      },
-      {
         "requirement": "R12-GCP-7005",
         "status": "PARTIAL",
         "title": "Stateless burst warm services run on Cloud Run"
-      },
-      {
-        "requirement": "R12-GCP-8037",
-        "status": "PARTIAL",
-        "title": "Global shared plane: build, ledger, research, registry, catalog, identity"
       },
       {
         "requirement": "R12-GCP-8042",
@@ -18257,64 +17885,9 @@
         "title": "Platform-foundation guardrails project"
       },
       {
-        "requirement": "R12-GCP-8043",
-        "status": "PARTIAL",
-        "title": "Network-core project"
-      },
-      {
-        "requirement": "R12-GCP-8044",
-        "status": "PARTIAL",
-        "title": "Per-region execution project"
-      },
-      {
-        "requirement": "R12-GCP-8045",
-        "status": "PARTIAL",
-        "title": "Per-region fabric project"
-      },
-      {
-        "requirement": "R12-GCP-8046",
-        "status": "PARTIAL",
-        "title": "Per-region services project"
-      },
-      {
-        "requirement": "R12-GCP-8047",
-        "status": "PARTIAL",
-        "title": "Ledger project with its KMS keys"
-      },
-      {
-        "requirement": "R12-GCP-8048",
-        "status": "PARTIAL",
-        "title": "World-model project"
-      },
-      {
-        "requirement": "R12-GCP-8049",
-        "status": "PARTIAL",
-        "title": "Data project"
-      },
-      {
-        "requirement": "R12-GCP-8050",
-        "status": "PARTIAL",
-        "title": "AI project"
-      },
-      {
-        "requirement": "R12-GCP-8051",
-        "status": "PARTIAL",
-        "title": "Engineering project"
-      },
-      {
         "requirement": "R12-GCP-8052",
         "status": "PARTIAL",
         "title": "Non-prod mirrors production boundaries"
-      },
-      {
-        "requirement": "R12-GCP-8053",
-        "status": "PARTIAL",
-        "title": "No single giant Shared VPC; separated VPCs joined by NCC"
-      },
-      {
-        "requirement": "R12-GCP-8059",
-        "status": "PARTIAL",
-        "title": "Market/custody connectivity via direct path, Interconnect, HA VPN fallback"
       },
       {
         "requirement": "R12-GCP-8104",
@@ -18342,29 +17915,9 @@
         "title": "Every financial outcome commits exactly once in effect via event-id idempotency"
       },
       {
-        "requirement": "R12-LEDGER-5011",
-        "status": "PARTIAL",
-        "title": "Ledger records settlement state"
-      },
-      {
         "requirement": "R12-LEDGER-5013",
         "status": "PARTIAL",
         "title": "Global journal with idempotent event IDs"
-      },
-      {
-        "requirement": "R12-LEDGER-7009",
-        "status": "PARTIAL",
-        "title": "Global ledger on strongly consistent multi-region transactional store"
-      },
-      {
-        "requirement": "R12-LEDGER-8007",
-        "status": "PARTIAL",
-        "title": "Financial truth in Spanner Enterprise Plus"
-      },
-      {
-        "requirement": "R12-LEDGER-8138",
-        "status": "PARTIAL",
-        "title": "Change streams feed analytics only, never the system of record"
       },
       {
         "requirement": "R12-LEDGER-8141",
@@ -18380,11 +17933,6 @@
         "requirement": "R12-MESH-10113",
         "status": "PARTIAL",
         "title": "Partial completion follows explicit hedge/unwind rules"
-      },
-      {
-        "requirement": "R12-MESH-10166",
-        "status": "PARTIAL",
-        "title": "Build phase 7: Multi-region"
       },
       {
         "requirement": "R12-MESH-1073",
@@ -18412,16 +17960,6 @@
         "title": "Partial fills drive resize, hedge, reroute or unwind"
       },
       {
-        "requirement": "R12-MODEL-7007",
-        "status": "PARTIAL",
-        "title": "Training/AGI runs on Google Cloud GPU/TPU compute"
-      },
-      {
-        "requirement": "R12-MODEL-9002",
-        "status": "PARTIAL",
-        "title": "Custom model training on GPU/TPU/CPU producing versioned artifacts"
-      },
-      {
         "requirement": "R12-OBS-7017",
         "status": "PARTIAL",
         "title": "OpenTelemetry plus OpenObserve-compatible observability stack"
@@ -18432,44 +17970,9 @@
         "title": "AIOps observes infra, apps, data, models and trading as one graph"
       },
       {
-        "requirement": "R12-OBS-9141",
-        "status": "PARTIAL",
-        "title": "Reflex/Fabric export asynchronously to regional collectors"
-      },
-      {
-        "requirement": "R12-OBS-9143",
-        "status": "PARTIAL",
-        "title": "Metrics on Managed Prometheus + Cloud Monitoring"
-      },
-      {
-        "requirement": "R12-OBS-9155",
-        "status": "PARTIAL",
-        "title": "Network telemetry: flow logs, connectivity tests, LB and Interconnect metrics"
-      },
-      {
         "requirement": "R12-QUANT-9040",
         "status": "PARTIAL",
         "title": "IBM Quantum reached only through a controlled asynchronous gateway"
-      },
-      {
-        "requirement": "R12-QUANT-9042",
-        "status": "PARTIAL",
-        "title": "CPU/Rust pools own deterministic compute as low-cost baseline"
-      },
-      {
-        "requirement": "R12-REFLEX-10024",
-        "status": "PARTIAL",
-        "title": "Dedicated C4/C4D-class VMs run Reflex and Fabric"
-      },
-      {
-        "requirement": "R12-REFLEX-10205",
-        "status": "PARTIAL",
-        "title": "Machine selection is validated by venue-level benchmarks"
-      },
-      {
-        "requirement": "R12-REFLEX-7003",
-        "status": "PARTIAL",
-        "title": "CPU pinning, huge pages, mlock, busy polling as justified"
       },
       {
         "requirement": "R12-REFLEX-8002",
@@ -18477,74 +17980,9 @@
         "title": "Reflex plane on dedicated C4D/C4 Compute Engine VMs"
       },
       {
-        "requirement": "R12-REFLEX-8063",
-        "status": "PARTIAL",
-        "title": "Reflex compute: C4D/C4, gVNIC/Tier-1, reservations"
-      },
-      {
-        "requirement": "R12-REFLEX-8064",
-        "status": "PARTIAL",
-        "title": "Reflex binary under systemd on hardened image, no Kubernetes"
-      },
-      {
-        "requirement": "R12-REFLEX-8065",
-        "status": "PARTIAL",
-        "title": "OS tuning: isolated CPUs, huge pages, mlockall, IRQ/RPS/XPS"
-      },
-      {
-        "requirement": "R12-REFLEX-8069",
-        "status": "PARTIAL",
-        "title": "Fenced warm standby; never two active owners"
-      },
-      {
-        "requirement": "R12-REFLEX-9180",
-        "status": "PARTIAL",
-        "title": "Reflex scales by sharding sessions/instruments and pre-provisioning"
-      },
-      {
-        "requirement": "R12-RES-8038",
-        "status": "PARTIAL",
-        "title": "Zonal failure tolerated by standby, cross-zone replicas, multi-zone plane"
-      },
-      {
-        "requirement": "R12-RES-9171",
-        "status": "PARTIAL",
-        "title": "Regional control-plane loss: Reflex continues; rebuild from Terraform and GitOps"
-      },
-      {
-        "requirement": "R12-RES-9173",
-        "status": "PARTIAL",
-        "title": "Spanner leader move: monitor outcome-to-ledger backlog"
-      },
-      {
-        "requirement": "R12-RES-9174",
-        "status": "PARTIAL",
-        "title": "Bigtable failover via multi-cluster routing and app profiles"
-      },
-      {
-        "requirement": "R12-RES-9177",
-        "status": "PARTIAL",
-        "title": "Registry region loss: nodes keep local images; secondary repository before prod"
-      },
-      {
         "requirement": "R12-SEC-10003",
         "status": "PARTIAL",
         "title": "Privileged access is just-in-time through PAM"
-      },
-      {
-        "requirement": "R12-SEC-10006",
-        "status": "PARTIAL",
-        "title": "Security Command Center reports posture with no hot-path dependency"
-      },
-      {
-        "requirement": "R12-SEC-10019",
-        "status": "PARTIAL",
-        "title": "Cloud Armor WAF/DDoS/rate policy on the public edge"
-      },
-      {
-        "requirement": "R12-SEC-10022",
-        "status": "PARTIAL",
-        "title": "IAP protects every admin interface"
       },
       {
         "requirement": "R12-SEC-10054",
@@ -18562,24 +18000,9 @@
         "title": "Admin access only via IAP/workforce identity/PAM"
       },
       {
-        "requirement": "R12-SEC-9060",
-        "status": "PARTIAL",
-        "title": "Workforce/admin paths use Cloud Identity/IAM/IAP/PAM"
-      },
-      {
-        "requirement": "R12-SEC-9064",
-        "status": "PARTIAL",
-        "title": "Crawler/scout isolated in dedicated project/VPC/pools and egress identity"
-      },
-      {
         "requirement": "R12-SEC-9123",
         "status": "PARTIAL",
         "title": "Privileged Access Manager time-bounded elevation"
-      },
-      {
-        "requirement": "R12-SEC-9130",
-        "status": "PARTIAL",
-        "title": "Cloud Armor WAF/DDoS/rate controls internet-facing"
       },
       {
         "requirement": "R12-SEC-9134",
@@ -18607,16 +18030,6 @@
         "title": "Regional Service Plane on regional GKE Standard"
       },
       {
-        "requirement": "R12-GCP-8115",
-        "status": "BLOCKED",
-        "title": "GKE Standard regional clusters spanning zones"
-      },
-      {
-        "requirement": "R12-GCP-9015",
-        "status": "BLOCKED",
-        "title": "Persistent cognitive services on regional GKE; burst on Vertex/accelerators"
-      },
-      {
         "requirement": "R12-GOV-6119",
         "status": "BLOCKED",
         "title": "Separate identities and credentials per regulated function"
@@ -18631,9 +18044,9 @@
     "tests": "terraform validate; cargo test -p qip-acceptance --test infrastructure",
     "phase": 2,
     "priority": "P2",
-    "effort": "33 S, 53 M, 42 L, 9 XL",
+    "effort": "5 S, 22 M, 18 L, 3 XL",
     "status": "Partially implemented",
-    "next": "Close R12-DATA-8016: Bigtable holds fast derived knowledge state."
+    "next": "Close R12-DATA-8128: Knowledge Catalog registers lineage and evidence contracts."
   },
   {
     "id": "CMP-TF-ai",

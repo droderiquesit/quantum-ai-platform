@@ -1,1 +1,6 @@
-{"workspace_complete": false, "failing_crates": []}
+{
+  "workspace_complete": false,
+  "commit": "",
+  "summary": "",
+  "failing_crates": []
+}

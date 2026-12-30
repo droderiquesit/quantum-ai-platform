@@ -78,10 +78,6 @@ const NOT_A_RUNTIME_CRATE: &[(&str, &str)] = &[
         "v13.0 quantum for profit: no app qualifies or costs a quantum job through it yet",
     ),
     (
-        "qip-release-assurance",
-        "v13.0 release evidence: only its own tests read the committed candidate",
-    ),
-    (
         "qip-web-trust",
         "v13.0 web trust: no app passes a scraped claim through it yet",
     ),

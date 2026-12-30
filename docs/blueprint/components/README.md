@@ -12,7 +12,7 @@ Where development stands and what to do next. The governing blueprint is
 | [dependency-graph.md](dependency-graph.md) | What needs what |
 | [register.json](register.json) | Every field for every component. Large: query it, do not read it whole |
 | [plan.json](plan.json) | The hand-kept part: engine, phase, planned capabilities, next tasks, backlog |
-| [test-evidence.json](test-evidence.json) | The last full test run a person or session read |
+| [test-evidence.json](test-evidence.json) | The last full test run somebody read: its commit and its summary line |
 
 ## How it is kept true
 
@@ -30,7 +30,7 @@ stale, and so does the acceptance suite. Edit `plan.json`; never edit a page.
 | Implemented | Code and tests exist, and no binary reaches it, or it has never been applied |
 | Partially implemented | It runs, and requirements that cite it are open |
 | Integrated | A binary reaches it and no requirement that cites it is open |
-| Tested | Integrated, and the recorded full test run was complete with no failure in it |
+| Tested | Integrated, and the recorded full run, whose commit the inventory names, passed. Later commits are not covered |
 | Blocked | Every open requirement waits on the owner or an outside act |
 | Operationally validated, or ready for production | Never granted by the script. Nothing is deployed |
 

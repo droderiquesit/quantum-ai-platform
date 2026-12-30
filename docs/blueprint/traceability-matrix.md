@@ -14,7 +14,7 @@ deployment. It is not COMPLETE, and blueprint completion does not count it.
 | Blueprint completion (COMPLETE) | 680 | 42.9% |
 | Implemented (behaviour exists in code) | 1459 | 92.1% |
 | Tested (a named test demonstrates it) | 1404 | 88.6% |
-| Integrated (reached from a composition root) | 966 | 61.0% |
+| Integrated (reached from a composition root) | 969 | 61.2% |
 | Deployable (provisionable from committed config) | 210 | 13.3% |
 | End-to-end demonstrated | 22 | 1.4% |
 

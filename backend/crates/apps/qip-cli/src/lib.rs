@@ -36,3 +36,4 @@ pub mod source_manifest;
 pub mod quantum_benchmark;
 
 pub mod deal;
+pub mod release;
