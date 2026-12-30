@@ -27,6 +27,7 @@ that lists what is inside it. Read the map first, then the folder you need.
 |---|---|
 | [`blueprint/`](blueprint/README.md) | Blueprint sources and hashes, requirements and assessment JSON, rendered views, gap analysis, dated owner decisions and lane records |
 | [`blueprint-v4/`](blueprint-v4/README.md) | Advice, not in force: the independent review of 2026-12-30. What was taken from it is in v14.0 §75 |
+| [`blueprint-v4-second-review/`](blueprint-v4-second-review/README.md) | Advice, not in force: a second review of the same brief, made apart from the first. Nothing in it has been accepted yet |
 | [`architecture/`](architecture/README.md) | The shape of the system, its stages, crates and structural guarantees |
 | [`adr/`](adr/README.md) | Numbered architecture decisions, one file each, with status |
 | [`operations/`](operations/README.md) | Runbooks for operating the platform |

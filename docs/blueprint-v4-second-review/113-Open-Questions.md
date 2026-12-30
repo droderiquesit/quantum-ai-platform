@@ -16,9 +16,9 @@ evidence class are in [112](112-Research-References.md).
   part: the scope is kept whole, v14.0 governs, and nothing is frozen. Four
   still gate Phase 0. This set is advice, whatever they turn out to be.
 - **Nine outside facts are unresolved and two would change a
-  conclusion**: the interest rate and fees a lender would actually quote
-  (`R-40`), and whether listing marketplaces allow their alerts to be
-  parsed (`R-46`). No figure in this set depends on a value that was
+  conclusion**: the rate a lender would actually quote this owner, under a
+  ceiling and a fee that are now known (`R-40`), and whether listing
+  marketplaces allow their alerts to be parsed (`R-46`). No figure in this set depends on a value that was
   guessed; where a rate was needed, a grid was used.
 - **This set departs from accepted records in four places.** They are
   named in section 3.3 and argued in
@@ -388,7 +388,7 @@ this index is stale.
 | Q-378 | May a question that names a deal go to a model vendor? | Owner, with `OD-12` | Phase 15 | [95](95-Mobile-Command-Center.md) |
 | Q-379 | Does the first revenue experiment need a public page, and is it the existing site or one page of its own? Until then the eleven public pages stay off | Owner | Phase 8 | [95](95-Mobile-Command-Center.md) |
 
-286 rows, harvested from 112 documents.
+286 rows, harvested from 112 documents. 1 answered, 285 open.
 <!-- questions:end -->
 
 ## 5. Brief coverage

@@ -80,7 +80,7 @@ is written here.
 <!-- traces:begin -->
 | § | Subject | Requirements, items | Documents | Today | Phase | Plan of record |
 |---|---|---|---|---|---|---|
-| 0 | Preamble | 13, 45 | [02](02-Existing-Architecture-Audit.md), [03](03-Gap-Analysis.md), [README](README.md) | The review itself; nothing was built | 0 | D0 |
+| 0 | Preamble | 13, 45 | [00](00-Executive-Summary.md), [02](02-Existing-Architecture-Audit.md), [03](03-Gap-Analysis.md), [README](README.md) | The review itself; nothing was built | 0 | D0 |
 | 1 | Fundamental platform mission | 8, 65 | [01](01-Platform-Mission.md), [06](06-Business-Capabilities.md) | The trading loop is built and tested; finding, buying and running a business is not | 0, 8 | D0 |
 | 2 | Complete architecture audit | 5, 59 | [02](02-Existing-Architecture-Audit.md), [03](03-Gap-Analysis.md), [04](04-Enterprise-Architecture.md), [111](111-Requirements-Traceability.md) | Done in this review | 0 | D0 |
 | 3 | Advanced intelligence architecture | 3, 53 | [07](07-Intelligence-Architecture.md), [08](08-Metacognition.md), [09](09-Causal-Intelligence.md), [10](10-Counterfactual-Intelligence.md), [11](11-World-Models.md), [12](12-Strategic-Intelligence.md), [13](13-Collective-Intelligence.md), [29](29-Decision-Intelligence.md) | Calibration, cost routing and a veto path are tested on simulated prices; no forecast has been scored against a real outcome | 1, 9, 12, 14 | D7, D17 |
@@ -132,7 +132,7 @@ is written here.
 | 49 | Three implementation architectures | 6, 30 | [05](05-Target-Architecture.md), [107](107-Implementation-Roadmap.md) | None of the three versions runs | 1, 25, 26 | D2, D16 |
 | 50 | Execution and context management | 15, 8 | [README](README.md), [111](111-Requirements-Traceability.md), [decision-register](decision-register.md) | The tracking files and the checker of this folder | 0 | D0 |
 | 51 | Final independent review | 42, 0 | [115](115-Executive-Recommendations.md) | Forty answers in [115](115-Executive-Recommendations.md); two are shown by a test | 0 to 26 | D0 to D18 |
-| 52 | Final directive | 14, 77 | [115](115-Executive-Recommendations.md), [116](116-Master-Blueprint.md) | Followed; see [116](116-Master-Blueprint.md) section 5.4 | 0 | D0 |
+| 52 | Final directive | 14, 77 | [00](00-Executive-Summary.md), [115](115-Executive-Recommendations.md), [116](116-Master-Blueprint.md) | Followed; see [116](116-Master-Blueprint.md) section 5.4 | 0 | D0 |
 
 393 requirements and 2233 list items in 53 sections, the preamble counted as section 0.
 <!-- traces:end -->

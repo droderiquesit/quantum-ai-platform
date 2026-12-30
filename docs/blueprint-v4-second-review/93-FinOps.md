@@ -197,6 +197,12 @@ Reading the tables:
 
 ## 5. Brief coverage
 
+"Do not fabricate pricing, revenue or guaranteed returns." No price here is
+fabricated: each unit price has a source and a class in
+`tools/finops-inputs.json`, and one that was not read stays [U]. Revenue
+appears only as what a budget would need, never as a forecast. No return is
+guaranteed or promised anywhere in this set.
+
 ### 5.1 The sixteen measures
 
 Each is a ratio of two things the platform can count. "First real value" is

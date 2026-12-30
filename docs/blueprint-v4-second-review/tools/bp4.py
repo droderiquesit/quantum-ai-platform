@@ -735,6 +735,86 @@ def check_finops() -> tuple[bool, str, list[str]]:
             [] if ok else ["run: bp4.py finops"])
 
 
+# ---------------------------------------------------------------- the summary
+
+def scenarios_block() -> str:
+    """The seven budgets on a phone screen: whole dollars, no shares."""
+    d = json.loads(FINOPS_INPUTS.read_text(encoding="utf-8"))
+    gm = Decimal(str(d["gross_margin_assumption"]))
+    whole = lambda x: f"${x.quantize(Decimal('1'), rounding=ROUND_HALF_UP):,}"
+    short = {"build": "Build", "models": "Models", "infra": "Cloud", "data": "Data"}
+    out = ["| Budget | " + " | ".join(short.get(c["key"], c["name"]) for c in d["categories"])
+           + " | Sales needed |",
+           "|---|" + "---|" * (len(d["categories"]) + 1)]
+    for sc in d["scenarios"]:
+        b = Decimal(sc["budget"])
+        cells = [whole(Decimal(str(sc["allocation"][c["key"]]))) for c in d["categories"]]
+        out.append(f"| {whole(b)} | " + " | ".join(cells) + f" | {whole(b / gm)} |")
+    return "\n".join(out)
+
+
+SCENARIOS = re.compile(r"(<!-- scenarios:begin -->\n)(?:.*?\n)??(<!-- scenarios:end -->)", re.S)
+FIGURE = re.compile(r"(?<![\w.,\-/])\$?(\d[\d,]*(?:\.\d+)?%?)(?![\w\-/]|[.,]\d)")
+
+
+def summary_points(text: str) -> list[tuple[int, str, str]]:
+    """(number, heading, body) for each `### n. Heading` of the summary."""
+    parts = re.split(r"^### (\d+)\. (.+)$", text, flags=re.M)
+    out = []
+    for k in range(1, len(parts), 3):
+        out.append((int(parts[k]), parts[k + 1].strip(), re.split(r"^## ", parts[k + 2], flags=re.M)[0]))
+    return out
+
+
+def check_summary() -> tuple[bool, str, list[str]]:
+    """The summary is the page most likely to be read and least likely to be
+    checked, and it repeats figures that live elsewhere. So: the brief's 26
+    headings in order, two lists of exactly 25, the scorecard's own means, the
+    computed scenarios, and no figure that is missing from every document the
+    same point links to."""
+    p = ROOT / "00-Executive-Summary.md"
+    if not p.exists():
+        return (False, "the executive summary is missing", [p.name])
+    text = p.read_text(encoding="utf-8")
+    bad = []
+    want = next((r["items"] for r in requirements() if r["section"] == 52 and len(r["items"]) == 26), [])
+    points = summary_points(text)
+    if [h for _, h, _ in points] != want or [n for n, _, _ in points] != list(range(1, len(want) + 1)):
+        bad.append(f"the {len(want)} headings of the brief are not all here, in order and word for word")
+    body = {n: b for n, _, b in points}
+    for n in (4, 5):
+        got = re.findall(r"^(\d+)\. ", body.get(n, ""), flags=re.M)
+        if got != [str(k) for k in range(1, 26)]:
+            bad.append(f"point {n} lists {len(got)} items, not 25 in order")
+    score = doc_files().get("99")
+    means = re.search(r"<!-- scorecard:means (\S+) (\S+) (\S+) (\S+) -->", score.read_text(encoding="utf-8")) \
+        if score else None
+    if means:
+        for n, m in ((1, means.group(1)), (2, means.group(3)), (3, means.group(4))):
+            if f"**{m} of 100.**" not in body.get(n, ""):
+                bad.append(f"point {n} does not open with the scorecard's {m}")
+    m = re.search(r"<!-- scenarios:begin -->\n(.*?)\n?<!-- scenarios:end -->", text, flags=re.S)
+    if not m or m.group(1).strip() != scenarios_block():
+        bad.append("the scenario table differs from the arithmetic; run: bp4.py finops")
+    figures = 0
+    ahead = re.split(r"^## ", text, flags=re.M)
+    for name, part in [("section 1", "".join(ahead[:2])), ("section 2", ahead[2])] \
+            + [(f"point {n}", b) for n, b in body.items()]:
+        linked = {l.split("#")[0] for l in re.findall(r"\]\(([^)#:]+\.md)", part)}
+        source = "\n".join((ROOT / l).read_text(encoding="utf-8") for l in sorted(linked) if (ROOT / l).exists())
+        prose = re.sub(r"<!-- scenarios:begin -->.*?<!-- scenarios:end -->", "", part, flags=re.S)
+        prose = re.sub(r"\]\([^)]*\)|\[\d+\]|`[^`\n]+`|^\d+\. |\d{4}-\d\d-\d\d|v\d+\.\d|ADR \d+"
+                       r"|Phases? \d+(?: (?:and|to) \d+)?|D\d+|request \d+|section \d+(?:\.\d+)?",
+                       " ", prose, flags=re.S | re.M)
+        for fig in sorted(set(FIGURE.findall(prose))):
+            figures += 1
+            # `Q-285` must not vouch for the figure 285.
+            if not re.search(r"(?<![\w.,\-/])" + re.escape(fig) + r"(?!\d|[.,]\d)", source):
+                bad.append(f"{name}: {fig} stands in none of the documents it links to")
+    return (not bad, f"26 points under the brief's headings, 25 and 25 items, {figures} figures traced to a "
+                     f"linked document", bad)
+
+
 # ---------------------------------------------------------------- deal model
 
 DEAL_INPUTS = ROOT / "tools" / "deal-inputs.json"
@@ -1900,7 +1980,11 @@ def generated_block(kind: str) -> str:
         first = name if kind == "question" else f"`{name}`"
         out.append(f"| {first} | " + " | ".join(esc(c) for c in cells) + f" | [{key}]({fname}) |")
     out.append("")
-    out.append(f"{len(rows)} rows, harvested from {len({r[2] for r in rows})} documents.")
+    # An answered question keeps its row, so that nobody asks it again. It is
+    # not open, and a reader who counts rows would think it was.
+    done = sum("**Answered" in r[1][0] for r in rows if r[1])
+    note = f" {done} answered, {len(rows) - done} open." if done else ""
+    out.append(f"{len(rows)} rows, harvested from {len({r[2] for r in rows})} documents.{note}")
     return "\n".join(out)
 
 
@@ -2084,7 +2168,7 @@ def check_refs() -> tuple[bool, str, list[str]]:
 CHECKS = [("files", check_files), ("substance", check_substance), ("links", check_links),
           ("phrases", check_phrases), ("mermaid", check_mermaid), ("names", check_names),
           ("privacy", check_privacy), ("scorecard", check_scorecard), ("answers", check_answers),
-          ("failures", check_failures), ("finops", check_finops),
+          ("failures", check_failures), ("finops", check_finops), ("summary", check_summary),
           ("dealmodel", check_dealmodel), ("crates", check_crates), ("roadmap", check_roadmap), ("backlog", check_backlog), ("readiness", check_readiness),
           ("contracts", check_contracts), ("diagrams", check_diagrams), ("refs", check_refs),
           ("trace", check_trace), ("coverage", check_coverage), ("matrix", check_matrix)]
@@ -2159,6 +2243,13 @@ def cmd_finops(_args) -> int:
         return 1
     p.write_text(new, encoding="utf-8")
     print(f"wrote the computed block in {p.name}")
+    s = ROOT / "00-Executive-Summary.md"
+    if s.exists():
+        text, n = SCENARIOS.subn(lambda m: m.group(1) + scenarios_block() + "\n" + m.group(2),
+                                 s.read_text(encoding="utf-8"))
+        if n:
+            s.write_text(text, encoding="utf-8")
+            print(f"wrote the scenario table in {s.name}")
     return 0
 
 

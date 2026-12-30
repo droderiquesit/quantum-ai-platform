@@ -19,7 +19,11 @@ against the brief preserved at
 - **It replaces nothing and competes with nothing.** Master Blueprint v14.0
   stays the blueprint of record, with v13.0, v12.0 and GCP v3.0 beneath it.
   Every earlier edition is preserved where it was. The name comes from the
-  brief; the edition reviewed is v14.0. What the owner answered, and what
+  brief; the edition reviewed is v14.0. The same brief was given to two
+  sessions. The other one's answer is [`../blueprint-v4/`](../blueprint-v4/README.md),
+  which was accepted in part and is cited by ADR 0769 and by code. This one
+  moved to a folder of its own so that neither overwrote the other, and
+  [`reconciliation.md`](reconciliation.md) compares them. What the owner answered, and what
   that settles here, is at the top of the
   [decision register](decision-register.md).
 - **It is not in the register.** The 1,584-row requirement register under
@@ -143,8 +147,9 @@ python3 docs/blueprint-v4-second-review/tools/bp4.py check      # one evidence l
 python3 docs/blueprint-v4-second-review/tools/bp4.py items 21   # the brief's items for a section, found or missing
 python3 docs/blueprint-v4-second-review/tools/bp4.py brief 21   # the brief's own words for a section
 python3 docs/blueprint-v4-second-review/tools/bp4.py matrix     # regenerate requirements-matrix.md
-python3 docs/blueprint-v4-second-review/tools/bp4.py finops     # the scenario tables in 93; also deal, failures, crates,
-                                                  # roadmap, backlog, contracts and diagrams
+python3 docs/blueprint-v4-second-review/tools/bp4.py finops     # the scenario tables in 93 and 00; also deal, failures,
+                                                  # crates, roadmap, backlog, contracts, diagrams and trace
+python3 docs/blueprint-v4-second-review/tools/measure.py main   # the figures of document 02, at any commit
 ```
 
 | Gate | What it refuses |
@@ -160,12 +165,14 @@ python3 docs/blueprint-v4-second-review/tools/bp4.py finops     # the scenario t
 | `answers` | One of the forty closing questions missing, reworded, or without a state and a measure |
 | `failures` | Fewer than 75 failure scenarios, or one without all ten attributes |
 | `finops`, `dealmodel` | A table that is not the arithmetic of its input file |
+| `summary` | A summary without the brief's 26 headings and two lists of 25, or with a figure that none of the documents it links to contains |
 | `crates` | A crate on disk with no class, or a class table that differs from `tools/crate-classes.json` |
 | `roadmap`, `backlog` | A phase or a story without its attributes, a dependency cycle, or a stale table |
 | `readiness` | A readiness gate with no evidence, judge, phase or state |
 | `contracts` | An event, path, table or question declared twice, or an index that is stale |
 | `diagrams` | An index of diagrams that differs from the diagrams |
 | `refs` | An identifier such as `OD-10` or `F64` that no table defines |
+| `trace` | A section of the brief with no document, state or phase in the table of [111](111-Requirements-Traceability.md) |
 | `coverage` | A brief item not named in the document its section maps to |
 | `matrix` | A requirements matrix that is stale |
 
@@ -181,6 +188,7 @@ which gates ran and what they printed.
 | [`decision-register.md`](decision-register.md) | The review's decisions (`BP4-D`) and the owner's open decisions (`OD`) |
 | [`requirements-matrix.md`](requirements-matrix.md) | Generated: every requirement in the brief, its status, evidence and document |
 | [`next-session.md`](next-session.md) | The handoff: state, next steps and the exact next prompt |
+| [`reconciliation.md`](reconciliation.md) | This review beside the first one: where they agree, where they do not, and which to believe |
 
 ## Index
 
@@ -352,5 +360,6 @@ which gates ran and what they printed.
 |---|---|
 | [`source/review-brief-2026-12-30.txt`](source/review-brief-2026-12-30.txt) | The brief, byte for byte as received |
 | [`tools/bp4.py`](tools/bp4.py) | The checker and generator |
+| [`tools/measure.py`](tools/measure.py) | Counts the repository at one commit, from tracked files only |
 | [`tools/coverage-map.json`](tools/coverage-map.json) | Which document answers which section of the brief |
 | [`tools/finops-inputs.json`](tools/finops-inputs.json) | Unit prices with their source class, and the scenario allocations |
