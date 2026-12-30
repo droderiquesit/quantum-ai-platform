@@ -523,6 +523,10 @@ deepbrain_breadth_plan_file = "data/breadth/dev-commerce-paper.json"
 #   a reduction — under that name. A moved bound is admitted and named in
 #   the boot banner as "differs from shipped in: <name> bound".
 #
+# source_removals_file stays null because nobody has asked for a source to come
+# out. Set, it names a file under data/source-removals/ that all three central
+# roots carry out at start-up (docs/operations/removing-a-source.md).
+#
 # source_candidates_file = "data/datasets/source-candidates.json"
 #   would mount the candidate data sources the deep brain's discovery desk
 #   assesses on its cadence (blueprint §7.4-§7.6.2) — the one production

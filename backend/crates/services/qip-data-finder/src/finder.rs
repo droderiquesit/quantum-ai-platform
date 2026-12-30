@@ -20,10 +20,9 @@ use crate::health::{HealthObservation, SourceHealth};
 use crate::legal::{HostRules, LegalAssessment, Legality, RateLimit, SourcePolicy};
 use crate::lifecycle::{self, LifecycleAction, Reassessment};
 use crate::manipulation::ManipulationRisk;
-use crate::probe::{ProbeEvidence, SourceProbe};
+use crate::probe::{ProbeEvidence, RobotsPermission, SourceProbe};
 use crate::registration::{RegistrationRecord, RegistrationRegistry, RegistrationRequirement};
 use crate::replacement::{self, ReplacementOutcome};
-use crate::robots::PathVerdict;
 use crate::schema::{SchemaDrift, SourceSchema};
 use crate::scoring::{Routing, SourceScores};
 use crate::source::{Source, SourceCandidate, SourceLineage};
@@ -710,7 +709,65 @@ impl DataFinder {
         }
         reasoning.record(LifecycleStage::AssessLegality, host_verdict.describe());
 
-        let evidence = match ProbeEvidence::gather(probe, candidate.endpoint(), now) {
+        // Permission before the read. Until 2026-12-30 the robots answer and
+        // the licence were weighed after the page had been requested and
+        // sampled, so a publisher who refused was refused politely in the
+        // record and read anyway.
+        let robots = match RobotsPermission::ask(
+            probe,
+            candidate.endpoint(),
+            &self.config.user_agent,
+            now,
+        ) {
+            Ok(robots) => robots,
+            Err(error) => {
+                reasoning.record(
+                    LifecycleStage::Probe,
+                    format!("the probe could not reach this source: {error}"),
+                );
+                return RegistrationDecision::new(
+                    id,
+                    DecisionOutcome::Deferred {
+                        reason: error.to_string(),
+                    },
+                    reasoning,
+                    now,
+                );
+            }
+        };
+        let licensing_verdict = candidate
+            .declared_licensing()
+            .legality_for(self.config.required_usage, now);
+        reasoning.record(LifecycleStage::AssessLegality, robots.legality().describe());
+        reasoning.record(LifecycleStage::AssessLegality, licensing_verdict.describe());
+        let legality = LegalAssessment::combine(
+            host_verdict,
+            robots.legality().clone(),
+            licensing_verdict,
+            self.config.required_usage,
+        );
+        if !legality.overall().is_permitted() {
+            let reason = Routing::decide(
+                legality.overall(),
+                &SourceScores::new(0.0, 0.0, 0.0, 0.0, 0.0)?,
+            )
+            .basis()
+            .to_string();
+            reasoning.record(
+                LifecycleStage::Probe,
+                "not read: permission was not established, so the page was never requested",
+            );
+            reasoning.record(LifecycleStage::Route, reason.clone());
+            return RegistrationDecision::new(
+                id,
+                DecisionOutcome::Rejected { reason },
+                reasoning,
+                now,
+            )
+            .map(|decision| decision.with_legality(legality));
+        }
+
+        let evidence = match ProbeEvidence::gather(probe, candidate.endpoint(), robots, now) {
             Ok(evidence) => evidence,
             Err(error) => {
                 reasoning.record(
@@ -822,20 +879,6 @@ impl DataFinder {
                 now,
             );
         }
-
-        let robots_verdict = self.robots_legality(&source);
-        let licensing_verdict = source
-            .licensing()
-            .legality_for(self.config.required_usage, now);
-        reasoning.record(LifecycleStage::AssessLegality, robots_verdict.describe());
-        reasoning.record(LifecycleStage::AssessLegality, licensing_verdict.describe());
-
-        let legality = LegalAssessment::combine(
-            host_verdict,
-            robots_verdict,
-            licensing_verdict,
-            self.config.required_usage,
-        );
 
         let scores = self.score(&source, now)?;
         for (name, value) in scores.named() {
@@ -1031,52 +1074,6 @@ impl DataFinder {
         }
 
         Ok(decision)
-    }
-
-    /// What robots.txt says about this endpoint.
-    ///
-    /// Three outcomes, deliberately: a served file whose rules permit or
-    /// forbid, and anything else — absent, unreachable, unparsed — as
-    /// undetermined. The last of those is where the property lives. A 404 on
-    /// robots.txt is the most common way a source has no stated position, and
-    /// reading "no prohibition" as "permission" is exactly the inference this
-    /// crate refuses to make.
-    fn robots_legality(&self, source: &Source) -> Legality {
-        if !source.endpoint().mechanism().is_governed_by_robots() {
-            return Legality::permitted(format!(
-                "robots.txt does not govern a {} source; its terms are settled by its licence",
-                source.endpoint().mechanism().kind()
-            ));
-        }
-        let Some(policy) = source.evidence().robots_policy() else {
-            return Legality::unknown(format!(
-                "{} for `{}`; the absence of a robots.txt is not a permission to crawl it",
-                source.evidence().robots().describe(),
-                source.endpoint().host()
-            ));
-        };
-        let verdict = policy.verdict(&self.config.user_agent, source.endpoint().path());
-        match verdict {
-            PathVerdict::DisallowedByRule { .. } => Legality::forbidden(format!(
-                "robots.txt for `{}` {} for `{}`",
-                source.endpoint().host(),
-                verdict.describe(),
-                source.endpoint().path()
-            )),
-            PathVerdict::AllowedByRule { .. } | PathVerdict::AllowedByAbsenceOfRule => {
-                Legality::permitted(format!(
-                    "robots.txt for `{}` {} for `{}`",
-                    source.endpoint().host(),
-                    verdict.describe(),
-                    source.endpoint().path()
-                ))
-            }
-            PathVerdict::NoApplicableGroup => Legality::permitted(format!(
-                "robots.txt for `{}` was served and {}",
-                source.endpoint().host(),
-                verdict.describe()
-            )),
-        }
     }
 
     /// Decide whether the source can be reached the way its tier requires,

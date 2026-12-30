@@ -69,6 +69,8 @@ pub(crate) enum Action {
     /// Say nothing for this long, then answer. For the read timeout — which is
     /// the ambiguous submit, and the reason this module exists.
     Silent(StdDuration),
+    /// Point the client at another address.
+    Redirect { status: u16, location: String },
 }
 
 impl Action {
@@ -76,6 +78,13 @@ impl Action {
         Self::Json {
             status,
             body: body.into(),
+        }
+    }
+
+    pub(crate) fn redirect(status: u16, location: impl Into<String>) -> Self {
+        Self::Redirect {
+            status,
+            location: location.into(),
         }
     }
 }
@@ -336,6 +345,11 @@ fn write_action(mut stream: TcpStream, action: &Action) {
             std::thread::sleep(*delay);
             framed(200, b"{}")
         }
+        Action::Redirect { status, location } => format!(
+            "HTTP/1.1 {status} Moved\r\nlocation: {location}\r\ncontent-length: 0\r\n\
+             connection: close\r\n\r\n"
+        )
+        .into_bytes(),
     };
     let _ = stream.write_all(&bytes);
     let _ = stream.flush();

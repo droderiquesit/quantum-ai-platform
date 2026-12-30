@@ -314,7 +314,7 @@ pub const ROUTES: &[Route] = &[
         method: Method::Get,
         pattern: "/pnl",
         required_role: Role::Viewer,
-        summary: "profit, loss and realised against expected alpha",
+        summary: "simulated realised profit and loss, net of fees, by day and rolling window",
         success: 200,
     },
     // The summary says what the handler returns and not what a data-source
@@ -1378,10 +1378,7 @@ impl Api {
             (Method::Get, "/risk") => Response::json(200, risk(&platform, self.cells.as_ref())),
             (Method::Get, "/exploration") => Response::json(200, exploration(&platform)),
             (Method::Get, "/fills") => Response::json(200, fills(&platform)),
-            (Method::Get, "/pnl") => Response::json(
-                200,
-                unavailable("attribution", crate::missing::NO_ATTRIBUTION),
-            ),
+            (Method::Get, "/pnl") => Response::json(200, profit_and_loss(&platform, now)),
             (Method::Get, "/data-sources") => {
                 Response::json(200, unavailable("sources", crate::missing::NO_DATA_FINDER))
             }
@@ -2522,6 +2519,14 @@ impl Api {
                         // cursor. The ledger is what an audit reads; a record
                         // the loop reasoned over that the ledger cannot
                         // account for is the gap §22.3 exists to close.
+                        if let Some(source) = feed.admitted_source()
+                            && let Err(refusal) = platform.refuse_removed_source(source.source_id())
+                        {
+                            return Response::json(
+                                409,
+                                format!(r#"{{"error":{}}}"#, json::string(refusal.message())),
+                            );
+                        }
                         let mut sensed = match feed.sense(now, &mut |digest| {
                             platform.reference_fetch(digest, now).map(|_| ())
                         }) {
@@ -3993,6 +3998,79 @@ fn fills(platform: &Platform) -> String {
         r#"{{"fills":[{}],"any_live_fill":{}}}"#,
         rendered.join(","),
         manager.has_live_fills()
+    )
+}
+
+/// What the desk's paper book realised, net of fees, from the event log.
+///
+/// Served to the role that already reads `/fills`, whose quantities and prices
+/// determine every figure here, so nothing passes the desk's capability gate.
+///
+/// Two states are an absence and not a zero: no fill booked yet, and a log that
+/// does not reproduce the live book. Six profit centres have no book in this
+/// process and are named as unmeasured, for the same reason. Attribution to a
+/// strategy or a source is still not projected, and says so on its own line.
+fn profit_and_loss(platform: &Platform, now: Timestamp) -> String {
+    let profit = match platform.daily_profit(now) {
+        Ok(profit) if profit.fills == 0 => {
+            return unavailable("pnl", crate::missing::NO_BOOKED_FILL);
+        }
+        Ok(profit) => profit,
+        Err(why) => {
+            return unavailable(
+                "pnl",
+                &format!(
+                    "the daily report was refused, so no figure is shown: {}",
+                    why.message()
+                ),
+            );
+        }
+    };
+    let money = |value: qip_core::Decimal| json::string(&value.to_string());
+    let window = |window: &qip_kernel::daily_profit::ScoreboardWindow| {
+        let row = |label: &str, row: &qip_kernel::daily_profit::ScoreboardRow| {
+            format!(
+                r#"{{"centre":{},"net_profit":{},"hit_rate":{},"cost_ratio":{},"peak_capital":{},"drawdown":{}}}"#,
+                json::string(label),
+                money(row.net_profit),
+                money(row.hit_rate),
+                money(row.cost_ratio),
+                money(row.capacity),
+                money(row.drawdown)
+            )
+        };
+        let mut rows = vec![row("firm", &window.firm)];
+        rows.extend(profit.measured_centres.iter().filter_map(|centre| {
+            window
+                .centres
+                .get(centre)
+                .map(|found| row(centre.label(), found))
+        }));
+        format!(r#"{{"days":{},"rows":[{}]}}"#, window.days, rows.join(","))
+    };
+    let unmeasured: Vec<String> = profit
+        .unmeasured_centres()
+        .iter()
+        .map(|centre| json::string(centre.label()))
+        .collect();
+    format!(
+        r#"{{"available":true,"settlement":"simulated","posture":"PAPER TRADING","basis":{},"day":{},"fills":{},"day_fills":{},"day_net_profit":{},"day_costs":{},"total_realised":{},"total_fees":{},"total_compute":{},"total_net_profit":{},"windows":[{},{},{}],"unmeasured_centres":[{}],"reconciled_with_book":true,"ledger_digest":{},"attribution":{}}}"#,
+        json::string(qip_kernel::daily_profit::BASIS),
+        json::string(&profit.report.day.to_date_string()),
+        profit.fills,
+        profit.day_fills,
+        money(profit.report.firm_net_profit),
+        money(profit.report.firm_costs),
+        money(profit.total_realised),
+        money(profit.total_fees),
+        money(profit.total_compute),
+        money(profit.total_net),
+        window(&profit.scoreboard.daily),
+        window(&profit.scoreboard.rolling_seven_day),
+        window(&profit.scoreboard.rolling_thirty_day),
+        unmeasured.join(","),
+        json::string(&profit.report.ledger_digest),
+        unavailable("attribution", crate::missing::NO_ATTRIBUTION),
     )
 }
 

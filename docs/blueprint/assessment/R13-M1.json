@@ -1012,12 +1012,13 @@
       "backend/crates/services/qip-release-assurance/src/bundle.rs",
       "backend/crates/services/qip-release-assurance/tests/evidence_bundle.rs::a_complete_row_with_a_named_test_mutation_evidence_and_gates_is_valid_and_ready",
       "backend/crates/services/qip-release-assurance/tests/committed_bundle.rs::the_committed_v13_release_candidate_bundle_is_valid_and_traceable",
-      "docs/blueprint/release-candidates/v13.0-rc1.json"
+      "docs/blueprint/release-candidates/v13.0-rc1.json",
+      "Reached by an operator binary: `qip release check` in backend/crates/apps/qip-cli/src/release.rs, held by backend/crates/apps/qip-cli/tests/release.rs"
     ],
     "gap": "",
     "implemented": true,
     "tested": true,
-    "integrated": false,
+    "integrated": true,
     "deployable": false,
     "e2e": false,
     "depends_on": [],
@@ -1061,12 +1062,13 @@
       "backend/crates/services/qip-release-assurance/tests/owner_switches.rs::every_v13_capability_starts_off_under_its_named_switch_with_a_cost_ceiling",
       "backend/crates/services/qip-release-assurance/tests/owner_switches.rs::enabling_a_capability_without_a_recorded_owner_decision_is_refused",
       "backend/crates/services/qip-release-assurance/tests/docs_assurance.rs::the_owner_switches_runbook_matches_the_code_switch_register",
-      "docs/ops/runbooks/owner-switches.md"
+      "docs/ops/runbooks/owner-switches.md",
+      "Reached by an operator binary: `qip release check` in backend/crates/apps/qip-cli/src/release.rs, held by backend/crates/apps/qip-cli/tests/release.rs"
     ],
     "gap": "",
     "implemented": true,
     "tested": true,
-    "integrated": false,
+    "integrated": true,
     "deployable": false,
     "e2e": false,
     "depends_on": [],
@@ -1143,12 +1145,13 @@
       "docs/ops/game-days/v13-crawler-scout-zone-loss.json",
       "docs/ops/game-days/v13-qpu-timeout-cancel.json",
       "docs/ops/game-days/v13-bad-model-rollback.json",
-      "docs/ops/game-days/v13-loss-budget-stop.json"
+      "docs/ops/game-days/v13-loss-budget-stop.json",
+      "Reached by an operator binary: `qip release check` in backend/crates/apps/qip-cli/src/release.rs, held by backend/crates/apps/qip-cli/tests/release.rs"
     ],
     "gap": "",
     "implemented": true,
     "tested": true,
-    "integrated": false,
+    "integrated": true,
     "deployable": false,
     "e2e": false,
     "depends_on": [
@@ -1256,7 +1259,7 @@
     "verification": "cd backend && cargo test -p qip-web-trust --test takedown",
     "work_item": "",
     "size": "M",
-    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. No app links qip-web-trust, so nothing that runs calls this code; qip-acceptance's runtime_reachability lists it as unlinked and refuses either flag until an app links it. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
+    "notes": "Since 2026-12-30 the running platform has its own path (ADR 0770, qip-kernel evidence_removal), which covers evidence, beliefs, graph facts and open claims. It does not reach computed features or the search index (BL-028), so integrated stays false. Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. No app links qip-web-trust, so nothing that runs calls this code; qip-acceptance's runtime_reachability lists it as unlinked and refuses either flag until an app links it. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
   },
   {
     "id": "R13-MODEL-11052",
@@ -1352,7 +1355,7 @@
     "verification": "cd backend && cargo test -p qip-daily-mandate --test daily_purpose_and_targets",
     "work_item": "",
     "size": "M",
-    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. No app links qip-daily-mandate, so nothing that runs calls this code; qip-acceptance's runtime_reachability lists it as unlinked and refuses either flag until an app links it. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. Since 2026-12-30 qip-kernel links qip-daily-mandate for its ledger, daily report and scoreboard only; nothing that runs calls the code this row is about, so both flags stay false. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
   },
   {
     "id": "R13-CAPITAL-11056",
@@ -1376,7 +1379,7 @@
     "verification": "cd backend && cargo test -p qip-daily-mandate --test daily_purpose_and_targets",
     "work_item": "",
     "size": "S",
-    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. No app links qip-daily-mandate, so nothing that runs calls this code; qip-acceptance's runtime_reachability lists it as unlinked and refuses either flag until an app links it. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. Since 2026-12-30 qip-kernel links qip-daily-mandate for its ledger, daily report and scoreboard only; nothing that runs calls the code this row is about, so both flags stay false. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
   },
   {
     "id": "R13-CAPITAL-11057",
@@ -1401,7 +1404,7 @@
     "verification": "cd backend && cargo test -p qip-daily-mandate --test daily_clock",
     "work_item": "",
     "size": "L",
-    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. No app links qip-daily-mandate, so nothing that runs calls this code; qip-acceptance's runtime_reachability lists it as unlinked and refuses either flag until an app links it. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. Since 2026-12-30 qip-kernel links qip-daily-mandate for its ledger, daily report and scoreboard only; nothing that runs calls the code this row is about, so both flags stay false. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
   },
   {
     "id": "R13-CAPITAL-11058",
@@ -1427,7 +1430,7 @@
     "verification": "cd backend && cargo test -p qip-daily-mandate --test daily_hunt",
     "work_item": "",
     "size": "L",
-    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. No app links qip-daily-mandate, so nothing that runs calls this code; qip-acceptance's runtime_reachability lists it as unlinked and refuses either flag until an app links it. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. Since 2026-12-30 qip-kernel links qip-daily-mandate for its ledger, daily report and scoreboard only; nothing that runs calls the code this row is about, so both flags stay false. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
   },
   {
     "id": "R13-CAPITAL-11059",
@@ -1451,7 +1454,7 @@
     "verification": "cd backend && cargo test -p qip-daily-mandate --test exploration_quota",
     "work_item": "",
     "size": "M",
-    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. No app links qip-daily-mandate, so nothing that runs calls this code; qip-acceptance's runtime_reachability lists it as unlinked and refuses either flag until an app links it. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. Since 2026-12-30 qip-kernel links qip-daily-mandate for its ledger, daily report and scoreboard only; nothing that runs calls the code this row is about, so both flags stay false. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
   },
   {
     "id": "R13-RISK-11060",
@@ -1475,7 +1478,7 @@
     "verification": "cd backend && cargo test -p qip-daily-mandate --test no_forced_action",
     "work_item": "",
     "size": "S",
-    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. No app links qip-daily-mandate, so nothing that runs calls this code; qip-acceptance's runtime_reachability lists it as unlinked and refuses either flag until an app links it. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. Since 2026-12-30 qip-kernel links qip-daily-mandate for its ledger, daily report and scoreboard only; nothing that runs calls the code this row is about, so both flags stay false. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
   },
   {
     "id": "R13-CAPITAL-11061",
@@ -1500,7 +1503,7 @@
     "verification": "cd backend && cargo test -p qip-daily-mandate --test miss_and_flat_review",
     "work_item": "",
     "size": "M",
-    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. No app links qip-daily-mandate, so nothing that runs calls this code; qip-acceptance's runtime_reachability lists it as unlinked and refuses either flag until an app links it. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. Since 2026-12-30 qip-kernel links qip-daily-mandate for its ledger, daily report and scoreboard only; nothing that runs calls the code this row is about, so both flags stay false. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
   },
   {
     "id": "R13-OBS-11062",
@@ -1509,22 +1512,24 @@
     "evidence": [
       "backend/crates/services/qip-daily-mandate/src/scoreboard.rs",
       "backend/crates/services/qip-daily-mandate/tests/scoreboard.rs::the_daily_and_rolling_scoreboard_matches_the_ledger_for_a_fixture_day",
-      "backend/crates/services/qip-daily-mandate/tests/scoreboard.rs::a_hand_edited_or_missing_centre_scoreboard_is_refused_against_the_ledger"
+      "backend/crates/services/qip-daily-mandate/tests/scoreboard.rs::a_hand_edited_or_missing_centre_scoreboard_is_refused_against_the_ledger",
+      "backend/crates/runtime/qip-kernel/src/daily_profit.rs",
+      "backend/crates/tests/qip-acceptance/tests/paper_workflow.rs::data_in_becomes_a_decision_a_fill_a_ledger_entry_a_lesson_and_a_profit_a_person_can_read"
     ],
     "gap": "",
     "implemented": true,
     "tested": true,
-    "integrated": false,
+    "integrated": true,
     "deployable": false,
-    "e2e": false,
+    "e2e": true,
     "depends_on": [
       "R13-CAPITAL-11056"
     ],
     "blocked_by": "",
-    "verification": "cd backend && cargo test -p qip-daily-mandate --test scoreboard",
+    "verification": "cd backend && cargo test -p qip-daily-mandate --test scoreboard && cargo test -p qip-acceptance --test paper_workflow",
     "work_item": "",
     "size": "M",
-    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. No app links qip-daily-mandate, so nothing that runs calls this code; qip-acceptance's runtime_reachability lists it as unlinked and refuses either flag until an app links it. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable were false because no app linked the crate. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone. Integrated 2026-12-30: qip-kernel folds the event log into this crate's ledger and GET /api/v1/pnl serves the result, refused unless it equals the live book. Only the desk's two centres are measured; six have no book in any process."
   },
   {
     "id": "R13-LEDGER-11063",
@@ -1533,23 +1538,25 @@
     "evidence": [
       "backend/crates/services/qip-daily-mandate/src/ledger.rs",
       "backend/crates/services/qip-daily-mandate/tests/daily_report.rs::the_daily_report_is_computed_from_the_ledger_and_posted_only_after_reconciliation",
-      "backend/crates/services/qip-daily-mandate/tests/daily_report.rs::a_one_unit_break_blocks_the_report_and_opens_an_incident_naming_the_field_and_centre"
+      "backend/crates/services/qip-daily-mandate/tests/daily_report.rs::a_one_unit_break_blocks_the_report_and_opens_an_incident_naming_the_field_and_centre",
+      "backend/crates/runtime/qip-kernel/src/daily_profit.rs",
+      "backend/crates/tests/qip-acceptance/tests/paper_workflow.rs::data_in_becomes_a_decision_a_fill_a_ledger_entry_a_lesson_and_a_profit_a_person_can_read"
     ],
     "gap": "",
     "implemented": true,
     "tested": true,
-    "integrated": false,
+    "integrated": true,
     "deployable": false,
-    "e2e": false,
+    "e2e": true,
     "depends_on": [
       "R13-CAPITAL-11057",
       "R13-LEDGER-11053"
     ],
     "blocked_by": "",
-    "verification": "cd backend && cargo test -p qip-daily-mandate --test daily_report",
+    "verification": "cd backend && cargo test -p qip-daily-mandate --test daily_report && cargo test -p qip-acceptance --test paper_workflow",
     "work_item": "",
     "size": "M",
-    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. No app links qip-daily-mandate, so nothing that runs calls this code; qip-acceptance's runtime_reachability lists it as unlinked and refuses either flag until an app links it. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable were false because no app linked the crate. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone. Integrated 2026-12-30: qip-kernel folds the event log into this crate's ledger and GET /api/v1/pnl serves the result, refused unless it equals the live book. Only the desk's two centres are measured; six have no book in any process."
   },
   {
     "id": "R13-RISK-11064",
@@ -1574,7 +1581,7 @@
     "verification": "cd backend && cargo test -p qip-daily-mandate --test daily_loss_budget",
     "work_item": "",
     "size": "S",
-    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. No app links qip-daily-mandate, so nothing that runs calls this code; qip-acceptance's runtime_reachability lists it as unlinked and refuses either flag until an app links it. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. Since 2026-12-30 qip-kernel links qip-daily-mandate for its ledger, daily report and scoreboard only; nothing that runs calls the code this row is about, so both flags stay false. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
   },
   {
     "id": "R13-EXEC-11065",
@@ -1598,7 +1605,7 @@
     "verification": "cd backend && cargo test -p qip-daily-mandate --test conduct",
     "work_item": "",
     "size": "S",
-    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. No app links qip-daily-mandate, so nothing that runs calls this code; qip-acceptance's runtime_reachability lists it as unlinked and refuses either flag until an app links it. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. Since 2026-12-30 qip-kernel links qip-daily-mandate for its ledger, daily report and scoreboard only; nothing that runs calls the code this row is about, so both flags stay false. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
   },
   {
     "id": "R13-COVERAGE-11066",
@@ -1625,6 +1632,6 @@
     "verification": "cd backend && cargo test -p qip-daily-mandate --test daily_report --test scoreboard --test daily_hunt --test daily_loss_budget",
     "work_item": "",
     "size": "M",
-    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. No app links qip-daily-mandate, so nothing that runs calls this code; qip-acceptance's runtime_reachability lists it as unlinked and refuses either flag until an app links it. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
+    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. Since 2026-12-30 qip-kernel links qip-daily-mandate for its ledger, daily report and scoreboard only; nothing that runs calls the code this row is about, so both flags stay false. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
   }
 ]

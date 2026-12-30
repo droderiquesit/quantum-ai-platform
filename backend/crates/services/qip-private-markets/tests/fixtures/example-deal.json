@@ -1,0 +1,45 @@
+{
+  "target": {
+    "name": "Invented company",
+    "revenue": "2400000",
+    "reported_earnings": "640000",
+    "unsupported_addbacks": "60000",
+    "replacement_manager": "150000",
+    "maintenance_capex": "30000",
+    "contribution_margin": "0.45",
+    "largest_customer_share": "0.18",
+    "fixed_costs": "900000"
+  },
+  "structure": {
+    "asking_price": "2387200",
+    "closing_costs": "75000",
+    "working_capital": "150000",
+    "bank_share": "0.90",
+    "bank_rate": "0.1025",
+    "bank_years": 10,
+    "seller_note_share": "0",
+    "seller_note_rate": "0.07",
+    "seller_note_years": 7,
+    "standby_share": "0",
+    "buyer_cash_share": "0.10",
+    "investor_share": "0"
+  },
+  "lending": {
+    "source": "docs/blueprint-v4/112-Research-References.md, row S13",
+    "source_kind": "secondary",
+    "checked_on": "2026-12-30",
+    "valid_through": "2027-09-30",
+    "guaranteed_share": "0.75",
+    "fee_bands": [
+      { "loan_up_to": "150000", "rate": "0.02", "above": null },
+      { "loan_up_to": "700000", "rate": "0.03", "above": null },
+      { "loan_up_to": null, "rate": "0.035", "above": { "threshold": "1000000", "rate": "0.0375" } }
+    ]
+  },
+  "policy": {
+    "minimum_cover": "1.50",
+    "minimum_stressed_cover": "1",
+    "maximum_customer_share": "0.25",
+    "maximum_unsupported_share": "0.10"
+  }
+}

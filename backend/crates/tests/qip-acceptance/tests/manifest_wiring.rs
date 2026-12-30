@@ -3179,6 +3179,44 @@ fn the_risk_limits_file_is_mountable_from_a_root_variable_on_all_three_central_r
 }
 
 #[test]
+fn a_source_removal_reaches_all_three_central_roots_and_every_environment_says_none_is_asked_for() {
+    // Each root holds its own `Platform` and its own log. A takedown mounted
+    // on the deep brain alone would leave the API and the fast brain reading
+    // the source and believing what it said.
+    let constants = variables_by_constant();
+    let optional = catalogue_optional_config_files();
+    for (binary, workload) in [
+        ("qip-api", "api"),
+        ("qip-fastbrain", "fastbrain"),
+        ("qip-deepbrain", "deepbrain"),
+    ] {
+        assert!(
+            variables_read_by(binary, &constants)
+                .all()
+                .contains("QIP_SOURCE_REMOVALS_PATH"),
+            "{binary} does not read QIP_SOURCE_REMOVALS_PATH, so the mount feeds nothing"
+        );
+        assert!(
+            optional
+                .get(workload)
+                .is_some_and(|files| files.contains("QIP_SOURCE_REMOVALS_PATH")),
+            "the catalogue mounts no removals file on {workload}"
+        );
+    }
+    assert!(root_variable_block("source_removals_file").contains("default = null"));
+    for environment in ENVIRONMENTS {
+        assert_eq!(tfvars_assignment(environment, "source_removals_file"), None);
+        assert!(
+            read(&format!(
+                "infrastructure/environments/{environment}/terraform.tfvars"
+            ))
+            .contains("source_removals_file"),
+            "{environment} does not say that no removal has been asked for"
+        );
+    }
+}
+
+#[test]
 fn the_dark_region_window_is_settable_from_a_root_variable_on_the_api_alone_and_no_environment_states_one()
  {
     // ADR 0079's deployment half. `CentralConfig::region_dark_after` has no

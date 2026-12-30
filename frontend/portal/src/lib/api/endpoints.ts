@@ -63,7 +63,7 @@ export const REST: Record<string, EndpointSpec> = {
     role: "viewer",
     summary: "news, filings and macro releases — or why this process has none",
   },
-  pnl: { method: "GET", path: "/pnl", role: "viewer", summary: "profit, loss, realised against expected alpha" },
+  pnl: { method: "GET", path: "/pnl", role: "viewer", summary: "simulated realised profit and loss, net of fees, by day and window" },
   dataSources: { method: "GET", path: "/data-sources", role: "viewer", summary: "data sources with health and licensing" },
   training: { method: "GET", path: "/training", role: "viewer", summary: "training runs and status" },
   quantum: { method: "GET", path: "/quantum", role: "viewer", summary: "quantum jobs and classical baseline" },
@@ -295,7 +295,7 @@ export const NOT_YET_SERVED: Record<string, MissingEndpoint> = {
     path: "/api/v1/explanations/positions/{position}",
     needed_for: "why the platform took a position: the belief that supported it, its confidence, and the evidence that formed it",
     note:
-      "GET /proposals carries a rationale sentence per proposal and GET /portfolio carries counts. Neither names the belief a position rests on, the confidence it was held at, or the evidence that formed it; the attribution that runs in LEARN is not projected by any route (GET /pnl answers an absence).",
+      "GET /proposals carries a rationale sentence per proposal and GET /portfolio carries counts. Neither names the belief a position rests on, the confidence it was held at, or the evidence that formed it; the attribution that runs in LEARN is not projected by any route (GET /pnl serves the book's result and states attribution as absent).",
   },
   explanationSizing: {
     method: "GET",

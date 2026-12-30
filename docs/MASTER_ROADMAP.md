@@ -19,6 +19,10 @@
 
 # Master roadmap (v12.0 and v13.0 build order)
 
+> **Current work is planned in [the delivery plan](blueprint/components/delivery-plan.md)**, phases 0 to
+> 18, directed by the owner on 2026-12-30. This page keeps the older build phases and their `RM-` ids,
+> which are not renumbered.
+
 Source: `docs/blueprint/source/algorik-master-blueprint-v12.0.txt` section 30 (Phases 0-10), plus
 the v12 sections that section 30 names (9.5 Ambient Model Mesh, 9.6 NOW Brain, 9.7 Temporal
 Forecast Lattice), and `docs/blueprint/source/algorik-master-blueprint-v13.0.md` section 39

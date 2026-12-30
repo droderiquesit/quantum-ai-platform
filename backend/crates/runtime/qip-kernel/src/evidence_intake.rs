@@ -597,8 +597,22 @@ impl Platform {
         let metrics = self.telemetry.metrics.clone();
         let mut deltas: Vec<KnowledgeDelta> = Vec::new();
         let mut admitted_claims: Vec<JournaledClaim> = Vec::new();
+        let removals = &self.source_removals;
         self.world.update(|world| {
             for (record, document_hash) in batch {
+                if let Err(refusal) = removals.admits_claim(&record) {
+                    intake.refused += 1;
+                    intake
+                        .withheld
+                        .insert(record.id.clone(), refusal.message().to_string());
+                    if intake.refusals.len() < REFUSALS_RETAINED {
+                        intake
+                            .refusals
+                            .push(format!("`{}`: {}", record.id, refusal.message()));
+                    }
+                    metrics.count(EVIDENCE_ABSORBED, labels([("outcome", "refused")]));
+                    continue;
+                }
                 if world.evidence().get(&record.id).is_some() {
                     intake.duplicate += 1;
                     metrics.count(EVIDENCE_ABSORBED, labels([("outcome", "duplicate")]));
@@ -731,14 +745,25 @@ impl Platform {
 
     /// [`Self::journaled_evidence`] over a log the platform does not yet
     /// own: what assembly reads to rebuild the fabric before the first cycle.
+    /// A claim an `evidence.removed` record later in the log covers is left
+    /// out, so a restart does not bring back what an operator removed
+    /// ([`crate::evidence_removal`]).
     pub(crate) fn journaled_evidence_in(log: &qip_events::EventLog) -> Result<Vec<JournaledClaim>> {
-        log.by_topic(Topic::EvidenceAdmitted)
-            .into_iter()
-            .map(|frame| {
-                let envelope = qip_streaming::envelope::StreamEnvelope::from_frame(frame)?;
-                Ok(envelope.decode::<EvidenceAdmittedRecord>()?.body.claim)
-            })
-            .collect()
+        let mut claims: Vec<JournaledClaim> = Vec::new();
+        for frame in log.events() {
+            match frame.topic {
+                Topic::EvidenceAdmitted => {
+                    let envelope = qip_streaming::envelope::StreamEnvelope::from_frame(frame)?;
+                    claims.push(envelope.decode::<EvidenceAdmittedRecord>()?.body.claim);
+                }
+                Topic::EvidenceRemoved => {
+                    let removed = crate::evidence_removal::decode(frame)?;
+                    claims.retain(|claim| !removed.request.covers(&claim.record));
+                }
+                _ => {}
+            }
+        }
+        Ok(claims)
     }
 
     /// Scan the world fabric for coordinated, poisoned, spoofed, synthetic

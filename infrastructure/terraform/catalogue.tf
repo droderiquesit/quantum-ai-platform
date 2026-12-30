@@ -150,6 +150,18 @@ locals {
   # acceptance suite's parity test, not this paragraph.
   optional_config_files = {
     api = merge(
+      # Takedowns, corrections and opt-outs, on every central root: each holds
+      # its own Platform and its own log, so a source removed from one would
+      # still be read and believed by the others. Unset, nothing has been
+      # asked to come out.
+      var.source_removals_file == null ? {} : {
+        source-removals = {
+          content           = file("${path.module}/../../${var.source_removals_file}")
+          file_name         = "source-removals.json"
+          content_type      = "application/json"
+          env_file_variable = "QIP_SOURCE_REMOVALS_PATH"
+        }
+      },
       # The venue registrations the API's registry ships with (ADR 0034,
       # ADR 0040). Unset, the shipped table records nobody and every source
       # that needs an account stays refused — the honest state of a deployment
@@ -240,6 +252,18 @@ locals {
     # 0061, because nothing optional reached it; the limit set does, for the
     # reason the arm gives.
     fastbrain = merge(
+      # Takedowns, corrections and opt-outs, on every central root: each holds
+      # its own Platform and its own log, so a source removed from one would
+      # still be read and believed by the others. Unset, nothing has been
+      # asked to come out.
+      var.source_removals_file == null ? {} : {
+        source-removals = {
+          content           = file("${path.module}/../../${var.source_removals_file}")
+          file_name         = "source-removals.json"
+          content_type      = "application/json"
+          env_file_variable = "QIP_SOURCE_REMOVALS_PATH"
+        }
+      },
       # The desk's limit set (ADR 0061), or nothing — on every central root,
       # because each assembles its own Platform on its own set and a bound
       # moved on one brain and not the other would be two desks with one
@@ -263,6 +287,18 @@ locals {
     # this repository or renders nothing, read with file() so the bytes a
     # revision mounts are the bytes in the reviewed commit.
     deepbrain = merge(
+      # Takedowns, corrections and opt-outs, on every central root: each holds
+      # its own Platform and its own log, so a source removed from one would
+      # still be read and believed by the others. Unset, nothing has been
+      # asked to come out.
+      var.source_removals_file == null ? {} : {
+        source-removals = {
+          content           = file("${path.module}/../../${var.source_removals_file}")
+          file_name         = "source-removals.json"
+          content_type      = "application/json"
+          env_file_variable = "QIP_SOURCE_REMOVALS_PATH"
+        }
+      },
       # The §23.4 horizon policy `load_central_horizons` reads. Unset,
       # `CentralPlane::arm_horizons` stays unarmed for want of a stated
       # policy — this desk's state since the loader gained a production

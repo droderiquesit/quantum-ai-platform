@@ -43,6 +43,8 @@ pub enum RecordKind {
     SimulatedFill,
     /// Lawful simulated revenue, never fabricated or invented.
     LawfulRevenue,
+    /// A cost that belongs to no single fill, such as a cycle's compute.
+    OperatingCost,
 }
 
 /// One append-only balanced transaction, attributed to one centre and day.
@@ -247,6 +249,47 @@ impl Ledger {
         )
     }
 
+    /// Post a cost that belongs to no single fill.
+    ///
+    /// Not a fill with nothing in it: that would raise the fill count, and a
+    /// day on which the desk only thought would count as a day it traded and
+    /// lost, which drags the hit rate towards zero without a trade being wrong.
+    pub fn record_cost(
+        &mut self,
+        day: TradingDay,
+        centre: ProfitCentre,
+        strategy: &str,
+        amount: Decimal,
+        description: &str,
+    ) -> Result<()> {
+        if amount.is_negative() {
+            return Err(Error::invalid(
+                "a cost cannot be negative; refusing to credit a cost as income",
+            ));
+        }
+        let cash = Decimal::ZERO
+            .checked_sub(amount)
+            .ok_or_else(|| Error::numeric("cost arithmetic overflowed"))?;
+        self.append(
+            day,
+            centre,
+            strategy,
+            RecordKind::OperatingCost,
+            description,
+            vec![
+                Posting {
+                    account: Account::Cash,
+                    amount: cash,
+                },
+                Posting {
+                    account: Account::CostExpense,
+                    amount,
+                },
+            ],
+            Decimal::ZERO,
+        )
+    }
+
     /// Post lawful simulated revenue (never a fabricated or invented entry).
     pub fn record_lawful_revenue(
         &mut self,
@@ -432,10 +475,12 @@ impl Ledger {
         Ok(peak)
     }
 
-    /// True when any transaction was booked for the scope on the day.
+    /// True when the scope traded or earned on the day. A day with nothing but
+    /// operating costs lowers the profit and is not a day it took a position.
     pub fn has_activity(&self, centre: Option<ProfitCentre>, day: TradingDay) -> bool {
         self.txns
             .iter()
+            .filter(|txn| txn.kind != RecordKind::OperatingCost)
             .any(|txn| txn.day == day && centre.is_none_or(|required| txn.centre == required))
     }
 

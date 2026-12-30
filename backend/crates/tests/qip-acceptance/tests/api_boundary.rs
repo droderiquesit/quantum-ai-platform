@@ -1523,6 +1523,12 @@ fn the_api_calls_no_platform_mutator_it_has_not_been_allowed() {
         // this layer every mutator the central plane has, capital issue
         // included.
         "install_envelope_signer",
+        // `apply_source_removals` — ADR 0770: the takedowns, corrections and
+        // opt-outs in the file the root reads at start-up, never a request
+        // body. It takes a source's evidence out of belief and withdraws the
+        // claims that cited it. It can only remove; it admits no source and
+        // reaches no order, capital or autonomy.
+        "apply_source_removals",
         // `set_survival_policy` — R12-CAPITAL-4089: the hedge capacity and
         // emergency reserve every construction withholds. The value is read
         // through `SurvivalPolicy::from_settings`, which refuses a figure
@@ -1673,6 +1679,9 @@ fn every_function_the_api_hands_a_mutable_platform_to_is_named_here() {
     //   (R12-CAPITAL-4089). It reaches only `Platform::set_survival_policy`,
     //   reviewed above, with a policy `SurvivalPolicy::from_settings` refuses
     //   below the shipped floor.
+    // * `apply_source_removals` — the root's own start-up step (ADR 0770). It
+    //   reads the mounted file and reaches only the
+    //   `Platform::apply_source_removals` reviewed above.
     // * `apply_survival_policy_from` — the same step over an injected
     //   lookup, which `apply_survival_policy` calls with `std::env::var` so
     //   the root's tests can drive the refusals without touching the process
@@ -1698,6 +1707,7 @@ fn every_function_the_api_hands_a_mutable_platform_to_is_named_here() {
         "load_fabric_declaration",
         "readmit_connector",
         "hold_models_to_release",
+        "apply_source_removals",
         "apply_survival_policy",
         "apply_survival_policy_from",
         "carry_to_centre",

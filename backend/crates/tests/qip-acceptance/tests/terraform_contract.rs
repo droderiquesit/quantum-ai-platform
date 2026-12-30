@@ -995,14 +995,15 @@ fn a_catalogue_entry_setting_the_openobserve_url_while_it_is_anonymous_is_refuse
 // literal `terraform plan`, so the regression guard below is that: it reads
 // the same source the live plan proved, rather than re-deriving it.
 
-/// The six variables sharing `^data/[A-Za-z0-9._/-]+\.json$`, named in the
+/// The variables sharing `^data/[A-Za-z0-9._/-]+\.json$`, named in the
 /// security review's MEDIUM-1.
-const FILE_PATH_VARIABLES: [&str; 6] = [
+const FILE_PATH_VARIABLES: [&str; 7] = [
     "venue_registrations_file",
     "wallet_statement_file",
     "capital_fabric_file",
     "central_horizons_file",
     "risk_limits_file",
+    "source_removals_file",
     "source_candidates_file",
 ];
 

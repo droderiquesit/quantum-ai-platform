@@ -128,6 +128,8 @@ fn main() {
                 code
             })
         }
+        "deal" => deal_command(&arguments[1..]),
+        "release" => release_command(&arguments[1..]),
         "source-manifest" => qip_cli::source_manifest::run(
             &arguments[1..],
             SystemClock.now(),
@@ -157,6 +159,69 @@ fn main() {
     }
 }
 
+/// `qip release check [--root <path>] [--candidate <path>]`.
+fn release_command(arguments: &[String]) -> Result<u8> {
+    let usage = || Error::invalid("usage: qip release check [--root <path>] [--candidate <path>]");
+    let Some(("check", options)) = arguments
+        .split_first()
+        .map(|(action, options)| (action.as_str(), options))
+    else {
+        return Err(usage());
+    };
+    let mut root = PathBuf::from(".");
+    let mut candidate = qip_cli::release::DEFAULT_CANDIDATE.to_string();
+    let mut options = options.iter();
+    while let Some(option) = options.next() {
+        let value = options.next().ok_or_else(usage)?;
+        match option.as_str() {
+            "--root" => root = PathBuf::from(value),
+            "--candidate" => candidate.clone_from(value),
+            _ => return Err(usage()),
+        }
+    }
+    let verdict = qip_cli::release::check(&root, &candidate)?;
+    for line in qip_cli::release::lines(&verdict) {
+        println!("{line}");
+    }
+    Ok(if verdict.is_ready() {
+        OK
+    } else {
+        qip_cli::release::NOT_READY
+    })
+}
+
+/// `qip deal screen <deal.json> [--json]`. A refused deal exits with
+/// [`qip_cli::deal::REFUSED_BY_RULE`], so a script cannot read a refusal as a pass.
+fn deal_command(arguments: &[String]) -> Result<u8> {
+    let usage = || Error::invalid("usage: qip deal screen <deal.json> [--json]");
+    let json = arguments.iter().any(|argument| argument == "--json");
+    let rest: Vec<&str> = arguments
+        .iter()
+        .map(String::as_str)
+        .filter(|argument| *argument != "--json")
+        .collect();
+    let ["screen", path] = rest.as_slice() else {
+        return Err(usage());
+    };
+    let screen = qip_cli::deal::screen(std::path::Path::new(path), SystemClock.now())?;
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&screen)
+                .map_err(|error| Error::invalid(format!("the screen: {error}")))?
+        );
+    } else {
+        for line in qip_cli::deal::lines(&screen) {
+            println!("{line}");
+        }
+    }
+    Ok(if screen.passes {
+        OK
+    } else {
+        qip_cli::deal::REFUSED_BY_RULE
+    })
+}
+
 fn print_help() {
     println!("qip — operator command line");
     println!();
@@ -166,6 +231,12 @@ fn print_help() {
     println!("  agents            the agent roster and each agent's grants");
     println!("  governance        run the roster's governance review");
     println!("  limits            the risk limits and their rationales");
+    println!("  deal screen <deal.json> [--json]");
+    println!("                    value a business and test it against stated rules;");
+    println!("                    exit 3 if a rule refuses it");
+    println!("  release check [--root <path>] [--candidate <path>]");
+    println!("                    judge a release candidate against the repository;");
+    println!("                    exit 3 if it is not ready");
     println!("  storage           the configured store, and what survives a restart");
     println!("  registrations [--config <path>]");
     println!("  registrations propose --candidates <path> [--config <path>]");
@@ -300,12 +371,22 @@ fn blueprint_command(arguments: &[String]) -> Result<u8> {
         .ok_or_else(|| Error::invalid("usage: qip blueprint render|check [--root <path>]"))?;
     let sources = qip_cli::blueprint::load(&root)?;
     let views = qip_cli::blueprint::render_views(&sources);
+    let pages = qip_cli::components::render(&root)?;
     if action == "check" {
-        let stale = qip_cli::blueprint::stale(&root, &views);
+        let mut stale: Vec<String> = qip_cli::blueprint::stale(&root, &views)
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        stale.extend(qip_cli::components::stale(&root, &pages));
         if stale.is_empty() {
             println!(
-                "up to date: {}",
-                views.iter().map(|v| v.path).collect::<Vec<_>>().join(", ")
+                "up to date: {}, {}",
+                views.iter().map(|v| v.path).collect::<Vec<_>>().join(", "),
+                pages
+                    .iter()
+                    .map(|page| page.path.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
             );
             return Ok(OK);
         }
@@ -315,7 +396,11 @@ fn blueprint_command(arguments: &[String]) -> Result<u8> {
         );
         return Ok(qip_cli::blueprint::STALE);
     }
-    let written = qip_cli::blueprint::write(&root, &views)?;
+    let mut written: Vec<String> = qip_cli::blueprint::write(&root, &views)?
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    written.extend(qip_cli::components::write(&root, &pages)?);
     println!(
         "rendered {} requirements; wrote: {}",
         sources.requirements.len(),

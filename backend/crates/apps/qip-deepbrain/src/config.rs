@@ -29,7 +29,7 @@ use qip_core::Duration;
 use qip_core::error::{Error, Result};
 use qip_kernel::EventLogDestination;
 use qip_language_providers::huggingface::{HF_TOKEN_VARIABLE, HuggingFaceToken};
-use qip_storage::settings::StorageSettings;
+use qip_storage::settings::{StorageSettings, TARGET_VARIABLE};
 use std::collections::BTreeMap;
 
 /// Where the health surface binds when the environment does not say.
@@ -252,9 +252,44 @@ impl Default for DeepBrainConfig {
 }
 
 impl DeepBrainConfig {
-    /// Read the process environment.
+    /// Read the process environment, and refuse an unbounded node whose event
+    /// log would be in memory because nobody said where it goes.
     pub fn from_env() -> Result<Self> {
-        Self::parse(&std::env::vars().collect())
+        let vars = std::env::vars().collect();
+        let config = Self::parse(&vars)?;
+        config.refuse_a_log_kept_in_memory_by_omission(&vars)?;
+        Ok(config)
+    }
+
+    /// Refuse to run until stopped with a log that dies with the process,
+    /// unless memory was chosen by name.
+    ///
+    /// The log is the record every decision is replayed from. Left to a
+    /// default, a node could reason for weeks, answer every health probe, and
+    /// lose all of it on one restart, with only a banner line having said so.
+    /// Memory is still allowed: Terraform names it today because a Cloud Run
+    /// instance has no volume. Naming it is what makes it a decision. A run
+    /// with an end is a demonstration or a test and is not asked.
+    ///
+    /// Not part of [`Self::parse`], which answers what a set of variables
+    /// means; this answers whether a process may start on it.
+    fn refuse_a_log_kept_in_memory_by_omission(
+        &self,
+        vars: &BTreeMap<String, String>,
+    ) -> Result<()> {
+        if self.event_log.survives_this_process()
+            || self.run_is_bounded()
+            || text(vars, TARGET_VARIABLE).is_some()
+        {
+            return Ok(());
+        }
+        Err(Error::invalid(format!(
+            "configuration: this node would run until stopped and keep its event log in memory, \
+             because neither {EVENT_LOG_VARIABLE} nor {TARGET_VARIABLE} is set. Every decision \
+             it made would be lost on a restart. Set {EVENT_LOG_VARIABLE} to a file, set \
+             {TARGET_VARIABLE} to a durable store, or set {TARGET_VARIABLE}=memory to accept \
+             the loss"
+        )))
     }
 
     /// Resolve a configuration from a set of variables.
@@ -620,13 +655,42 @@ fn seconds(vars: &BTreeMap<String, String>, name: &str) -> Result<Option<Duratio
 #[cfg(test)]
 mod tests {
     use super::*;
-    use qip_storage::settings::{ROOT_VARIABLE, TARGET_VARIABLE};
+    use qip_storage::settings::ROOT_VARIABLE;
 
     fn vars(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         pairs
             .iter()
             .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
             .collect()
+    }
+
+    #[test]
+    fn a_node_that_runs_until_stopped_must_be_told_its_log_may_be_lost() {
+        let judge = |pairs: &[(&str, &str)]| {
+            let vars = vars(pairs);
+            let config = DeepBrainConfig::parse(&vars).unwrap();
+            let kept = config.event_log.survives_this_process();
+            (kept, config.refuse_a_log_kept_in_memory_by_omission(&vars))
+        };
+
+        let (kept, verdict) = judge(&[]);
+        assert!(!kept, "premise: nothing set means a log in memory");
+        let refusal = verdict.unwrap_err();
+        // The prefix is what makes `main` exit 78, "deployed wrong", rather
+        // than a code an orchestrator restarts forever.
+        assert!(refusal.message().starts_with("configuration: "));
+        assert!(refusal.message().contains(EVENT_LOG_VARIABLE));
+        // An empty value is not a choice.
+        assert!(judge(&[(TARGET_VARIABLE, "  ")]).1.is_err());
+
+        // Chosen by name, given a file, or bounded: each starts.
+        assert!(judge(&[(TARGET_VARIABLE, "memory")]).1.is_ok());
+        assert!(
+            judge(&[(EVENT_LOG_VARIABLE, "/var/lib/qip/log.jsonl")])
+                .1
+                .is_ok()
+        );
+        assert!(judge(&[("QIP_DEEPBRAIN_MAX_CYCLES", "1")]).1.is_ok());
     }
 
     #[test]

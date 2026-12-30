@@ -1358,3 +1358,79 @@ fn a_generic_rest_adapter_declares_no_native_extension_and_refuses_one_rather_th
     );
     Ok(())
 }
+
+// --- where the credential may go ---------------------------------------------
+
+#[test]
+fn an_adapter_cannot_be_built_for_an_address_off_the_loopback_proxy() -> Result<()> {
+    // The premise: a loopback address with a port builds, so the refusals
+    // below are about the destination.
+    RestOrderEntryAdapter::new(
+        venue(),
+        config(Some("http://127.0.0.1:9443".into())),
+        start(),
+    )?;
+
+    // Built, not merely unable to connect: an adapter that exists for a
+    // production host is one `authenticate` away from logging in to it, and
+    // its class would still have said sandbox.
+    for address in [
+        "http://venue-production.example:443",
+        "https://venue-production.example",
+        "http://localhost:9443",
+        "http://127.0.0.1.venue-production.example:9443",
+        "http://127.0.0.1:9443@venue-production.example",
+        "http://127.0.0.1",
+    ] {
+        let error = RestOrderEntryAdapter::new(venue(), config(Some(address.into())), start())
+            .expect_err("an address off the loopback proxy was admitted");
+        assert_eq!(error.code(), "denied", "{address}: {}", error.message());
+        assert!(
+            error.message().contains("127.0.0.1"),
+            "the refusal must say what is admitted: {}",
+            error.message()
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_redirect_is_never_followed_so_the_credential_reaches_only_the_address_configured() -> Result<()>
+{
+    // An address check at construction is worth nothing if the peer behind it
+    // can send the client, and the header it carries, somewhere else.
+    let elsewhere = TestServer::routed(vec![health()]);
+    for status in [301, 302, 303, 307, 308] {
+        let configured = TestServer::routed(vec![Route::new(
+            "GET",
+            HEALTH,
+            Action::redirect(status, format!("{}{HEALTH}", elsewhere.url())),
+        )]);
+        let mut adapter =
+            RestOrderEntryAdapter::new(venue(), config(Some(configured.url())), start())?;
+        assert!(
+            adapter.bring_up(&credential(), start()).is_err(),
+            "a {status} is not a logon"
+        );
+
+        // The premise: the credential did go to the configured address, so its
+        // absence elsewhere is a redirect refused and not a probe never made.
+        assert!(
+            configured
+                .requests()
+                .iter()
+                .any(|request| request.header("x-api-key") == Some(SECRET)),
+            "premise: the credential was offered to the configured address"
+        );
+        assert!(
+            adapter.ready(start()).is_err(),
+            "a {status} left a session that would accept an order"
+        );
+    }
+    assert!(
+        elsewhere.requests().is_empty(),
+        "a redirect was followed: {:?}",
+        elsewhere.requests()
+    );
+    Ok(())
+}

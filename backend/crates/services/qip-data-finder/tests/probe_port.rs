@@ -282,7 +282,9 @@ fn gathering_evidence_asks_for_robots_before_it_reads_the_payload() -> Result<()
         .with_head(url, ok_head())
         .with_sample(url, sample(common::QUOTE_PAYLOAD));
 
-    let evidence = ProbeEvidence::gather(&mut probe, &endpoint, now())?;
+    let robots =
+        qip_data_finder::RobotsPermission::ask(&mut probe, &endpoint, common::AGENT, now())?;
+    let evidence = ProbeEvidence::gather(&mut probe, &endpoint, robots, now())?;
     assert!(evidence.robots_policy().is_some());
     assert_eq!(
         probe.calls().first().map(String::as_str),
@@ -311,5 +313,81 @@ fn an_endpoint_parses_into_the_host_every_legal_check_is_keyed_on() -> Result<()
             "`{bad}` must not parse into an endpoint"
         );
     }
+    Ok(())
+}
+
+/// Until 2026-12-30 the finder asked robots.txt and then requested and sampled
+/// the page whatever it said: the refusal was on the record and the read had
+/// already happened. The licence was weighed after the read too.
+#[test]
+fn a_page_nobody_gave_permission_to_read_is_never_requested() -> Result<()> {
+    use qip_contracts::governance::Usage;
+    use qip_data_finder::finder::{DataFinder, FinderConfig};
+    use qip_data_finder::legal::LicensingPosture;
+
+    let url = "https://example.com/data/prices.json";
+    let calls = |robots, licensing| -> Result<(bool, Vec<String>)> {
+        let mut finder = DataFinder::new(FinderConfig::new(
+            common::AGENT,
+            Usage::Derive,
+            "data-platform",
+            7,
+        )?);
+        let mut probe = common::probe_for(url, "example.com", robots);
+        let candidate = common::candidate("asked", url, licensing, &["EUR/USD"])?;
+        let decisions = finder.assess(vec![candidate], &mut probe, now())?;
+        Ok((decisions[0].is_registered(), probe.calls().to_vec()))
+    };
+    let licensed = || common::licensed_for(&[Usage::Derive]);
+    let only_robots = vec!["robots example.com".to_string()];
+
+    let (registered, read) = calls(common::permissive_robots(), licensed()?)?;
+    assert!(registered, "premise: a permitted page is registered");
+    assert!(
+        read.len() > 1,
+        "premise: a permitted page is read: {read:?}"
+    );
+
+    let forbidding = common::robots_served("User-agent: *\nDisallow: /data/\n");
+    for (why, robots, licensing) in [
+        ("robots.txt forbids it", forbidding, licensed()?),
+        (
+            "there is no robots.txt",
+            common::robots_absent(),
+            licensed()?,
+        ),
+        (
+            "nobody has read its licence",
+            common::permissive_robots(),
+            LicensingPosture::ambiguous("no terms page was found"),
+        ),
+    ] {
+        let (registered, read) = calls(robots, licensing)?;
+        assert!(!registered, "registered although {why}");
+        assert_eq!(read, only_robots, "requested although {why}");
+    }
+    Ok(())
+}
+
+#[test]
+fn permission_to_read_one_address_does_not_open_another_and_a_refusal_opens_none() -> Result<()> {
+    use qip_data_finder::RobotsPermission;
+    use qip_data_finder::probe::ProbeEvidence;
+    let open = "https://example.com/open/prices.json";
+    let shut = "https://example.com/shut/prices.json";
+    let robots = common::robots_served("User-agent: *\nAllow: /open/\nDisallow: /shut/\n");
+    let mut probe = InMemoryProbe::new()
+        .with_robots("example.com", robots.clone())
+        .with_robots("example.com", robots)
+        .with_head(shut, ok_head())
+        .with_sample(shut, sample(common::QUOTE_PAYLOAD));
+    let granted = RobotsPermission::ask(&mut probe, &endpoint(open)?, common::AGENT, now())?;
+    assert!(granted.legality().is_permitted(), "premise");
+    let refused = RobotsPermission::ask(&mut probe, &endpoint(shut)?, common::AGENT, now())?;
+    let asked = probe.calls().len();
+    for permission in [granted, refused] {
+        assert!(ProbeEvidence::gather(&mut probe, &endpoint(shut)?, permission, now()).is_err());
+    }
+    assert_eq!(probe.calls().len(), asked, "a request was made");
     Ok(())
 }

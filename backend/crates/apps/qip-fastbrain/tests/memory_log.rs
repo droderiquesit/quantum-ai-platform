@@ -287,6 +287,16 @@ fn under_the_committed_ceiling_the_node_releases_its_log_and_still_reacts_to_the
     assert!(platform.journal().verify_chain().is_err());
     assert!(platform.event_log().verify_chain().is_err());
 
+    // A profit read from what is left would leave out what the released cycles
+    // cost and look better than it was, so none is given.
+    let refusal = platform
+        .daily_profit(now)
+        .expect_err("a log missing its oldest records priced a profit");
+    assert!(
+        refusal.message().contains("released its records"),
+        "refused for another reason: {refusal:?}"
+    );
+
     // Every retained federation review replays from the checkpoint.
     let reviews = qip_kernel::federation_stage::replay_each(&platform)?;
     assert!(

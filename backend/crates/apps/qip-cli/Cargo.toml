@@ -103,6 +103,12 @@ qip-streaming.workspace = true
 # composition root that runs it shard by shard.
 qip-simulation-engine.workspace = true
 
+# What `qip deal screen` runs: the business valuation and its stated rules.
+qip-private-markets.workspace = true
+
+# What `qip release check` judges a candidate with.
+qip-release-assurance.workspace = true
+
 # --- what `qip quantum-benchmark` needs (R12-OBS-9164) ----------------------
 #
 # The outside-production benchmark lane: the in-tree simulated quantum

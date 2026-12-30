@@ -163,7 +163,9 @@ pub(crate) fn tradeable_source(id: &str, at: Timestamp) -> Result<RegisteredSour
     let src_candidate = candidate(id, url, licensed_for(&[Usage::Trade])?, &["EUR/USD"])?;
     let mut probe = probe_for(url, "example.com", permissive_robots());
 
-    let evidence = ProbeEvidence::gather(&mut probe, src_candidate.endpoint(), at)?;
+    let robots =
+        qip_data_finder::RobotsPermission::ask(&mut probe, src_candidate.endpoint(), AGENT, at)?;
+    let evidence = ProbeEvidence::gather(&mut probe, src_candidate.endpoint(), robots, at)?;
     let source = Source::from_evidence(src_candidate, evidence);
 
     let legality = LegalAssessment::combine(
@@ -213,7 +215,9 @@ pub(crate) fn unentitled_source(id: &str, at: Timestamp) -> Result<RegisteredSou
     let src_candidate = candidate(id, url, licensed_for(&[Usage::Derive])?, &["EUR/USD"])?;
     let mut probe = probe_for(url, "example.com", permissive_robots());
 
-    let evidence = ProbeEvidence::gather(&mut probe, src_candidate.endpoint(), at)?;
+    let robots =
+        qip_data_finder::RobotsPermission::ask(&mut probe, src_candidate.endpoint(), AGENT, at)?;
+    let evidence = ProbeEvidence::gather(&mut probe, src_candidate.endpoint(), robots, at)?;
     let source = Source::from_evidence(src_candidate, evidence);
 
     let legality = LegalAssessment::combine(
