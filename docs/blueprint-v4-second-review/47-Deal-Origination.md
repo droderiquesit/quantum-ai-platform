@@ -63,8 +63,10 @@ flowchart TB
 
 A thesis is a record, not a paragraph. Its fields: sector and why; size
 band and how it would be financed; geography; why this owner would run it
-better than the seller's alternatives; the three observations that would
-falsify it; the date it is next reviewed. A thesis that survives two
+better than the seller's alternatives; whether others like it come up for
+sale in the same trade, because a later purchase there is easier to finance
+([65](65-Roll-Up-Strategies.md)); the three observations that would falsify
+it; the date it is next reviewed. A thesis that survives two
 quarters without a single case reaching the owner is retired, and a new
 one is argued.
 

@@ -10,7 +10,7 @@ page is the evidence behind them.
 | Item | State on 2026-12-30 |
 |---|---|
 | Numbered documents 00 to 116 | All 117 written |
-| Requirements taken from the brief | 393, each with a row in [requirements-matrix.md](requirements-matrix.md) |
+| Requirements taken from the brief | 393, each with a row in [requirements-matrix.md](requirements-matrix.md). 389 are addressed. Four are done up to a limit that the row states |
 | Decisions put to the owner | 21. Two answered, 19 open ([decision register](decision-register.md)) |
 | Open questions | 286, each with a name and what it blocks ([113](113-Open-Questions.md)) |
 | Product code, infrastructure and pipeline | Unchanged by this review. It wrote this folder and one row in [`docs/README.md`](../README.md) |
@@ -32,7 +32,7 @@ page is the evidence behind them.
 | Portal | Routes, the halt control, the package files. Not every page | [95](95-Mobile-Command-Center.md) |
 | Runbooks | The stop, recovery, limit breach and reconciliation ones | [92](92-Disaster-Recovery.md), [97](97-Failure-Scenarios.md) |
 | The code host's history | Pull requests, runs, branches and rules through its interface | [02](02-Existing-Architecture-Audit.md) section 2.1 |
-| Outside research | 57 entries: 48 facts with a source, three of them from the repository itself, and nine that say what could not be found | [112](112-Research-References.md) |
+| Outside research | 65 entries: 56 facts with a source, three of them from the repository itself, and nine that say what could not be found. The lending agency's rulebook, 147,160 words, was searched whole, and the paragraphs cited were read to the end | [112](112-Research-References.md) |
 
 Two files at the root of the repository were never opened or copied from,
 because they carry personal identifiers (`OD-10`). They were seen only as the
@@ -61,6 +61,44 @@ reads.
 ## Which checks ran
 
 <!-- gates:begin -->
+All of these ran on the final text, on 2026-12-30, and the lines are their own
+words.
+
+```text
+PASS  files      122/122 required files exist
+PASS  substance  117 numbered documents have substance
+PASS  links      5613 internal links resolve
+PASS  phrases    124 files free of the 6 refused phrases
+PASS  mermaid    131 mermaid diagrams pass the structural lint
+PASS  names      83 qip-* names are existing crates or catalogued services (4 proposed)
+PASS  privacy    no address, phone number or billing identifier in the set
+PASS  scorecard  33 dimensions, means recomputed from the table
+PASS  answers    40 of 40 closing questions answered, each with a state and a measure
+PASS  failures   88 failure scenarios, ten attributes each, summary equals the rows
+PASS  finops     FinOps scenario tables equal the arithmetic of finops-inputs.json
+PASS  summary    26 points under the brief's headings, 25 and 25 items, 87 figures traced to a linked document
+PASS  dealmodel  financing, valuation, hurdle, venture and exit tables equal the arithmetic of their inputs
+PASS  crates     79 crates on disk, each classified and shown in its class
+PASS  roadmap    27 phases: every phase of the brief placed, 13 attributes each, no dependency cycle, order valid
+PASS  backlog    44 epics, 107 features, 110 stories, 211 tasks across 27 phases, each story with acceptance and a task
+PASS  readiness  35 readiness gates, each with evidence, a judge, a phase and a state; EVIDENCE 3, PARTIAL 5, FAILS 2, NOTBUILT 16, OPERATION 5, OWNER 4
+PASS  contracts  1048 events, paths, tables and questions each declared once and indexed
+PASS  diagrams   124 diagrams in the set, each listed in 114 under the heading it stands below
+PASS  refs       3299 identifier citations resolve to a definition
+PASS  trace      53 sections of the brief traced to documents, a state today and a phase
+PASS  coverage   393 requirements (ADDRESSED 389, BOUNDED 4); 2273/2273 brief items named
+PASS  matrix     requirements-matrix.md equals what the brief and the documents generate
+bp4 check: 23 passed, 0 failed
+```
+
+| Check | Command | Its own words |
+|---|---|---|
+| No secret in the tree | `./scripts/check-secrets.sh` | "secret scan: nothing found" |
+| The repository's rules for documents | `cargo test -p qip-acceptance --test documentation --test architecture_memory_index` | "30 passed; 0 failed" and "9 passed; 0 failed" |
+| The gates this change touches | `./scripts/validate.sh`, against `main` | "validate quick: 2 passed, 0 failed, 9 skipped". The nine skip because no Rust, shell, infrastructure or portal file changed |
+| Every drawing, by the real parser, offline | A throwaway script around the drawing library | "131 diagrams, 0 refused by the parser or renderer" |
+| The deal tables, computed a second way | A throwaway script that pays each loan month by month | The same prices, to the dollar |
+| The checks can fail | An old price put back in the table, in the summary and in the generator | "22 passed, 1 failed", three times. Then restored |
 <!-- gates:end -->
 
 **Not run, by this review:** the Rust workspace's formatting, lint and full test
@@ -105,6 +143,10 @@ An error found is worth more than a clean page.
 | 42.7, 21.7, 72.5 and 23.5 as scores | 42.0, 20.3, 72.6 and 22.1, on a written scale | Comparing with the first review ([99](99-Architecture-Scorecard.md) section 3.4) |
 | Drawings that a checker passed | One could not be drawn at all, and several were too small for a phone | Rendering every one with the real parser |
 | On a machine nobody manages, a real order could go out | None can. The loop that places orders takes only the simulated exchange, by its type. A session could open, and nothing would follow it ([39](39-Paper-Trading.md)) | The comparison with the first review. Then the code, and the test that holds it: 1 passed |
+| A seller's note can be refinanced in the second year | The programme takes one over only after 36 months, in place and current. The buyer is 29,845 dollars short before then ([55](55-Acquisition-Financing.md)) | Reading the agency's own rulebook, after summaries of it |
+| Investors who fill the buyer's injection are paid like any others | That part of their money may be paid nothing beyond the tax it causes until the loan is repaid, and each of them must stay under 20% ([57](57-Investor-Discovery.md)) | The same reading |
+| A lender may refuse a price that depends on results | The programme prohibits one. A rebate from the seller is allowed ([58](58-Transaction-Structuring.md)) | The same reading |
+| With the owner's own margin the median deal is worth 343,838 dollars | 323,284. A loan under 350,000 dollars may be charged one and a half points more | Checking the rate against the size of the loan it was used for |
 | Reading a seller's papers costs tens to hundreds of dollars of model time | About 9 dollars for 2,000 pages read twice, at list price [E] ([50](50-Financial-Due-Diligence.md) section 7) | Doing the sum |
 | Thirteen smaller things: a table that did not add up, a wrong feature number, "frozen" after the owner had refused a freeze, and others | Each is listed and mended in [reconciliation](reconciliation.md) section 6 | The same comparison |
 | A finished table that showed bare braces in place of a link | The link, and a check that now refuses the braces. It was seen to fail first | Reading the table |
@@ -149,4 +191,6 @@ Times are UTC on 2026-12-30.
 | 21:26 | The summary on one page, and this log |
 | 21:33 | The three older editions read in full, and this set corrected by them |
 | 21:40 | The comparison with the first review finished |
-| After 21:40 | Its fourteen corrections checked and made, twenty of the first review's ideas taken, then the handoff, the matrix and the final checks |
+| After 21:40 | Its fourteen corrections checked and made, twenty of the first review's ideas taken, then the handoff and the matrix |
+| By 22:10 | The lending agency's own rulebook read. Eight rows of research added, and every page on buying a business brought into line with them |
+| Last | The final checks, below their own heading above |

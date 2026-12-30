@@ -107,7 +107,7 @@ produce that the author did not.
 | Unreliable data | Source reliability score, age, licence, and whether a second source agrees | The second source |
 | False profitability | Income net of every cost, tax and the bill-rate hurdle; a strategy's result net of fees and impact; one-off items removed | The recomputed net figure |
 | Unsupported acquisition valuations | Each add-back needs a document; the multiple is compared with the market range (`R-13`, `R-14`); the price is tested against coverage at historical cash flow | The documents, or a list of add-backs without one |
-| Unrealistic financing assumptions | Rate, term, fees and equity are compared with the programme's published rules (`R-01` to `R-08`) and with a quoted term sheet when one exists | The rule or the quote |
+| Unrealistic financing assumptions | Rate, term, fees and equity are compared with the programme's published rules (`R-08`, `R-55`, `R-56` and `R-58` to `R-65`) and with a quoted term sheet when one exists | The rule or the quote |
 | Inflated business synergies | A synergy counts only with a named owner, a date, a cost to achieve, and no double counting across initiatives | The initiative ledger |
 | Engineering regressions | The judge's tests, which the author cannot edit; mutation checks on new tests | The test output |
 | Inappropriate investments | Mandate, pool limits, licence and legal fences; anything outside the stated thesis | The limit that would be breached |

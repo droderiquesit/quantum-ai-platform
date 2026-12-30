@@ -1,5 +1,5 @@
 {
-  "_note": "Inputs to the computed tables in 55-Acquisition-Financing.md. Every value carries its evidence class. Rates are a grid for sensitivity, not quotes. The highest rate the programme allows and its fee were read on 2026-12-30 and are in programme_today (R-54 to R-56); what a lender would quote is not known. Nothing here is a forecast of any real business.",
+  "_note": "Inputs to the computed tables in 55-Acquisition-Financing.md. Every value carries its evidence class. Rates are a grid for sensitivity, not quotes. The programme's rules were read on 2026-12-30 in the agency's own text (R-56, R-58 to R-65), and the base rate in the Federal Reserve's release (R-54); what a lender would quote is not known. Nothing here is a forecast of any real business.",
   "small_deal": {
     "seller_discretionary_earnings": {
       "value": 155921,
@@ -14,7 +14,7 @@
     "minimum_coverage": {
       "value": 1.25,
       "class": "V",
-      "source": "R-02"
+      "source": "R-58, for a first purchase"
     },
     "owner_margin": {
       "value": 1.5,
@@ -24,12 +24,12 @@
     "minimum_equity_share": {
       "value": 0.1,
       "class": "V",
-      "source": "R-05"
+      "source": "R-59; a tenth of every cost of the purchase, and here only of the price"
     },
     "term_years": {
       "value": 10,
-      "class": "A",
-      "source": "a common term for a programme loan without real estate; confirm with the lender"
+      "class": "V",
+      "source": "R-65, the longest the programme allows for a purchase without real estate"
     },
     "rate_grid": {
       "value": [
@@ -86,7 +86,7 @@
         ]
       ],
       "class": "V",
-      "source": "R-55, the most a lender may add to the base rate, by size of loan"
+      "source": "R-55 and R-65, the most a lender may add to the base rate, by size of loan"
     },
     "guaranteed_share": {
       "value": 0.75,
@@ -106,6 +106,18 @@
       ],
       "class": "V",
       "source": "R-56, a share of the guaranteed part, for a loan longer than a year. Above 700,000 dollars the fee has two bands and is not needed here"
+    }
+  },
+  "expansion": {
+    "minimum_coverage": {
+      "value": 1.15,
+      "class": "V",
+      "source": "R-58, for a company of two full fiscal years buying all of another in its own four-digit industry group"
+    },
+    "least_equity_share": {
+      "value": 0,
+      "class": "V",
+      "source": "R-59, the lender may ask for none where the buying company stays liquid and its net worth is not negative"
     }
   },
   "large_deal": {
@@ -225,7 +237,7 @@
       "seller_standby": false,
       "guaranteed": false,
       "refinance": {
-        "after_years": 2,
+        "after_years": 3,
         "term": 10
       }
     }

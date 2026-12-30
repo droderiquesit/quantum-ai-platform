@@ -97,6 +97,10 @@ five a week [E], for the numbers, the lender, the accountant, and learning.
 | Repair one thing that was already broken | Deliver a transformation |
 | Forecast cash for thirteen weeks and see how wrong it was | Forecast a year |
 
+The help has an end date. With a programme loan the seller may advise under
+contract for 24 months at most and may not stay on the payroll (`R-61`). A plan
+that needs the seller in month 25 is a plan without an owner.
+
 ### 3.4 Versions
 
 | Version | What it does |

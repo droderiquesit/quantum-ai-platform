@@ -84,7 +84,7 @@ in [46](46-Business-Acquisition-Engine.md); question 9 is `Confirmatory`.
 |---|---|---|---|
 | Light | Up to a price the owner sets (`Q-231`); the median sale is 350,000 dollars (`R-12`) | Questions 1 to 8; an accountant reads the reconciliation; counsel reads the contract | A full quality-of-earnings report, unless question 2 leaves a difference |
 | Standard | Above that, below 3,000,000 dollars | All nine | What a seller of this size never recorded |
-| Full | 3,000,000 dollars or more, excluding owner-occupied real estate | All nine; the lending programme requires the report (`R-04`) | Nothing without a written reason |
+| Full | 3,000,000 dollars or more, excluding owner-occupied real estate | All nine; the lending programme requires the report, with a proof of cash (`R-60`) | Nothing without a written reason |
 
 The usual 8,000 to 30,000 dollars for a report (`R-19`) is 2.3% to 8.6% of the
 median price and 19% to 71% of the 42,099 dollars injected in the example of

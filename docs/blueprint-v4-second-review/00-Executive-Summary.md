@@ -228,8 +228,15 @@ The median deal, computed in [55](55-Acquisition-Financing.md) [E]:
   fails.
 - It passes at 412,606 dollars, or if the owner lives on 78,458 a year.
 - That is the bank's margin. With one for the owner, 1.50, the most to pay is
-  343,838 dollars.
+  323,284 dollars.
 - The least cash found is 21,049 dollars, under the same guarantee.
+- Behind the guarantee stands the buyer's home, wherever the business's own
+  assets do not cover the loan.
+- After two full fiscal years, a second purchase in the same trade is easier:
+  cover of 1.15, and perhaps no cash.
+
+These rules were read in the agency's own text, in force since 2026-10-01
+([112](112-Research-References.md), `R-58` to `R-65`).
 
 Nothing here applies for a loan. `OD-02` decides whether a guarantee is allowed
 at all, and whether a purchase may come before the 250,000 dollars of capital
@@ -410,7 +417,7 @@ run. If something needs me, say it in one line and go on with the rest.
 | "Treat every existing architectural decision as an unverified proposal" | Each existing decision was judged as an unverified architectural proposal: 163 technologies ([100](100-Technology-Selection.md)), every crate ([106](106-Repository-Structure.md)) and every service ([102](102-Service-Catalog.md)). To treat is not to discard: most were kept |
 | "Do not defend previous architectural decisions simply because you created them" | Nothing is defended because of who created it. A decision that stays has its reason beside it ([101](101-Architecture-Decisions.md)). This review also corrected its own: the scores of its first draft, a test count and a freeze the owner declined |
 | "Think beyond the capabilities explicitly described in this prompt" | Nine capabilities that the prompt never described explicitly, such as what happens when the owner is ill ([115](115-Executive-Recommendations.md) section 3.4) |
-| "Research additional technologies, intelligence, mathematical methods, architectural patterns, investment opportunities and business models" | 57 entries of research, nine of which say what could not be found. Additional methods, patterns and business models that could materially improve the platform are weighed with them ([112](112-Research-References.md)) |
+| "Research additional technologies, intelligence, mathematical methods, architectural patterns, investment opportunities and business models" | 65 entries of research, nine of which say what could not be found. Additional methods, patterns and business models that could materially improve the platform are weighed with them ([112](112-Research-References.md)) |
 | "Create a comprehensive, technically detailed, implementation-ready and economically realistic master architecture" | The whole is in [116](116-Master-Blueprint.md). It is detailed enough to build Phases 0 to 4. Later phases are drawn on purpose with less detail, because the evidence will change them. That is the honest limit of "implementation-ready" |
 | "Preserve all previous blueprint versions" | v14.0, v13.0, v12.0, the cloud blueprint and the first review of this brief stand unchanged where they were |
 

@@ -102,6 +102,17 @@ gain of 1,144,000 dollars, and a loss of 348,000 once managers were paid
 ([its page](../blueprint-v4/65-Roll-Up-Strategies.md)). So the question to
 settle first is a practical one: can one manager run two of these?
 
+**The lending rules make a second purchase easier, and no safer.** A company
+held for two full fiscal years that buys all of another in its own four-digit
+industry group needs cover of 1.15 and not 1.25, and the lender may ask for no
+cash (`R-58`, `R-59`). The median business then passes at 448,485 dollars and
+not at 412,606 ([55](55-Acquisition-Financing.md), table 8). None of the ten
+refusals moves: every guarantee still adds up, and less cover means more debt
+on the same earnings. What it does change is the first search. A sound company
+in a trade where others like it come up for sale is worth more than the same
+company in a trade with no neighbours, so the thesis of
+[47](47-Deal-Origination.md) asks.
+
 ### 3.4 Versions
 
 | Version | What is added |

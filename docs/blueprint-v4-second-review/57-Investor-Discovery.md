@@ -77,7 +77,7 @@ reason that is general knowledge [A], not advice.
 | What must be disclosed, and who is liable for an omission? | It fixes what the memorandum must contain |
 | Must anyone who is paid for introductions be licensed? | It may rule out finders' fees |
 | Does the owner's own role need a registration (`F78`)? | Running other people's money may be a licensed activity |
-| Which investors would the lender require to guarantee (`R-09`), and does their money count toward the injection (`R-05`)? | A structure can be lawful and still fail the loan |
+| Do the planned investors fit the loan? The agency's text says each must hold under 20% without control, or guarantee it all (`R-59`, `R-62`), and be a citizen or national living in the country (`R-63`) | A structure can be lawful and still fail the loan |
 
 ### 3.3 What outside equity costs the owner
 
@@ -96,6 +96,11 @@ An owner who runs the company is paid in every row, so the last column is
 the return on ownership and not the whole income. In the last row the owner
 would be paid through the sponsor's terms (`R-18`), not through 2.5%.
 
+**A programme loan makes the second row harder than it looks.** The others hold
+83.3% together and each must stay under 20%, or guarantee the whole loan. So
+the row needs at least five investors, and the third needs four [E]. None of
+them may have control, and every one must be eligible (`R-59`, `R-62`, `R-63`).
+
 ### 3.4 The same deal as an investor sees it
 
 The investor-backed row again, when earnings disappoint [E].
@@ -105,6 +110,11 @@ The investor-backed row again, when earnings disappoint [E].
 | Equal | 29,189 | 24,324 | 23.1% |
 | 10% lower | 13,597 | 11,331 | 10.8% |
 | 20% lower | -1,995 | none, and the company needs money | none |
+
+One part of their money waits. Of the 105,247 dollars, 21,049 fill the
+injection, and that part may be paid nothing beyond the tax it causes until
+the loan is repaid (`R-59`). In the first row that holds back 4,865 dollars
+of the 24,324, for up to ten years, and leaves a yield of 18.5% [E].
 
 These are before tax, reserves and equipment. An investor presentation that
 shows only the first row is incomplete, and the template refuses it.

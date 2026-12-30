@@ -136,7 +136,7 @@ Two properties are carried by every record in the plane:
 The brief asks for opportunities to be evaluated domestically and
 internationally where legally and operationally appropriate. In Version A
 that means the owner's own country only: the lending rules researched
-(`R-01` to `R-08`) are national, and a cross-border purchase adds tax,
+(`R-58` to `R-65`) are national, and a cross-border purchase adds tax,
 employment and ownership law that the platform cannot assess. A foreign
 candidate may be recorded and screened; it cannot pass the screen "can this
 owner lawfully and practically own it" without counsel.

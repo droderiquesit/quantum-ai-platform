@@ -201,7 +201,7 @@ independent document.
 | Equity value | Enterprise value less debt and debt-like obligations taken on, plus cash acquired | The weaker of earnings and liabilities |
 | Estimated fair value range | Conservative to upside, from the methods that apply | Shown per scenario |
 | Maximum supportable purchase price | The highest price at which coverage holds on verified historical cash flow after the owner's pay | Verified, given the lender's terms |
-| Required equity | The injection, plus costs and reserves not financed | Estimated |
+| Required equity | The injection, a tenth of every cost and not of the price alone (`R-59`), plus reserves not financed | Estimated |
 | Estimated financing requirement | Price plus costs plus working capital, less equity | Estimated |
 | Expected acquisition expenses | Diligence, quality of earnings (`R-19`), legal (`R-42`), the programme's fee (`R-56`), a lender's own fees (`R-40`) | Assumed until quoted |
 | Working capital requirements | The peg: normal working capital the seller should leave, and the shortfall | Estimated |
@@ -214,7 +214,7 @@ independent document.
 | Read documents the owner supplied; compute | L2 |
 | Accept an add-back | L2 with a document reference; otherwise excluded |
 | Change a method's assumptions | L3, recorded, with the old and new result |
-| State a value to anyone outside | L5: the owner; a platform valuation is not an appraisal and says so on its face |
+| State a value to anyone outside | L5: the owner; a platform valuation is not an appraisal and says so on its face. The lender orders its own and may not use one made for the buyer (`R-60`) |
 
 Documents from a seller arrive under a confidentiality agreement the owner
 signed. They are classified confidential at intake, stored encrypted, read

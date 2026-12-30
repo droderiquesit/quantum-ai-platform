@@ -87,7 +87,7 @@ a grid [A], because fixed costs stay when a customer goes. All results [E].
 | 10% | 0.96x; 2,206 short | 0.76x; 14,234 short | 0.56x; 26,262 short |
 | 20% | 0.66x; 20,248 short | 0.26x; 44,304 short | below zero; 68,361 short |
 
-Every cell is under the lender's floor of 1.25x (`R-02`), whose margin here is
+Every cell is under the lender's floor of 1.25x (`R-58`), whose margin here is
 816 dollars a year before the programme's own fee and nothing after it. So the question is not whether a large customer is a
 risk, but who carries it: a lower price, or a part of the price that is paid
 only while the customer stays ([58](58-Transaction-Structuring.md)). The
@@ -106,7 +106,7 @@ largest share is also the input of limit `EL-09`
 
 One test costs nothing: what the seller will put at stake. A seller who
 carries a note on standby loses money if the story is false, and a refusal is
-worth a question [A] (`R-05`).
+worth a question [A] (`R-59`).
 
 ### 3.4 Can revenue be increased?
 

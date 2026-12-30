@@ -98,7 +98,7 @@ owner's signature and an act the owner performs outside the platform.
 
 | Content of a decision | Code computes | A model may | A model never |
 |---|---|---|---|
-| Debt service coverage | Cash flow over debt service, at historical cash flow (`R-02`, `R-03`) | Say where a statement line stands. Code reads it there, and the lines must reconcile to their totals | Computes or judges the ratio |
+| Debt service coverage | Cash flow over debt service, at historical cash flow (`R-58`) | Say where a statement line stands. Code reads it there, and the lines must reconcile to their totals | Computes or judges the ratio |
 | Valuation | Normalized earnings times a range of multiples, with sensitivities | Propose add-backs, each needing a document | Sets the price |
 | Eligibility | A rule table whose rows carry a source and a read date | Draft the difference when a rule changes | Decides eligibility |
 | Limits, reserves, balances | Comparisons and double-entry sums | — | Is asked |

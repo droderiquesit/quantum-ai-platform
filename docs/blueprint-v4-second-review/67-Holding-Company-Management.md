@@ -74,6 +74,12 @@ that loss, exceeds its yearly upkeep over the years it will exist. The upkeep
 is a filing, a tax return, a bank account, insurance and a monthly close. Its
 price was not researched and is unknown [U]. The accountant supplies it.
 
+**A company bought with a programme loan has to run itself.** It approves its
+own yearly budget and its own large spending, controls its own bank accounts,
+and oversees staff who are its own employees. A service agreement that gives a
+parent sole discretion over the business makes it ineligible (`R-64`). The
+lender reads the agreement, so it is written before the loan and not after.
+
 ### 3.3 What falls with what
 
 The question a structure must answer: if this entity fails, who else pays?

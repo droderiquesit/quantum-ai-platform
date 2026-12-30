@@ -84,8 +84,8 @@ flowchart TB
 
 | Counterpart | Decides | Known, with source | Guessed | The brief prepares |
 |---|---|---|---|---|
-| Seller | Whether, to whom, at what price and terms; how much to finance; how long to stay | Asking price; published multiples (`R-13`, `R-14`); the rules on seller notes and retained equity (`R-05`, `R-06`) | The real alternative; the deadline; attachment to staff and name | Opening range; concessions that cost little, such as transition terms; the walk-away |
-| Lender | Whether to lend, how much, on what covenants and guarantee | Programme rules (`R-01` to `R-08`) | Appetite for the industry; how add-backs will be read | A package that answers the lender's checks first; the questions to expect; the route if declined |
+| Seller | Whether, to whom, at what price and terms; how much to finance; how long to stay | Asking price; published multiples (`R-13`, `R-14`); the rules on seller notes and on what a seller may keep and do afterwards (`R-59`, `R-61`) | The real alternative; the deadline; attachment to staff and name | Opening range; concessions that cost little, such as transition terms; the walk-away |
+| Lender | Whether to lend, how much, on what covenants and guarantee | Programme rules (`R-08`, `R-55`, `R-56` and `R-58` to `R-65`) | Appetite for the industry; how add-backs will be read | A package that answers the lender's checks first; the questions to expect; the route if declined |
 | Competing buyer | Whether to bid and how high | Whether the broker runs a process; closing times have lengthened (`R-14`) | Identity, financing, synergies | A ceiling that does not move with the bidding; speed and certainty offered in place of price |
 | Competitor of an owned company | Price, capacity, entry | Public prices, sites, hiring, registrations | Costs and intent | A scenario plan with responses priced in advance |
 

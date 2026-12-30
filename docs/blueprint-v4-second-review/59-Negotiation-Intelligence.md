@@ -94,10 +94,10 @@ reached for. The value to a seller is a guess [A] until the seller says.
 
 | Order | Concession | What it costs the buyer |
 |---|---|---|
-| 1 | Things already intended: the name kept, staff kept, a role for the seller during handover | Nothing. Offered only if true |
+| 1 | Things already intended: the name kept, staff kept, paid advice from the seller during handover | Nothing. Offered only if true |
 | 2 | Certainty: a short list of conditions, a dated timetable, financing already discussed with two lenders | Work done before the offer |
 | 3 | Half the holdback released at six months | Cover falls from 42,099 to 21,049 dollars for the second half of the year [E] |
-| 4 | A larger contingent part | Nothing in a bad year; check the pace in [58](58-Transaction-Structuring.md) |
+| 4 | A larger contingent part, only where no programme loan is used (`R-61`) | Nothing in a bad year; check the pace in [58](58-Transaction-Structuring.md) |
 | 5 | Price | Each 10,000 dollars costs 1,000 in cash and 1,427 a year for ten years at a 10% rate: 9% of the cash a normal year leaves [E] |
 
 Not on the list, at any price: verification before closing, the financing

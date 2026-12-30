@@ -85,7 +85,7 @@ limit refuses every use it covers, so silence is not permission.
 | `EL-01` | Lowest projected balance stays above the floor | `acct.projection` | Owner (`Q-42`) | Pool goes `Tight` | 10 |
 | `EL-02` | Months of runway | Reserves and Operating capital over fixed outgoings | Owner (`Q-42`) | No new use of any pool | 10 |
 | `EL-03` | Monthly platform spend | The cost ledger | The scenario ceiling (`OD-06`) | Spenders stop | 1 |
-| `EL-04` | Coverage at verified historical cash flow | The structure in 55 | The lender's 1.25x (`R-02`), and the owner's own margin, 1.50x to start [A] | Under the first, structure refused. Under the second, no memo may say pursue | 5 |
+| `EL-04` | Coverage at verified historical cash flow | The structure in 55 | The lender's 1.25x (`R-58`), and the owner's own margin, 1.50x to start [A] | Under the first, structure refused. Under the second, no memo may say pursue | 5 |
 | `EL-05` | Coverage after the worst single stress | The stress table in 55 | 1.0x, with reserves and undrawn credit for twelve months of that stress [A] | Structure refused | 5 |
 | `EL-06` | Personally guaranteed amount | The structure in 55 | Owner (`OD-02`); zero until set | Structure refused | 5 |
 | `EL-07` | Debt that falls due before it is repaid | The debt schedule | A committed source for the whole balance | Structure refused | 5 |
@@ -111,7 +111,7 @@ challenger argues with them.
 | Rates | Floating debt up 3 points, refinancing refused for a year | `EL-05`, `EL-07` |
 | Largest customer leaves | That margin gone, receivables late by 60 days | `EL-01`, `EL-05`, `EL-11` |
 | Key person leaves | Replacement cost, a quarter of new sales lost | `EL-01`, `EL-05` |
-| Guarantee called | The full guaranteed amount falls due | `EL-02`, `EL-06`, `EL-16` |
+| Guarantee called | The full guaranteed amount falls due, and the lender calls on the home behind it (`R-62`) | `EL-02`, `EL-06`, `EL-16` |
 | Calls in a crash | Every unfunded commitment called while listed assets are down | `EL-10`, `EL-16` |
 | Provider loss | The main model or hosting account closed for a month | `EL-03`, `EL-13` |
 | Markets move as one | Every correlation at one, with exits an order of magnitude dearer | The market plane's existing `correlation-breakdown` and `liquidity-freeze` |

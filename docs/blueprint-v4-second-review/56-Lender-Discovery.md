@@ -82,12 +82,26 @@ A package is a folder of drafts for one deal, built from stored records.
 1. **One deal has one set of numbers.** No lender gets different figures.
 2. **Every figure is a reference** that prints its source document and page.
 3. **History and projection never share a page.** Only history supports
-   coverage under the programme (`R-03`).
+   coverage under the programme (`R-58`).
 4. **An unknown prints as unknown**, and the package stays incomplete while
    one remains. Every page says it is a draft that has not been submitted.
 5. **The owner's own papers are not in it.** A lender will ask for tax
    returns, a statement of net worth and a credit check [A]. The package
    lists what to bring; the owner adds it outside the platform (`OD-03`).
+6. **The lender orders its own valuation** (`R-60`). One made for the buyer or
+   the seller may not be used, so the platform's range is never offered as one.
+
+Six facts are asked before any lender is called, because each can end the
+conversation:
+
+| Asked first | Why |
+|---|---|
+| Is every owner a citizen or national who lives in the country? | One who is not ends the loan, however small the share (`R-63`) |
+| Could the buyer, a spouse or an ordinary bank pay for it? | Then the programme is closed to them (`R-64`) |
+| What does the last full fiscal year show, and the one before? | Nothing later and nothing planned counts (`R-58`) |
+| Who runs the business each day, and what have they done in this trade? | The lender must write it down (`R-64`). "Software will" is not an answer |
+| Will the seller leave, with no share, no job and no payment tied to results? | Otherwise it is another kind of loan, or none (`R-61`) |
+| Does it live on rent, on lending or on investments? | Such a business is not eligible (`R-64`) |
 
 ### 3.4 Worked example: a schedule that balances and is wrong
 
@@ -103,10 +117,11 @@ lender would see it. It is a median, not a real business.
 | Use: the lender's own fees; legal and closing costs; cash needed on day one | unknown, three times | `R-40`, `R-42` [U]; diligence |
 | **Total uses** | **437,512 to 459,512, and more** | [E] |
 
-Sources equal the price, so the schedule looks finished. The fee and the
-report together add 39% to 92% to the cash asked of the buyer [E]. Borrowing
-the fee instead takes the deal under the lender's floor (55, table 7). The
-programme does not require the report at this price (`R-04`). The platform still wants it, because
+Sources equal the price, so the schedule looks finished. Paid in cash, the fee
+and the report together add 39% to 92% to what is asked of the buyer [E]. Both
+may go into the loan instead (`R-65`), which takes the deal under the lender's
+floor by the fee alone (55, table 7). The programme does not require the
+report at this price (`R-60`). The platform still wants it, because
 unverified earnings move the value most ([49](49-Business-Valuation.md)).
 
 **Versions.** A: at most twenty profiles, matching in code and the drafts of
@@ -150,7 +165,7 @@ General knowledge of the field [A]. The profile, not this table, decides.
 |---|---|---|---|
 | Commercial banks | Collateral, a relationship, years of statements, more equity | Poor for a first purchase; better once a company is owned | B |
 | Community banks | Location, a sector it knows, deposits moved to it | Good for a local business, usually through an introduction | A |
-| SBA lenders | The programme's rules (`R-01` to `R-08`) and its own, which may be stricter | The base case of 55, if `OD-02` permits a guarantee and eligibility holds (`R-07`) | A |
+| SBA lenders | The programme's rules (`R-08`, `R-56`, `R-58` to `R-65`) and its own, which may be stricter | The base case of 55, if `OD-02` permits a guarantee and eligibility holds (`R-63`, `R-64`) | A |
 | Private credit funds | Earnings of several million dollars, covenants, fees | None for a small deal; possible in the ten-million-dollar profile | C |
 
 ### 5.2 The fourteen fields
@@ -167,9 +182,9 @@ General knowledge of the field [A]. The profile, not this table, decides.
 | Transaction size | Smallest and largest loan; the programme's cap beside it (`R-08`) | Hard |
 | Minimum financial requirements | Coverage, years of statements, any credit condition as a yes or no | Hard. The owner's score is never stored |
 | Typical financing structure | Share of price, term, amortization, treatment of a seller note | Soft, compared with the structure in 55 |
-| Participation requirements | Guarantee, buyer's cash, collateral, insurance, accounts to be moved | Hard where it meets a limit set in `OD-02`, otherwise soft |
+| Participation requirements | Guarantee, buyer's cash, collateral with the owner's property in it (`R-62`), insurance, accounts to be moved | Hard where it meets a limit set in `OD-02`, otherwise soft |
 | Published lending criteria | The text as read, its address and a hash of the page | The source of the rows above |
-| Ownership preferences | Who must own and who must guarantee (`R-07`, `R-09`) | Hard, against derived eligibility values |
+| Ownership preferences | Who must own and who must guarantee (`R-62`, `R-63`) | Hard, against derived eligibility values |
 | Relevant historical transactions | Purchases it is publicly known to have financed. Loan-level programme data was not verified (`R-41`) | None. Context only |
 | Source references | One per criterion, with its evidence class | A criterion without one is refused |
 | Last verification date | Per criterion. The profile shows the oldest | Past ninety days the profile is not matched |

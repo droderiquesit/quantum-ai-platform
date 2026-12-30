@@ -241,6 +241,11 @@
    "basis": "the rules and four blueprints were read in full. Manifests, tests and decision records went through scripts. Most of the 1.4 million lines of source were counted and not read ([audit-progress](audit-progress.md))",
    "note": "Read a file before changing it. Nothing here replaces that"
   },
+  "B21.09": {
+   "status": "ADDRESSED",
+   "basis": "the rules were read in the agency's own rulebook, in force since 2026-10-01, and the fee in its notice (`R-55`, `R-56`, `R-58` to `R-65`)",
+   "note": "Read them again within ninety days of use. What a lender would quote is not known (`R-40`)"
+  },
   "B46.01": {
    "status": "BOUNDED",
    "basis": "all 33 are scored, by the author of the revised design. The first review did the same with its own, and the two differ by less than four points ([99](99-Architecture-Scorecard.md) section 3.4)",

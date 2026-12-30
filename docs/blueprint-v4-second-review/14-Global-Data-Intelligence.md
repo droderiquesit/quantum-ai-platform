@@ -124,7 +124,7 @@ All are lawful classes already named. None has a licence record yet [V].
 ### 3.5 Worldwide and multilingual
 
 Version A is one jurisdiction and one language [A], because the financing
-rules this review read are those of one country (`R-01` to `R-08`). The
+rules this review read are those of one country (`R-58` to `R-65`). The
 coverage matrix and the translation-provenance types are kept as they are. A
 second jurisdiction is a Version C decision: its registries, its privacy law
 and its lending rules each need their own reading (`Q-121`).
@@ -206,7 +206,7 @@ is invented. "None named" means the item stays a recorded gap.
 | Professional services companies | mail alert; owner-supplied | none [A] | A | Screening |
 | Private equity opportunities | owner-supplied fund documents | none [A] | C | None in Version A ([66](66-Private-Equity-Fund-Investing.md)) |
 | Venture capital opportunities | owner-supplied | none [A] | C | None named |
-| Commercial lending programs | official/public (the lending agency's rules: `R-01` to `R-08`; its rate ceiling and fee: `R-55`, `R-56`; what a lender quotes, `R-40`, and default rates, `R-41`, are [U]) | none [A] | A | Whether a structure is eligible, and at what cost |
+| Commercial lending programs | official/public (the lending agency's rules in its own text: `R-58` to `R-65`; its rate ceiling and fee: `R-55`, `R-56`; what a lender quotes, `R-40`, and default rates, `R-41`, are [U]) | none [A] | A | Whether a structure is eligible, and at what cost |
 
 ### Economic
 

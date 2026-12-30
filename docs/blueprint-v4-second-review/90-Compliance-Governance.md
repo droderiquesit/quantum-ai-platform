@@ -79,7 +79,7 @@ flowchart TB
 | Advice fitted to one person, or running another person's money or a fund | Adviser and fund rules | Refused | Not asked in Version A |
 | A fee for introducing a buyer, an investor or a lender | Securities and loan brokerage; some states license business brokers | Refused | Counsel, only if [71](71-Revenue-Generation.md) proposes it |
 | Raising money from other people | Securities offering; personal liability | Refused until `OD-14` | Counsel ([57](57-Investor-Discovery.md)) |
-| Borrowing to buy a business | True statements to a lender; programme eligibility (`R-07`, `R-09`) | Unknown | Lender, counsel |
+| Borrowing to buy a business | True statements to a lender; programme eligibility (`R-62` to `R-64`) | Unknown | Lender, counsel |
 | Buying a business in a licensed trade | The licence may not pass to a buyer | Unknown, for each target | The licensing body ([54](54-Legal-Due-Diligence.md)) |
 | Splitting the price of an asset purchase | Both sides report it (`R-38`) | Unknown, for each deal | Accountant |
 | Employing people in an owned company | Wages, payroll tax, dismissal, contractor status | The owner acts; the platform never does ([62](62-Portfolio-Company-Operations.md)) | Employment counsel, a payroll provider |

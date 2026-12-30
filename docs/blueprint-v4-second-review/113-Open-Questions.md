@@ -135,7 +135,7 @@ this index is stale.
 | Q-28 | What are the current rate, fees and term a lender would actually offer this owner (`R-40`)? | A lender, asked by the owner | Phase 5 | [55](55-Acquisition-Financing.md) |
 | Q-29 | What yearly pay does the owner need from an acquired business, and for how long could it be lower? | Owner (`OD-05`) | Phase 3 | [55](55-Acquisition-Financing.md) |
 | Q-30 | What is the largest amount the owner will personally guarantee, if any? | Owner (`OD-02`) | Phase 5 | [55](55-Acquisition-Financing.md) |
-| Q-31 | Does the two-year seller guarantee (`R-06`) make equity rollover unattractive to sellers in practice? | A lender or broker, asked by the owner | Phase 5 | [55](55-Acquisition-Financing.md) |
+| Q-31 | Does the seller's guarantee of at least two years (`R-61`) make equity rollover unattractive to sellers in practice? | A lender or broker, asked by the owner | Phase 5 | [55](55-Acquisition-Financing.md) |
 | Q-32 | Which acquisition thesis does the owner want tested first: a small business the owner operates, or a larger one bought with investors? | Owner (`OD-05`) | Phase 3 | [45](45-Private-Equity-Architecture.md) |
 | Q-33 | Does the owner have, or want, relationships with business brokers? A broker's inbound flow is the main lawful channel | Owner (`OD-15`) | Phase 3 | [45](45-Private-Equity-Architecture.md) |
 | Q-34 | How many decision memos a month does the owner want to read? The funnel is sized to this number | Owner | Phase 3 | [46](46-Business-Acquisition-Engine.md) |
@@ -321,7 +321,7 @@ this index is stale.
 | Q-265 | What is the smallest share of ownership, and which decisions must stay with the owner, in a business bought with other people's money? | Owner | Phase 5 | [57](57-Investor-Discovery.md) |
 | Q-266 | Which investors would a programme lender treat as passive, and which would have to guarantee? | Lender and counsel, asked by the owner | Phase 7 | [57](57-Investor-Discovery.md) |
 | Q-267 | If a deal dies before closing, who bears the costs already spent: the owner alone, or the investors too? | Owner, with counsel | Phase 7 | [57](57-Investor-Discovery.md) |
-| Q-268 | Does the programme lender accept a contingent price, and how long may a seller stay after closing? | Lender, asked by the owner | Phase 7 | [58](58-Transaction-Structuring.md) |
+| Q-268 | The agency allows a rebate from the seller tied to results (`R-61`). Does the chosen lender, and does it lower the payments or only shorten the loan? | Lender, asked by the owner | Phase 7 | [58](58-Transaction-Structuring.md) |
 | Q-269 | Which liabilities would follow the assets in the owner's state and the target's sector? | Counsel | Phase 6 | [58](58-Transaction-Structuring.md) |
 | Q-270 | What does an asset purchase change in tax for this buyer and for a typical seller? | Accountant | Phase 6 | [58](58-Transaction-Structuring.md) |
 | Q-271 | How much is commonly held back, and for how long, at this size? The reviewed sources do not say (`R-15`) | Counsel or a broker, asked by the owner | Phase 5 | [58](58-Transaction-Structuring.md) |

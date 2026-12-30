@@ -385,15 +385,15 @@ Version A, priority `P1`. In the brief's numbering: "Phase 13 — Financing and 
 | Attribute | Content |
 |---|---|
 | Objectives | Show, for any candidate, which financing structures the current rules allow and what each does to coverage under stress |
-| Technical requirements | Programme rules as data with effective dates and sources (`R-01` to `R-08`); structures, debt schedules, coverage and stress tests as deterministic code ([55](55-Acquisition-Financing.md), [58](58-Transaction-Structuring.md)); eligibility held as derived values only (`OD-03`) |
+| Technical requirements | Programme rules as data with effective dates and sources (`R-08`, `R-55`, `R-56`, `R-58` to `R-65`); structures, debt schedules, coverage and stress tests as deterministic code ([55](55-Acquisition-Financing.md), [58](58-Transaction-Structuring.md)); eligibility held as derived values only (`OD-03`) |
 | Dependencies | Phases 4; owner decisions `OD-02`, `OD-03` |
 | Deliverables | A structure comparison per candidate; the rule table with its sources and dates; a stress report |
 | Entry criteria | Phase 4 has exited; `OD-02` and `OD-03` are answered |
 | Exit criteria | The model reproduces the worked example of [55](55-Acquisition-Financing.md) to the cent, and a rule change replays by date |
-| Acceptance criteria | Golden-file tests against the worked example; a structure with coverage under 1.25 or an injection under 10% is flagged (`R-02`, `R-05`); no personal fact is stored beyond the derived values |
+| Acceptance criteria | Golden-file tests against the worked example; a structure with coverage under 1.25 or an injection under 10% is flagged, and a later purchase in the same trade is tested at its own floor (`R-58`, `R-59`); no personal fact is stored beyond the derived values |
 | Estimated effort | 3 to 4 elapsed weeks [E], confidence medium |
 | Operating expenses | $173 to $231 of platform cost at the $250 a month scenario of [93](93-FinOps.md). Outside the platform: none. No application is made in this phase |
-| Risks | The rules change again (`R-01`); the rate is unknown until a lender quotes it (`R-40`); practice differs from the published rule; the owner is not eligible (`R-07`) |
+| Risks | The rules change again (`R-01`); the rate is unknown until a lender quotes it (`R-40`); practice differs from the published rule; an owner is not eligible (`R-63`, `R-64`) |
 | Success metrics | Share of candidates with a feasible structure; coverage margin under stress; days since each rule was last verified |
 | Stop conditions | Lock 2 stays (`OD-02`) and no structure works without a personal guarantee. Financing is then cash and seller notes only, or the track ends |
 | Rollback strategy | Rules are versioned data: return to the earlier effective date |

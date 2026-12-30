@@ -937,7 +937,9 @@ def deal_block() -> str:
         if rf:
             bal = _balance_after(sel, base_rate, int(sc["seller_term"]), int(rf["after_years"]))
             ds2 = bal * _payment_factor(base_rate, int(rf["term"])) * 12
-            out.append(f"| — after refinancing in year {rf['after_years']} | — | — | {usd(bal)} | $0 | {usd(ds2)} | "
+            # The programme takes over a seller's note only after 36 months in
+            # place and current (R-61). This row once said year two.
+            out.append(f"| — after refinancing at the end of year {rf['after_years']} | — | — | {usd(bal)} | $0 | {usd(ds2)} | "
                        f"{ratio((sde - base_pay) / ds2)} | {usd(sde - base_pay - ds2)} | {usd(bal)} |")
     out.append("")
     lg = d["large_deal"]
@@ -973,12 +975,18 @@ def deal_block() -> str:
     def fee_rate(loan_size: Decimal) -> Decimal:
         return tier(loan_size, now["fee_tiers"]["value"]) * Decimal(str(now["guaranteed_share"]["value"]))
 
-    top = Decimal(str(now["base_rate"]["value"])) + tier(loan, now["spread_tiers"]["value"])
+    prime = Decimal(str(now["base_rate"]["value"]))
+    top = prime + tier(loan, now["spread_tiers"]["value"])
+    # Each band as (more than, up to, highest rate), largest loans first.
+    limits = [Decimal(str(limit)) for limit, _ in now["spread_tiers"]["value"]]
+    bands = [(low, high, prime + Decimal(str(spread))) for low, high, (_, spread)
+             in zip([Decimal(0)] + limits, limits, now["spread_tiers"]["value"])][::-1]
     cash = sde - base_pay
     own = Decimal(str(s["owner_margin"]["value"]))
     out.append(f"| The base deal, owner paid {usd(base_pay)} | Rate | Fee added to the loan | Loan | "
                f"Annual debt service | Coverage | Dollars a year above the {cov}x floor | "
-               f"Highest price that passes | Highest price at the owner's own margin, {ratio(own)} |")
+               f"Highest price that passes | Highest price at the owner's own margin, {ratio(own)}, "
+               "at the rate a loan of that size allows |")
     out.append("|---|---|---|---|---|---|---|---|---|")
     for label, r, charged in (("As in the tables above", base_rate, False),
                               ("At the highest rate allowed today, fee waived", top, False),
@@ -987,13 +995,36 @@ def deal_block() -> str:
         # The loan pays 90% of a total that includes the fee on that same loan.
         owed = loan / (1 - (1 - eq) * f)
         due = owed * _payment_factor(r, term) * 12
-        def top_price(floor: Decimal) -> Decimal:
-            most = cash / floor / 12 / _payment_factor(r, term)
-            return most / (1 - eq) - most * (fee_rate(most) if charged else Decimal(0))
+        def top_price(floor: Decimal, share: Decimal = eq) -> Decimal:
+            # A smaller loan may be charged a higher rate, so the rate is the
+            # one for the loan this price leads to. This once kept the rate of
+            # the base deal, and put the price at the owner's own margin 20,000
+            # dollars too high. The first row is a grid rate and has no bands.
+            for low, high, highest in (bands if r == top else [(Decimal(0), None, r)]):
+                most = cash / floor / 12 / _payment_factor(highest, term)
+                if most > low:
+                    most = most if high is None else min(most, high)
+                    return most / (1 - share) - most * (fee_rate(most) if charged else Decimal(0))
+            raise SystemExit(f"deal: no loan carries a cover of {floor}")
 
         out.append(f"| {label} | {(r * 100).normalize():f}% | {usd(owed * f)} | {usd(owed)} | {usd(due)} | "
                    f"{ratio(cash / due)}{'' if cash / due >= cov else ' fails'} | {usd(cash - cov * due)} | "
                    f"{usd(top_price(cov))} | {usd(top_price(own))} |")
+    # The loop above ends on the row with the fee borrowed at today's highest
+    # rate, so top_price now answers for that row and for no other.
+    later = d["expansion"]
+    lcov = Decimal(str(later["minimum_coverage"]["value"]))
+    none = Decimal(str(later["least_equity_share"]["value"]))
+    out.append("")
+    out.append(f"| The same earnings and pay, at {(r * 100).normalize():f}% with the fee borrowed | Cover asked for | "
+               "Cash in | Highest price that passes | As a multiple of earnings |")
+    out.append("|---|---|---|---|---|")
+    for label, floor, share in (("A first purchase", cov, eq),
+                                ("A later one, by a company already owned, in its own trade", lcov, eq),
+                                ("The same, where the lender asks for no cash", lcov, none)):
+        p = top_price(floor, share)
+        out.append(f"| {label} | {ratio(floor)} | {pct(share)} | {usd(p)} | "
+                   f"{(p / sde).quantize(q2, rounding=ROUND_HALF_UP)} |")
     return "\n".join(out)
 
 

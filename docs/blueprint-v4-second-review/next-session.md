@@ -44,7 +44,7 @@ quoted, a pull request only when the owner asks.
 
 | Work | Where | What is known |
 |---|---|---|
-| Give the deal screen the agency's own fee rules (`BL-019`) | `backend/crates/services/qip-private-markets/src/valuation.rs`, `FeeBand`; the example in `tests/fixtures/example-deal.json` | `BL-019` waited for the agency's own text, and it is found (`R-56`). The bands in the example already agree with it. Missing: the fee is waived for some borrowers up to 700,000 dollars, and the guaranteed share is 85% up to 150,000 (`R-08`). The example still calls its source secondary |
+| Give the deal screen the agency's own fee rules (`BL-019`) | `backend/crates/services/qip-private-markets/src/valuation.rs`, `FeeBand`; the example in `tests/fixtures/example-deal.json` | `BL-019` waited for the agency's own text, and it is read: `R-55`, `R-56` and `R-58` to `R-65` in [112](112-Research-References.md). The bands in the example already agree with it. Missing: the fee is waived for some borrowers up to 700,000 dollars, the guaranteed share is 85% up to 150,000 (`R-08`), and a later purchase in the same trade is tested at 1.15. The example still calls its source secondary |
 | Hold the two deal models together | [`tools/deal-inputs.json`](tools/deal-inputs.json) and the crate's tests | 27 deals agreed to the cent, by a throwaway program. A committed test would keep it so |
 | Measure the starting point (`FE-0.3.2`) | [98](98-Performance-Metrics.md) | Every row that can be measured today, with its date and its command |
 | Make the simulation gate able to fail | [109](109-Testing-Strategy.md) | Seven of the eight tests behind that deployment gate cannot fail |
@@ -94,6 +94,8 @@ The owner can also start without any session at all: four weeks by hand, in
 - **The repository is public.** Never print an identifier: not in a chat, a
   commit, a log or a test.
 - **Some figures go stale by themselves.** The lending fees end on 2027-09-30.
+  The lending rules are version 8.1 of the agency's rulebook, and a new version
+  replaces `R-58` to `R-65`.
   The prime rate, the bill yield, model prices and the prices of businesses
   move. Each has a row with its date in [112](112-Research-References.md).
 - **A figure in 00 must stand in a document it links to**, or the gate fails.

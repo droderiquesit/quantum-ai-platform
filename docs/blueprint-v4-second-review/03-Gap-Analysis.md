@@ -159,7 +159,7 @@ Ranked by consequence, not by effort to fix.
 | 2 | Three statements of direction disagree | Section 3 | `OD-01`, `OD-07`, `OD-16` |
 | 3 | The acquisition and operating mission has one screen for a price, fed by hand, and no source, document reader, case record or operating model | Term scan in [02](02-Existing-Architecture-Audit.md); `qip-private-markets` | [45](45-Private-Equity-Architecture.md) to [69](69-Capital-Recycling.md) |
 | 4 | Authority is spread across crates; v14.0's small kernel is not built; the approval model is contested | [102](102-Service-Catalog.md) | [86](86-Autonomy-Authorization.md) |
-| 5 | Lock 2 contradicts the standard financing route | `R-09` | `OD-02`, [55](55-Acquisition-Financing.md) |
+| 5 | Lock 2 contradicts the standard financing route | `R-62` | `OD-02`, [55](55-Acquisition-Financing.md) |
 | 6 | The carrying cost of breadth taxes every change | 79 crates, 16 to 17 minutes of CI | [80](80-Architecture-Optimization.md) |
 | 7 | Forecasts are not scored against outcomes, so learning has nothing true to learn from | v14.0 section 58.2 | [08](08-Metacognition.md), [32](32-Continuous-Learning.md) |
 | 8 | No relational database; the workspace declined the protocol, and two accepted records hold that refusal | `qip-storage` head comment; ADR 0113; ADR 0707 | `BP4-D08`, `OD-19`, [23](23-Data-Architecture.md) |
