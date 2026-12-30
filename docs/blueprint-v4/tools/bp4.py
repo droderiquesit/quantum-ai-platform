@@ -1071,6 +1071,442 @@ def cmd_crates(_args) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- roadmap
+
+ROADMAP = ROOT / "tools" / "roadmap.json"
+ROADMAP_TEXT = [("objectives", "Objectives"), ("technical", "Technical requirements"),
+                ("deliverables", "Deliverables"), ("entry", "Entry criteria"),
+                ("exit", "Exit criteria"), ("acceptance", "Acceptance criteria"),
+                ("risks", "Risks"), ("metrics", "Success metrics"),
+                ("stop", "Stop conditions"), ("rollback", "Rollback strategy")]
+
+
+def _doc_link(text: str) -> str:
+    """`{80}` becomes a link to document 80, so the data file stays readable."""
+    names = {n.split("-")[0]: n for n in required_names()}
+
+    def sub(m):
+        n = m.group(1)
+        return f"[{n}]({names[n]})" if n in names else m.group(0)
+    return re.sub(r"\{(\d{2,3})\}", sub, text)
+
+
+def _phase_cost(weeks: int, budget: str) -> Decimal:
+    """Elapsed weeks at a monthly scenario: weeks x budget x 12 / 52, to the dollar."""
+    return (Decimal(weeks) * Decimal(budget) * 12 / 52).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+
+
+def roadmap_data() -> dict:
+    return json.loads(ROADMAP.read_text(encoding="utf-8"))
+
+
+def roadmap_block() -> str:
+    d = roadmap_data()
+    phases = {ph["n"]: ph for ph in d["phases"]}
+    origin: dict[int, list[str]] = {n: [] for n in phases}
+    for row in d["brief_map"]:
+        for n in row["to"]:
+            origin[n].append(row["brief"])
+    out = []
+
+    out.append("**Where each of the brief's phases went.** The left column is the brief's wording.")
+    out.append("")
+    out.append("| The brief's phase | Phase here | Why |")
+    out.append("|---|---|---|")
+    for row in d["brief_map"]:
+        to = ", ".join(f"{n} {phases[n]['name']}" for n in row["to"])
+        out.append(f"| {row['brief']} | {to} | {row['why']} |")
+    out.append("")
+
+    out.append("**The phases at a glance.** Weeks are elapsed weeks for one developer, an estimate [E].")
+    out.append("")
+    out.append("| # | Phase | Version | Priority | Depends on | Owner decisions | Weeks | Scenario a month |")
+    out.append("|---|---|---|---|---|---|---|---|")
+    for n in sorted(phases):
+        ph = phases[n]
+        dep = ", ".join(str(x) for x in ph["depends"]) or "—"
+        ods = ", ".join(f"`{x}`" for x in ph["decisions"]) or "—"
+        out.append(f"| {n} | {ph['name']} | {ph['version']} | `{ph['class']}` | {dep} | {ods} | "
+                   f"{ph['weeks'][0]} to {ph['weeks'][1]} | {money(Decimal(ph['budget']))} |")
+    out.append("")
+
+    out.append("```mermaid")
+    out.append("flowchart LR")
+    for ver, title in (("A", "Version A"), ("B", "Version B"), ("C", "Version C")):
+        out.append(f'    subgraph V{ver}["{title}"]')
+        for n in sorted(phases):
+            if phases[n]["version"] == ver:
+                out.append(f'        P{n}["{n} {phases[n]["name"]}"]')
+        out.append("    end")
+    for n in sorted(phases):
+        for dep in phases[n]["depends"]:
+            out.append(f"    P{dep} --> P{n}")
+    out.append("```")
+    out.append("")
+
+    out.append("**One developer works in series.** The order below covers the phases that are entered by "
+               "finishing the one before; it respects every dependency, and the running totals are the sums "
+               "of the estimates, not a promise.")
+    out.append("")
+    out.append("| Order | Phase | Weeks | Running weeks | Running cost at the scenario | Milestone |")
+    out.append("|---|---|---|---|---|---|")
+    lo = hi = 0
+    clo = chi = Decimal(0)
+    marks = {m["after"]: m["name"] for m in d["milestones"]}
+    for i, n in enumerate(d["sequence"], 1):
+        ph = phases[n]
+        lo += ph["weeks"][0]
+        hi += ph["weeks"][1]
+        clo += _phase_cost(ph["weeks"][0], ph["budget"])
+        chi += _phase_cost(ph["weeks"][1], ph["budget"])
+        out.append(f"| {i} | {n} {ph['name']} | {ph['weeks'][0]} to {ph['weeks'][1]} | {lo} to {hi} | "
+                   f"{money(clo)} to {money(chi)} | {marks.get(n, '')} |")
+    out.append("")
+    out.append("**Entered on an event, not on a date.** These phases are designs until their entry "
+               "criterion is met, so they have no place in the running total.")
+    out.append("")
+    out.append("| Phase | Entered when | Weeks | Platform cost of the phase |")
+    out.append("|---|---|---|---|")
+    for n in d["event_driven"]:
+        ph = phases[n]
+        out.append(f"| {n} {ph['name']} | {_doc_link(ph['entry'])} | {ph['weeks'][0]} to {ph['weeks'][1]} | "
+                   f"{money(_phase_cost(ph['weeks'][0], ph['budget']))} to {money(_phase_cost(ph['weeks'][1], ph['budget']))} "
+                   f"at {money(Decimal(ph['budget']))} a month |")
+    out.append("")
+
+    out.append("**What an owner decision changes.** Weeks are the serial total of the phases that remain "
+               "in the bootstrap order.")
+    out.append("")
+    out.append("| Decision | If the answer is | Bootstrap weeks | What the roadmap becomes |")
+    out.append("|---|---|---|---|")
+    for v in d["variants"]:
+        keep = [n for n in d["sequence"] if n not in v["remove"]]
+        vlo = sum(phases[n]["weeks"][0] for n in keep)
+        vhi = sum(phases[n]["weeks"][1] for n in keep)
+        out.append(f"| `{v['decision']}` | {v['answer']} | {vlo} to {vhi} | {v['effect']} |")
+    out.append("")
+
+    for n in sorted(phases):
+        ph = phases[n]
+        out.append(f"### Phase {n}: {ph['name']}")
+        out.append("")
+        src = "; ".join(f"\"{b}\"" for b in origin[n])
+        out.append(f"Version {ph['version']}, priority `{ph['class']}`. In the brief's numbering: {src}.")
+        out.append("")
+        out.append("| Attribute | Content |")
+        out.append("|---|---|")
+        dep_bits = []
+        if ph["depends"]:
+            dep_bits.append("Phases " + ", ".join(str(x) for x in ph["depends"]))
+        if ph["decisions"]:
+            dep_bits.append("owner decisions " + ", ".join(f"`{x}`" for x in ph["decisions"]))
+        deps = "; ".join(dep_bits) or "None"
+        wl, wh = ph["weeks"]
+        effort = f"{wl} to {wh} elapsed weeks [E], confidence {ph['confidence']}"
+        opex = (f"{money(_phase_cost(wl, ph['budget']))} to {money(_phase_cost(wh, ph['budget']))} of platform cost "
+                f"at the {money(Decimal(ph['budget']))} a month scenario of [93](93-FinOps.md). "
+                f"Outside the platform: {ph['outside'][0].lower() + ph['outside'][1:]}")
+        cells = {k: ph[k] for k, _ in ROADMAP_TEXT}
+        rows = [("Objectives", cells["objectives"]), ("Technical requirements", cells["technical"]),
+                ("Dependencies", deps), ("Deliverables", cells["deliverables"]),
+                ("Entry criteria", cells["entry"]), ("Exit criteria", cells["exit"]),
+                ("Acceptance criteria", cells["acceptance"]), ("Estimated effort", effort),
+                ("Operating expenses", opex), ("Risks", cells["risks"]),
+                ("Success metrics", cells["metrics"]), ("Stop conditions", cells["stop"]),
+                ("Rollback strategy", cells["rollback"])]
+        for k, v in rows:
+            out.append(f"| {k} | {_doc_link(v)} |")
+        out.append("")
+    return "\n".join(out).rstrip()
+
+
+def check_roadmap() -> tuple[bool, str, list[str]]:
+    """The roadmap data is whole, acyclic and places every phase of the brief;
+    and the document shows exactly what the data says."""
+    if not ROADMAP.exists():
+        return (False, "roadmap.json missing", ["tools/roadmap.json"])
+    d = roadmap_data()
+    bad: list[str] = []
+    phases = {ph["n"]: ph for ph in d["phases"]}
+    if sorted(phases) != list(range(27)) or len(d["phases"]) != 27:
+        bad.append("phases are not exactly 0 to 26, each once")
+    scenarios = {s["budget"] for s in json.loads(FINOPS_INPUTS.read_text(encoding="utf-8"))["scenarios"]}
+    names = {n.split("-")[0] for n in required_names()}
+    for n, ph in phases.items():
+        for k, label in ROADMAP_TEXT + [("outside", "outside costs"), ("name", "name")]:
+            if not str(ph.get(k, "")).strip():
+                bad.append(f"phase {n}: empty {label}")
+            if "|" in str(ph.get(k, "")):
+                bad.append(f"phase {n}: a pipe in {label} would break the table")
+        if ph.get("version") not in ("A", "B", "C"):
+            bad.append(f"phase {n}: version {ph.get('version')}")
+        if ph.get("class") not in ("P0", "P1", "P2", "P3", "PX"):
+            bad.append(f"phase {n}: priority {ph.get('class')}")
+        if ph.get("budget") not in scenarios:
+            bad.append(f"phase {n}: {ph.get('budget')} is not a scenario of finops-inputs.json")
+        w = ph.get("weeks", [])
+        if len(w) != 2 or not (0 < w[0] <= w[1]):
+            bad.append(f"phase {n}: weeks {w}")
+        for dep in ph.get("depends", []):
+            if dep not in phases:
+                bad.append(f"phase {n}: depends on unknown phase {dep}")
+        for od in ph.get("decisions", []):
+            if not re.fullmatch(r"OD-\d{2}", od):
+                bad.append(f"phase {n}: {od} is not an owner decision identifier")
+        for k, _ in ROADMAP_TEXT:
+            for tok in re.findall(r"\{(\d{2,3})\}", str(ph.get(k, ""))):
+                if tok not in names:
+                    bad.append(f"phase {n}: document {tok} is not one of the required documents")
+    # no cycle: repeatedly remove phases whose dependencies are all removed
+    left = {n: set(ph.get("depends", [])) for n, ph in phases.items()}
+    while left:
+        free = [n for n, deps in left.items() if not (deps & set(left))]
+        if not free:
+            bad.append("dependency cycle among phases " + ", ".join(str(n) for n in sorted(left)))
+            break
+        for n in free:
+            del left[n]
+    # the stated order is a valid order of all phases
+    seq = d.get("sequence", [])
+    later = d.get("event_driven", [])
+    if sorted(seq + later) != sorted(phases):
+        bad.append("sequence and event_driven together do not list every phase exactly once")
+    seen: set[int] = set()
+    for n in seq + later:
+        missing = [x for x in phases.get(n, {}).get("depends", []) if x not in seen]
+        if missing:
+            bad.append(f"sequence puts phase {n} before its dependency {missing}")
+        seen.add(n)
+    for v in d.get("variants", []):
+        if not re.fullmatch(r"OD-\d{2}", v.get("decision", "")):
+            bad.append(f"variant decision {v.get('decision')} is not an owner decision identifier")
+        for n in v.get("remove", []):
+            if n not in seq:
+                bad.append(f"variant {v.get('decision')} removes phase {n}, which is not in the bootstrap order")
+    for m in d.get("milestones", []):
+        if m.get("after") not in phases:
+            bad.append(f"milestone '{m.get('name')}' follows an unknown phase")
+    # every phase of the brief is placed, in the brief's words; every phase here has an origin
+    in_brief = [f"Phase {a} — {b.strip()}" for a, b in re.findall(r"^[\-\*\s]*Phase (\d+) — ([^\n]+)$", read_brief(), flags=re.M)]
+    mapped = [r["brief"] for r in d["brief_map"]]
+    if len(in_brief) != 27:
+        bad.append(f"expected 27 phases in the brief, found {len(in_brief)}")
+    for b in in_brief:
+        if mapped.count(b) != 1:
+            bad.append(f"the brief's '{b}' is placed {mapped.count(b)} times")
+    for b in mapped:
+        if b not in in_brief:
+            bad.append(f"'{b}' is not a phase of the brief")
+    targets = {n for r in d["brief_map"] for n in r["to"]}
+    for n in phases:
+        if n not in targets:
+            bad.append(f"phase {n} corresponds to no phase of the brief")
+    for r in d["brief_map"]:
+        for n in r["to"]:
+            if n not in phases:
+                bad.append(f"'{r['brief']}' points at unknown phase {n}")
+    p = doc_files().get("107")
+    if not p:
+        bad.append("document 107 missing")
+    elif not bad:
+        m = re.search(r"<!-- roadmap:begin -->\n(.*?)\n<!-- roadmap:end -->", p.read_text(encoding="utf-8"), flags=re.S)
+        if not m:
+            bad.append("107 has no roadmap markers")
+        elif m.group(1).strip() != roadmap_block().strip():
+            bad.append("107 is stale; run: bp4.py roadmap")
+    return (not bad, "27 phases: every phase of the brief placed, 13 attributes each, no dependency cycle, order valid", bad)
+
+
+def cmd_roadmap(_args) -> int:
+    p = doc_files().get("107")
+    if not p:
+        print(roadmap_block())
+        return 0
+    text = p.read_text(encoding="utf-8")
+    new, n = re.subn(r"(<!-- roadmap:begin -->\n)(?:.*?\n)??(<!-- roadmap:end -->)",
+                     lambda m: m.group(1) + roadmap_block() + "\n" + m.group(2), text, flags=re.S)
+    if not n:
+        print(f"{p.name}: no roadmap markers; nothing written")
+        return 1
+    p.write_text(new, encoding="utf-8")
+    print(f"wrote the roadmap block in {p.name}")
+    return 0
+
+
+# ---------------------------------------------------------------- backlog
+
+BACKLOG = ROOT / "tools" / "backlog.txt"
+PRIORITIES = ("P0", "P1", "P2", "P3", "PX")
+LEVELS = ("L1", "L2", "L3", "L4", "L5")
+
+
+def backlog_data() -> tuple[dict[int, list[dict]], list[str]]:
+    """Phases to epics to features to stories to tasks, and the parse errors.
+
+    Identifiers come from position, so the source file never carries a number
+    that could be typed wrong or used twice."""
+    phases: dict[int, list[dict]] = {}
+    bad: list[str] = []
+    phase = epic = feature = story = None
+    for no, raw in enumerate(BACKLOG.read_text(encoding="utf-8").split("\n"), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        kind, _, rest = line.partition(" ")
+        parts = [c.strip() for c in rest.split("|")]
+        if kind == "P":
+            phase = int(parts[0])
+            if phase in phases:
+                bad.append(f"line {no}: phase {phase} appears twice")
+            phases[phase] = []
+            epic = feature = story = None
+        elif kind == "E" and phase is not None:
+            epic = {"id": f"EP-{phase}.{len(phases[phase]) + 1}", "title": parts[0], "features": []}
+            phases[phase].append(epic)
+            feature = story = None
+        elif kind == "F" and epic is not None:
+            if len(parts) != 2 or parts[1] not in PRIORITIES:
+                bad.append(f"line {no}: a feature needs a title and a priority")
+                continue
+            feature = {"id": epic["id"].replace("EP-", "FE-") + f".{len(epic['features']) + 1}",
+                       "title": parts[0], "priority": parts[1], "stories": []}
+            epic["features"].append(feature)
+            story = None
+        elif kind == "S" and feature is not None:
+            if len(parts) != 5 or not all(parts) or parts[4] not in LEVELS:
+                bad.append(f"line {no}: a story needs who, wants, so that, acceptance and a level")
+                continue
+            story = {"id": feature["id"].replace("FE-", "US-") + f".{len(feature['stories']) + 1}",
+                     "who": parts[0], "wants": parts[1], "so": parts[2], "accept": parts[3],
+                     "level": parts[4], "tasks": []}
+            feature["stories"].append(story)
+        elif kind == "T" and story is not None:
+            if not rest.strip() or "|" in rest:
+                bad.append(f"line {no}: a task is one line without a pipe")
+                continue
+            story["tasks"].append(rest.strip())
+        else:
+            bad.append(f"line {no}: '{line[:40]}' has no parent or an unknown kind")
+    return phases, bad
+
+
+def _backlog_counts(epics: list[dict]) -> tuple[int, int, int, int, dict[str, int]]:
+    feats = [f for e in epics for f in e["features"]]
+    stories = [s for f in feats for s in f["stories"]]
+    tasks = sum(len(s["tasks"]) for s in stories)
+    by = {p: sum(1 for f in feats if f["priority"] == p) for p in PRIORITIES}
+    return len(epics), len(feats), len(stories), tasks, by
+
+
+def backlog_block() -> str:
+    phases, _ = backlog_data()
+    road = {ph["n"]: ph for ph in roadmap_data()["phases"]}
+    seq = roadmap_data()["sequence"]
+    out = ["| Phase | Epics | Features | Stories | Tasks | " + " | ".join(f"`{p}`" for p in PRIORITIES) + " |",
+           "|---|---|---|---|---|" + "---|" * len(PRIORITIES)]
+    tot = [0, 0, 0, 0]
+    tot_by = {p: 0 for p in PRIORITIES}
+    for n in sorted(phases):
+        e, f, s, t, by = _backlog_counts(phases[n])
+        for i, v in enumerate((e, f, s, t)):
+            tot[i] += v
+        for p in PRIORITIES:
+            tot_by[p] += by[p]
+        out.append(f"| {n} {road[n]['name']} | {e} | {f} | {s} | {t} | " + " | ".join(str(by[p]) for p in PRIORITIES) + " |")
+    out.append(f"| **All** | **{tot[0]}** | **{tot[1]}** | **{tot[2]}** | **{tot[3]}** | "
+               + " | ".join(f"**{tot_by[p]}**" for p in PRIORITIES) + " |")
+    out.append("")
+    out.append("The priority columns count features. A story inherits its feature's priority.")
+    out.append("")
+    out.append("**The `P0` features, in the order they are built.** Nothing else starts while one of these "
+               "is open in the phase being built.")
+    out.append("")
+    out.append("| Order | Feature | Phase | Stories | What it proves |")
+    out.append("|---|---|---|---|---|")
+    i = 0
+    for n in seq:
+        for e in phases.get(n, []):
+            for f in e["features"]:
+                if f["priority"] == "P0":
+                    i += 1
+                    proof = _doc_link(f["stories"][0]["accept"]) if f["stories"] else ""
+                    out.append(f"| {i} | `{f['id']}` {f['title']} | {n} | {len(f['stories'])} | {proof} |")
+    out.append("")
+    for n in sorted(phases):
+        out.append(f"### Phase {n}: {road[n]['name']}")
+        out.append("")
+        out.append("| Story | Epic and feature | User story | Acceptance | Engineering tasks | Priority | Level |")
+        out.append("|---|---|---|---|---|---|---|")
+        for e in phases[n]:
+            for f in e["features"]:
+                for s in f["stories"]:
+                    tasks = "; ".join(f"{chr(97 + k)}. {x}" for k, x in enumerate(s["tasks"]))
+                    out.append(f"| `{s['id']}` | `{e['id']}` {e['title']} / `{f['id']}` {f['title']} | "
+                               f"As the {s['who']}, I want {_doc_link(s['wants'])}, so that {s['so']} | "
+                               f"{_doc_link(s['accept'])} | {_doc_link(tasks)} | `{f['priority']}` | `{s['level']}` |")
+        out.append("")
+    return "\n".join(out).rstrip()
+
+
+def check_backlog() -> tuple[bool, str, list[str]]:
+    """Every phase has work written down to the task, and the document shows it."""
+    if not BACKLOG.exists() or not ROADMAP.exists():
+        return (False, "backlog.txt or roadmap.json missing", ["tools/backlog.txt"])
+    phases, bad = backlog_data()
+    names = {n.split("-")[0] for n in required_names()}
+    road = {ph["n"] for ph in roadmap_data()["phases"]}
+    for n in sorted(road - set(phases)):
+        bad.append(f"phase {n} has no backlog")
+    for n in sorted(set(phases) - road):
+        bad.append(f"phase {n} is not a phase of the roadmap")
+    e_n = f_n = s_n = t_n = 0
+    for n, epics in phases.items():
+        if not epics:
+            bad.append(f"phase {n}: no epic")
+        for e in epics:
+            e_n += 1
+            if not e["features"]:
+                bad.append(f"{e['id']}: no feature")
+            for f in e["features"]:
+                f_n += 1
+                if not f["stories"]:
+                    bad.append(f"{f['id']}: no story")
+                for s in f["stories"]:
+                    s_n += 1
+                    t_n += len(s["tasks"])
+                    if not s["tasks"]:
+                        bad.append(f"{s['id']}: no engineering task")
+                    for tok in re.findall(r"\{(\d{2,3})\}", " ".join([s["wants"], s["accept"]] + s["tasks"])):
+                        if tok not in names:
+                            bad.append(f"{s['id']}: document {tok} is not one of the required documents")
+    p = doc_files().get("108")
+    if not p:
+        bad.append("document 108 missing")
+    elif not bad:
+        m = re.search(r"<!-- backlog:begin -->\n(.*?)\n<!-- backlog:end -->", p.read_text(encoding="utf-8"), flags=re.S)
+        if not m:
+            bad.append("108 has no backlog markers")
+        elif m.group(1).strip() != backlog_block().strip():
+            bad.append("108 is stale; run: bp4.py backlog")
+    return (not bad, f"{e_n} epics, {f_n} features, {s_n} stories, {t_n} tasks across 27 phases, each story with acceptance and a task", bad)
+
+
+def cmd_backlog(_args) -> int:
+    p = doc_files().get("108")
+    if not p:
+        print(backlog_block())
+        return 0
+    text = p.read_text(encoding="utf-8")
+    new, n = re.subn(r"(<!-- backlog:begin -->\n)(?:.*?\n)??(<!-- backlog:end -->)",
+                     lambda m: m.group(1) + backlog_block() + "\n" + m.group(2), text, flags=re.S)
+    if not n:
+        print(f"{p.name}: no backlog markers; nothing written")
+        return 1
+    p.write_text(new, encoding="utf-8")
+    print(f"wrote the backlog block in {p.name}")
+    return 0
+
+
 # ---------------------------------------------------------------- matrix
 
 def esc(s: str) -> str:
@@ -1312,7 +1748,8 @@ CHECKS = [("files", check_files), ("substance", check_substance), ("links", chec
           ("phrases", check_phrases), ("mermaid", check_mermaid), ("names", check_names),
           ("privacy", check_privacy), ("scorecard", check_scorecard),
           ("failures", check_failures), ("finops", check_finops),
-          ("dealmodel", check_dealmodel), ("crates", check_crates), ("contracts", check_contracts), ("refs", check_refs),
+          ("dealmodel", check_dealmodel), ("crates", check_crates), ("roadmap", check_roadmap), ("backlog", check_backlog),
+          ("contracts", check_contracts), ("refs", check_refs),
           ("coverage", check_coverage), ("matrix", check_matrix)]
 
 
@@ -1425,6 +1862,8 @@ def main() -> int:
     sub.add_parser("deal").set_defaults(fn=cmd_deal)
     sub.add_parser("failures").set_defaults(fn=cmd_failures)
     sub.add_parser("crates").set_defaults(fn=cmd_crates)
+    sub.add_parser("roadmap").set_defaults(fn=cmd_roadmap)
+    sub.add_parser("backlog").set_defaults(fn=cmd_backlog)
     args = ap.parse_args()
     return args.fn(args)
 

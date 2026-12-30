@@ -1,0 +1,1098 @@
+{
+  "_note": "Source of the generated block in 107-Implementation-Roadmap.md. `bp4.py roadmap` renders it; `bp4.py check --only roadmap` proves the block is current, that all twenty-seven phases of the brief are placed, and that the dependencies form no cycle. Weeks are elapsed weeks for one developer, an estimate [E]. `budget` is a monthly scenario from finops-inputs.json. A token like {80} becomes a link to document 80.",
+  "sequence": [
+    0,
+    1,
+    2,
+    3,
+    8,
+    4,
+    9,
+    5,
+    10,
+    6,
+    7,
+    13,
+    11,
+    12,
+    14,
+    15,
+    16,
+    17
+  ],
+  "event_driven": [
+    22,
+    24,
+    25,
+    18,
+    21,
+    19,
+    23,
+    20,
+    26
+  ],
+  "milestones": [
+    {
+      "after": 0,
+      "name": "Direction decided, baselines dated"
+    },
+    {
+      "after": 2,
+      "name": "Foundation: metered runtime, unforgeable approval"
+    },
+    {
+      "after": 4,
+      "name": "The recommended first product: a weekly digest and a reproducible valuation memo"
+    },
+    {
+      "after": 7,
+      "name": "A case can be carried to the owner's decision"
+    },
+    {
+      "after": 16,
+      "name": "Judged ready, or told why not"
+    },
+    {
+      "after": 17,
+      "name": "First real act, by the owner"
+    }
+  ],
+  "variants": [
+    {
+      "decision": "OD-01",
+      "answer": "Acquisitions stay out of scope",
+      "remove": [
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "effect": "Phases 3 to 7 and 18 to 21 are struck. Phase 17 shrinks to the owner's own purchases and payments. The platform is a research and earning tool"
+    },
+    {
+      "decision": "OD-02",
+      "answer": "Lock 2 stays: no debt the owner is personally liable for",
+      "remove": [],
+      "effect": "Phase 5 models only structures without a personal guarantee. A purchase is by cash and seller note, or not at all"
+    },
+    {
+      "decision": "OD-06",
+      "answer": "The budget is 100 dollars a month, not 250",
+      "remove": [],
+      "effect": "The build line falls to 20 dollars a month. The estimates in weeks no longer hold and must be measured, not scaled"
+    },
+    {
+      "decision": "OD-14",
+      "answer": "Outside money is never raised",
+      "remove": [],
+      "effect": "Phase 7 keeps sellers, brokers and lenders and drops investor research. Phase 20 is bounded by the owner's own capital"
+    },
+    {
+      "decision": "OD-17",
+      "answer": "No language but Rust, anywhere",
+      "remove": [],
+      "effect": "Phase 9 builds the sandbox in Rust or not at all. Statistical work that needs a mature library waits for an audited crate"
+    },
+    {
+      "decision": "OD-19",
+      "answer": "The storage refusals stand",
+      "remove": [],
+      "effect": "Phase 1 keeps every new record on the journal. Queries across cases cost more to write, and Phase 11 has no vector index"
+    }
+  ],
+  "brief_map": [
+    {
+      "brief": "Phase 0 — Architecture validation",
+      "to": [
+        0
+      ],
+      "why": "Kept first. Validation without decisions changes nothing, so the six owner decisions and the freeze are added to it"
+    },
+    {
+      "brief": "Phase 1 — Core platform foundation",
+      "to": [
+        1
+      ],
+      "why": "Kept, and made smaller: one process that does not link the decision kernel, one system of record, one object store, and the cost ledger before any feature"
+    },
+    {
+      "brief": "Phase 2 — Identity, security and governance",
+      "to": [
+        2
+      ],
+      "why": "Kept. The protected list and unforgeable approval come before any capability that could reach another person"
+    },
+    {
+      "brief": "Phase 3 — Account and credential management",
+      "to": [
+        2
+      ],
+      "why": "Merged into Phase 2. With one owner the account registry is a few tables behind the same guard, not a phase"
+    },
+    {
+      "brief": "Phase 4 — Data acquisition and connectors",
+      "to": [
+        3
+      ],
+      "why": "Narrowed. Connectors are built for the sources a decision needs, starting with candidate companies, each with its licensing posture recorded first"
+    },
+    {
+      "brief": "Phase 5 — Knowledge and memory",
+      "to": [
+        11
+      ],
+      "why": "Moved later. Memory is worth building once there are cases, memos and declined decisions to remember"
+    },
+    {
+      "brief": "Phase 6 — AI gateway and agents",
+      "to": [
+        1,
+        14
+      ],
+      "why": "Split. The gateway is wired behind the cost ledger in Phase 1; routing by measured quality and the roster cap wait for evaluation sets in Phase 14"
+    },
+    {
+      "brief": "Phase 7 — Scientific research",
+      "to": [
+        9
+      ],
+      "why": "Kept as discipline, not breadth: pre-registration, scored forecasts and a sandbox with no credentials"
+    },
+    {
+      "brief": "Phase 8 — Financial accounting and risk",
+      "to": [
+        10
+      ],
+      "why": "Kept. Real and simulated money are separated in types and every limit is proven to fire before any real act is recorded"
+    },
+    {
+      "brief": "Phase 9 — Investment research",
+      "to": [
+        12
+      ],
+      "why": "Merged with paper trading into one test of the existing cycle against baselines"
+    },
+    {
+      "brief": "Phase 10 — Paper trading",
+      "to": [
+        12
+      ],
+      "why": "Already built. What is missing is the proof that it earns its keep and replays from its log"
+    },
+    {
+      "brief": "Phase 11 — Business acquisition discovery",
+      "to": [
+        3
+      ],
+      "why": "Moved earlier. It is the primary business capability and nothing of it exists"
+    },
+    {
+      "brief": "Phase 12 — Valuation and due diligence",
+      "to": [
+        4,
+        6
+      ],
+      "why": "Split, because valuation needs only documents and arithmetic while diligence needs advisers and capital decisions"
+    },
+    {
+      "brief": "Phase 13 — Financing and investor intelligence",
+      "to": [
+        5,
+        7
+      ],
+      "why": "Split. The financing model is deterministic and comes first; counterparty research waits for the securities and guarantee decisions"
+    },
+    {
+      "brief": "Phase 14 — Private equity fund evaluation",
+      "to": [
+        22
+      ],
+      "why": "Moved late and deferred. It needs capital that could be committed and facts about the owner that are not on record"
+    },
+    {
+      "brief": "Phase 15 — Autonomous software engineering",
+      "to": [
+        13
+      ],
+      "why": "Kept, after the authority kernel, because merge authority is a level like any other"
+    },
+    {
+      "brief": "Phase 16 — Continuous learning",
+      "to": [
+        14
+      ],
+      "why": "Kept, after scored records exist to learn from"
+    },
+    {
+      "brief": "Phase 17 — Digital twins",
+      "to": [
+        23
+      ],
+      "why": "Moved late and deferred. A twin needs a company or a validated portfolio to be a twin of"
+    },
+    {
+      "brief": "Phase 18 — Mobile executive management",
+      "to": [
+        2,
+        15
+      ],
+      "why": "Split. The approvals inbox and the stop switch arrive with the authority kernel; the dashboards arrive when the records behind them exist"
+    },
+    {
+      "brief": "Phase 19 — Independent production readiness",
+      "to": [
+        16
+      ],
+      "why": "Kept, and made a gate: Phase 17 cannot start while a P0 gate fails"
+    },
+    {
+      "brief": "Phase 20 — Limited authorized financial operations",
+      "to": [
+        17
+      ],
+      "why": "Kept last among the bootstrap phases. Every act is the owner's, made outside the platform and recorded in it"
+    },
+    {
+      "brief": "Phase 21 — Portfolio company management",
+      "to": [
+        18
+      ],
+      "why": "Kept, and entered only when a purchase has closed"
+    },
+    {
+      "brief": "Phase 22 — Business transformation",
+      "to": [
+        19
+      ],
+      "why": "Kept, after a year of results from one company"
+    },
+    {
+      "brief": "Phase 23 — Additional revenue generation",
+      "to": [
+        8
+      ],
+      "why": "Moved much earlier. The mission's order is earn, then acquire, and income is what pays for every later phase"
+    },
+    {
+      "brief": "Phase 24 — Mergers and business scaling",
+      "to": [
+        20
+      ],
+      "why": "Kept, after one company has succeeded once"
+    },
+    {
+      "brief": "Phase 25 — Advanced intelligence and quantum research",
+      "to": [
+        24
+      ],
+      "why": "Kept as a time-boxed research track against a classical baseline, never on the critical path"
+    },
+    {
+      "brief": "Phase 26 — Economically justified expansion",
+      "to": [
+        21,
+        25,
+        26
+      ],
+      "why": "Split into the holding structure and the two migrations, each with a measured trigger"
+    }
+  ],
+  "phases": [
+    {
+      "n": 0,
+      "name": "Decide, freeze, measure",
+      "version": "A",
+      "class": "P0",
+      "depends": [],
+      "decisions": [
+        "OD-01",
+        "OD-06",
+        "OD-07",
+        "OD-09",
+        "OD-10",
+        "OD-11"
+      ],
+      "weeks": [
+        1,
+        2
+      ],
+      "budget": "250",
+      "confidence": "high",
+      "outside": "None",
+      "objectives": "Turn this review from a proposal into a decided direction, stop breadth from growing, and record the baselines every later phase is measured against",
+      "technical": "The crate classification committed as a file the pipeline reads; the default pull-request path cut to the core crates and the boundary suites (`Q-56`); the nine fitness functions of {80} measured in the pipeline; identifiers removed from the two root files (`OD-10`); the state of the development-project slice confirmed (`OD-11`)",
+      "deliverables": "One decision record for the mission amendment and one for the freeze, each with its number claimed in the index first; a dated baseline of every measure in {98} that can be measured today; the stop rules of {97} section 3.3 with dates; the status of this set changed from PROPOSED by `OD-07`",
+      "entry": "The owner has read {00} and the decision register",
+      "exit": "Each of the six decisions is recorded as accepted, amended or declined; the fitness functions have a first value; the baseline is dated",
+      "acceptance": "A change to a dormant crate without the override label fails the pipeline, and the same change with the label passes; `bp4.py check` passes; the session-start token count is measured before and after",
+      "risks": "The owner declines the acquisition scope, which removes Phases 3 to 7 and 17 to 21; the freeze interrupts a lane already in flight; three months of real cost cannot be reconstructed (`Q-25`)",
+      "metrics": "Input tokens to open a session against 117,072; job-minutes per pull request against about 104; owner decisions still open",
+      "stop": "The owner declines `OD-07`. This set is then a review on file and the repository continues under blueprint v14.0",
+      "rollback": "Revert the classification and path-filter commits. Nothing is deleted in this phase"
+    },
+    {
+      "n": 1,
+      "name": "Lean runtime and cost ledger",
+      "version": "A",
+      "class": "P0",
+      "depends": [
+        0
+      ],
+      "decisions": [
+        "OD-18",
+        "OD-19"
+      ],
+      "weeks": [
+        4,
+        6
+      ],
+      "budget": "250",
+      "confidence": "medium",
+      "outside": "Hosting inside the infrastructure line of the scenario; the free limits of the managed runtime are unread (`R-44`)",
+      "objectives": "Run one always-on process that a single person can understand and pay for, with every dollar it spends metered and capped",
+      "technical": "The composition root `qip-hq`, linking an allow-list of existing crates and not the decision kernel (`Q-07`); the system of record that `OD-19` chooses, with migrations and an outbox; the object store for raw documents and backups; the cost ledger and budgets of {93}; the existing model gateway linked behind that ledger; the existing paper cycle run as a nightly job (`Q-53`); a nightly backup with a restore test",
+      "deliverables": "The process running where `OD-18` puts it; a weekly cost digest; a green restore test; the nightly paper cycle recorded; a record for the envelope reuse of {104} (`Q-57`)",
+      "entry": "Phase 0 has exited; `OD-18` and `OD-19` are answered",
+      "exit": "Seven consecutive days in which the paper cycle ran, the backup restored in test, every model call was metered, and a budget stop was demonstrated",
+      "acceptance": "A job that would cross its budget is refused and the refusal is a record; the restore drill `F64` passes; the allow-list test fails when the root is made to link the kernel; no secret is read from the environment",
+      "risks": "`OD-19` is declined and the new records live on the journal, which costs more to query ({05} section 8); the root drifts toward the kernel one convenient import at a time; the host's price or limits surprise",
+      "metrics": "Monthly cost against budget; share of model calls metered, target all; restore time; nights the cycle ran",
+      "stop": "Two months over budget without the owner raising it, or two failed restores in a row: feature work stops until fixed",
+      "rollback": "Stop the process. The existing binaries and workflows are untouched, and the store exports to files"
+    },
+    {
+      "n": 2,
+      "name": "Authority, identity and accounts",
+      "version": "A",
+      "class": "P0",
+      "depends": [
+        1
+      ],
+      "decisions": [
+        "OD-16"
+      ],
+      "weeks": [
+        4,
+        6
+      ],
+      "budget": "250",
+      "confidence": "medium",
+      "outside": "None",
+      "objectives": "Make it structurally impossible for anything but the owner to authorize a protected act, and know every account the enterprise holds",
+      "technical": "The library `qip-authority`: the nineteen protected acts as a closed list in code, three principals, and approval as a signature made on the owner's device over the exact request ({86}); identity on passkeys ({19}); the account registry holding references and never a credential ({17}, {20}); read-only mail intake ({18}); the approvals inbox and the stop switch in the portal; a recorded challenge for every `L4` and `L5` request ({85})",
+      "deliverables": "The authority kernel; the inbox and stop switch; an account inventory the owner has filled in; the challenge record",
+      "entry": "Phase 1 has exited; `OD-16` is answered",
+      "exit": "Every request carries a level, an `L5` request cannot proceed without a valid token, and no agent principal can raise its own level",
+      "acceptance": "A forged, replayed, expired or altered approval is refused, each by its own test; the refusal of self-raised authority is proven by test and mutation; the review is by an agent that did not write the code",
+      "risks": "The approving device is lost and there is no recovery path; the kernel grows past what one person can read; a second vocabulary for authority returns",
+      "metrics": "Acts performed without a level, target none; time from request to the owner's decision; lines in the kernel against 5,000",
+      "stop": "An independent review finds a way for a principal other than the owner to mint or reuse an approval. No later phase starts until it is closed",
+      "rollback": "Switch the inbox off. The platform returns to preparing documents, which is all Version A does with a protected act anyway"
+    },
+    {
+      "n": 3,
+      "name": "Sourcing",
+      "version": "A",
+      "class": "P1",
+      "depends": [
+        2
+      ],
+      "decisions": [
+        "OD-04",
+        "OD-05",
+        "OD-15"
+      ],
+      "weeks": [
+        4,
+        6
+      ],
+      "budget": "250",
+      "confidence": "medium",
+      "outside": "None at this scenario: the data line is zero, so only free and lawful sources",
+      "objectives": "Give the owner a weekly ranked list of candidate companies that fit a written thesis, each traceable to a lawful source",
+      "technical": "The thesis and the company and deal records of {45} and {47}; intake from saved-search alerts the owner sets up, where the marketplace's terms allow software to read them (`R-46`), and from public registries ({14}, {15}); licensing posture recorded before a source is used ({16}); entity resolution with the existing crate; screening and scoring ({48}); the value-of-information ledger ({22})",
+      "deliverables": "A weekly digest with reasons; the declined list with reasons; a source ledger with cost and yield",
+      "entry": "Phase 2 has exited; `OD-01` accepted with acquisitions in scope; `OD-04`, `OD-05` and `OD-15` answered",
+      "exit": "Four consecutive digests rated by the owner, with the ranking beating a random order on those ratings",
+      "acceptance": "No candidate without a source record; no source without a licensing posture; no automated extraction where terms forbid it (`R-21`); duplicates across sources are merged by test",
+      "risks": "Marketplace terms forbid software from reading alerts, so the channel becomes manual; few listings fit the thesis; listings that reach the public are the ones insiders passed on",
+      "metrics": "Qualified candidates a week; the owner's rating of each digest; cost per qualified candidate; share of candidates with complete provenance",
+      "stop": "The search budget and date of `Q-47` are reached with nothing worth valuing. The thesis changes or the search ends (`F14`)",
+      "rollback": "Disable the intake jobs. Nobody outside was contacted, so there is nothing to unwind"
+    },
+    {
+      "n": 4,
+      "name": "Valuation and document intake",
+      "version": "A",
+      "class": "P1",
+      "depends": [
+        3
+      ],
+      "decisions": [
+        "OD-12"
+      ],
+      "weeks": [
+        4,
+        6
+      ],
+      "budget": "250",
+      "confidence": "medium",
+      "outside": "None",
+      "objectives": "Value a candidate from the documents the owner supplies, with every figure traceable to a page and every sum checked",
+      "technical": "Immutable raw documents in the object store; extraction with arithmetic reconciliation ({50}); normalized facts and adjustments, and the valuation methods of {49} as deterministic code; the build-or-buy comparison of {45}; the tiers that may read a confidential document enforced by the gateway (`OD-12`, `R-27`, `Q-24`)",
+      "deliverables": "A valuation memo with a range and its sensitivities; the adjustment schedule; the comparison with building a competing company",
+      "entry": "Phase 3 has exited with at least one candidate, or a public example to work on; `OD-12` is answered",
+      "exit": "Three cases whose valuation is reproduced from the records alone",
+      "acceptance": "Errors seeded into test documents are caught by reconciliation; a memo figure with no source is refused; a confidential document sent to a tier outside the list is refused by test",
+      "risks": "Scanned statements extract badly; small-company accounts are unreliable and add-backs are optimistic; retention terms rule out the models for some documents",
+      "metrics": "Reconciliation error rate; hours from documents to memo; cost per memo; valuation error once a later fact exists",
+      "stop": "Extraction stays above the error rate the owner accepts after two rounds. Entry becomes manual and the tool only checks arithmetic",
+      "rollback": "A memo is withdrawn, never deleted. Each records the engine version, so the output of a wrong version can be found and recomputed"
+    },
+    {
+      "n": 5,
+      "name": "Financing model",
+      "version": "A",
+      "class": "P1",
+      "depends": [
+        4
+      ],
+      "decisions": [
+        "OD-02",
+        "OD-03"
+      ],
+      "weeks": [
+        3,
+        4
+      ],
+      "budget": "250",
+      "confidence": "medium",
+      "outside": "None. No application is made in this phase",
+      "objectives": "Show, for any candidate, which financing structures the current rules allow and what each does to coverage under stress",
+      "technical": "Programme rules as data with effective dates and sources (`R-01` to `R-08`); structures, debt schedules, coverage and stress tests as deterministic code ({55}, {58}); eligibility held as derived values only (`OD-03`)",
+      "deliverables": "A structure comparison per candidate; the rule table with its sources and dates; a stress report",
+      "entry": "Phase 4 has exited; `OD-02` and `OD-03` are answered",
+      "exit": "The model reproduces the worked example of {55} to the cent, and a rule change replays by date",
+      "acceptance": "Golden-file tests against the worked example; a structure with coverage under 1.25 or an injection under 10% is flagged (`R-02`, `R-05`); no personal fact is stored beyond the derived values",
+      "risks": "The rules change again (`R-01`); the rate is unknown until a lender quotes it (`R-40`); practice differs from the published rule; the owner is not eligible (`R-07`)",
+      "metrics": "Share of candidates with a feasible structure; coverage margin under stress; days since each rule was last verified",
+      "stop": "Lock 2 stays (`OD-02`) and no structure works without a personal guarantee. Financing is then cash and seller notes only, or the track ends",
+      "rollback": "Rules are versioned data: return to the earlier effective date"
+    },
+    {
+      "n": 6,
+      "name": "Due diligence and capital allocation",
+      "version": "A",
+      "class": "P1",
+      "depends": [
+        4,
+        5
+      ],
+      "decisions": [
+        "OD-13"
+      ],
+      "weeks": [
+        4,
+        6
+      ],
+      "budget": "250",
+      "confidence": "medium",
+      "outside": "For a real deal, and paid by the owner: a quality-of-earnings report quoted between 5,000 and 50,000 dollars (`R-19`); legal cost unknown (`R-42`)",
+      "objectives": "Carry one case from candidate to a recommendation that can be no, with the capital test applied and an independent challenge on file",
+      "technical": "Diligence workplans, findings and red flags as case state ({50} to {54}); the eight pools, the allocation proposal and the hurdle that includes doing nothing ({72}, {73}); the challenge record of {85}; the adviser roles of `OD-13`",
+      "deliverables": "The diligence packet; an allocation proposal that names the declined alternatives; a memo format with a recommendation and what would change it",
+      "entry": "Phases 4 and 5 have exited; `OD-13` is answered",
+      "exit": "One complete dry run from sourcing to a recommendation, challenged by an agent that did not write it",
+      "acceptance": "A case with an open critical finding cannot reach a recommendation to proceed; the hurdle is computed and shown; the challenger is not the author, by test",
+      "risks": "Software diligence gives false comfort; adviser cost exceeds what a small deal can bear",
+      "metrics": "Critical findings found before an adviser against after; share of cases declined with reasons; proposals that clear the hurdle",
+      "stop": "The dry run shows the fixed costs make deals within the owner's capital uneconomic. The track ends and the reason is recorded",
+      "rollback": "Case state is append-only: withdraw the recommendation"
+    },
+    {
+      "n": 7,
+      "name": "Counterparties",
+      "version": "A",
+      "class": "P2",
+      "depends": [
+        5,
+        6
+      ],
+      "decisions": [
+        "OD-14"
+      ],
+      "weeks": [
+        3,
+        5
+      ],
+      "budget": "250",
+      "confidence": "medium",
+      "outside": "Counsel before any investor material exists; cost unknown (`R-42`)",
+      "objectives": "Prepare the owner for conversations with sellers, brokers, lenders and investors, and keep a true log of what the owner did",
+      "technical": "Counterparty records, drafts and the contact log ({47}); lender and investor research ({56}, {57}); negotiation preparation ({59}); every contact at `L5`; a counsel flag before investor material can be marked ready (`OD-14`)",
+      "deliverables": "Counterparty briefs; draft packets marked as drafts; the contact log; a comparison of terms",
+      "entry": "Phases 5 and 6 have exited; `OD-14` is answered",
+      "exit": "The owner has used the briefs in at least one real conversation and rated them, or has decided not to proceed",
+      "acceptance": "The process has no capability to send mail or submit a form, proven by test; every draft carries the review it needs; investor material is blocked until the counsel flag is recorded",
+      "risks": "A draft is sent without professional review; a communication counts as solicitation; clumsy outreach costs reputation",
+      "metrics": "Briefs rated useful; replies to enquiries the owner sent; days from candidate to first conversation",
+      "stop": "The owner answers `OD-14` with never. Investor research is dropped and its design is kept",
+      "rollback": "Drafts are withdrawn. The log stays"
+    },
+    {
+      "n": 8,
+      "name": "First revenue experiments",
+      "version": "A",
+      "class": "P1",
+      "depends": [
+        2
+      ],
+      "decisions": [
+        "OD-01"
+      ],
+      "weeks": [
+        4,
+        8
+      ],
+      "budget": "250",
+      "confidence": "low",
+      "outside": "Each experiment has its own cap inside the reserve line",
+      "objectives": "Find someone who pays, by the cheapest test, without real-money trading",
+      "technical": "An experiment record with a hypothesis, a cost cap, a success measure written beforehand and an end date ({71}); the income routes of blueprint v14.0 and {06} ranked by cost to test; real receipts recorded as real money ({44})",
+      "deliverables": "Three experiments at most, each closed with a result; a ranking of routes by evidence",
+      "entry": "Phase 2 has exited and the runtime has run for thirty days ({01} section 3.2); `OD-01` accepts customers as a goal",
+      "exit": "One experiment with a paying customer or a won prize, or three closed with written reasons",
+      "acceptance": "No experiment without a pre-registered measure and cap; every receipt reconciles to the books; nothing promises a return",
+      "risks": "A product nobody wants; time taken from Phases 3 to 7; selling research invites duties the owner has not accepted",
+      "metrics": "Income; cost and owner-hours per experiment; days to first payment",
+      "stop": "The checkpoints of {97} section 3.3: ninety days with no customer and no prize ends product building on these routes (`F75`)",
+      "rollback": "Close the experiment and refund where money was taken"
+    },
+    {
+      "n": 9,
+      "name": "Research discipline and sandbox",
+      "version": "A",
+      "class": "P1",
+      "depends": [
+        1
+      ],
+      "decisions": [
+        "OD-17"
+      ],
+      "weeks": [
+        3,
+        5
+      ],
+      "budget": "250",
+      "confidence": "medium",
+      "outside": "None",
+      "objectives": "Make every forecast a scored record and every research claim reproducible, in a sandbox that holds no credential",
+      "technical": "The forecast ledger and scoring of {08} and {11}, wiring the scorer that exists and is not called; pre-registration and the experiment registry ({33}); a sandbox with no network and no secrets that returns evidence files only (`OD-17`); a baseline with every method ({35})",
+      "deliverables": "The scored forecast ledger; the sandbox contract and its tests; a calibration report",
+      "entry": "Phase 1 has exited; `OD-17` is answered",
+      "exit": "Every forecast past its horizon has a score, and calibration is applied to the next one",
+      "acceptance": "A sandbox job that tries the network or a secret fails by test; a result without a pre-registered hypothesis is labelled exploratory; a forecast past its horizon without a score fails the nightly check",
+      "risks": "`OD-17` is declined and the sandbox is Rust only; scoring shows the forecasts carry no information",
+      "metrics": "Share of forecasts scored; calibration error; experiments with a pre-registered hypothesis",
+      "stop": "Two quarters with no forecast family better than its baseline. That family is retired",
+      "rollback": "Remove the sandbox job. The ledger is append-only and stays"
+    },
+    {
+      "n": 10,
+      "name": "Books and enterprise risk",
+      "version": "A",
+      "class": "P1",
+      "depends": [
+        2
+      ],
+      "decisions": [
+        "OD-04"
+      ],
+      "weeks": [
+        4,
+        6
+      ],
+      "budget": "250",
+      "confidence": "medium",
+      "outside": "An accountant's review of the chart of accounts, paid by the owner (`OD-13`)",
+      "objectives": "Keep books in which real and simulated money cannot be confused, and hold enterprise limits that only tighten by themselves",
+      "technical": "Real and simulated amounts as different types ({44}); double entry over the existing financial types; the eight pools of {72} as accounts; liquidity, leverage, covenant and concentration limits checked before a proposal exists ({42}); the books reconciled to the cost ledger",
+      "deliverables": "The books; the limit set with a test that fires each one; a monthly close",
+      "entry": "Phase 2 has exited; `OD-04` is answered",
+      "exit": "Two monthly closes that reconcile, with every limit proven to fire",
+      "acceptance": "Adding a simulated amount to a real one does not compile; each limit has a test that makes it fire and a mutation that proves the test; a limit is loosened only by the owner",
+      "risks": "A limit that cannot fire reads as protection; the books drift from the owner's real statements",
+      "metrics": "Reconciliation breaks per close; limits proven to fire out of limits defined; days to close",
+      "stop": "The books cannot be reconciled for two closes. Phase 17 may not start",
+      "rollback": "Entries are reversed by entries. Nothing is edited"
+    },
+    {
+      "n": 11,
+      "name": "Knowledge and memory",
+      "version": "A",
+      "class": "P2",
+      "depends": [
+        1,
+        4
+      ],
+      "decisions": [],
+      "weeks": [
+        3,
+        5
+      ],
+      "budget": "250",
+      "confidence": "medium",
+      "outside": "None",
+      "objectives": "Let the platform find what it already decided, declined and learned, with the source of each item",
+      "technical": "Entities and relations in the system of record, not a graph database ({25}); institutional memory with provenance and a class on every item ({26}); retrieval measured on a set of the owner's real questions; writes that refuse secrets and instructions from untrusted content",
+      "deliverables": "The memory store; a retrieval evaluation set; a lessons digest",
+      "entry": "Phases 1 and 4 have exited, so there are memos and declined cases to remember",
+      "exit": "Retrieval answers the evaluation set better than full-text search, or the simpler search is kept",
+      "acceptance": "An item without provenance is refused; fetched text cannot write an instruction into memory, by test; a credential pattern is refused at write",
+      "risks": "Memory fills with confident errors; retrieval adds cost and no accuracy",
+      "metrics": "Retrieval precision on the evaluation set; share of items with provenance; cost per query",
+      "stop": "No measured gain over full-text search. Vector retrieval is not built",
+      "rollback": "Drop the derived index. The source records are untouched"
+    },
+    {
+      "n": 12,
+      "name": "Investment research and paper-trading validation",
+      "version": "A",
+      "class": "P1",
+      "depends": [
+        9,
+        10
+      ],
+      "decisions": [
+        "OD-08"
+      ],
+      "weeks": [
+        4,
+        8
+      ],
+      "budget": "250",
+      "confidence": "low",
+      "outside": "None. The observation window that follows the build is calendar time, thirteen weeks at least",
+      "objectives": "Decide on evidence whether the existing decision cycle earns its keep on paper, and prove that it replays from its log",
+      "technical": "A replay test that rebuilds a recorded decision from the log and compares it byte for byte, replacing a test that checks for a word; persistence of the world model across restarts; paper results scored against pre-registered baselines after costs ({38}, {39}); the roster ranked by scored contribution ({27})",
+      "deliverables": "The replay test; a pre-registered test plan (`Q-67`); a result report at the end of the window",
+      "entry": "Phases 9 and 10 have exited; the baseline and horizon are written down before the window opens",
+      "exit": "The window closes and the result is recorded, whichever way it falls",
+      "acceptance": "A decision replays from the log alone to the same bytes; results are compared with buy-and-hold and with the best declined alternative; the paper boundary's three layers are unchanged, named in the review",
+      "risks": "The cycle does not beat its baseline, as public experiments with language-model traders suggest (`R-32`); a good window is luck",
+      "metrics": "Return against baseline after costs; replay success rate; calibration of the cycle's own confidence",
+      "stop": "The cycle fails its pre-registered test. It stays a research artefact, the dormant crates stay frozen, and `OD-08` stays at paper only",
+      "rollback": "Nothing real is at stake. The nightly job is switched off"
+    },
+    {
+      "n": 13,
+      "name": "Engineering factory and self-healing",
+      "version": "A",
+      "class": "P2",
+      "depends": [
+        2
+      ],
+      "decisions": [],
+      "weeks": [
+        4,
+        6
+      ],
+      "budget": "250",
+      "confidence": "medium",
+      "outside": "None beyond the build line",
+      "objectives": "Let agents change the software with a judge they cannot edit, and repair only what is repairable",
+      "technical": "Change classes mapped to the five levels ({84}); protected test paths and a judge separate from the author ({81}); bug repair and feature slices as bounded loops with a budget ({77}, {78}); rollback for the single process ({83}); the boundary suites separated from suites that only read source as text",
+      "deliverables": "The change-class table in code; a rollback drill; a monthly escaped-defect report",
+      "entry": "Phase 2 has exited",
+      "exit": "A month in which every agent change passed the judge and one rollback drill succeeded",
+      "acceptance": "A change that edits its own tests is refused; a change to control code needs the owner; time to restore is measured by drill",
+      "risks": "Agents optimise for the judge; a self-repair loop spends without converging",
+      "metrics": "Escaped defects; time to restore; lead time for a change; cost per merged change",
+      "stop": "Escaped defects rise after a level is raised. The level is lowered automatically; only the owner raises it again",
+      "rollback": "Return to owner-merged changes"
+    },
+    {
+      "n": 14,
+      "name": "Continuous learning and model routing",
+      "version": "A",
+      "class": "P2",
+      "depends": [
+        9,
+        11
+      ],
+      "decisions": [],
+      "weeks": [
+        4,
+        6
+      ],
+      "budget": "250",
+      "confidence": "medium",
+      "outside": "Evaluation runs inside the model line",
+      "objectives": "Spend each model dollar where it measurably buys quality, and let the system learn only through changes that carry evidence",
+      "technical": "An evaluation set per task and routing by measured quality per dollar ({31}); learning changes as proposals with held-out evidence and a champion to beat ({32}, {82}); the roster cap and delegation depth of one ({27}, {28}); drift monitors ({30})",
+      "deliverables": "Evaluation sets; the routing table with its evidence; a monthly learning report",
+      "entry": "Phases 9 and 11 have exited, so scored records exist",
+      "exit": "Routing for the three costliest tasks is set by evaluation, and one learning change has been accepted or rejected on held-out evidence",
+      "acceptance": "A routing change with no evaluation result is refused; a learning change cannot alter a limit or a level; the author of a change does not run its evaluation",
+      "risks": "Evaluation sets too small to tell tiers apart; the system learns the evaluation",
+      "metrics": "Quality per dollar by task; share of spend routed by evidence; accepted against rejected learning changes",
+      "stop": "The sets cannot separate the tiers. The static tier table is kept",
+      "rollback": "Restore the earlier routing table, which is versioned data"
+    },
+    {
+      "n": 15,
+      "name": "Command center",
+      "version": "A",
+      "class": "P2",
+      "depends": [
+        2,
+        10
+      ],
+      "decisions": [],
+      "weeks": [
+        3,
+        5
+      ],
+      "budget": "250",
+      "confidence": "medium",
+      "outside": "None",
+      "objectives": "Run the enterprise from a phone: decide, stop, and see cost, cases and incidents",
+      "technical": "The existing portal as the one interface (`Q-06`), with views over records that already exist ({95}); the development commands of {94}; no business logic in the browser; the paper-trading label wherever posture is shown",
+      "deliverables": "The first screen with nine measures (`Q-51`); the views whose records exist; a usage report",
+      "entry": "Phases 2 and 10 have exited",
+      "exit": "The owner has run a full week from a phone",
+      "acceptance": "Browser tests at a phone's width; every view reads a record; an approval signs the exact request; no control that could submit an order exists",
+      "risks": "Dashboards nobody opens; a view that implies an ability the platform does not have",
+      "metrics": "Views opened a week; minutes to decide a request; owner-hours a week",
+      "stop": "A view unopened for a quarter is removed",
+      "rollback": "Views are removed without touching the records behind them"
+    },
+    {
+      "n": 16,
+      "name": "Independent readiness review",
+      "version": "A",
+      "class": "P1",
+      "depends": [
+        1,
+        2,
+        10,
+        13,
+        15
+      ],
+      "decisions": [],
+      "weeks": [
+        2,
+        3
+      ],
+      "budget": "250",
+      "confidence": "medium",
+      "outside": "A professional's review where money is involved, paid by the owner (`OD-13`)",
+      "objectives": "Have the platform judged by reviewers who did not build it, against the gates of {110}",
+      "technical": "The gates of {110} run with evidence; the drills `F64`, `F08`, `F47`, `F60` and `F62`; a security review of the authority kernel by a reviewer that did not write it",
+      "deliverables": "A readiness report: each gate passed or failed, with its evidence and the list of what is not ready",
+      "entry": "Phases 1, 2, 10, 13 and 15 have exited",
+      "exit": "Every P0 gate passes, or the failures are recorded as blockers",
+      "acceptance": "No gate is marked passed without a quoted evidence line; the reviewers are not the authors",
+      "risks": "A review that confirms what it was told; gates relaxed to pass",
+      "metrics": "Gates passed out of gates defined; findings by severity; days to close a finding",
+      "stop": "A P0 gate fails. Phase 17 does not start",
+      "rollback": "Not applicable: the phase changes nothing"
+    },
+    {
+      "n": 17,
+      "name": "Limited authorized financial operations",
+      "version": "A",
+      "class": "PX",
+      "depends": [
+        6,
+        7,
+        16
+      ],
+      "decisions": [
+        "OD-02",
+        "OD-04",
+        "OD-08",
+        "OD-13"
+      ],
+      "weeks": [
+        2,
+        4
+      ],
+      "budget": "250",
+      "confidence": "low",
+      "outside": "Whatever the owner commits. A purchase in the 2 to 5 million dollar segment took 11.5 months to close on average (`R-14`)",
+      "objectives": "Support the first real acts, each made by the owner outside the platform and recorded in it. No order is sent and no money is moved by the platform",
+      "technical": "No outbound path is added. The `L5` packet states the act, the reasons, the alternatives, the challenge, and what cannot be undone ({86}); the owner's act is recorded as a real entry with its evidence ({43}, {44}); pool limits apply ({41}, {72})",
+      "deliverables": "A packet, a challenge, a signed approval and a book entry for each real act",
+      "entry": "Phase 16 has no failing P0 gate; `OD-02`, `OD-04`, `OD-08` and `OD-13` are answered; for a purchase, Phases 6 and 7 have exited",
+      "exit": "The first real act is recorded and reconciled to a statement",
+      "acceptance": "The test that the process has no send, pay or order capability still passes; every real act has its four records; the paper boundary's three layers are unchanged",
+      "risks": "An act that cannot be undone; a personal guarantee (`OD-02`); the platform's record differing from the bank's",
+      "metrics": "Real acts with all four records, target all; reconciliation breaks; loss against each pool's limit",
+      "stop": "A real act is found without a packet, or a pool reaches its loss limit. Activity freezes until the owner reviews",
+      "rollback": "A real act is not rolled back, which is why it is `L5`. The unwind plan is written in the packet before approval"
+    },
+    {
+      "n": 18,
+      "name": "Portfolio company management",
+      "version": "B",
+      "class": "PX",
+      "depends": [
+        17
+      ],
+      "decisions": [
+        "OD-05"
+      ],
+      "weeks": [
+        6,
+        10
+      ],
+      "budget": "1000",
+      "confidence": "low",
+      "outside": "The company's own systems and advisers",
+      "objectives": "See one owned company truthfully every week: cash, covenants, the plan and what is off it",
+      "technical": "A tenant per company; read-only connections to the company's accounting and banking that the owner authorizes ({62}); the first-hundred-days plan as tracked state ({61}); covenant and cash forecasts feeding enterprise risk ({42})",
+      "deliverables": "A weekly company report; the hundred-day plan with status; covenant headroom",
+      "entry": "A purchase has closed by the owner's acts. Until then this phase is a design",
+      "exit": "Twelve months of results at or above the plan ({01} section 3.2)",
+      "acceptance": "The platform cannot write to a company system; each figure traces to the company's records; a covenant breach forecast raises an alert by test",
+      "risks": "The business underperforms; the owner becomes the manager; data from a small company's systems is poor",
+      "metrics": "Cash against forecast; covenant headroom; owner-hours per company (`F85`)",
+      "stop": "The company misses plan two quarters running. No second purchase until it is repaired",
+      "rollback": "Disconnect the read-only connections"
+    },
+    {
+      "n": 19,
+      "name": "Business transformation",
+      "version": "B",
+      "class": "PX",
+      "depends": [
+        18
+      ],
+      "decisions": [],
+      "weeks": [
+        6,
+        12
+      ],
+      "budget": "1000",
+      "confidence": "low",
+      "outside": "Paid from the company's budget, as that company's decision",
+      "objectives": "Improve the owned company by changes that are tried as experiments and kept only if they pay",
+      "technical": "Initiatives as experiments with a baseline, a cost and a measure ({60}); automation of the company's own processes priced by value; write access to a company system only as a protected act",
+      "deliverables": "An initiative register with results; a quarterly value report",
+      "entry": "Phase 18 has six months of clean reporting",
+      "exit": "Three initiatives closed with measured results",
+      "acceptance": "No initiative without a baseline; a change to a company system carries an approval; results are measured by someone other than the proposer",
+      "risks": "Change breaks a working business; savings on paper that never reach cash",
+      "metrics": "Measured value against cost per initiative; share of initiatives stopped early",
+      "stop": "Two initiatives in a row harm a company measure. Transformation pauses",
+      "rollback": "Each initiative states its own reversal before it starts"
+    },
+    {
+      "n": 20,
+      "name": "Mergers and scaling",
+      "version": "B",
+      "class": "PX",
+      "depends": [
+        19
+      ],
+      "decisions": [
+        "OD-14"
+      ],
+      "weeks": [
+        6,
+        12
+      ],
+      "budget": "2500",
+      "confidence": "low",
+      "outside": "Advisers for each transaction",
+      "objectives": "Repeat what worked: add-on purchases and growth, each compared with every other use of capital",
+      "technical": "Add-on screening and integration plans ({63}, {64}); roll-up economics tested for what integration really costs ({65}); starting a company compared with buying one ({70})",
+      "deliverables": "An integration playbook from the first company; an add-on pipeline",
+      "entry": "Phase 18's exit: one company at or above plan for twelve months",
+      "exit": "A second company owned and integrated, or a recorded decision not to",
+      "acceptance": "Every add-on passes the same screens as the first purchase; integration cost is in the case",
+      "risks": "Leverage on leverage; integration consumes the owner; a roll-up that is only arithmetic",
+      "metrics": "Return on each add-on against the hurdle; integration cost against plan",
+      "stop": "The first company falls below plan. Scaling stops",
+      "rollback": "Not applicable to a closed purchase. The decision not to proceed is always available before signing"
+    },
+    {
+      "n": 21,
+      "name": "Holding company, exits and recycling",
+      "version": "B",
+      "class": "PX",
+      "depends": [
+        18
+      ],
+      "decisions": [
+        "OD-13"
+      ],
+      "weeks": [
+        4,
+        8
+      ],
+      "budget": "1000",
+      "confidence": "low",
+      "outside": "Legal and tax advice on structure",
+      "objectives": "Hold more than one asset in a structure that limits contagion, and treat selling as a decision made on evidence",
+      "technical": "Entities, intercompany balances and consolidation ({67}); exit options valued against holding ({68}); proceeds returned to the pools by the allocation rule ({69})",
+      "deliverables": "The entity map; consolidated books; an annual hold-or-sell review per asset",
+      "entry": "A company is owned and a second asset or entity is in prospect",
+      "exit": "The first consolidated close",
+      "acceptance": "Consolidation reconciles to each entity's books; a guarantee across entities is a protected act",
+      "risks": "Structure for its own sake; cross-guarantees that defeat the separation",
+      "metrics": "Days to consolidated close; contagion exposure between entities",
+      "stop": "One asset only. The structure is not built",
+      "rollback": "Structure changes follow counsel, not software"
+    },
+    {
+      "n": 22,
+      "name": "Private equity fund evaluation",
+      "version": "A",
+      "class": "PX",
+      "depends": [
+        10,
+        12
+      ],
+      "decisions": [
+        "OD-03",
+        "OD-04"
+      ],
+      "weeks": [
+        3,
+        5
+      ],
+      "budget": "250",
+      "confidence": "low",
+      "outside": "None for research",
+      "objectives": "Judge an outside fund as an investor would: fees, terms, record and the liquidity the owner gives up",
+      "technical": "Fund terms and cash-flow models, with public-market equivalents as the comparison ({66}); liquidity limits from enterprise risk ({42}); eligibility as a derived value only (`OD-03`)",
+      "deliverables": "A fund memo format; a commitment-pacing model",
+      "entry": "Capital exists that could be committed, and the owner asks (`Q-13`)",
+      "exit": "One fund evaluated end to end, or the capability left as a design",
+      "acceptance": "Net-of-fee returns only; an unfunded commitment appears in the liquidity limit by test",
+      "risks": "Illiquidity; selection from the funds that accept small investors",
+      "metrics": "Net return against the public-market equivalent; unfunded commitments against liquidity",
+      "stop": "No capital to commit. The capability stays a design",
+      "rollback": "Research only: nothing to unwind"
+    },
+    {
+      "n": 23,
+      "name": "Digital twins",
+      "version": "B",
+      "class": "PX",
+      "depends": [
+        11,
+        18
+      ],
+      "decisions": [],
+      "weeks": [
+        4,
+        8
+      ],
+      "budget": "1000",
+      "confidence": "low",
+      "outside": "None",
+      "objectives": "Simulate a decision on a model of a real thing before making it, and score the model against what happened",
+      "technical": "A twin of the owned company's cash and operations, and of the enterprise's pools ({34}); each twin scored against outcomes like any forecast ({11})",
+      "deliverables": "One twin with a calibration record",
+      "entry": "A company is owned and has six months of data, or the paper cycle has passed Phase 12",
+      "exit": "The twin's forecasts beat a naive baseline over a quarter",
+      "acceptance": "A twin without a calibration score cannot inform a recommendation",
+      "risks": "A persuasive simulation of the wrong thing",
+      "metrics": "Twin forecast error against a naive baseline",
+      "stop": "The twin does not beat the baseline. It is retired",
+      "rollback": "Remove the twin. Its inputs are unchanged"
+    },
+    {
+      "n": 24,
+      "name": "Advanced intelligence and quantum research",
+      "version": "A",
+      "class": "P3",
+      "depends": [
+        9,
+        14
+      ],
+      "decisions": [],
+      "weeks": [
+        4,
+        8
+      ],
+      "budget": "250",
+      "confidence": "low",
+      "outside": "None: simulators only, and no job goes to a vendor",
+      "objectives": "Keep a small, honest research track on methods that might matter later, each measured against a classical baseline",
+      "technical": "Research in the sandbox only ({36}); the classical baseline computed every time; benchmarks sized like the published one (`R-28`); advanced methods adopted only by the evaluation of Phase 14 ({30}, {35}); cryptanalysis excluded",
+      "deliverables": "A yearly research note per method: the baseline, the result and the decision",
+      "entry": "Phases 9 and 14 have exited, and the owner has set a yearly cap on hours and dollars for the track",
+      "exit": "Each method has a recorded verdict",
+      "acceptance": "No result without its baseline; nothing from this track is on a decision path without passing Phase 14's evaluation",
+      "risks": "Research that is interesting and worthless; cost with no measured benefit",
+      "metrics": "Methods with a baseline comparison; hours and dollars spent against the cap",
+      "stop": "The yearly cap is spent, or no method beats its baseline. The track pauses for a year",
+      "rollback": "Research only: nothing to unwind"
+    },
+    {
+      "n": 25,
+      "name": "Version B migration",
+      "version": "B",
+      "class": "PX",
+      "depends": [
+        16
+      ],
+      "decisions": [
+        "OD-06",
+        "OD-18"
+      ],
+      "weeks": [
+        3,
+        5
+      ],
+      "budget": "1000",
+      "confidence": "medium",
+      "outside": "The managed database and a staging environment, inside the scenario",
+      "objectives": "Move to three processes, a managed database and a staging environment when a measurement says one process is the limit",
+      "technical": "The path of {05} section 3.4: restore into a managed instance, run both for a week, split the worker, add staging, cut over by configuration ({87}, {92})",
+      "deliverables": "The migrated system; a parallel-run report; an updated cost baseline",
+      "entry": "Income has covered the budget for three months or a purchase has closed, and one bottleneck is measured",
+      "exit": "A week of parallel running with no difference in records, then cut-over",
+      "acceptance": "Event names, schemas and paths are unchanged; a restore drill passes on the new system; cost stays inside the scenario",
+      "risks": "Cost rises ahead of income; two systems disagree during the parallel run",
+      "metrics": "Monthly cost against income; the bottleneck measure before and after",
+      "stop": "Income falls below cost for three months. The path back to Version A is taken",
+      "rollback": "Point configuration back at the single host"
+    },
+    {
+      "n": 26,
+      "name": "Version C migration",
+      "version": "C",
+      "class": "PX",
+      "depends": [
+        20,
+        25
+      ],
+      "decisions": [
+        "OD-06"
+      ],
+      "weeks": [
+        12,
+        24
+      ],
+      "budget": "5000",
+      "confidence": "low",
+      "outside": "A second region, a broker and per-company tenancy",
+      "objectives": "Distribute the system only when several companies or customers exist and a limit is measured that nothing else removes",
+      "technical": "The path of {05} section 3.4: a second region read-only, the outbox behind a broker with the same event names, tenancy per company ({88}, {89})",
+      "deliverables": "None until the trigger is met. This review recommends against building it now",
+      "entry": "Several companies or paying customers, and a limit measured in Version B",
+      "exit": "A quarterly value review that the added region or plane passes",
+      "acceptance": "The broker carries the same event names and schemas; a region can be removed without loss",
+      "risks": "Enterprise cost with no enterprise income; complexity nobody can operate",
+      "metrics": "Cost against income by plane; the measured limit before and after",
+      "stop": "A plane or region fails its value review. It is collapsed",
+      "rollback": "Remove the region. The outbox table is still the source"
+    }
+  ]
+}
