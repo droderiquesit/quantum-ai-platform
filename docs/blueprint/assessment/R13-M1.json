@@ -1259,7 +1259,7 @@
     "verification": "cd backend && cargo test -p qip-web-trust --test takedown",
     "work_item": "",
     "size": "M",
-    "notes": "Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. No app links qip-web-trust, so nothing that runs calls this code; qip-acceptance's runtime_reachability lists it as unlinked and refuses either flag until an app links it. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
+    "notes": "Since 2026-12-30 the running platform has its own path (ADR 0770, qip-kernel evidence_removal), which covers evidence, beliefs, graph facts and open claims. It does not reach computed features or the search index (BL-028), so integrated stays false. Verified 2026-12-23: focused tests pass, mutation check failed then restored byte-for-byte, cargo fmt and clippy clean for the owning crate. Corrected 2026-12-29: integrated and deployable are false. No app links qip-web-trust, so nothing that runs calls this code; qip-acceptance's runtime_reachability lists it as unlinked and refuses either flag until an app links it. The status is as graded on 2026-12-23, on the row's own check, which tests the code alone."
   },
   {
     "id": "R13-MODEL-11052",

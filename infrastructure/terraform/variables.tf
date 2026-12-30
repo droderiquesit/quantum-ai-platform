@@ -744,6 +744,32 @@ variable "risk_limits_file" {
   }
 }
 
+variable "source_removals_file" {
+  description = <<-EOT
+    A committed JSON list of takedowns, corrections and opt-outs every central
+    root mounts, reads as `QIP_SOURCE_REMOVALS_PATH` and carries out before it
+    polls or serves anything, or null where nobody has asked for one.
+
+    It reaches api, fastbrain and deepbrain because each holds its own
+    `Platform` and its own event log. A file that is malformed stops the
+    process: a node that started without carrying out a takedown would go on
+    using the content in silence.
+
+    Add requests and never edit or drop one. Each is written to the sealed log
+    under its id, so an id whose content changed refuses the start. Do not name
+    the person who asked: the file is committed and the log is permanent.
+    docs/operations/removing-a-source.md is the procedure.
+  EOT
+
+  type    = string
+  default = null
+
+  validation {
+    condition     = var.source_removals_file == null ? true : (can(regex("^data/[A-Za-z0-9._/-]+\\.json$", var.source_removals_file)) && !strcontains(var.source_removals_file, ".."))
+    error_message = "The source removals file is a repository-relative path under data/ ending in .json, read with file() from the reviewed commit. A `..` segment is refused outright, because the character class admits both `.` and `/` and so admits it too."
+  }
+}
+
 variable "source_candidates_file" {
   description = <<-EOT
     A committed JSON catalogue of source-discovery candidates (blueprint

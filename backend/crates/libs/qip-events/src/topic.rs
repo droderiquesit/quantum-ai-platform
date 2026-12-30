@@ -96,6 +96,10 @@ pub enum Topic {
     RelationshipUpdated,
     WorldModelUpdated,
     EvidenceAdmitted,
+    /// A source's evidence taken out of belief at an operator's instruction:
+    /// a takedown, a correction or an opt-out. Its own topic, because a second
+    /// body on `EvidenceAdmitted` is a decode failure for every reader of it.
+    EvidenceRemoved,
     FeatureComputed,
 
     // --- DISCOVER ---
@@ -366,7 +370,7 @@ pub enum Topic {
 impl Topic {
     /// Every topic, in declaration order. Used by the registry, the
     /// documentation-drift test and the observability bootstrap.
-    pub const ALL: [Self; 97] = [
+    pub const ALL: [Self; 98] = [
         Self::MarketTick,
         Self::MarketQuote,
         Self::MarketTrade,
@@ -386,6 +390,7 @@ impl Topic {
         Self::RelationshipUpdated,
         Self::WorldModelUpdated,
         Self::EvidenceAdmitted,
+        Self::EvidenceRemoved,
         Self::FeatureComputed,
         Self::SignalGenerated,
         Self::AnomalyDetected,
@@ -489,6 +494,7 @@ impl Topic {
             Self::RelationshipUpdated => "relationship.updated",
             Self::WorldModelUpdated => "world_model.updated",
             Self::EvidenceAdmitted => "evidence.admitted",
+            Self::EvidenceRemoved => "evidence.removed",
             Self::FeatureComputed => "feature.computed",
             Self::SignalGenerated => "signal.generated",
             Self::AnomalyDetected => "anomaly.detected",
@@ -597,6 +603,7 @@ impl Topic {
             | Self::RelationshipUpdated
             | Self::WorldModelUpdated
             | Self::EvidenceAdmitted
+            | Self::EvidenceRemoved
             | Self::FeatureComputed => TopicGroup::Understand,
 
             Self::SignalGenerated
@@ -845,6 +852,9 @@ impl Topic {
             | Self::ReflexChainSpan
             | Self::LedgerOperationRecorded
             | Self::EventFabricGap => RetentionClass::Irreplaceable,
+            // An instruction to stop using a source exists nowhere else, and
+            // dropping it would let the source back in.
+            Self::EvidenceRemoved => RetentionClass::Irreplaceable,
         }
     }
 

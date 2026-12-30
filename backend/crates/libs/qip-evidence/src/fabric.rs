@@ -221,6 +221,13 @@ impl ProvenanceGraph {
         Ok(())
     }
 
+    /// Every bound belief with the claims it was bound to.
+    pub fn beliefs(&self) -> impl Iterator<Item = (&str, &BTreeSet<String>)> {
+        self.beliefs
+            .iter()
+            .map(|(belief, claims)| (belief.as_str(), claims))
+    }
+
     /// Walk from a belief to every document hash and source it rests on.
     /// Fails when the belief was never bound, or when any claim it was bound
     /// to has lost its claim, document or source edge (R12-EVID-2033): a

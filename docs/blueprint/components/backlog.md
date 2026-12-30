@@ -17,8 +17,11 @@ In order. Take the first `ready` item. `ready` means it needs no approval, not t
 | BL-005 | CMP-RS-qip-kernel | 9 | Carry a profit centre from decision to fill | ready |
 | BL-006 | CMP-TF-root | 1 | Leave venue_adapter_type as a declaration: the node template pins the simulated feed as a literal, and wiring the variable in would turn a safety pin into a setting | closed, no change |
 | BL-008 | CMP-RS-qip-release-assurance | 18 | Judge a release candidate against the tree with qip release check | done |
-| BL-009 | CMP-RS-qip-ingest-fabric | 3 | Put the lawful-fetch decision ahead of the connectors | ready |
-| BL-010 | CMP-RS-qip-web-trust | 3 | Link corroboration and personal-data minimisation to the evidence path | ready |
+| BL-009 | CMP-RS-qip-ingest-fabric | 3 | Decide permission before the source finder requests a page. The live finder already held these rules, so qip-ingest-fabric's copy was not linked | done |
+| BL-026 | CMP-RS-qip-ingest-fabric | 3 | Carry over what only qip-ingest-fabric has: coverage matrix, crawl frontier, budgets and licence recheck dates | ready |
+| BL-010 | CMP-RS-qip-web-trust | 3 | Takedown, correction and opt-out on the live evidence path. Corroboration and poisoning checks were already live, so qip-web-trust's copies were not linked | done |
+| BL-027 | CMP-RS-qip-web-trust | 3 | Personal-data minimisation where connectors extract records | ready |
+| BL-028 | CMP-RS-qip-kernel | 3 | File news headlines by feed, and take a removed source out of the search index, computed features and knowledge packs | ready |
 | BL-011 | CMP-RS-qip-quantum-profit | 11 | Put benchmark qualification in front of the quantum path | ready |
 | BL-012 | CMP-RS-qip-frontier-ai | 7 | Reconcile with the live model gateway, then link | ready |
 | BL-013 | CMP-PL-ENTITY | 5 | Decision record and entity on every posting | ready |

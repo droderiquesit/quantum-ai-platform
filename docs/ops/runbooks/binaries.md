@@ -55,6 +55,7 @@ that can trip the kill switch from outside the process.
 | `QIP_AUTONOMY_CEILING` | ceiling | `paper_trading` |
 | `QIP_CAPITAL_ENVELOPE_KEY` (`_FILE`) | trust root that signs grants | seed-derived if unset, and the banner says so (**ran**) |
 | `QIP_RISK_LIMITS_PATH` | limit set | shipped set |
+| `QIP_SOURCE_REMOVALS_PATH` | takedowns, corrections and opt-outs carried out at start-up; also read by `qip-fastbrain` and `qip-deepbrain` | none |
 | `QIP_API_TAPE_PATH` or `QIP_CONNECTOR_SOURCE` and `QIP_CONNECTOR_BASE_URL` | the feed `POST /cycle` senses | none: "senses nothing" (**ran**) |
 | `QIP_ARBITRAGE_POLICY_PATH` | desk whitelist | none, ships empty |
 | `QIP_REGION_DARK_AFTER` | dark-region window (ADR 0079) | unset means the derivation is off |

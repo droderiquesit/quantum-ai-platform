@@ -2519,6 +2519,14 @@ impl Api {
                         // cursor. The ledger is what an audit reads; a record
                         // the loop reasoned over that the ledger cannot
                         // account for is the gap §22.3 exists to close.
+                        if let Some(source) = feed.admitted_source()
+                            && let Err(refusal) = platform.refuse_removed_source(source.source_id())
+                        {
+                            return Response::json(
+                                409,
+                                format!(r#"{{"error":{}}}"#, json::string(refusal.message())),
+                            );
+                        }
                         let mut sensed = match feed.sense(now, &mut |digest| {
                             platform.reference_fetch(digest, now).map(|_| ())
                         }) {

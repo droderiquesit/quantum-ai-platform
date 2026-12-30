@@ -104,6 +104,10 @@ execution_nodes = {}
 # risk_limits_file = "data/risk-limits/<the desk's signed set>.json" would
 # mount it; dev/terraform.tfvars says what that means.
 #
+# source_removals_file stays null because nobody has asked for a source to come
+# out. Set, it names a file under data/source-removals/ that all three central
+# roots carry out at start-up (docs/operations/removing-a-source.md).
+#
 # region_dark_after stays null — ADR 0079's window, QIP_REGION_DARK_AFTER on
 # the API — because this API serves no mesh, so a window would arm a
 # derivation over a centre that can hear no cell, and because no measurement

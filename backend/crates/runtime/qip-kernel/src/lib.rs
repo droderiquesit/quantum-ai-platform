@@ -74,6 +74,7 @@ pub mod desk_fabric;
 pub mod desk_ledger;
 pub mod event_markets;
 pub mod evidence_intake;
+pub mod evidence_removal;
 pub mod executable_scope;
 pub mod exit_cost;
 pub mod exploration;

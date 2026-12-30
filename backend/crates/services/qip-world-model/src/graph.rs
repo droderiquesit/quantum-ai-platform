@@ -561,6 +561,31 @@ impl KnowledgeGraph {
         keys
     }
 
+    /// Drop the evidence nodes whose value came from `source`, and return
+    /// their ids.
+    ///
+    /// Dropped and not retracted: a node holds one current value and no
+    /// history, so there is no believed-then version to keep, and a value
+    /// left on it is the source's own words still being served.
+    pub fn forget_source_nodes(&mut self, source: &str) -> Vec<String> {
+        let ids: Vec<String> = self
+            .nodes
+            .values()
+            .filter(|node| {
+                node.kind == NodeKind::Evidence
+                    && node
+                        .attributes
+                        .get("source")
+                        .is_some_and(|held| held == source)
+            })
+            .map(|node| node.id.clone())
+            .collect();
+        for id in &ids {
+            self.nodes.remove(id);
+        }
+        ids
+    }
+
     /// Restate, from `at`, every still-believed fact a stale source stated
     /// at `factor` of its confidence, and return the keys of the
     /// relationships it touched (R12-RES-7097).

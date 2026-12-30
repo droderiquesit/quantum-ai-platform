@@ -28,6 +28,7 @@ use qip_core::{Clock, SystemClock};
 use qip_data_finder::registration::RegistrationRecord;
 use qip_kernel::central::{ArbitragePolicy, CentralConfig, CentralPlane, PromotionEligibility};
 use qip_kernel::compute_routing::ComputeSettings;
+use qip_kernel::evidence_removal::SOURCE_REMOVALS_PATH_VARIABLE;
 use qip_kernel::{Platform, PlatformConfig};
 use qip_market_ingestion::connector::journal::StreamJournal;
 use qip_observability::Telemetry;
@@ -517,6 +518,14 @@ fn run() -> Result<()> {
         None => None,
     };
 
+    // Takedowns and opt-outs, before anything is polled or served: the log
+    // may hold a source whose publisher has since withdrawn it.
+    let removals_at = platform.context().now();
+    println!(
+        "  source removals:  {}",
+        apply_source_removals(&mut platform, removals_at)?
+    );
+
     // The Cloud Monitoring push (ADR 0121, R12-OBS-9143): nothing scrapes a
     // Cloud Run service, so this process pushes its own registry. Off unless
     // QIP_METRICS_EXPORT_PROJECT names a project — the default everywhere,
@@ -986,6 +995,36 @@ fn load_universe(
         &catalogue.manifest,
     )?;
     Ok(catalogue)
+}
+
+/// Carry out the takedowns, corrections and opt-outs in the file
+/// `QIP_SOURCE_REMOVALS_PATH` names, and say what was done.
+///
+/// Set and unreadable, or holding a request that does not check out, stops
+/// the process: a publisher was told their content would come out, and a node
+/// that started without doing it would go on reading them in silence.
+fn apply_source_removals(
+    platform: &mut qip_kernel::Platform,
+    now: qip_core::Timestamp,
+) -> Result<String> {
+    let Some(path) = std::env::var(SOURCE_REMOVALS_PATH_VARIABLE)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+    else {
+        return Ok(format!("none ({SOURCE_REMOVALS_PATH_VARIABLE} is not set)"));
+    };
+    let text = std::fs::read_to_string(&path).map_err(|error| {
+        Error::io(format!(
+            "configuration: {SOURCE_REMOVALS_PATH_VARIABLE} names {path}, which cannot be read: \
+             {error}"
+        ))
+    })?;
+    platform.apply_source_removals(&text, now).map_err(|error| {
+        Error::invalid(format!(
+            "configuration: the source removals in {path} were not carried out: {}",
+            error.message()
+        ))
+    })
 }
 
 /// The desk's limit set, from the file `QIP_RISK_LIMITS_PATH` names, and the

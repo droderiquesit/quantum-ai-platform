@@ -9168,7 +9168,7 @@
     "priority": "P3",
     "effort": "none recorded",
     "status": "Implemented",
-    "next": "Link the lawful-fetch decision ahead of the connectors in qip-deepbrain."
+    "next": "Carry the coverage matrix, crawl frontier, budgets and recheck dates to the live path (BL-026)."
   },
   {
     "id": "CMP-RS-qip-investment-agents",
@@ -9826,7 +9826,7 @@
       "R13-LEDGER-11063",
       "R13-OBS-11062"
     ],
-    "existing": "124 modules, reached by qip-api, qip-cli, qip-deepbrain, qip-fastbrain",
+    "existing": "125 modules, reached by qip-api, qip-cli, qip-deepbrain, qip-fastbrain",
     "paths": [
       "backend/crates/runtime/qip-kernel"
     ],
@@ -9883,6 +9883,7 @@
       "event_contract_gate",
       "event_markets",
       "evidence_intake",
+      "evidence_removal",
       "executable_scope",
       "exit_cost",
       "exploration",
@@ -16260,7 +16261,7 @@
     "priority": "P3",
     "effort": "none recorded",
     "status": "Implemented",
-    "next": "Link corroboration and personal-data minimisation to the evidence path in qip-kernel."
+    "next": "Minimise personal data where the connectors extract records (BL-027)."
   },
   {
     "id": "CMP-RS-qip-world-model",

@@ -3,7 +3,7 @@
 State only. No credentials, account identifiers, customer data, transcript or
 private reasoning: this file is committed to a public repository.
 
-Updated: 2026-12-30. The full test run was on `d5886fbb`.
+Updated: 2026-12-30. The BL-010 commit message carries the latest full run.
 
 ## Objective
 
@@ -18,6 +18,8 @@ dependency order, every real-world effect switched off until the owner opens it.
 - BL-002, BL-004 paper profit at `GET /pnl`, net of fees and compute.
 - BL-003 deep brain refuses an event log lost by omission.
 - BL-008 `qip release check`. BL-014 `qip deal screen`.
+- BL-007 Next.js upgraded. BL-009 permission is decided before a page is requested.
+- BL-010 takedown, correction and opt-out on the live path (ADR 0770, proposed).
 - BL-006 closed with no change; the reason is in the backlog.
 
 ## Decisions
@@ -28,22 +30,18 @@ dependency order, every real-world effect switched off until the owner opens it.
 
 ## Outstanding
 
-- The portal build can fail on the pinned Next.js version, which has a known
-  vulnerability (BL-007, now first). `npm audit` also listed 12 findings, one critical.
+- One lint-only audit finding waits for 2027-01-05 (BL-025).
+- A removal does not reach computed features, the news index or packs (BL-028).
 - 57 of 66 v13.0 requirements are built and no binary reaches them.
 - Five crates are linked by nothing: money-engine, web-trust, frontier-ai,
-  quantum-profit, ingest-fabric (BL-009 to BL-012, BL-023).
+  quantum-profit, ingest-fabric (BL-011, BL-012, BL-023, BL-026, BL-027).
 - `event-prediction-analyst` has a manifest and no code (BL-024).
 - Lending terms in the example deal come from a secondary source (BL-019).
 
 ## Validation
 
-- `cargo nextest run --workspace --no-fail-fast`: 13282 passed, 0 skipped.
-- `cargo clippy --workspace --all-targets --all-features`: no warnings.
-- `terraform fmt -check` and `validate`: clean. Hook tests: 0 failures.
-- Node script tests: 149 passed. Portal: 212 browser tests passed, lint
-  clean. `npm run build` stopped on the first try over a known Next.js vulnerability
-  and passed on the second; the same happened earlier.
+- Read the counts in the BL-010 commit message, then rerun; do not quote them.
+- Portal and landing checks were last run on the BL-007 commit, `354f4888`.
 - Not run: ShellCheck (not installed here), CI, any plan or deployment.
 
 ## Paths
@@ -59,8 +57,7 @@ index rows and `qip-cli/src/lib.rs`; run `release_step_patches` after touching e
 
 ## Next action
 
-BL-007: move `next` to the fixed release named by the vendor advisory, then rerun the
-portal lint, build and browser tests. After it, BL-009: put `qip-ingest-fabric`'s lawful-fetch decision ahead of the connectors.
-Read `src/legality.rs`, find where `qip-data-finder` approves a source, and refuse
-there. Build with `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`, or the
-disk fills.
+BL-011: read `qip-quantum-profit/src/benchmark.rs` and compare it with what
+`qip-quantum` and `qip-optimization-engine` already check before a quantum result is
+used. Link only what is missing. Build with `CARGO_PROFILE_DEV_DEBUG=0
+CARGO_PROFILE_TEST_DEBUG=0`, or the disk fills.

@@ -459,6 +459,9 @@ pub struct Platform {
     /// provenance. Fields are `pub(crate)` for `crate::references`, which is
     /// the one module that reads and writes them.
     pub(crate) admitted_sources: BTreeMap<String, qip_data_finder::admission::AdmittedSource>,
+    /// The sources an operator has had removed, and the requests that did it,
+    /// read back from the log at assembly.
+    pub(crate) source_removals: crate::evidence_removal::SourceRemovals,
     /// What was fetched, keyed on the extent it describes, and the revisions
     /// the ledger caught — bounded by count on both axes, so a ticker polled
     /// every two seconds for a week cannot become three hundred thousand
@@ -7456,6 +7459,7 @@ impl Platform {
         // next claim on either side is admitted as if it were the first.
         let mut world_model = WorldModel::new();
         world_model.rebuild_evidence(Self::journaled_evidence_in(&event_log)?)?;
+        let source_removals = crate::evidence_removal::SourceRemovals::from_log(&event_log)?;
         // The committed counterfactual arms resolved against the universe
         // before it moves into the market view (R12-CAPITAL-4091); the menu
         // below reads them.
@@ -7814,6 +7818,7 @@ impl Platform {
             central,
             insights: crate::central::insights::CellInsights::new(config.seed),
             data_finder,
+            source_removals,
             admitted_sources: BTreeMap::new(),
             references: Self::resume_references(&event_log)?,
             model_provider,
@@ -31965,6 +31970,34 @@ impl Platform {
         &self.catalog
     }
 
+    /// Stop the catalogue offering a source's dataset, where it holds one.
+    pub(crate) fn stop_offering(
+        &mut self,
+        source: &str,
+        why: String,
+        now: Timestamp,
+    ) -> Result<()> {
+        let dataset = format!("source.{source}");
+        if self.catalog.get(&dataset).is_some() {
+            self.catalog.quarantine(&dataset, why, now)?;
+        }
+        Ok(())
+    }
+
+    /// Withdraw every open claim that stood on `source`, naming why, and
+    /// return the hypotheses it touched. DECIDE sizes from this queue, so a
+    /// source the world stops believing must also stop moving it.
+    pub(crate) fn withdraw_claims_citing(&mut self, source: &str, reason: &str) -> Vec<String> {
+        let mut touched = Vec::new();
+        for prediction in &mut self.predictions {
+            if prediction.is_open() && prediction.cites(source) {
+                prediction.withdrawn = Some(reason.to_string());
+                touched.push(prediction.hypothesis.clone());
+            }
+        }
+        touched
+    }
+
     /// Run the source lifecycle over a candidate set and catalogue what
     /// registers.
     ///
@@ -32001,6 +32034,11 @@ impl Platform {
         now: Timestamp,
         checks: crate::scout_record::ScoutChecks,
     ) -> Result<SourceAssessment> {
+        // A removed source is not asked again: the pass would request its
+        // robots policy and its page, which is the contact an opt-out ends.
+        let (candidates, barred): (Vec<_>, Vec<_>) = candidates
+            .into_iter()
+            .partition(|c| self.source_removals.admits(c.id()).is_ok());
         // Read before the finder registers anything: after the pass every
         // accepted candidate is held, and "first pass" would read false.
         let held_before: std::collections::BTreeSet<String> =
@@ -32053,14 +32091,13 @@ impl Platform {
                 let source = transition.source_id.clone();
                 self.world
                     .update(|world| world.quarantine_source(&source, now));
-                for prediction in &mut self.predictions {
-                    if prediction.is_open() && prediction.cites(&source) {
-                        prediction.withdrawn = Some(format!(
-                            "source `{source}` quarantined: the claim stood on evidence the                              platform no longer believes"
-                        ));
-                        claims_invalidated.push(prediction.hypothesis.clone());
-                    }
-                }
+                claims_invalidated.extend(self.withdraw_claims_citing(
+                    &source,
+                    &format!(
+                        "source `{source}` quarantined: the claim stood on evidence the \
+                         platform no longer believes"
+                    ),
+                ));
             }
             if transition.action == LifecycleAction::Retired {
                 let source = transition.source_id.clone();
@@ -32095,7 +32132,11 @@ impl Platform {
             }
         }
         let mut catalogued = Vec::new();
-        let mut catalogue_problems = Vec::new();
+        let mut catalogue_problems: Vec<String> = barred
+            .iter()
+            .filter_map(|c| self.source_removals.admits(c.id()).err())
+            .map(|refusal| format!("not assessed: {}", refusal.message()))
+            .collect();
         let mut entries = Vec::new();
         // The owner is validated once, as a `NamedOperator`, before any entry
         // is built (R12-DATA-2020). The configured default is the process's

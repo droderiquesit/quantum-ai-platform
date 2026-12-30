@@ -77,11 +77,11 @@ Last full test run read: 13282 tests run: 13282 passed (19 slow), 0 skipped on c
 | CMP-RS-qip-data-finder | 3 | Partially implemented | 38 | Close R12-AGENCY-6094: Research action surface. |
 | CMP-RS-qip-entity-resolution | 3 | Partially implemented | 1 | Close R12-EVID-10107: Evidence workers normalize entities and corroborate sources. |
 | CMP-RS-qip-evidence | 3 | Partially implemented | 12 | Close R12-DATA-1036: Persist compact derived knowledge. |
-| CMP-RS-qip-ingest-fabric | 3 | Implemented | 0 | Link the lawful-fetch decision ahead of the connectors in qip-deepbrain. |
+| CMP-RS-qip-ingest-fabric | 3 | Implemented | 0 | Carry the coverage matrix, crawl frontier, budgets and recheck dates to the live path (BL-026). |
 | CMP-RS-qip-market-ingestion | 3 | Partially implemented | 22 | Close R12-CONTRACT-7062: EvidencePacket contract carries its required fields. |
 | CMP-RS-qip-mesh | 3 | Partially implemented | 12 | Close R12-DATA-10036: BigQuery serves research and may lag without trading impact. |
 | CMP-RS-qip-protocols | 3 | Partially implemented | 4 | Close R12-REFLEX-5036: Native venue feed adapters with normalization. |
-| CMP-RS-qip-web-trust | 3 | Implemented | 0 | Link corroboration and personal-data minimisation to the evidence path in qip-kernel. |
+| CMP-RS-qip-web-trust | 3 | Implemented | 0 | Minimise personal data where the connectors extract records (BL-027). |
 | CMP-RS-qip-sequencing | 4 | Partially implemented | 5 | Close R12-RES-7103: Clock sync degraded: widen uncertainty, disable precise-ordering work. |
 
 ## Autonomous platform evolution
