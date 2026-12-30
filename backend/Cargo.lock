@@ -716,6 +716,7 @@ dependencies = [
  "qip-contracts",
  "qip-core",
  "qip-cost-router",
+ "qip-daily-mandate",
  "qip-data-finder",
  "qip-events",
  "qip-evolution",

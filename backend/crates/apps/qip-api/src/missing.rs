@@ -62,11 +62,16 @@ pub const NO_MODEL_REGISTRY: &str = "the platform attaches a language model to \
     roster.";
 
 /// Attribution is not exposed.
-pub const NO_ATTRIBUTION: &str = "profit, loss and realised alpha are computed \
-    by the attributor inside the cycle and are not exposed by the platform; the \
-    book they would be measured against is behind the desk's capability gate. \
-    Showing a zero here would be the difference between a flat book and an \
-    unmeasured one.";
+pub const NO_ATTRIBUTION: &str = "profit, loss and realised alpha by strategy, \
+    model or source are computed by the attributor inside the cycle and are not \
+    exposed by the platform; the book they would be measured against is behind \
+    the desk's capability gate. Showing a zero here would be the difference \
+    between a flat book and an unmeasured one.";
+
+/// The desk has booked no fill, so there is no result to report.
+pub const NO_BOOKED_FILL: &str = "the desk's paper book has booked no fill, so \
+    there is no profit or loss to report. A zero here would read as a desk that \
+    traded and broke even.";
 
 /// No limit utilisation is readable.
 pub const NO_LIMIT_UTILISATION: &str = "the configured limit set is held by the \

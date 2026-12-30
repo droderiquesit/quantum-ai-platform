@@ -233,8 +233,9 @@ impl VenueChoice {
         // them together: deploying a venue should be one restart, not four.
         let mut missing = Vec::new();
         let endpoint = present(lookup, &endpoint_var, &mut missing);
-        // Before the credential is read, so a refused destination never has a
-        // secret in the same process image as its address. The adapter makes
+        // Before this code reads the credential, so a refused destination is
+        // never paired with a secret. (A variable the operator set is in the
+        // process environment either way.) The adapter makes
         // the same check when it is built; this one exists to answer first and
         // to name the variable. Never the simulator instead: a deployment that
         // silently traded somewhere else is the failure nobody would see.

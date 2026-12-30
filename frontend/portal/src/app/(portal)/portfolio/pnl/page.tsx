@@ -2,24 +2,27 @@
 
 import { Chip, Freshness } from "@/components/data/Bits";
 import { Kpi, KpiRow } from "@/components/data/Kpi";
-import { Panel, PanelBody, PanelHead } from "@/components/data/Panel";
-import { ResourceView, StateBlock } from "@/components/data/States";
+import { Panel, PanelBody, PanelHead, TableWell } from "@/components/data/Panel";
+import { ResourceView, UnavailableBlock } from "@/components/data/States";
 import { platform } from "@/lib/api/client";
-import type { Portfolio } from "@/lib/api/types";
-import { formatCount } from "@/lib/format";
+import type { Portfolio, ProfitAndLoss } from "@/lib/api/types";
+import { formatCount, formatDecimal } from "@/lib/format";
 import { useResource } from "@/lib/hooks/useResource";
 
+/** `systematic_alpha` as a person would write it. */
+function centreName(centre: string): string {
+  const words = centre.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /**
- * The P&L page, framed around the fact that the platform currently declines
- * to serve one.
+ * What the paper book earned.
  *
- * Attribution is computed in-cycle and the book behind it is capability-gated,
- * so GET /pnl answers with a stated absence — and this page renders that
- * answer, in the platform's own words, where the curve would go. Money is
- * never illustrated on this console: a simulated P&L would be a number about
- * the desk itself that nobody measured, and it would be screenshotted within
- * the week. The real counts above the absence exist so the reader can see the
- * book is moving even while its value is not served.
+ * Every figure is the platform's own decimal string: this page adds nothing,
+ * rounds nothing and draws no curve. The platform refuses to serve a figure at
+ * all when its event log and its live book disagree, and that refusal renders
+ * here in its words. What is not measured (six profit centres, attribution) is
+ * listed as not measured, because an omitted line would read as a zero.
  */
 export default function PnlPage() {
   const portfolio = useResource<Portfolio>(platform.portfolio, {
@@ -27,7 +30,7 @@ export default function PnlPage() {
     label: "GET /portfolio",
     intervalMs: 15_000,
   });
-  const pnl = useResource<unknown>(platform.pnl, {
+  const pnl = useResource<ProfitAndLoss>(platform.pnl, {
     key: "pnl",
     label: "GET /pnl",
     intervalMs: 30_000,
@@ -62,50 +65,86 @@ export default function PnlPage() {
 
       <Panel>
         <PanelHead
-          title="Profit, loss and attribution"
+          title="Simulated profit and loss"
           meta={<Freshness resource={pnl} name="P&L" />}
           actions={<Chip>GET /api/v1/pnl</Chip>}
         />
         <PanelBody>
           <ResourceView resource={pnl} loadingRows={3}>
-            {() => (
-              <StateBlock
-                tone="info"
-                label="unmodelled"
-                headline="The platform returned a P&L body this console does not model."
-              >
-                <p>
-                  <code className="num">GET /api/v1/pnl</code> answered with data rather than the
-                  stated absence this page was written against. Nothing is rendered from it: a P&L
-                  shape this console has not been written for would have to be guessed at, and a
-                  guessed rendering of money is exactly what this page refuses to be.
+            {(data) => (
+              <div className="flex flex-col gap-3" data-testid="pnl-result">
+                <p className="text-[12px] leading-relaxed text-[color:var(--color-ink-dim)]">
+                  <span className="chip mr-2" data-tone="ok">
+                    {data.posture}
+                  </span>
+                  {data.basis}.
                 </p>
-              </StateBlock>
+                <KpiRow>
+                  <Kpi
+                    label="Net profit, all time"
+                    value={formatDecimal(data.total_net_profit)}
+                    note={`${formatDecimal(data.total_realised)} realised, less ${formatDecimal(data.total_fees)} in fees`}
+                  />
+                  <Kpi
+                    label={`Net profit, ${data.day}`}
+                    value={formatDecimal(data.day_net_profit)}
+                    note={`UTC day; ${formatCount(data.day_fills)} fill(s), ${formatDecimal(data.day_fees)} in fees`}
+                  />
+                  <Kpi label="Fills booked" value={formatCount(data.fills)} note="every one simulated" />
+                </KpiRow>
+                <TableWell maxHeight="none" label="Profit by window and centre">
+                  <table className="dt">
+                    <thead>
+                      <tr>
+                        <th scope="col">Window</th>
+                        <th scope="col">Centre</th>
+                        <th scope="col" className="n">
+                          Net profit
+                        </th>
+                        <th scope="col" className="n">
+                          Drawdown
+                        </th>
+                        <th scope="col" className="n">
+                          Peak capital
+                        </th>
+                        <th scope="col" className="n">
+                          Hit rate
+                        </th>
+                        <th scope="col" className="n">
+                          Cost ratio
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.windows.flatMap((window) =>
+                        window.rows.map((row) => (
+                          <tr key={`${window.days}-${row.centre}`}>
+                            <td>{window.days === 1 ? "1 day" : `${window.days} days`}</td>
+                            <td>{centreName(row.centre)}</td>
+                            <td className="n">{formatDecimal(row.net_profit)}</td>
+                            <td className="n">{formatDecimal(row.drawdown)}</td>
+                            <td className="n">{formatDecimal(row.peak_capital)}</td>
+                            <td className="n">{formatDecimal(row.hit_rate)}</td>
+                            <td className="n">{formatDecimal(row.cost_ratio)}</td>
+                          </tr>
+                        )),
+                      )}
+                    </tbody>
+                  </table>
+                </TableWell>
+                <p
+                  className="text-[12px] leading-relaxed text-[color:var(--color-ink-dim)]"
+                  data-testid="pnl-unmeasured"
+                >
+                  Not measured here, which is not zero: {data.unmeasured_centres.map(centreName).join(", ")}.
+                </p>
+                <UnavailableBlock
+                  subject={data.attribution.subject}
+                  reason={data.attribution.reason}
+                />
+              </div>
             )}
           </ResourceView>
-        </PanelBody>
-      </Panel>
-
-      <Panel>
-        <PanelHead title="What will render here" actions={<Chip tone="info">standing rule</Chip>} />
-        <PanelBody>
-          <div className="flex max-w-[86ch] flex-col gap-2 text-[12px] leading-relaxed text-[color:var(--color-ink-dim)]">
-            <p>
-              When the platform serves this surface, this page renders realised profit and loss
-              against the expected alpha each decision carried, and attribution per strategy — who
-              or what earned each figure, traceable to the cycle that decided it. Attribution is
-              computed in-cycle from the event log, so every number that will appear here is
-              reproducible from the record rather than asserted by the page.
-            </p>
-            <p>
-              Until then, the absence above is the whole answer, and it is a better one than a
-              curve. An invented P&L would be a statement about money the desk owns that nobody
-              measured — read in a meeting, screenshotted, and acted on before anyone asks where it
-              came from. This console renders what the platform serves, states what it does not, and
-              never illustrates money. That rule has no exception, and this page is where it would
-              be tested.
-            </p>
-          </div>
         </PanelBody>
       </Panel>
     </div>

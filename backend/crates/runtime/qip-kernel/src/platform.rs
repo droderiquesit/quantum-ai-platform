@@ -14462,6 +14462,110 @@ impl Platform {
         Ok(fills)
     }
 
+    /// What the desk's paper book earned: the day `as_of` falls in, the rolling
+    /// windows and the total, computed from the event log.
+    ///
+    /// Refused rather than approximated when the log and the live book
+    /// disagree; see [`crate::daily_profit`].
+    pub fn daily_profit(&self, as_of: Timestamp) -> Result<crate::daily_profit::DailyProfit> {
+        crate::daily_profit::compute(
+            &self.booked_results()?,
+            self.realised_pnl(),
+            self.trading_costs(),
+            as_of,
+        )
+    }
+
+    /// What each record that moved the book realised, folded in log order
+    /// through [`TrackedCapital`], the arithmetic the live book uses, so there
+    /// is no second average-cost rule to drift from the first.
+    fn booked_results(&self) -> Result<Vec<crate::daily_profit::BookedResult>> {
+        use crate::daily_profit::{BookedResult, ResultKind};
+        let mut book = TrackedCapital::new(self.config.initial_equity, Timestamp::EPOCH);
+        let mut results = Vec::new();
+        for record in self.event_log.records() {
+            let producer = record.event.lineage.producer.as_str();
+            let topic = record.event.topic;
+            let fill = if producer == BOOK_ORIGIN && topic == FillBooked::TOPIC {
+                let fill = StreamEnvelope::from_frame(&record.event)?
+                    .decode::<FillBooked>()?
+                    .body;
+                (
+                    ResultKind::Fill,
+                    format!("{}/{}", fill.order_id, fill.fill_id),
+                    fill,
+                )
+            } else if producer == REPO_MATURITY_ORIGIN && topic == RepoMatured::TOPIC {
+                let matured = StreamEnvelope::from_frame(&record.event)?
+                    .decode::<RepoMatured>()?
+                    .body;
+                let qip_contracts::ledger_operation::OperationKind::RepoMaturity {
+                    venue,
+                    repo,
+                    units,
+                    ..
+                } = matured.operation.kind.clone()
+                else {
+                    return Err(Error::invalid(
+                        "a repo-maturity record carries an operation of another kind",
+                    ));
+                };
+                (
+                    ResultKind::RepoMaturity,
+                    format!("{repo}/{}", matured.operation.sequence),
+                    FillBooked {
+                        order_id: String::new(),
+                        fill_id: String::new(),
+                        object_id: repo,
+                        venue,
+                        side: Side::Sell,
+                        quantity: units,
+                        price: matured.repurchase_price,
+                        costs: Decimal::ZERO,
+                        at: matured.at,
+                        simulated: true,
+                    },
+                )
+            } else if producer == BOOK_ORIGIN && topic == LotAdjusted::TOPIC {
+                let adjusted = StreamEnvelope::from_frame(&record.event)?
+                    .decode::<LotAdjusted>()?
+                    .body;
+                book.adjust_lot(
+                    &adjusted.action,
+                    &adjusted.object_id,
+                    adjusted.quantity_factor,
+                )?;
+                continue;
+            } else {
+                continue;
+            };
+            let (kind, reference, fill) = fill;
+            let before = book.realised_pnl;
+            book.apply_fill(
+                &fill.object_id,
+                fill.side,
+                fill.price,
+                fill.quantity,
+                fill.costs,
+                fill.at,
+            );
+            results.push(BookedResult {
+                kind,
+                reference,
+                realised: book.realised_pnl - before,
+                fees: fill.costs,
+                gross_at_cost: book
+                    .positions
+                    .values()
+                    .map(|lot| lot.quantity.abs() * lot.average_price)
+                    .fold(Decimal::ZERO, |sum, notional| sum + notional),
+                at: fill.at,
+                simulated: fill.simulated,
+            });
+        }
+        Ok(results)
+    }
+
     /// Every portfolio-outcome record the production cycle journaled, in log
     /// order (R12-TICK-10121). Reads the records under
     /// [`PORTFOLIO_OUTCOMES_ORIGIN`] through [`PortfolioOutcomeRecorded`], so a

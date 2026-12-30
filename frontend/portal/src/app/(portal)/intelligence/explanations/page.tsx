@@ -7,7 +7,7 @@ import { Kpi, KpiRow } from "@/components/data/Kpi";
 import { Panel, PanelBody, PanelHead } from "@/components/data/Panel";
 import { EmptyBlock, MissingEndpointBlock, ResourceView, StateBlock } from "@/components/data/States";
 import { platform } from "@/lib/api/client";
-import type { Models, Orders, SystemStatus } from "@/lib/api/types";
+import type { Models, Orders, ProfitAndLoss, SystemStatus } from "@/lib/api/types";
 import { QUESTIONS, type Coverage, type Question } from "@/lib/explanations";
 import { formatCount, formatDecimal, formatMicros, formatTimestamp } from "@/lib/format";
 import { usePrecedents, useSelfModel } from "@/lib/hooks/useCognition";
@@ -110,7 +110,7 @@ export default function ExplanationsPage() {
     label: "GET /models",
     intervalMs: 30_000,
   });
-  const pnl = useResource<unknown>(platform.pnl, {
+  const pnl = useResource<ProfitAndLoss>(platform.pnl, {
     key: "explanations-pnl",
     label: "GET /pnl",
     intervalMs: 30_000,
@@ -312,12 +312,12 @@ export default function ExplanationsPage() {
               <div data-testid="explanations-return">
                 <ResourceView resource={pnl} loadingRows={1}>
                   {(data) => (
-                    // `/pnl` answers an absence today, which `ResourceView`
-                    // renders with the platform's own sentence. Should it ever
-                    // answer a body, it is shown verbatim under an "unread"
-                    // label rather than through a shape this page guessed.
-                    <StateBlock tone="info" label="unread" headline="GET /pnl answered a body this page has no columns for.">
-                      <pre className="whitespace-pre-wrap break-all text-[11px]">{JSON.stringify(data, null, 2)}</pre>
+                    // The book's result is served and its attribution is not.
+                    // The question asks for attributed return, so the absence
+                    // is what answers it, in the platform's own sentence.
+                    <StateBlock tone="info" label="partly served" headline={`${data.posture}: ${formatDecimal(data.total_net_profit)} net, not attributed.`}>
+                      <p>{data.basis}.</p>
+                      <p>{data.attribution.reason}</p>
                     </StateBlock>
                   )}
                 </ResourceView>

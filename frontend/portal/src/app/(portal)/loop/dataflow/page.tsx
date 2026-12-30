@@ -21,6 +21,7 @@ import {
   type SystemMetrics,
   type SystemStatus,
   type SystemView,
+  ProfitAndLoss,
 } from "@/lib/api/types";
 import { formatClock, formatCount, formatDecimal } from "@/lib/format";
 import { useCycleReports } from "@/lib/hooks/useCycleReports";
@@ -104,7 +105,7 @@ export default function DataflowPage() {
     label: "GET /portfolio",
     intervalMs: POLL_MS,
   });
-  const pnl = useResource<unknown>(platform.pnl, {
+  const pnl = useResource<ProfitAndLoss>(platform.pnl, {
     key: "dataflow-pnl",
     label: "GET /pnl",
     intervalMs: POLL_MS,
@@ -622,9 +623,15 @@ export default function DataflowPage() {
                       <div className="mt-1">
                         <ResourceView resource={pnl} loadingRows={2}>
                           {(data) => (
-                            <pre className="num whitespace-pre-wrap text-[10.5px] text-[color:var(--color-ink-dim)]">
-                              {JSON.stringify(data, null, 1)}
-                            </pre>
+                            <div className="flex flex-col gap-1" data-testid="dataflow-pnl">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Chip>net {formatDecimal(data.total_net_profit)}</Chip>
+                                <Chip>fees {formatDecimal(data.total_fees)}</Chip>
+                                <Chip tone="ok">{data.posture}</Chip>
+                              </div>
+                              <Muted>{data.basis}</Muted>
+                              <Muted>{data.attribution.reason}</Muted>
+                            </div>
                           )}
                         </ResourceView>
                       </div>

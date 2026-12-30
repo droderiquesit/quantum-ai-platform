@@ -61,10 +61,6 @@ const NOT_A_RUNTIME_CRATE: &[(&str, &str)] = &[
     // `integrated` or `deployable`, which
     // `no_register_row_calls_an_unlinked_crate_integrated_or_deployable` holds.
     (
-        "qip-daily-mandate",
-        "v13.0 daily mandate: no app runs its clock, hunt or daily report yet",
-    ),
-    (
         "qip-frontier-ai",
         "v13.0 frontier AI: no app admits a model or routes a call through it yet",
     ),

@@ -148,6 +148,47 @@ export interface Portfolio {
   readonly paper_only: boolean;
 }
 
+/** One scoreboard line. Every figure is a decimal string, as the platform sent it. */
+export interface ProfitRow {
+  /** `firm`, or a profit centre this process keeps a book for. */
+  readonly centre: string;
+  readonly net_profit: string;
+  readonly hit_rate: string;
+  readonly cost_ratio: string;
+  readonly peak_capital: string;
+  readonly drawdown: string;
+}
+
+export interface ProfitWindow {
+  readonly days: number;
+  readonly rows: readonly ProfitRow[];
+}
+
+/**
+ * `GET /pnl` once the paper book has a fill. Simulated, realised only and net
+ * of venue fees; `basis` says so in the platform's words and is always shown
+ * beside the figures.
+ */
+export interface ProfitAndLoss {
+  readonly available: true;
+  readonly settlement: "simulated";
+  readonly posture: string;
+  readonly basis: string;
+  readonly day: string;
+  readonly fills: number;
+  readonly day_fills: number;
+  readonly day_net_profit: string;
+  readonly day_fees: string;
+  readonly total_realised: string;
+  readonly total_fees: string;
+  readonly total_net_profit: string;
+  readonly windows: readonly ProfitWindow[];
+  readonly unmeasured_centres: readonly string[];
+  readonly reconciled_with_book: boolean;
+  readonly ledger_digest: string;
+  readonly attribution: Unavailable;
+}
+
 export interface Opportunity {
   readonly id: string;
   readonly headline: string;
