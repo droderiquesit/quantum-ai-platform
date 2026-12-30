@@ -1,0 +1,246 @@
+# 113 — Open Questions
+
+Everything this set assumes, does not know, or leaves to the owner, in one
+place. Questions are raised once, in the document where they arise, and
+indexed here by generation. Owner decisions are in the
+[decision register](decision-register.md); outside facts and their
+evidence class are in [112](112-Research-References.md).
+
+## 1. Verdict
+
+- **The set is a proposal with a known list of holes, and the list is
+  long on purpose.** A design that states no open question has hidden
+  them. Every question here names who answers it and what it blocks.
+- **Nineteen decisions belong to the owner and block more than any
+  engineering question.** Five of them gate Phase 0. Until they are
+  made, the honest status of this set is PROPOSED (`OD-07`).
+- **Nine outside facts are unresolved and two would change a
+  conclusion**: the interest rate and fees a lender would actually quote
+  (`R-40`), and whether listing marketplaces allow their alerts to be
+  parsed (`R-46`). No figure in this set depends on a value that was
+  guessed; where a rate was needed, a grid was used.
+- **Four accepted records are contradicted by this set's
+  recommendations.** They are named in section 3.3 and argued in
+  [101](101-Architecture-Decisions.md). A document cannot overrule an
+  accepted record; only the owner can, by a new one.
+
+## 2. What exists today
+
+| Thing | Path | State |
+|---|---|---|
+| Owner decision files, by date | `docs/blueprint/owner-decisions-*.md` | DOCUMENTED |
+| A requirement register with 34 rows marked BLOCKED | `docs/blueprint/assessment/`, `docs/blueprint/traceability-matrix.md` | DOCUMENTED |
+| Decision records with a "what would make this wrong" section | `docs/adr/` | DOCUMENTED |
+| One list of every open question across a design | — | Absent before this set |
+
+## 3. Design
+
+### 3.1 Four kinds of not-knowing
+
+| Kind | Mark | Meaning | Who closes it | Where listed |
+|---|---|---|---|---|
+| Owner decision | `OD-nn` | A choice of mission, money, risk or law that only the owner may make | The owner | [Decision register](decision-register.md) |
+| Open question | `Q-nn` | A design or engineering question with a named answerer | Named per row | The index in section 4 |
+| Unresolved fact | `[U]`, `R-nn` | A fact about the outside world this review could not verify | A read of the primary source, by a person | [112](112-Research-References.md) |
+| Assumption | `[A]` | A judgement used because no measurement exists | The measurement that replaces it, named beside it | In place, in each document |
+
+An estimate, `[E]`, is arithmetic on stated inputs and is not a
+question: the inputs are.
+
+### 3.2 What blocks what
+
+| Phase | Blocked by owner decisions | Blocked by questions |
+|---|---|---|
+| 0: decide, freeze, measure | `OD-01`, `OD-06`, `OD-07`, `OD-10`, `OD-11` | `Q-56` |
+| 1 and 2: lean runtime, authority | `OD-09`, `OD-16`, `OD-18`, `OD-19` | `Q-53`, `Q-54`, `Q-55`, `Q-57`, `Q-59`, `Q-60`, `Q-61`, `Q-134` |
+| 3 and 4: sourcing, valuation | `OD-04`, `OD-05`, `OD-12`, `OD-15` | The questions raised in [47](47-Deal-Origination.md), [48](48-Business-Discovery.md), [49](49-Business-Valuation.md) |
+| 5 to 7: financing, diligence, counterparties | `OD-02`, `OD-03`, `OD-13`, `OD-14` | The questions raised in [55](55-Acquisition-Financing.md) |
+| Any real act | A separate L5 approval each time | — |
+
+The order is argued in [107](107-Implementation-Roadmap.md).
+
+### 3.3 Where this set contradicts an accepted record
+
+| This set recommends | Accepted record that says otherwise | Settled by |
+|---|---|---|
+| PostgreSQL as system of record for the new domains (`BP4-D08`) | ADR 0113; ADR 0707 | `OD-19` |
+| Agents of the new domains read evidence from that store | ADR 0638: only the warehouse, through one gated port | `OD-19` |
+| A Python research sandbox (`BP4-D09`) | ADR 0001 and ADR 0011: Rust everywhere but the browser | `OD-17` |
+| Five autonomy levels as the one vocabulary (`BP4-D03`) | The six variants of `AutonomyLevel` in `qip-risk-engine` and the six-step ladder in v14.0 section 67 | `OD-16` |
+
+The search behind this table read record titles for the subjects of the
+twenty-five review decisions and then the records found. It did not read
+all 335 records, so the table may be incomplete (`Q-63`).
+
+### 3.4 Unresolved outside facts
+
+| Fact | Effect if it goes the wrong way | Reference |
+|---|---|---|
+| The rate and fees a lender would quote | Coverage fails at a lower price than the grid's middle | `R-40` |
+| Default rates for acquisition loans by year | The base rate of failure is unknown | `R-41` |
+| Legal and closing costs | The smallest sensible deal is larger | `R-42` |
+| The developer subscription's price | The bootstrap budget's largest fixed line | `R-43` |
+| Free-tier limits of the cloud runtime | Version A may not fit at no infrastructure cost | `R-44` |
+| Whether applied development infrastructure still runs | An unowned cost and attack surface | `R-45`, `OD-11` |
+| Whether marketplaces permit parsing their alerts | Sourcing falls back to the owner forwarding listings by hand | `R-46`, `OD-15` |
+| Payment mix by deal size | No figure used | `R-15` |
+| Two marketplaces' terms | No automated access assumed | `R-22` |
+
+## 4. Contracts
+
+This document owns no question of another document. The index is
+generated by `bp4.py contracts` from the question tables in section 9 of
+each document; `bp4.py check` fails if an identifier is used twice or if
+this index is stale.
+
+<!-- questions:begin -->
+| ID | Question | Who answers | Blocks | Raised in |
+|---|---|---|---|---|
+| Q-01 | Is the October development slice still running, and what does it cost? | Owner, from the cloud console | Phase 0 | [02](02-Existing-Architecture-Audit.md) |
+| Q-02 | Should v14.0 enter the register, or does this review's outcome replace that step? | Owner (`OD-07`) | Phase 0 | [02](02-Existing-Architecture-Audit.md) |
+| Q-03 | Which of the 76 proposed decision records are still wanted? An unaccepted record is a design nobody has agreed to | Owner, in a pruning session | Phase 1 | [02](02-Existing-Architecture-Audit.md) |
+| Q-04 | Which of the three statements of direction does the owner want as the single one after this review? | Owner (`OD-01`, `OD-07`) | Phase 0 | [03](03-Gap-Analysis.md) |
+| Q-05 | Is `svc.sec.authority` extracted from the existing gates in the capital, treasury and governance crates, or written fresh and the old gates pointed at it? Extraction keeps tested behaviour; a fresh kernel is easier to keep under 5,000 lines | The solution-architect session that writes the ADR for `qip-authority` | Phase 2 | [102](102-Service-Catalog.md) |
+| Q-06 | Which is the one operator interface: the server-rendered `qip-web` or the portal? Two interfaces for one operator drift | Owner, on a recommendation in [95](95-Mobile-Command-Center.md) | Phase 1 | [102](102-Service-Catalog.md) |
+| Q-07 | Which existing crates may `qip-hq` link? The proposal is the core libraries for events, storage, financial types, compliance, observability and the model gateway, and nothing from the kernel's closure | The solution-architect session that writes the ADR | Phase 1 | [05](05-Target-Architecture.md) |
+| Q-08 | Does the daily paper job run on the same host as the process, or on a workflow runner? | Owner (`OD-18`), on measured duration | Phase 1 | [05](05-Target-Architecture.md) |
+| Q-09 | Is a second hosted model provider admitted, and under which ADR, given that ADR 0037 admits one? | Owner, on a recommendation in [31](31-Model-Routing.md) | Phase 1 | [05](05-Target-Architecture.md) |
+| Q-10 | Do the twenty-two operations runbooks describe the Version A deployment, or the larger one that was planned? Most assume services Version A will not run | The session that builds Version A | Phase 1 | [04](04-Enterprise-Architecture.md) |
+| Q-11 | What wording of the mission and the non-goals does the owner accept for the ADR? Section 3.1 is the proposal | Owner (`OD-01`) | Phase 0 | [01](01-Platform-Mission.md) |
+| Q-12 | Is the one number measured for the owner alone, or for a legal entity that may later have other investors? | Owner, with counsel (`OD-14`) | Phase 7 | [01](01-Platform-Mission.md) |
+| Q-13 | Does the owner want real estate and alternative investments designed at all, or left as declined? | Owner | Phase 8 | [06](06-Business-Capabilities.md) |
+| Q-14 | Which one income experiment runs first: a research product, a service, or a small software product? | Owner, on the ranking in [71](71-Revenue-Generation.md) | Phase 3 | [06](06-Business-Capabilities.md) |
+| Q-15 | Which device and key type holds the owner's approval key, and where is the offline second key kept? | Owner | Phase 2 | [86](86-Autonomy-Authorization.md) |
+| Q-16 | For L4, is the owner only notified, or is there a waiting period in which the owner can veto before a release proceeds? | Owner (`OD-16`) | Phase 2 | [86](86-Autonomy-Authorization.md) |
+| Q-17 | Is an advisory trade ticket ever produced (`OD-08`), and if so does it print "PAPER" until Door 2 has real books? | Owner | Phase 12 | [86](86-Autonomy-Authorization.md) |
+| Q-18 | Should the challenger run on a different model vendor from the author where one is admitted, so that their errors are less correlated? | Owner, with `Q-09` | Phase 2 | [85](85-Independent-Challenge.md) |
+| Q-19 | Who challenges a decision the owner makes against the challenger's findings? The proposal is: nobody; it is recorded and reviewed at the quarter | Owner | Phase 2 | [85](85-Independent-Challenge.md) |
+| Q-20 | What do the Version A database, object store and host cost on the day they are adopted? Only two host prices were read (`R-30`) | Owner, from the providers' price pages at adoption | Phase 1 | [100](100-Technology-Selection.md) |
+| Q-21 | What are the free-tier limits of the managed runtime the Terraform targets (`R-44`)? They decide whether Version A can run at no infrastructure cost | Owner, from the provider's price page | Phase 1 | [100](100-Technology-Selection.md) |
+| Q-22 | What does the developer subscription cost, and what are its session limits (`R-43`)? It is the largest fixed cost of the bootstrap budget | Owner, from the invoice | Phase 0 | [100](100-Technology-Selection.md) |
+| Q-23 | Is the licence of every `ADOPT` and `TRIAL` component still the one assumed here? Several data projects have changed licence in recent years | The session that admits each component, quoting the licence file in its ADR | The ADR for each component | [100](100-Technology-Selection.md) |
+| Q-24 | Do the retention terms of each model tier permit the documents it is meant to read (`R-27`, `OD-12`)? | Owner, with counsel for documents under a confidentiality agreement | Phase 4 | [100](100-Technology-Selection.md) |
+| Q-25 | What did the platform actually cost in each of the last three months, across every account? No total exists in the repository | Owner, from statements | Phase 0 | [93](93-FinOps.md) |
+| Q-26 | Is the 25 dollar daily ceiling of ADR 0102 still wanted? Used in full it is three times the recommended budget | Owner | Phase 0 | [93](93-FinOps.md) |
+| Q-27 | What gross margin should break-even use for each income route? 70% is an illustration | Owner, per route in [71](71-Revenue-Generation.md) | Phase 3 | [93](93-FinOps.md) |
+| Q-28 | What are the current rate, fees and term a lender would actually offer this owner (`R-40`)? | A lender, asked by the owner | Phase 5 | [55](55-Acquisition-Financing.md) |
+| Q-29 | What yearly pay does the owner need from an acquired business, and for how long could it be lower? | Owner (`OD-05`) | Phase 3 | [55](55-Acquisition-Financing.md) |
+| Q-30 | What is the largest amount the owner will personally guarantee, if any? | Owner (`OD-02`) | Phase 5 | [55](55-Acquisition-Financing.md) |
+| Q-31 | Does the two-year seller guarantee (`R-06`) make equity rollover unattractive to sellers in practice? | A lender or broker, asked by the owner | Phase 5 | [55](55-Acquisition-Financing.md) |
+| Q-32 | Which acquisition thesis does the owner want tested first: a small business the owner operates, or a larger one bought with investors? | Owner (`OD-05`) | Phase 3 | [45](45-Private-Equity-Architecture.md) |
+| Q-33 | Does the owner have, or want, relationships with business brokers? A broker's inbound flow is the main lawful channel | Owner (`OD-15`) | Phase 3 | [45](45-Private-Equity-Architecture.md) |
+| Q-34 | How many decision memos a month does the owner want to read? The funnel is sized to this number | Owner | Phase 3 | [46](46-Business-Acquisition-Engine.md) |
+| Q-35 | Which soft screens should be hard for this owner, for example owner dependence? | Owner (`OD-05`) | Phase 3 | [46](46-Business-Acquisition-Engine.md) |
+| Q-36 | For each marketplace the owner uses: do its terms allow software to read alert mail sent to the account holder (`R-46`)? | Owner (`OD-15`) | Phase 3 | [48](48-Business-Discovery.md) |
+| Q-37 | Which mailbox receives the alerts, and is it dedicated to this purpose? | Owner ([18](18-Email-Management.md)) | Phase 3 | [48](48-Business-Discovery.md) |
+| Q-38 | Which geography does the first profile cover? | Owner (`OD-05`) | Phase 3 | [48](48-Business-Discovery.md) |
+| Q-39 | Which licensed source of private transaction multiples, if any, is worth its price? | A value-of-information trial ([22](22-Value-of-Information.md)) | Phase 5 | [49](49-Business-Valuation.md) |
+| Q-40 | What discount should apply for owner dependence, and can it be estimated from outcomes rather than asserted? | Research, once outcomes exist | Phase 6 | [49](49-Business-Valuation.md) |
+| Q-41 | Which accounts are inside the perimeter the engine may see? | Owner (`OD-04`) | Phase 2 | [72](72-Enterprise-Capital-Allocation.md) |
+| Q-42 | How many months of fixed outgoings is the floor of Protected reserves? | Owner | Phase 2 | [72](72-Enterprise-Capital-Allocation.md) |
+| Q-43 | What sizing fraction does the owner accept, and should it differ by pool? | Owner | Phase 6 | [72](72-Enterprise-Capital-Allocation.md) |
+| Q-44 | What is an hour of the owner's time worth, for the purpose of comparing uses of it? | Owner | Phase 2 | [73](73-Opportunity-Cost.md) |
+| Q-45 | What tax rate applies to bill income and to business income, so that comparisons are after tax? | The owner's accountant (`OD-13`) | Phase 2 | [73](73-Opportunity-Cost.md) |
+| Q-46 | By what date, and at what income, does the owner want the platform's own test applied? | Owner | Phase 1 | [73](73-Opportunity-Cost.md) |
+| Q-47 | On what date, and after what spend, does the owner want the search stopped if nothing has been bought? | Owner | Phase 3 | [47](47-Deal-Origination.md) |
+| Q-48 | Whom does the owner already know: brokers, accountants, lawyers, bankers, operators in the target sectors? | Owner | Phase 3 | [47](47-Deal-Origination.md) |
+| Q-49 | Who is the deputy if the owner is unavailable, and what may they do? | Owner | Before a business is owned | [97](97-Failure-Scenarios.md) |
+| Q-50 | At which checkpoint in section 3.3 does the owner want the decision forced, not merely reported? | Owner | Phase 1 | [97](97-Failure-Scenarios.md) |
+| Q-51 | Which nine measures does the owner want on the first screen, if not the headline of each area? | Owner | Phase 2 | [98](98-Performance-Metrics.md) |
+| Q-52 | Is the owner willing to record time, even roughly, so owner-hours can be measured at all? | Owner | Phase 1 | [98](98-Performance-Metrics.md) |
+| Q-53 | Which existing binary runs the nightly paper cycle in Version A, and what does it link once trimmed? | Engineering, Phase 0 | Phase 1 | [106](106-Repository-Structure.md) |
+| Q-54 | Are the seven unlinked crates wired into a program or retired to `DORMANT` for good? The gateway and the release evidence are worth wiring; the rest need a reason | Owner, on engineering's recommendation | Phase 1 | [106](106-Repository-Structure.md) |
+| Q-55 | Does the new root use `qip-transport` or an audited HTTP crate? The answer sets fitness function 9's direction | An ADR under ADR 0109 | Phase 1 | [80](80-Architecture-Optimization.md) |
+| Q-56 | Which of the 331 acceptance suites are boundary suites that must run on every change? | Engineering, Phase 0; the owner approves the list | Phase 0 | [80](80-Architecture-Optimization.md) |
+| Q-57 | Is the hash-chained log written by the relay, or is the outbox itself chained inside PostgreSQL and exported? One chain, not two | An ADR | Phase 1 | [104](104-Event-Schemas.md) |
+| Q-58 | How long are delivered events kept in the database before only the sealed log holds them? | Engineering, with a measured size | Phase 2 | [104](104-Event-Schemas.md) |
+| Q-59 | Does the new root serve these paths with the in-tree server or an audited one? Tied to `Q-55` | An ADR | Phase 1 | [103](103-API-Contracts.md) |
+| Q-60 | How does the owner's phone authenticate: a passkey bound to the device, and what is the recovery path if it is lost? | Owner, with [19](19-Identity-Architecture.md) | Phase 1 | [103](103-API-Contracts.md) |
+| Q-61 | If `OD-19` is accepted: which PostgreSQL client crate, with which features, and does it bring an async runtime onto a path ADR 0109 keeps blocking? If it is declined: which of these tables become journal projections first? | An ADR | Phase 1 | [105](105-Database-Design.md) |
+| Q-62 | Do simulated-trading facts from the existing cycle land in `fin` and `acct` by event, or stay only in the embedded store with a nightly summary? | Engineering, Phase 2 | The ledger | [105](105-Database-Design.md) |
+| Q-100 | Does the owner accept that six capabilities are reframed as measurable functions and that swarm intelligence is not built as named? | Owner | The intelligence epics in [108](108-Prioritized-Backlog.md) | [07](07-Intelligence-Architecture.md) |
+| Q-101 | Which forecast categories get a ledger first: event contracts, deal screens, the platform's own cost and time estimates, or valuation ranges? | Owner, on the recommendation in [11](11-World-Models.md) | Phase 1 | [07](07-Intelligence-Architecture.md) |
+| Q-102 | For categories that will never reach a few hundred outcomes, which interval and band does the owner accept, and is the base rate alone enough? | Owner | Phase 1 thresholds | [08](08-Metacognition.md) |
+| Q-103 | Who resolves an outcome no feed resolves, and within how many days: the owner alone, or an adviser for valuation outcomes (`OD-13`)? | Owner | Acquisition categories in the ledger | [08](08-Metacognition.md) |
+| Q-104 | Is the market graph persisted as a projection rebuilt from the log, with PostgreSQL the system of record only for the new kinds, as [23](23-Data-Architecture.md) has it? The proposal is yes | Owner, with `Q-134` | Persistence of the world model | [11](11-World-Models.md) |
+| Q-105 | Which licensed feed, if any, supplies event contracts for the simulated category, and does its cost pass the value-of-information test (`BP4-D12`)? | Owner | The second ledger category | [11](11-World-Models.md) |
+| Q-106 | Which classes of decision are material in Version A? The proposal: every L4 and L5 request, any spend above a threshold the owner sets, and any deal that passes screening | Owner | The class table of the authority kernel | [29](29-Decision-Intelligence.md) |
+| Q-107 | Is the projection of the decision record owned by the evaluation service, as proposed, or by the audit service that owns the chain? | Owner, on the recommendation in [105](105-Database-Design.md) | The schema of the record | [29](29-Decision-Intelligence.md) |
+| Q-108 | For how long must an old build stay runnable so that its decisions can be replayed: a quarter, a year, or the life of any loan or holding it led to? | Owner, with [92](92-Disaster-Recovery.md) | Replay across builds | [10](10-Counterfactual-Intelligence.md) |
+| Q-109 | Is a deal counterfactual shown to the owner during a negotiation, or only afterwards? Shown live, a model's implication becomes an anchor | Owner | The preparation brief in [12](12-Strategic-Intelligence.md) | [10](10-Counterfactual-Intelligence.md) |
+| Q-110 | Is a strategy whose claimed mechanism is refuted demoted even while its simulated returns persist? The proposal is yes | Owner | The promotion rule in [37](37-Strategy-Factory.md) | [09](09-Causal-Intelligence.md) |
+| Q-111 | In an owned company, may any class of change be tested on customers without approving each test? The proposal is none at first | Owner, with counsel (`OD-13`) | Experiments in Version B | [09](09-Causal-Intelligence.md) |
+| Q-112 | What is the roster cap, and are the present 31 manifests reduced to it or frozen and retired by contribution? The proposal is to freeze and retire | Owner, on the recommendation in [27](27-Agent-Organization.md) | The roster rule | [13](13-Collective-Intelligence.md) |
+| Q-113 | Past the disagreement bar on an L4 or L5 question, does the owner see the split itself or only the challenge record that contains it? | Owner | The approvals inbox in [95](95-Mobile-Command-Center.md) | [13](13-Collective-Intelligence.md) |
+| Q-114 | Does the owner want the game form at all, or only ranges, walk-away and the checks until a first deal reaches a letter of intent? The proposal is the latter | Owner | The scope of Version A here | [12](12-Strategic-Intelligence.md) |
+| Q-115 | May the owner's notes of conversations with a seller or broker be stored and read by a model? They are the main evidence about the counterpart | Owner, with counsel (`OD-12`) | The "their side" part of a brief | [12](12-Strategic-Intelligence.md) |
+| Q-120 | Does the securities regulator's access policy admit this platform once a declared user agent is sent, and who reads it into a licence record? The repository's attempts on 2026-09-20 were all refused before any term was read | The owner, reading the policy; then an ADR for the transport | Every item that cites `R-23` | [14](14-Global-Data-Intelligence.md) |
+| Q-121 | Which jurisdiction and language does Version A cover, and which comes second? The review assumes one country and one language | Owner | Registries, lending rules and privacy handling for any second jurisdiction | [14](14-Global-Data-Intelligence.md) |
+| Q-122 | Which ten official series get licence records first? | Owner, from the Version A rows above | The first economic inputs to the deal model | [14](14-Global-Data-Intelligence.md) |
+| Q-123 | ADR 0157 decision 5 says candidates are written by an operator and there is no search stage. Blueprint v14.0 section 51.10 expects at least ten sources "found, tested and connected by the system itself". Which governs? The review recommends proposals only | Owner, by ADR | Whether Version B may propose candidates without a person asking | [15](15-Data-Discovery.md) |
+| Q-124 | What monthly budget may discovery spend at `L2` on model tokens and sample tests? | Owner | The size of the discovery envelope in [93](93-FinOps.md) | [15](15-Data-Discovery.md) |
+| Q-125 | What is the data ceiling per source and per month, and is a free trial that needs an account always `L5`? The code offers no automated registration; v14.0 section 70.2 lets the system sign up where a provider's terms allow an automated agent | Owner | The first paid trial; the grant for `L2` trials | [16](16-Data-Procurement.md) |
+| Q-126 | Who is the second reader of a licence record when the owner is the first? | Owner; counsel for negotiated terms | Recording any verdict as "permitted" at `L3` | [16](16-Data-Procurement.md) |
+| Q-127 | What form does the approval record of ADR 0157 decision 3 take: the signed request of [86](86-Autonomy-Authorization.md), or a committed file as that ADR describes? | Owner, by ADR | The first source with a cost above zero | [16](16-Data-Procurement.md) |
+| Q-128 | May the transport carry a declared user agent per source, with contact details the owner chooses? Today it sends one fixed value, which is why the filing system could not be admitted | Owner, by ADR; it changes every connector | Any publisher whose access rule asks for a declared client | [21](21-Custom-Data-Feeds.md) |
+| Q-129 | Are the five repairs of section 3.3 the approved class, and which principal validates each? | Owner | Any repair at `L3` | [21](21-Custom-Data-Feeds.md) |
+| Q-130 | Is there a Version A or B source whose terms permit rendering and that offers no interface? None was identified, so the browser trial has no subject | Owner and the first procurement cases | Any use of browser extraction | [21](21-Custom-Data-Feeds.md) |
+| Q-131 | What is an avoided bad purchase worth, and what is an hour of the owner's time worth, in dollars? Without them every estimate is unpriced | Owner | Any priced estimate; the first paid trial | [22](22-Value-of-Information.md) |
+| Q-132 | The code's net score uses one global price and a delay discount; ADR 0157 decision 10 specifies a value declared per source and says delay is not a parameter. Which stands? | Owner, by ADR or a code change | Reusing the existing net score for the new domains | [22](22-Value-of-Information.md) |
+| Q-133 | How many decisions must a source touch before a review means anything, given that acquisition decisions are rare? The review proposes one extension when fewer than three occurred [A] | Owner | The review rule for low-frequency decisions | [22](22-Value-of-Information.md) |
+| Q-134 | Which PostgreSQL does Version A run: the gated cluster already declared, a smaller managed instance, or a container on the one host? And will the owner accept an ADR superseding the refusal in ADR 0113 and ADR 0707, with a ceiling? Price is [U] | Owner, by ADR | `BP4-D08`; every table in [105](105-Database-Design.md) | [23](23-Data-Architecture.md) |
+| Q-135 | Do Parquet and DuckDB enter the Rust workspace by ADR 0109, or stay in the research sandbox toolchain (`OD-17`), with the always-on process reading only manifests? The review recommends the sandbox first | Owner, by ADR | Who writes the layers after RAW | [23](23-Data-Architecture.md) |
+| Q-136 | Is public content that supported a decision ever held, as v14.0 section 51.3 says, or always re-fetched, as ADR 0180 and ADR 0416 decided? And which retention class does a held mail or owner-supplied object take, given "Data with no class does not get written"? | Owner, by ADR | The retention of RAW; whether a decision can be replayed after a publisher removes a page | [23](23-Data-Architecture.md) |
+| Q-137 | How long is a document received under a confidentiality agreement kept after a deal dies, and what proof of destruction do counterparties expect? | Counsel; the owner | The retention rule for confidential documents | [24](24-Data-Governance.md) |
+| Q-138 | Which personal data is unavoidable in acquisition research (sellers, brokers, employees in a data room), and on what lawful basis is each kind held? | Counsel | Holding any personal field; the relationship records of [47](47-Deal-Origination.md) | [24](24-Data-Governance.md) |
+| Q-139 | Who is the second principal for a downgrade of class, and is any downgrade allowed in Version A? The review recommends none | Owner | Any reuse of a confidential figure outside its case | [24](24-Data-Governance.md) |
+
+98 rows, harvested from 41 documents.
+<!-- questions:end -->
+
+## 5. Brief coverage
+
+| The brief asks for | Where |
+|---|---|
+| "Clearly distinguish verified information, assumptions, estimates and unresolved questions" | Section 3.1; the marks are used in every document |
+| Outstanding decisions | The [decision register](decision-register.md); item 25 of the summary in [00](00-Executive-Summary.md) |
+| "Do not claim completion while material requirements remain unaddressed" | This document and [111](111-Requirements-Traceability.md) are the list of what remains |
+
+## 6. Controls and authorization
+
+| Act | Level |
+|---|---|
+| Raise a question | L1 |
+| Answer an engineering question | The named answerer; recorded as a decision record if it changes a contract |
+| Answer an owner decision | The owner only; an agent may prepare the options and may not choose |
+| Close a question | By a change that cites it; never by deleting the row |
+| Replace an assumption with a measurement | L3, with the measurement quoted |
+
+A question that sits unanswered past the phase it blocks stops that
+phase. It is not answered by default.
+
+## 7. Cost and value
+
+Keeping the list costs nothing. Not keeping it is how a design comes to
+depend on a guess that nobody remembers making.
+
+## 8. Validation
+
+- `bp4.py check --only contracts refs`: each question identifier is
+  declared once and every citation of one resolves.
+- At each phase gate: every owner decision and question that blocks the
+  phase is answered, with the answer's record cited.
+- Quarterly: every `[A]` older than two quarters is measured or
+  re-argued.
+
+## 9. Risks and open questions
+
+| Risk | Effect | Control |
+|---|---|---|
+| The list is read as a to-do list for agents | An agent answers an owner decision | Section 6; owner decisions live in a register agents cannot close |
+| Questions accumulate and none closes | The list stops being read | Phase gates refuse to open with a blocker unanswered |
+| An unresolved fact is used as if verified | A wrong price or rule in a decision | The provenance rule: the weakest input governs ([49](49-Business-Valuation.md)) |
+
+| ID | Question | Who answers | Blocks |
+|---|---|---|---|
+| Q-63 | Which other accepted records does this set contradict? Section 3.3 came from a title search, not a full read | A session that reads the register of records against the twenty-five review decisions | Acceptance of this set (`OD-07`) |

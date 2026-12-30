@@ -942,6 +942,135 @@ def cmd_deal(_args) -> int:
     return rc
 
 
+# ---------------------------------------------------------------- crates
+
+CRATES_DIR = ROOT.parent.parent / "backend" / "crates"
+CRATE_CLASSES = ROOT / "tools" / "crate-classes.json"
+CLASS_ORDER = ("CORE", "SUPPORT", "DORMANT")
+
+
+def crate_facts() -> dict[str, dict]:
+    """Size, tests and dependencies of every crate, read from the tree.
+
+    The document that classifies the crates quotes these, and a number that
+    was typed instead of measured is how this repository's own instructions
+    came to say "thirteen suites" when there were twenty-one."""
+    facts: dict[str, dict] = {}
+    for manifest in sorted(CRATES_DIR.glob("*/*/Cargo.toml")):
+        lines = tests = 0
+        for f in manifest.parent.rglob("*.rs"):
+            if "target" in f.parts:
+                continue
+            body = f.read_text(encoding="utf-8", errors="replace")
+            lines += body.count("\n")
+            tests += sum(1 for line in body.split("\n") if "#[test]" in line)
+        deps, section = set(), ""
+        for l in manifest.read_text(encoding="utf-8").split("\n"):
+            s = l.strip()
+            m = re.match(r"^\[(.+)\]$", s)
+            if m:
+                section = m.group(1)
+                continue
+            m = re.match(r"^(qip-[a-z0-9\-]+)\s*[=.]", s)
+            if m and "dependencies" in section and "dev-dependencies" not in section:
+                deps.add(m.group(1))
+        facts[manifest.parent.name] = {"group": manifest.parent.parent.name, "lines": lines,
+                                       "tests": tests, "deps": deps}
+    return facts
+
+
+def _closure(facts: dict[str, dict], root: str) -> set[str]:
+    seen, stack = set(), [root]
+    while stack:
+        for dep in facts.get(stack.pop(), {}).get("deps", ()):
+            if dep not in seen:
+                seen.add(dep)
+                stack.append(dep)
+    return seen
+
+
+def crates_block() -> str:
+    facts = crate_facts()
+    classes = json.loads(CRATE_CLASSES.read_text(encoding="utf-8"))
+    kernel = _closure(facts, "qip-kernel")
+    dependents = {c: sum(1 for f in facts.values() if c in f["deps"]) for c in facts}
+    total = sum(f["lines"] for f in facts.values())
+    out = ["| Class | Crates | Lines | Share of lines | Tests |", "|---|---|---|---|---|"]
+    for k in CLASS_ORDER:
+        cs = [c for c in facts if classes.get(c, {}).get("class") == k]
+        ln = sum(facts[c]["lines"] for c in cs)
+        share = (Decimal(ln) * 100 / Decimal(total)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+        out.append(f"| {k} | {len(cs)} | {ln:,} | {share}% | {sum(facts[c]['tests'] for c in cs):,} |")
+    out.append(f"| All | {len(facts)} | {total:,} | 100.0% | {sum(f['tests'] for f in facts.values()):,} |")
+    out.append("")
+    out.append("| Binary | Workspace crates it links |")
+    out.append("|---|---|")
+    for app in sorted(c for c, f in facts.items() if f["group"] == "apps"):
+        out.append(f"| `{app}` | {len(_closure(facts, app))} |")
+    for k in CLASS_ORDER:
+        out.append("")
+        out.append(f"**{k}**")
+        out.append("")
+        out.append("| Crate | Group | Lines | Tests | Kernel links it | Crates that depend on it | Disposition | Service | Note |")
+        out.append("|---|---|---|---|---|---|---|---|---|")
+        for c in sorted(facts, key=lambda c: (facts[c]["group"], c)):
+            v = classes.get(c)
+            if not v or v["class"] != k:
+                continue
+            out.append(f"| `{c}` | {facts[c]['group']} | {facts[c]['lines']:,} | {facts[c]['tests']:,} | "
+                       f"{'yes' if c in kernel else 'no'} | {dependents[c]} | {v['disposition']} | "
+                       f"{v['service'] if v['service'] != '—' else '—'} | {v['note'] or '—'} |")
+    return "\n".join(out)
+
+
+def check_crates() -> tuple[bool, str, list[str]]:
+    """Every crate on disk is classified, and the document shows that class.
+
+    Line counts are deliberately not compared: they change with every commit
+    and a gate that failed on each one would be switched off within a week."""
+    if not CRATE_CLASSES.exists():
+        return (False, "crate-classes.json missing", ["tools/crate-classes.json"])
+    classes = json.loads(CRATE_CLASSES.read_text(encoding="utf-8"))
+    on_disk = {m.parent.name for m in CRATES_DIR.glob("*/*/Cargo.toml")}
+    bad = [f"on disk, not classified: {c}" for c in sorted(on_disk - set(classes))]
+    bad += [f"classified, not on disk: {c}" for c in sorted(set(classes) - on_disk)]
+    bad += [f"{c}: unknown class {v['class']}" for c, v in classes.items() if v["class"] not in CLASS_ORDER]
+    p = doc_files().get("106")
+    if not p:
+        bad.append("document 106 missing")
+    else:
+        text = p.read_text(encoding="utf-8")
+        section = ""
+        shown: dict[str, str] = {}
+        for l in text.split("\n"):
+            m = re.match(r"^\*\*(CORE|SUPPORT|DORMANT)\*\*$", l.strip())
+            if m:
+                section = m.group(1)
+            m = re.match(r"^\| `(qip-[a-z0-9\-]+)` \|", l)
+            if m and section:
+                shown[m.group(1)] = section
+        for c, v in classes.items():
+            if shown.get(c) != v["class"]:
+                bad.append(f"{c}: classified {v['class']}, document shows {shown.get(c, 'nothing')}")
+    return (not bad, f"{len(on_disk)} crates on disk, each classified and shown in its class", bad)
+
+
+def cmd_crates(_args) -> int:
+    p = doc_files().get("106")
+    if not p:
+        print(crates_block())
+        return 0
+    text = p.read_text(encoding="utf-8")
+    new, n = re.subn(r"(<!-- crates:begin -->\n)(?:.*?\n)??(<!-- crates:end -->)",
+                     lambda m: m.group(1) + crates_block() + "\n" + m.group(2), text, flags=re.S)
+    if not n:
+        print(f"{p.name}: no crates markers; nothing written")
+        return 1
+    p.write_text(new, encoding="utf-8")
+    print(f"wrote the crates block in {p.name}")
+    return 0
+
+
 # ---------------------------------------------------------------- matrix
 
 def esc(s: str) -> str:
@@ -1183,7 +1312,7 @@ CHECKS = [("files", check_files), ("substance", check_substance), ("links", chec
           ("phrases", check_phrases), ("mermaid", check_mermaid), ("names", check_names),
           ("privacy", check_privacy), ("scorecard", check_scorecard),
           ("failures", check_failures), ("finops", check_finops),
-          ("dealmodel", check_dealmodel), ("contracts", check_contracts), ("refs", check_refs),
+          ("dealmodel", check_dealmodel), ("crates", check_crates), ("contracts", check_contracts), ("refs", check_refs),
           ("coverage", check_coverage), ("matrix", check_matrix)]
 
 
@@ -1295,6 +1424,7 @@ def main() -> int:
     sub.add_parser("contracts").set_defaults(fn=cmd_contracts)
     sub.add_parser("deal").set_defaults(fn=cmd_deal)
     sub.add_parser("failures").set_defaults(fn=cmd_failures)
+    sub.add_parser("crates").set_defaults(fn=cmd_crates)
     args = ap.parse_args()
     return args.fn(args)
 

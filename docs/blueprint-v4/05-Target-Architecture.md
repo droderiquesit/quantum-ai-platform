@@ -65,7 +65,7 @@ What Version A is made of:
 |---|---|---|
 | Always-on process | `qip-hq`, a new composition root that links the five new crates and a small allow-list of existing ones | A root that links the full kernel inherits its build and test cost. The allow-list is held by an acceptance test |
 | Authority | `qip-authority`, a library under 5,000 lines, owner-only changes | v14.0's lock kernel, built as one small readable thing ([86](86-Autonomy-Authorization.md)) |
-| System of record | PostgreSQL, with a vector extension for retrieval and an outbox table for events | One store to back up, restore and reason about (`BP4-D08`, `BP4-D19`) |
+| System of record | PostgreSQL, with a vector extension for retrieval and an outbox table for events. Two accepted records refuse a PostgreSQL client today (ADR 0113, ADR 0707), so this row is a recommendation to supersede them, and the owner's to decide (`OD-19`) | One store to back up, restore and reason about (`BP4-D08`, `BP4-D19`) |
 | Files | An object store: immutable raw documents, Parquet layers, encrypted backups | The raw layer must outlive every schema |
 | Analytics | DuckDB over Parquet, run from a job or the sandbox | No warehouse to pay for |
 | Jobs | The existing paper cycle; document extraction; listing intake; weekly digest; nightly backup and restore test | A job that fails is visible and cheap; a service that idles is neither |
@@ -197,7 +197,7 @@ The counterpart of the twenty-five deficiencies in
 | 5 | Build the authority kernel: a protected list in code, approval tokens, three principals | 4 | [86](86-Autonomy-Authorization.md) |
 | 6 | Switch on the cost ledger and budgets that stop work | 11 | [93](93-FinOps.md) |
 | 7 | Close the scoring loop: every forecast becomes a scored record | 7 | [08](08-Metacognition.md) |
-| 8 | Admit PostgreSQL and model the new domains in it | 8 | [23](23-Data-Architecture.md), [105](105-Database-Design.md) |
+| 8 | Decide `OD-19`; if accepted, admit PostgreSQL by the route ADR 0707 names and model the new domains in it; if declined, model them on the journal | 8 | [23](23-Data-Architecture.md), [105](105-Database-Design.md) |
 | 9 | Build document intake with arithmetic reconciliation | 9 | [50](50-Financial-Due-Diligence.md) |
 | 10 | Build the account registry and the value-of-information ledger | 11 | [17](17-Account-Management.md), [22](22-Value-of-Information.md) |
 | 11 | Build the acquisition research plane from lawful channels | 3 | [45](45-Private-Equity-Architecture.md) |
@@ -246,6 +246,7 @@ Validation of the architecture itself:
 | The lean root grows into a second kernel | The carrying cost returns | The allow-list test; a line budget for the root |
 | One host is a single point of failure | A day of lost work | Nothing in Version A is time-critical; the nightly restore test is the control |
 | PostgreSQL is admitted and the embedded engine stays, giving two stores | Two backup regimes | The embedded engine serves only the existing cycle; nothing new is written to it |
+| The owner declines `OD-19` and the accepted refusals stand | No relational store | The new domains are modelled on the journal with projections; the contracts in this set are unchanged, the tables become projections, and constraints move into code and tests |
 | Version B is entered on hope | Cost rises before income | The entry trigger is measured income or a closed purchase, nothing else |
 
 | ID | Question | Who answers | Blocks |

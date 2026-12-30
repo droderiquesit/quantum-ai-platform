@@ -102,7 +102,7 @@ are re-read at adoption, which is step 4 of the discovery process in
 | Spark | HOLD | — | Batch at a scale that is not present | DuckDB on one machine |
 | Iceberg | ASSESS | C | A table format earns its place when several engines write one lake | Parquet files and a manifest table |
 | Delta Lake | HOLD | — | At most one table format; Iceberg is the candidate | — |
-| PostgreSQL | ADOPT | A B C | The system of record for accounts, deals, valuations, financing, companies and approvals. The workspace has no relational store today (`qip-storage` module documentation) | — |
+| PostgreSQL | ADOPT | A B C | The system of record for accounts, deals, valuations, financing, companies and approvals. The workspace has no relational store today (`qip-storage` module documentation), and that is a decision, not an oversight: ADR 0113 and ADR 0707 refuse a PostgreSQL client. ADOPT here recommends superseding them for the new domains (`OD-19`) | The journal with projections, if the owner declines |
 | TimescaleDB | ASSESS | B | Only if time series inside PostgreSQL become a measured problem [A] | Partitioned tables |
 | ClickHouse | ASSESS | C | When analytics outgrow one machine | DuckDB |
 | DuckDB | ADOPT | A B C | Embedded analytics over Parquet with no server; sandbox and scheduled reports | — |
@@ -282,7 +282,7 @@ Measured facts are from `docs/claude/CLOUD_SESSIONS.md` (2026-12-30) [V].
 | Addition | Verdict | Why |
 |---|---|---|
 | A governed research sandbox in Python | ADOPT by ADR | Sections 7 to 9 are mostly Python libraries. Rewriting them in-tree is the over-building this review criticizes. The sandbox has no credentials and no authority; its outputs enter as evidence that the Rust side validates (`BP4-D09`) |
-| A PostgreSQL client crate | ADOPT by ADR | Storage clients need their own ADR under ADR 0109 (`BP4-D08`) |
+| A PostgreSQL client crate | ADOPT by ADR | Refused today by ADR 0707. Needs the superseding ADR that record names, then its own client ADR under ADR 0109 (`BP4-D08`, `OD-19`) |
 | Document extraction with reconciliation | TRIAL | Text extraction, optical recognition for scans and a model for tables, each checked by arithmetic: a balance sheet that does not balance is rejected ([50](50-Financial-Due-Diligence.md)) |
 | Public registries and statistics as data | ADOPT | EDGAR within its access rule (`R-23`), official economic series, business registries. They are lawful, free and under-used ([14](14-Global-Data-Intelligence.md)) |
 | Read-only accounting integrations | ASSESS in B | An owned company's ledger, read through delegated access, is the first portfolio-company feed ([62](62-Portfolio-Company-Operations.md)) |

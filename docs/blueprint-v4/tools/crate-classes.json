@@ -1,0 +1,548 @@
+{
+ "qip-acceptance": {
+  "group": "tests",
+  "class": "CORE",
+  "disposition": "IMPROVE",
+  "service": "\u2014",
+  "note": "Split into boundary suites, which always run, and domain suites, which run nightly and when their crate is touched"
+ },
+ "qip-agency": {
+  "group": "services",
+  "class": "DORMANT",
+  "disposition": "DEFER",
+  "service": "\u2014",
+  "note": "Contracts for a causal action engine; nothing in Version A acts"
+ },
+ "qip-agents": {
+  "group": "libs",
+  "class": "CORE",
+  "disposition": "ADD",
+  "service": "svc.know.memory, svc.ai.agents",
+  "note": ""
+ },
+ "qip-ai": {
+  "group": "libs",
+  "class": "CORE",
+  "disposition": "KEEP",
+  "service": "svc.ai.gateway",
+  "note": ""
+ },
+ "qip-api": {
+  "group": "apps",
+  "class": "SUPPORT",
+  "disposition": "CONSOLIDATE",
+  "service": "svc.ctl.command, svc.id.principals",
+  "note": ""
+ },
+ "qip-arbitrage": {
+  "group": "edge",
+  "class": "DORMANT",
+  "disposition": "DEFER",
+  "service": "\u2014",
+  "note": "Cross-venue payoff paths for the regional cell"
+ },
+ "qip-brokers": {
+  "group": "services",
+  "class": "DORMANT",
+  "disposition": "KEEP",
+  "service": "svc.fin.paper",
+  "note": "The simulated broker; linked only by the cell binary and the command line"
+ },
+ "qip-capital": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "IMPROVE",
+  "service": "svc.acct.capital",
+  "note": ""
+ },
+ "qip-capital-fabric": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "IMPROVE",
+  "service": "svc.acct.capital",
+  "note": ""
+ },
+ "qip-chain": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.data.ingest",
+  "note": ""
+ },
+ "qip-cli": {
+  "group": "apps",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "\u2014",
+  "note": "The operator command line; a candidate runner for the nightly paper cycle"
+ },
+ "qip-compliance": {
+  "group": "libs",
+  "class": "CORE",
+  "disposition": "IMPROVE",
+  "service": "svc.id.principals, svc.sec.authority, svc.sec.policy, svc.sec.guard",
+  "note": "Ceilings move behind the authority kernel"
+ },
+ "qip-confidential": {
+  "group": "libs",
+  "class": "SUPPORT",
+  "disposition": "DEFER",
+  "service": "\u2014",
+  "note": "Sharing between cells; there is one host"
+ },
+ "qip-contracts": {
+  "group": "libs",
+  "class": "CORE",
+  "disposition": "KEEP",
+  "service": "\u2014",
+  "note": "Shared vocabulary; 48 crates depend on it, so it changes rarely and carefully"
+ },
+ "qip-core": {
+  "group": "libs",
+  "class": "CORE",
+  "disposition": "KEEP",
+  "service": "\u2014",
+  "note": "Errors, secrets, hashing; 75 crates depend on it"
+ },
+ "qip-cost-router": {
+  "group": "services",
+  "class": "CORE",
+  "disposition": "KEEP",
+  "service": "svc.ai.gateway, svc.acct.finops",
+  "note": ""
+ },
+ "qip-daily-mandate": {
+  "group": "services",
+  "class": "DORMANT",
+  "disposition": "IMPROVE",
+  "service": "svc.acct.capital",
+  "note": "Named in no other manifest today; v14.0 already calls the daily number a report, not a quota"
+ },
+ "qip-data-finder": {
+  "group": "services",
+  "class": "CORE",
+  "disposition": "KEEP",
+  "service": "svc.data.catalog",
+  "note": ""
+ },
+ "qip-deepbrain": {
+  "group": "apps",
+  "class": "SUPPORT",
+  "disposition": "DEFER",
+  "service": "\u2014",
+  "note": "The central node; its parts stay available to the nightly cycle"
+ },
+ "qip-desk-ship": {
+  "group": "runtime",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.acct.ledger",
+  "note": ""
+ },
+ "qip-edge": {
+  "group": "edge",
+  "class": "DORMANT",
+  "disposition": "DEFER",
+  "service": "\u2014",
+  "note": "The regional cell; Version A has no cell"
+ },
+ "qip-edge-node": {
+  "group": "apps",
+  "class": "DORMANT",
+  "disposition": "DEFER",
+  "service": "\u2014",
+  "note": "The cell binary"
+ },
+ "qip-entity-resolution": {
+  "group": "services",
+  "class": "CORE",
+  "disposition": "IMPROVE",
+  "service": "svc.know.graph",
+  "note": ""
+ },
+ "qip-events": {
+  "group": "libs",
+  "class": "CORE",
+  "disposition": "KEEP",
+  "service": "svc.obs.audit",
+  "note": ""
+ },
+ "qip-evidence": {
+  "group": "libs",
+  "class": "CORE",
+  "disposition": "KEEP",
+  "service": "svc.res.lab",
+  "note": ""
+ },
+ "qip-evolution": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.fin.strategies",
+  "note": ""
+ },
+ "qip-execution-engine": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.fin.paper",
+  "note": ""
+ },
+ "qip-expansion": {
+  "group": "services",
+  "class": "DORMANT",
+  "disposition": "KEEP",
+  "service": "svc.res.lab",
+  "note": ""
+ },
+ "qip-fabricd": {
+  "group": "apps",
+  "class": "DORMANT",
+  "disposition": "KEEP",
+  "service": "svc.obs.audit",
+  "note": ""
+ },
+ "qip-fastbrain": {
+  "group": "apps",
+  "class": "SUPPORT",
+  "disposition": "DEFER",
+  "service": "\u2014",
+  "note": "The low-latency node; no latency need exists on simulated orders"
+ },
+ "qip-feature-dag": {
+  "group": "edge",
+  "class": "DORMANT",
+  "disposition": "DEFER",
+  "service": "\u2014",
+  "note": "Incremental features for the cell"
+ },
+ "qip-financial": {
+  "group": "libs",
+  "class": "CORE",
+  "disposition": "KEEP",
+  "service": "svc.acct.ledger",
+  "note": "Gains distinct types for real and simulated money (`BP4-D14`)"
+ },
+ "qip-frontier-ai": {
+  "group": "services",
+  "class": "CORE",
+  "disposition": "KEEP",
+  "service": "svc.ai.gateway",
+  "note": "The model gateway; named in no other manifest today, so wiring it into the new root is the first use it gets"
+ },
+ "qip-ingest-fabric": {
+  "group": "services",
+  "class": "DORMANT",
+  "disposition": "KEEP",
+  "service": "svc.data.ingest",
+  "note": "Named in no other manifest today"
+ },
+ "qip-investment-agents": {
+  "group": "agents",
+  "class": "SUPPORT",
+  "disposition": "IMPROVE",
+  "service": "svc.ai.agents",
+  "note": ""
+ },
+ "qip-kernel": {
+  "group": "runtime",
+  "class": "SUPPORT",
+  "disposition": "ADD",
+  "service": "svc.ctl.scheduler",
+  "note": "The eight-stage cycle; runs as a nightly job; 218,303 lines that Version A does not change"
+ },
+ "qip-language-providers": {
+  "group": "services",
+  "class": "CORE",
+  "disposition": "KEEP",
+  "service": "svc.ai.gateway",
+  "note": "Provider adapters behind the gateway"
+ },
+ "qip-learning-engine": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "\u2014",
+  "note": "The LEARN stage of the cycle"
+ },
+ "qip-ledgerd": {
+  "group": "apps",
+  "class": "DORMANT",
+  "disposition": "KEEP",
+  "service": "svc.acct.ledger",
+  "note": ""
+ },
+ "qip-lifecycle": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "CONSOLIDATE",
+  "service": "svc.sec.authority, svc.res.lab, svc.ai.evals, svc.risk.challenge",
+  "note": ""
+ },
+ "qip-market": {
+  "group": "libs",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "\u2014",
+  "note": "Market structure types"
+ },
+ "qip-market-ingestion": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.data.ingest",
+  "note": ""
+ },
+ "qip-mesh": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "IMPROVE",
+  "service": "svc.data.store",
+  "note": ""
+ },
+ "qip-money-engine": {
+  "group": "services",
+  "class": "DORMANT",
+  "disposition": "KEEP",
+  "service": "svc.acct.ledger",
+  "note": "The simulated books and close; named in no other manifest today. Wire it or retire it: decided in document 44"
+ },
+ "qip-numerics": {
+  "group": "libs",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "\u2014",
+  "note": "Statistics and validation; no new in-tree numerics where the sandbox has a library"
+ },
+ "qip-observability": {
+  "group": "libs",
+  "class": "CORE",
+  "disposition": "KEEP",
+  "service": "svc.obs.telemetry, svc.obs.slo",
+  "note": ""
+ },
+ "qip-opportunity-engine": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.fin.strategies",
+  "note": ""
+ },
+ "qip-optimization-engine": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.fin.portfolio",
+  "note": ""
+ },
+ "qip-orderbook": {
+  "group": "edge",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.fin.paper",
+  "note": ""
+ },
+ "qip-peer": {
+  "group": "libs",
+  "class": "SUPPORT",
+  "disposition": "DEFER",
+  "service": "\u2014",
+  "note": "Peer protocol for the cell mesh"
+ },
+ "qip-peer-link": {
+  "group": "edge",
+  "class": "DORMANT",
+  "disposition": "DEFER",
+  "service": "\u2014",
+  "note": "Peer wire and session for the cell mesh"
+ },
+ "qip-portfolio": {
+  "group": "libs",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.fin.portfolio, svc.acct.ledger",
+  "note": ""
+ },
+ "qip-portfolio-engine": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.fin.portfolio",
+  "note": ""
+ },
+ "qip-prediction": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "IMPROVE",
+  "service": "svc.ai.evals, svc.fin.strategies",
+  "note": ""
+ },
+ "qip-protocols": {
+  "group": "edge",
+  "class": "DORMANT",
+  "disposition": "DEFER",
+  "service": "\u2014",
+  "note": "Venue protocol decoders"
+ },
+ "qip-quant": {
+  "group": "quant",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.sim.backtest, svc.fin.strategies",
+  "note": ""
+ },
+ "qip-quantum": {
+  "group": "libs",
+  "class": "SUPPORT",
+  "disposition": "DEFER",
+  "service": "svc.qnt.lab",
+  "note": ""
+ },
+ "qip-quantum-profit": {
+  "group": "services",
+  "class": "DORMANT",
+  "disposition": "DEFER",
+  "service": "svc.qnt.lab",
+  "note": "Named in no other manifest today; research-only (`BP4-D13`)"
+ },
+ "qip-reasoning-engine": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.fin.strategies",
+  "note": ""
+ },
+ "qip-release-assurance": {
+  "group": "services",
+  "class": "CORE",
+  "disposition": "IMPROVE",
+  "service": "svc.eng.factory",
+  "note": "Evidence bundles and restore verification; named in no other manifest today"
+ },
+ "qip-risk": {
+  "group": "libs",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.risk.market",
+  "note": ""
+ },
+ "qip-risk-engine": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.risk.market",
+  "note": ""
+ },
+ "qip-routing": {
+  "group": "edge",
+  "class": "DORMANT",
+  "disposition": "KEEP",
+  "service": "svc.fin.paper",
+  "note": "Order routing for the cell"
+ },
+ "qip-sequencing": {
+  "group": "edge",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "\u2014",
+  "note": "Sequence and gap discipline, used by the cycle"
+ },
+ "qip-simulation-engine": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.sim.twin, svc.sim.backtest",
+  "note": ""
+ },
+ "qip-storage": {
+  "group": "libs",
+  "class": "CORE",
+  "disposition": "IMPROVE",
+  "service": "svc.data.store",
+  "note": "Gains a PostgreSQL client only if `OD-19` supersedes ADR 0113 and ADR 0707 (`BP4-D08`); the embedded engine stays for the cycle"
+ },
+ "qip-strategy": {
+  "group": "edge",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.sim.backtest, svc.fin.strategies",
+  "note": ""
+ },
+ "qip-streaming": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.obs.audit",
+  "note": ""
+ },
+ "qip-survival": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "CONSOLIDATE",
+  "service": "svc.sec.authority, svc.risk.market",
+  "note": ""
+ },
+ "qip-telemetry-drain": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.obs.telemetry",
+  "note": ""
+ },
+ "qip-tls": {
+  "group": "libs",
+  "class": "SUPPORT",
+  "disposition": "RESEARCH",
+  "service": "\u2014",
+  "note": "In-tree TLS; an audited crate is preferred for anything new (ADR 0109)"
+ },
+ "qip-training": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "DEFER",
+  "service": "svc.ai.training",
+  "note": ""
+ },
+ "qip-transport": {
+  "group": "libs",
+  "class": "SUPPORT",
+  "disposition": "RESEARCH",
+  "service": "\u2014",
+  "note": "In-tree HTTP; decide by ADR whether the new root uses it or an audited crate"
+ },
+ "qip-treasury": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.acct.ledger",
+  "note": ""
+ },
+ "qip-twin": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "KEEP",
+  "service": "svc.sim.twin",
+  "note": ""
+ },
+ "qip-web": {
+  "group": "apps",
+  "class": "SUPPORT",
+  "disposition": "CONSOLIDATE",
+  "service": "svc.ctl.command",
+  "note": ""
+ },
+ "qip-web-trust": {
+  "group": "services",
+  "class": "DORMANT",
+  "disposition": "IMPROVE",
+  "service": "svc.sec.guard",
+  "note": "Named in no other manifest today; its checks belong in the guard"
+ },
+ "qip-world-model": {
+  "group": "services",
+  "class": "SUPPORT",
+  "disposition": "IMPROVE",
+  "service": "svc.know.graph",
+  "note": ""
+ }
+}

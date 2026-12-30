@@ -121,7 +121,7 @@ purpose, because the rules forbid discarding work without a decision record.
 | C02 | Regional edge cells and mesh | Decide near a venue when the centre is unreachable | Implemented, tested; nine crates, 115,188 lines | The cell type cannot be constructed above paper | Built for a latency problem that does not exist while every order is simulated | A venue, by design |
 | C03 | Data ingestion and catalogue | Bring the world in under a licence record | Implemented, tested | Licence checked before use (ADR 0157); bitemporal records | No connected live feed in a deployment | Documents, private-company data, mail |
 | C04 | Knowledge and world model | Entities, relations, causes, features in two times | Implemented, tested | Bitemporal; point-in-time discipline | In-memory and file-backed; no query language | Companies, people, lenders; retrieval over text |
-| C05 | Model gateway and agents | One door to models; a panel of specialists | Implemented, tested; one hosted provider | Budgets and failover; the generalist model cannot link into the fast path | Eighteen agents with no scored record of contribution | Evaluation sets; routing by measured quality |
+| C05 | Model gateway and agents | One door to models; a panel of specialists | Implemented, tested; one hosted provider | Budgets and failover; the generalist model cannot link into the fast path | The roster builds 31 agent manifests where the crate's own text says eighteen; contribution is scored only for investment theses and only on simulated outcomes | Evaluation sets; routing by measured quality |
 | C06 | Learning, training, evolution | Improve from outcomes | Partly implemented; scoring exists and nothing calls it | Trial ledger; deflated statistics | The loop is open: no test-then-train | The loop itself |
 | C07 | Simulation, twin, backtest | Try before acting | Implemented, tested | Walk-forward and purged splits | Simulates markets only | Business and financing scenarios |
 | C08 | Quantum | Optimization research, honestly scoped | Implemented on a simulator | A classical baseline every time (ADR 0006) | No demonstrated benefit | Nothing that should be added now |
@@ -217,6 +217,17 @@ The register's own flags agree: 1,459 rows implemented, 1,404 tested and 210
 deployable, with nothing deployed [V]. A reader who sees "680 COMPLETE" should
 read it as "680 rows whose code and tests exist", not as 680 things that work
 in the world.
+
+There is a fifth truth the register does not track: **composed**. Seven
+crates, 30,203 lines together, are named in no other crate's manifest:
+`qip-frontier-ai` (the model gateway), `qip-money-engine` (the simulated
+books and close), `qip-release-assurance`, `qip-daily-mandate`,
+`qip-ingest-fabric`, `qip-quantum-profit` and `qip-web-trust` [V]. They build
+and their own tests pass, and no binary contains them. The other direction
+is as telling: the kernel links 49 other crates and the command-line binary
+61 of the other 77, so almost nothing can be built without almost
+everything. Both facts are measured in
+[106](106-Repository-Structure.md) by `bp4.py crates`.
 
 ## 6. Controls and authorization
 

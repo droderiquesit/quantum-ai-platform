@@ -91,7 +91,7 @@ of the view today: strong, mis-scaled or absent.
 | Artificial intelligence architecture | A capped gateway, one provider, a cost router, grounding and evaluation modules | Strong | IMPROVE | [07](07-Intelligence-Architecture.md), [30](30-Advanced-AI.md) |
 | Machine learning architecture | A training crate, a model registry, a trial ledger; the scoring loop is open | Mis-scaled | IMPROVE | [32](32-Continuous-Learning.md), [82](82-Model-Evolution.md) |
 | Quantum architecture | QAOA on a simulator with a classical baseline every time | Strong for what it claims | DEFER | [36](36-Quantum-Architecture.md) |
-| Agent architecture | Eighteen governed specialists; a forty-task fleet design | Mis-scaled | IMPROVE | [27](27-Agent-Organization.md), [28](28-Agent-Orchestration.md) |
+| Agent architecture | Thirty-one governed agent manifests (the crate's own text says eighteen); a forty-task fleet design | Mis-scaled | IMPROVE | [27](27-Agent-Organization.md), [28](28-Agent-Orchestration.md) |
 | Financial architecture | A double-entry, hash-chained ledger of simulated money | Strong | IMPROVE | [44](44-Financial-Accounting.md) |
 | Investment architecture | Typed strategies, portfolio construction, a simulated broker | Strong | KEEP | [37](37-Strategy-Factory.md), [40](40-Portfolio-Management.md) |
 | Private equity architecture | None | Absent | ADD | [45](45-Private-Equity-Architecture.md) |

@@ -56,7 +56,7 @@ flowchart TB
     R["Rules files and accepted ADRs"] -->|"govern"| D{"Conflict"}
     V["Blueprint v14.0"] -->|"is the record"| D
     B["The brief"] -->|"asks for more"| D
-    D --> O["Owner decisions OD-01 to OD-18"]
+    D --> O["Owner decisions OD-01 to OD-19"]
     O --> A["ADR in docs/adr"]
     A --> N["Next blueprint edition or register rows"]
     D -.->|"until decided"| H["The stricter rule holds"]
@@ -153,7 +153,7 @@ Ranked by consequence, not by effort to fix.
 | 5 | Lock 2 contradicts the standard financing route | `R-09` | `OD-02`, [55](55-Acquisition-Financing.md) |
 | 6 | The carrying cost of breadth taxes every change | 78 crates, 16 to 17 minutes of CI | [80](80-Architecture-Optimization.md) |
 | 7 | Forecasts are not scored against outcomes, so learning has nothing true to learn from | v14.0 section 58.2 | [08](08-Metacognition.md), [32](32-Continuous-Learning.md) |
-| 8 | No relational database; the workspace declined the protocol | `qip-storage` head comment | `BP4-D08`, [23](23-Data-Architecture.md) |
+| 8 | No relational database; the workspace declined the protocol, and two accepted records hold that refusal | `qip-storage` head comment; ADR 0113; ADR 0707 | `BP4-D08`, `OD-19`, [23](23-Data-Architecture.md) |
 | 9 | No document intake: the platform cannot read a tax return, a statement or a lease | No document lane in ingestion | [50](50-Financial-Due-Diligence.md), [21](21-Custom-Data-Feeds.md) |
 | 10 | Risk is market risk only; liquidity, leverage, covenant, concentration and fraud risk are absent | `qip-risk` scope | [42](42-Financial-Risk.md) |
 | 11 | No registry of accounts and subscriptions; data spend cannot be justified | v14.0 section 70 is unbuilt | [17](17-Account-Management.md), [22](22-Value-of-Information.md) |
@@ -163,7 +163,7 @@ Ranked by consequence, not by effort to fix.
 | 15 | An in-tree protocol, storage and numerics stack rests on one maintainer | About 60,000 lines | [80](80-Architecture-Optimization.md) |
 | 16 | The composition crate is 15% of the workspace | 218,303 lines | [05](05-Target-Architecture.md) |
 | 17 | Real books do not exist | Ledger holds simulated money only | [44](44-Financial-Accounting.md) |
-| 18 | Agents have no scored contribution and no cost per role | Eighteen specialists, no ranking | [27](27-Agent-Organization.md) |
+| 18 | Agent contribution is scored only for investment theses, on simulated outcomes; the roster has no cap | `manifests::roster()` builds 31 manifests where the crate text says eighteen; weights are adjusted in `qip-learning-engine/src/feedback.rs` | [27](27-Agent-Organization.md) |
 | 19 | One model provider and no evaluation set per task | `qip-language-providers` | [31](31-Model-Routing.md) |
 | 20 | Two web interfaces, no approvals inbox, no mobile flow | `qip-web`, portal, a README | [95](95-Mobile-Command-Center.md) |
 | 21 | Governance documents exceed the capacity to keep them true | 1,584 rows, 335 records, 76 proposed | [80](80-Architecture-Optimization.md), `Q-03` |

@@ -34,6 +34,7 @@ in [107](107-Implementation-Roadmap.md).
 | OD-16 | Adopt the brief's five levels and its protected list as the single authorization vocabulary, and settle that it governs where v14.0 section 45.1 removes per-action approval | It is the owner's authority that is being delegated | Adopt. For irreversible acts the protected list wins, which is v14.0's own test in section 45.2 | Phase 2 |
 | OD-17 | Allow Python in a research sandbox outside the money core | The rules files say Rust everywhere; v14.0 section 59.1 already proposes other languages outside the money core | Allow by ADR, with the sandbox contract in [33](33-Scientific-Discovery.md) | Phase 9 |
 | OD-18 | Where Version A runs: the smallest footprint in the existing cloud project, a low-cost host, or the owner's hardware | Cost, a possible new account, and who patches the machine | The existing project, for keyless identity; the low-cost host is the fallback if the monthly cost exceeds the budget ([87](87-Cloud-Infrastructure.md)) | Phase 1 |
+| OD-19 | Supersede the storage refusals for the new domains, or keep every new record on the journal | ADR 0113 was accepted by the owner and ADR 0707 under the owner's delegation; ADR 0707 says the refusal reopens only by an ADR that names the amendment, a measured need and a monthly ceiling. ADR 0638 also has agents read evidence only from the warehouse | Supersede for the new domains only, with a ceiling; leave the simulated ledger's Spanner decision alone because nothing in Version A needs it. If declined, deals and approvals are modelled on the existing journal with projections: no new dependency, more code, no database constraints (`Q-134`, [23](23-Data-Architecture.md), [101](101-Architecture-Decisions.md)) | Phase 1 |
 
 ```mermaid
 flowchart LR
@@ -46,6 +47,7 @@ flowchart LR
     OD09["OD-09 freeze"] --> P1
     OD16["OD-16 levels"] --> P1
     OD18["OD-18 hosting"] --> P1
+    OD19["OD-19 storage refusals"] --> P1
     P1 --> P3["Phases 3 and 4: sourcing, valuation"]
     OD04["OD-04 capital"] --> P3
     OD05["OD-05 operator"] --> P3
@@ -73,7 +75,7 @@ and `PROPOSED` otherwise. `Reversible` says how hard it is to undo.
 | BP4-D05 | Freeze breadth. Each crate is CORE, SUPPORT or DORMANT. Dormant crates leave the default pull-request path; their tests run nightly and whenever they are touched; boundary suites always run | PROPOSED, needs `OD-09` | Easy | [80](80-Architecture-Optimization.md) |
 | BP4-D06 | Acquisition research before acquisition action. The plane reads, computes and drafts. Contact, offers, applications and signatures are the owner's acts at L5 | PROPOSED, needs `OD-01` | Easy | [45](45-Private-Equity-Architecture.md) |
 | BP4-D07 | Deterministic first. Coverage, valuation arithmetic, eligibility, limits and books are code. Models read, extract, draft and criticize | PROPOSED | Moderate | [29](29-Decision-Intelligence.md) |
-| BP4-D08 | PostgreSQL is the system of record for the new domains. Its client crate is admitted by its own ADR under ADR 0109 | PROPOSED | Hard once data exists | [23](23-Data-Architecture.md) |
+| BP4-D08 | PostgreSQL is the system of record for the new domains. **Two accepted records refuse this today**: ADR 0113 names Spanner as the ledger of record and rejects PostgreSQL for it, and ADR 0707 admits no Postgres wire client and names what reopens that. The decision takes effect only by that route: a superseding ADR with a measured need and a monthly ceiling, and a client ADR under ADR 0109 | PROPOSED, needs `OD-19` | Hard once data exists | [23](23-Data-Architecture.md) |
 | BP4-D09 | A governed research sandbox in Python: no credentials, no network, evidence out only | PROPOSED, needs `OD-17` | Easy | [33](33-Scientific-Discovery.md) |
 | BP4-D10 | Lawful channels only: inbound mail, official interfaces, public registries, documents the owner supplies. No collection where terms forbid it or have not been read | PROPOSED | Easy | [21](21-Custom-Data-Feeds.md) |
 | BP4-D11 | One gateway for every model. Route by task class and measured quality per dollar. Try one capable model at lower effort before building a cascade. A budget stops work | PROPOSED | Easy | [31](31-Model-Routing.md) |
