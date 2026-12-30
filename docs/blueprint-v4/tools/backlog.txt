@@ -11,11 +11,11 @@
 P 0
 E Direction decided
 F Owner decision packet | P0
-S owner | each of the six decisions that gate Phase 0 put to me with a default, the cost of waiting and what it unblocks | I can decide them in one sitting | Six records exist, each marked accepted, amended or declined, with a date | L5
+S owner | each of the four open decisions that gate Phase 0 put to me with a default, the cost of waiting and what it unblocks | I can decide them in one sitting | Four records exist, each marked accepted, amended or declined, with a date; the two already answered on 2026-12-30 are linked, not asked again | L5
 T Draft the packet from the decision register, one page a decision
 T Claim a decision-record number in the index for each, in its own commit
 T Write each record with its section on what would make it wrong
-S owner | the mission text in the working agreement and the vision document amended, or left alone on purpose | no agent reads two missions | The working agreement, the vision document and the product-direction rule agree with the `OD-01` record, checked by the documentation suite | L5
+S owner | the non-goals in the working agreement and the vision document amended to match my answer of 2026-12-30 | no agent reads two missions | The working agreement, the vision document and the product-direction rule agree with ADR 0769, checked by the documentation suite | L5
 T Propose the amended text as a diff for the owner
 T Extend the documentation acceptance suite to compare the stated users and non-goals of the three texts
 F Public repository hygiene | P0
@@ -28,12 +28,12 @@ S owner | the abandoned development project closed, or funded on purpose | nothi
 T Write the three console checks the owner runs, and what each answer means
 T Switch off the publish and drift triggers until Phase 1 needs them
 T Apply the committed review rule, or delete the daily check that looks for it
-E Breadth frozen
+E Breadth connected and cheap to keep
 F Crate classes enforced | P0
-S developer | the crate classification read by the pipeline | a change to a dormant crate needs a visible override | A pull request touching a dormant crate fails without the label and passes with it | L4
+S developer | the crate classification read by the pipeline | each crate's tests run when they can catch something, and every crate stays open to work | A fault planted in a core crate stops the pull request; the same fault in a crate on the slow schedule is caught the same night, or at once if the change touches it | L4
 T Commit the classification where the pipeline reads it
 T Add the acceptance test that every crate on disk is classified
-T Add the path filter and the override label, and mutation-verify both directions
+T Add the path filter by class, and mutation-verify both directions
 F Default path narrowed | P0
 S developer | the default pull-request path to run the core crates and the boundary suites only | a change costs minutes, not a quarter of an hour | Job-minutes a pull request fall under the budget set after measurement, with the full suite nightly | L4
 T Classify the 331 acceptance suites as boundary, text scan or other (`Q-56`)

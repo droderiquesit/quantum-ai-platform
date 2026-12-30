@@ -24,7 +24,7 @@ Paths are in [103](103-API-Contracts.md), tables in
   classification, never the figures.
 - **What should not be built:** a schema registry service, an event mesh,
   exactly-once delivery. The existing in-tree broker (`qip-fabricd`) stays
-  dormant ([106](106-Repository-Structure.md)).
+  built and is not run in Version A ([80](80-Architecture-Optimization.md)).
 
 ## 2. What exists today
 
@@ -210,10 +210,19 @@ this index is stale.
 | `evt.data.source-retired.v1` | `svc.data.catalog` | source id, reason, what happens to held data | `svc.data.ingest`, `svc.data.store`, `svc.id.accounts` | [16](16-Data-Procurement.md) |
 | `evt.data.voi-reviewed.v1` | `svc.data.voi` | source id, window, touched, changed, cost, verdict, next review date | `svc.data.procure`, `svc.data.catalog`, the weekly digest | [22](22-Value-of-Information.md) |
 | `evt.eng.capability-reviewed.v1` | `svc.eng.factory` | capability_id, day, used, predicted, observed, verdict | `svc.acct.finops`, `svc.ctl.command` | [74](74-Capability-Expansion.md) |
+| `evt.eng.change-judged.v1` | `svc.eng.quality` | change_id, commit, attempt, verdict, reason class, record digest | `svc.eng.factory`, `svc.obs.audit` | [81](81-Autonomous-Testing.md) |
+| `evt.eng.change-merged.v1` | `svc.eng.factory` | change_id, commit, class, judge_run_id, approval_id, merged_by | `svc.obs.audit` | [84](84-Autonomous-SDLC.md) |
+| `evt.eng.change-requested.v1` | `svc.eng.factory` | change_id, source, class, level, prediction | `svc.ctl.scheduler` | [84](84-Autonomous-SDLC.md) |
+| `evt.eng.class-tightened.v1` | `svc.eng.factory` | class, from, to, defect_ids | The approvals inbox, `svc.sec.authority` | [84](84-Autonomous-SDLC.md) |
+| `evt.eng.core-change-refused.v1` | `svc.sec.authority` | request_ref, core_item, requester, reason | `svc.obs.audit`, `svc.ctl.command` | [75](75-Autonomous-Evolution.md) |
+| `evt.eng.evolution-scored.v1` | `svc.eng.quality` | quarter, live_digest, frozen_digest, measures, verdict | `svc.ctl.command`, `svc.acct.finops` | [75](75-Autonomous-Evolution.md) |
 | `evt.eng.fitness-breached.v1` | `svc.eng.factory` | function id, value, budget, the change that crossed it | The approvals inbox | [80](80-Architecture-Optimization.md) |
 | `evt.eng.fitness-measured.v1` | `svc.eng.factory` | function id, value, budget, commit | `svc.obs.telemetry` | [80](80-Architecture-Optimization.md) |
 | `evt.eng.gap-decided.v1` | `svc.eng.factory` | gap_id, answer, score, inputs_digest, reason | `svc.know.memory`, `svc.obs.audit` | [74](74-Capability-Expansion.md) |
 | `evt.eng.gap-raised.v1` | `svc.eng.factory` | gap_id, target, source, evidence_ref, times_seen | `svc.ctl.scheduler` | [74](74-Capability-Expansion.md) |
+| `evt.eng.judge-examined.v1` | `svc.eng.quality` | window, planted, caught, good, wrongly refused, lower bound | `svc.eng.factory`, `svc.ctl.command` | [81](81-Autonomous-Testing.md) |
+| `evt.eng.release-completed.v1` | `svc.eng.factory` | release_id, digest, change_ids, differences seen in the dry run | `svc.obs.telemetry`, `svc.ctl.command` | [84](84-Autonomous-SDLC.md) |
+| `evt.eng.release-rolled-back.v1` | `svc.eng.factory` | release_id, trigger, minutes to restore, defect_id | The approvals inbox, `svc.eng.healing` | [84](84-Autonomous-SDLC.md) |
 | `evt.fin.attribution-computed.v1` | `svc.fin.portfolio` | book, period, total, components, residual | `svc.ai.evals`, `svc.fin.strategies` | [40](40-Portfolio-Management.md) |
 | `evt.fin.execution-variance.v1` | `svc.fin.advisory` | request_id, expected, obtained, difference, statement_ref | `svc.sim.backtest`, `svc.ai.evals` | [43](43-Financial-Execution.md) |
 | `evt.fin.paper-fill-recorded.v1` | `svc.fin.paper` | order_id, strategy_id, instrument, quantity, price, costs, money_kind | `svc.acct.ledger`, `svc.fin.portfolio` | [39](39-Paper-Trading.md) |
@@ -231,6 +240,10 @@ this index is stale.
 | `evt.gov.action-attested.v1` | `svc.sec.authority` | request id, what the owner did, when, evidence document hash | `svc.acct.ledger`, `svc.obs.audit` | [86](86-Autonomy-Authorization.md) |
 | `evt.gov.action-decided.v1` | `svc.sec.authority` | request id, outcome, authorizer, approval id, reason | The author, `svc.obs.audit` | [86](86-Autonomy-Authorization.md) |
 | `evt.gov.action-requested.v1` | `svc.sec.authority` | request id, class, level, author, parameters hash, amount, deadline | `svc.risk.challenge`, the approvals inbox | [86](86-Autonomy-Authorization.md) |
+| `evt.gov.control-drifted.v1` | `svc.sec.policy` | control id, expected, observed, first seen, evidence hash | the approvals inbox, `svc.eng.healing`, `svc.obs.slo` | [89](89-Security-Architecture.md) |
+| `evt.gov.egress-refused.v1` | `svc.sec.policy` | system user, run id, destination or port asked for, count in the window | `svc.eng.healing`, `svc.obs.slo` | [88](88-Network-Architecture.md) |
+| `evt.gov.finding-expiring.v1` | `svc.sec.policy` | finding id, activity, days left, what stops when it ends | the approvals inbox | [90](90-Compliance-Governance.md) |
+| `evt.gov.finding-recorded.v1` | `svc.sec.policy` | finding id, activity, place, verdict, conditions, end date, approval id | `svc.sec.authority`, `svc.obs.audit` | [90](90-Compliance-Governance.md) |
 | `evt.gov.grant-changed.v1` | `svc.sec.authority` | principal, class, scope, budget, expiry, approval id | Every service that caches grants | [86](86-Autonomy-Authorization.md) |
 | `evt.gov.stop-engaged.v1` | `svc.sec.authority` | who, why, scope | Every service | [86](86-Autonomy-Authorization.md) |
 | `evt.gov.stop-released.v1` | `svc.sec.authority` | approval id, scope | Every service | [86](86-Autonomy-Authorization.md) |
@@ -253,8 +266,12 @@ this index is stale.
 | `evt.know.memory-withdrawn.v1` | `svc.know.memory` | item ids, reason (source withdrawn, takedown, destruction, retraction), the decisions that read them | `svc.ai.evals`, `svc.obs.audit` | [26](26-Institutional-Memory.md) |
 | `evt.know.ontology-changed.v1` | `svc.know.graph` | kind, family, version, change (added, retired), evaluation reference, authorizer | `svc.obs.audit` | [25](25-Knowledge-Graph.md) |
 | `evt.know.relation-recorded.v1` | `svc.know.graph` | relation id, from, to, kind, valid interval, known at, standing, confidence, source ids. Emitted again on a retraction or a change of standing | `svc.sim.twin`, `svc.know.memory`, `svc.obs.audit` | [25](25-Knowledge-Graph.md) |
+| `evt.obs.alert-raised.v1` | `svc.obs.slo` | alert id, kind (1 to 10), subject, first seen, runbook, action already taken | the approvals inbox, the notifier | [91](91-Observability-SRE.md) |
+| `evt.obs.budget-spent.v1` | `svc.obs.slo` | objective id, window, budget used, last change released | `svc.eng.factory`, the digest | [91](91-Observability-SRE.md) |
+| `evt.obs.environment-changed.v1` | `svc.obs.slo` | environment, from and to state (planned, up, degraded, unfunded, closing, closed), reason | `svc.ctl.command`, `svc.acct.finops` | [87](87-Cloud-Infrastructure.md) |
 | `evt.obs.kpi-breached.v1` | `svc.obs.telemetry` | measure id, value, threshold, definition version, scenario ids it detects | The approvals inbox, `svc.eng.healing` | [98](98-Performance-Metrics.md) |
 | `evt.obs.kpi-retired.v1` | `svc.obs.telemetry` | measure id, reason, last value | The command center | [98](98-Performance-Metrics.md) |
+| `evt.ops.backup-completed.v1` | `svc.eng.healing` | backup id, data set, bytes, digest, chain head, copy number, nightly check result | `svc.obs.slo`, `svc.obs.audit` | [92](92-Disaster-Recovery.md) |
 | `evt.ops.capital-call-recorded.v1` | `svc.ops.funds` | commitment id, notice reference, amount, due date, consequence | `svc.acct.capital`, `svc.risk.enterprise` | [66](66-Private-Equity-Fund-Investing.md) |
 | `evt.ops.company-off-plan.v1` | `svc.ops.company` | company, measure, plan, actual, quarters under | `svc.ops.transformation`, `svc.acq.screening`, `svc.ctl.command` | [62](62-Portfolio-Company-Operations.md) |
 | `evt.ops.company-report-issued.v1` | `svc.ops.company` | company, period, measures with sources, measures unknown | `svc.ctl.command`, `svc.risk.enterprise` | [62](62-Portfolio-Company-Operations.md) |
@@ -273,19 +290,23 @@ this index is stale.
 | `evt.ops.plan-gate-evaluated.v1` | `svc.ops.company` | plan id, gate, green, red or waived, items missing | `svc.risk.enterprise`, `svc.ops.transformation`, `svc.ctl.command` | [61](61-Post-Acquisition-Planning.md) |
 | `evt.ops.plan-issued.v1` | `svc.ops.company` | plan id, deal, version, item count, hours needed, hours available | `svc.acq.pipeline`, `svc.ctl.command` | [61](61-Post-Acquisition-Planning.md) |
 | `evt.ops.plan-item-changed.v1` | `svc.ops.company` | item id, from, to, evidence reference, recorded by | `svc.ctl.command` | [61](61-Post-Acquisition-Planning.md) |
+| `evt.ops.restore-failed.v1` | `svc.eng.healing` | backup id, kind of test, step that failed, last good backup | the approvals inbox, `svc.obs.slo` | [92](92-Disaster-Recovery.md) |
 | `evt.ops.scaling-readiness-assessed.v1` | `svc.ops.transformation` | company id, tests passed and failed, evidence references, constraint named, lever proposed | `svc.acct.capital`, `svc.ctl.command` | [63](63-Business-Scaling.md) |
 | `evt.ops.structure-changed.v1` | `svc.ops.holdco` | link or promise id, kind, from, to, amount, effective_on, document_hash | `svc.risk.enterprise`, `svc.obs.audit` | [67](67-Holding-Company-Management.md) |
 | `evt.ops.synergy-decided.v1` | `svc.ops.transformation` | synergy id, key, counted or struck, amount, reason, measured by | `svc.risk.challenge`, `svc.ops.holdco` | [64](64-Mergers-and-Acquisitions.md) |
 | `evt.ops.venture-assessed.v1` | `svc.ops.ventures` | venture_id, kind, answer, comparison rows, evidence classes, reason | `svc.acct.capital`, `svc.risk.challenge` | [70](70-Business-Creation.md) |
 | `evt.ops.venture-closed.v1` | `svc.ops.ventures` | venture_id, cause_of_death, what_would_revive_it, spent, owner_hours | `svc.know.memory` | [70](70-Business-Creation.md) |
+| `evt.res.advisory-matched.v1` | `svc.res.radar` | advisory_id, package, version, scope, severity, repair_version | `svc.eng.healing`, `svc.ctl.command` | [79](79-Technology-Intelligence.md) |
 | `evt.res.experiment-concluded.v1` | `svc.res.lab` | experiment id, verdict, effect and interval, baseline result, lifetime trials, evidence digests, replication id | `svc.ai.evals`, `svc.know.memory`, `svc.fin.strategies` | [33](33-Scientific-Discovery.md) |
 | `evt.res.experiment-registered.v1` | `svc.res.lab` | experiment id, hypothesis id, primary measure, baseline, sample rule, stopping rule, data cut-off, trial sequence | `svc.obs.audit`, `svc.risk.challenge` | [33](33-Scientific-Discovery.md) |
 | `evt.res.hypothesis-registered.v1` | `svc.res.lab` | hypothesis id, family, statement, falsifier, source (gap, person, generator), screening result | `svc.know.memory`, `svc.obs.audit` | [33](33-Scientific-Discovery.md) |
 | `evt.res.quantum-entry-test-decided.v1` | `svc.qnt.lab` | quarter, workload, the four condition results, decision, decided by | `svc.obs.audit`, `svc.ctl.command` | [36](36-Quantum-Architecture.md) |
 | `evt.res.quantum-run-recorded.v1` | `svc.qnt.lab` | run id, experiment id, workload, instance digest and size, solver kind, provider kind (simulated or hardware), baseline value, candidate value, margin, verdict, cost, wall time | `svc.res.lab`, `svc.obs.audit`, `svc.acct.finops` | [36](36-Quantum-Architecture.md) |
+| `evt.res.radar-moved.v1` | `svc.res.radar` | item_id, from_state, to_state, reason, evidence_ref | `svc.know.memory`, `svc.ctl.command` | [79](79-Technology-Intelligence.md) |
 | `evt.res.refutation-run-recorded.v1` | `svc.res.lab` | claim id, test, seed, estimate before and after, passed or failed, trial id | `svc.know.graph`, which lowers the standing on a failure | [09](09-Causal-Intelligence.md) |
 | `evt.res.sandbox-run-completed.v1` | `svc.res.sandbox` | run id, experiment id, code commit, lockfile digest, dataset digests, seed, exit status, manifest digest, processor time | `svc.res.lab`, `svc.acct.finops` | [33](33-Scientific-Discovery.md) |
 | `evt.res.scenario-signpost-crossed.v1` | `svc.res.lab` | plan id, signpost, observed value, source, scenario indicated | `svc.ctl.command`, `svc.ops.company` | [12](12-Strategic-Intelligence.md) |
+| `evt.res.technology-trial-concluded.v1` | `svc.res.radar` | trial_id, item_id, measure, baseline, result, spend, recommendation | `svc.acct.finops`, `svc.know.memory` | [79](79-Technology-Intelligence.md) |
 | `evt.risk.challenge-recorded.v1` | `svc.risk.challenge` | request id, findings with severity and evidence links, alternatives considered | `svc.sec.authority`, the approvals inbox | [85](85-Independent-Challenge.md) |
 | `evt.risk.challenge-scored.v1` | `svc.risk.challenge` | finding id, verdict against the outcome | `svc.ai.evals` | [85](85-Independent-Challenge.md) |
 | `evt.risk.covenant-headroom.v1` | `svc.risk.enterprise` | entity, covenant_ref, headroom, trend, next_test_date | `svc.acct.capital`, `svc.ctl.command` | [42](42-Financial-Risk.md) |
@@ -297,7 +318,7 @@ this index is stale.
 | `evt.sim.run-completed.v1` | `svc.sim.twin` | run id, twin id and version, scenario ids, method, seed, paths, measure with interval and standard error, top assumptions by sensitivity | `svc.acq.valuation`, `svc.acq.financing`, `svc.risk.enterprise`, `svc.ai.evals` | [34](34-Digital-Twins.md) |
 | `evt.sim.twin-calibrated.v1` | `svc.sim.twin` | twin id, target kind, subject ref, data digests, reconciliation error, assumptions version, checked by | `svc.acq.valuation`, `svc.obs.audit` | [34](34-Digital-Twins.md) |
 
-173 rows, harvested from 67 documents.
+194 rows, harvested from 77 documents.
 <!-- events:end -->
 
 ## 5. Brief coverage

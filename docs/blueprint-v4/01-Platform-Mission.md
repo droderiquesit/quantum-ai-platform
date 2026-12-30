@@ -14,10 +14,12 @@ work. The capabilities the mission implies are mapped in
 - **The order is: stay lawful and solvent, keep true records, earn, then
   acquire, then operate, then allocate, then scale.** Each step is entered on
   evidence from the one before it, not on a date.
-- **The repository's stated mission must be amended, or the brief declined.**
-  `CLAUDE.md` and the vision document say the users are a research and risk
-  desk and that outside customers are a non-goal. That text cannot stand
-  beside an acquisition enterprise. The amendment is the owner's (`OD-01`).
+- **The owner has settled the scope, and one text still disagrees with it.**
+  On 2026-12-30 the owner kept the whole breadth: eight engines, none of
+  them the purpose of the others, and acquisition as one of them (ADR 0769,
+  v14.0 section 73). `CLAUDE.md` and the vision document still say the users
+  are a research and risk desk and that outside customers are a non-goal.
+  Amending those two texts is what is left of `OD-01`.
 - **"Minimal human intervention" is accepted for work that can be repaired
   and refused for work that cannot.** The measure is owner-minutes per week,
   not the absence of the owner.
@@ -32,10 +34,11 @@ work. The capabilities the mission implies are mapped in
 | The vision | `docs/product/VISION.md` | The same non-goals, plus "benchmark outperformance as a software goal" |
 | Blueprint v14.0, section 44 | `docs/blueprint/source/algorik-master-blueprint-v14.0.md` | "A business that runs itself", judged by one number: the growth rate of money the owner could withdraw. It "amends no decision record and no rules file" |
 | Blueprint v14.0, section 63 | The same file | Honest odds and five conditions that stop the work |
+| Blueprint v14.0, section 73, added on 2026-12-30 | The same file | "A global, autonomous, self-learning, self-expanding and self-improving quantum AI investment and economic intelligence platform", in eight engines, built before it is switched on |
 | The brief, section 1 | `source/review-brief-2026-12-30.txt` | The long-term mission this document answers |
 
-All four are DOCUMENTED. None is verified by an outcome: there has been no
-income to judge any of them.
+All five are DOCUMENTED. None is verified by an outcome: there has been no
+income to judge any of them. The last one governs.
 
 ## 3. Design
 
@@ -49,7 +52,9 @@ income to judge any of them.
 
 This keeps v14.0's one number: the growth rate of the logarithm of wealth the
 owner could withdraw, with the Treasury bill rate as the hurdle (`R-33`). It
-adds what v14.0 leaves to its locks: the order of obligations.
+adds what v14.0 leaves to its locks: the order of obligations. An order is
+not a scope. Every engine stays; this says which one may be switched on
+before which.
 
 ### 3.2 The order of obligations
 
@@ -71,7 +76,7 @@ flowchart TB
 | 1 | Always in force | Hold the locks; refuse what is unlawful or irreversible without the owner | Never |
 | 2 | Always in force | Books, evidence classes, a log that replays | Never |
 | 3 | The lean runtime has run for thirty days | Find someone who pays, by the cheapest test | Income covers running cost three months running |
-| 4 | `OD-01`, `OD-04` and `OD-05` are answered | Find, screen, value and test the financing of candidates. Research only | A candidate clears every screen and the owner chooses to pursue it |
+| 4 | `OD-04` and `OD-05` are answered | Find, screen, value and test the financing of candidates. Research only | A candidate clears every screen and the owner chooses to pursue it |
 | 5 | A purchase has closed, by the owner's acts | Report, plan, monitor and improve one company | Twelve months of results at or above the plan |
 | 6 | More than one pool holds real money | Compare every use of capital with every other and with cash | Never |
 | 7 | Step 5 has succeeded once | Repeat what worked; stop what did not | — |
@@ -178,8 +183,9 @@ Each has a structural holder, and none is weighed against return.
 A mission costs nothing to write and a great deal to get wrong: the last
 three weeks produced 1,085 commits toward a purpose the rules files, the
 blueprint and the brief each describe differently. The value of this document
-is one page the owner can sign. Its stop condition: if `OD-01` is not answered,
-no phase after phase 0 in [107](107-Implementation-Roadmap.md) starts.
+is one page the owner can hold a proposal against. Its stop condition: if a
+quarter passes and no act of the platform was refused or reordered because
+of this page, it is decoration and should be deleted.
 
 ## 8. Validation
 
@@ -200,5 +206,5 @@ no phase after phase 0 in [107](107-Implementation-Roadmap.md) starts.
 
 | ID | Question | Who answers | Blocks |
 |---|---|---|---|
-| Q-11 | What wording of the mission and the non-goals does the owner accept for the ADR? Section 3.1 is the proposal | Owner (`OD-01`) | Phase 0 |
+| Q-11 | What wording of the non-goals in `CLAUDE.md` and the vision document matches the owner's decision of 2026-12-30? Section 3.1 is the proposal | Owner (`OD-01`) | Phase 0 |
 | Q-12 | Is the one number measured for the owner alone, or for a legal entity that may later have other investors? | Owner, with counsel (`OD-14`) | Phase 7 |

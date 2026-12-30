@@ -19,7 +19,7 @@ and what would make it wrong. The one-line register is the
   proposed record (`D03`, `D04`). They are listed in section 3.2 and none takes
   effect without a superseding record.
 - **The decisions that matter most are subtractions**: one process
-  (`D04`), a freeze (`D05`), research before action (`D06`),
+  (`D04`), tiered checks (`D05`), research before action (`D06`),
   deterministic first (`D07`), and a budget that stops work (`D11`).
 - **What should not be done:** treat this document as authority. The
   precedence in `D01` puts it last.
@@ -103,11 +103,13 @@ lines and 49 crates behind it); microservices; a rewrite.
 *Wrong if*: the new root needs more than twenty existing crates, which
 would mean the boundary is not real.
 
-**`BP4-D05` Freeze breadth.** *Context*: the pull-request gate costs
-about 104 job-minutes and a session opens at 117,072 tokens.
-*Decision*: `CORE`, `SUPPORT`, `DORMANT`; tests by class; boundary
-suites always. *Rejected*: deleting code; freezing by leaving crates out
-of the build, which the dependency graph makes impossible.
+**`BP4-D05` Tier the checks, not the work.** *Context*: the pull-request
+gate costs about 104 job-minutes and a session opens at 117,072 tokens.
+*Decision*: `CORE`, `SUPPORT`, `DORMANT` say when a crate's tests run;
+boundary suites always run. *Rejected*: deleting code; leaving crates out
+of the build, which the dependency graph makes impossible; and the freeze
+this row first proposed, which the owner declined on 2026-12-30 because
+the breadth is intentional.
 *Consequence*: a defect in a dormant crate is found within a day, not a
 minute. *Wrong if*: the nightly run catches something that then reached
 a decision.
@@ -284,4 +286,4 @@ unblock.
 
 | ID | Question | Who answers | Blocks |
 |---|---|---|---|
-| Q-64 | Are the accepted parts promoted one ADR per decision, or as one ADR for the review with the decisions as clauses? | Owner, with `OD-07` | Phase 0 |
+| Q-64 | v14.0 is updated in place. Is each accepted finding written there with its own decision record, or are several carried by one? | Owner | Phase 0 |

@@ -248,11 +248,21 @@ if this index is stale.
 | `GET /v1/data/voi` | The ledger: per source, cost, touches, changes, verdicts | L1 | source and window filters | [22](22-Value-of-Information.md) |
 | `POST /v1/data/voi/estimates` | Record an estimate before acquisition | L2 | decision id, prior, payoffs, signal quality, evidence classes | [22](22-Value-of-Information.md) |
 | `GET /v1/eng/capabilities` | What exists, what it costs, when it was last used | L1 | idle_days | [74](74-Capability-Expansion.md) |
+| `PUT /v1/eng/change-classes/{id}` | Change a row of 3.2 | L5 to loosen; automatic to tighten | level, paths, reason | [84](84-Autonomous-SDLC.md) |
+| `POST /v1/eng/changes` | Open a change request | L2 | source, acceptance, prediction, paths; class and level out | [84](84-Autonomous-SDLC.md) |
+| `GET /v1/eng/changes/{id}` | One change with every gate, verdict and approval | L1 | — | [84](84-Autonomous-SDLC.md) |
+| `GET /v1/eng/core` | The protected core, with the test that guards each item | L1 | — | [75](75-Autonomous-Evolution.md) |
+| `GET /v1/eng/evolution` | Each quarter's five numbers and the verdict | L1 | quarter | [75](75-Autonomous-Evolution.md) |
 | `GET /v1/eng/fitness` | Every function's value, budget and trend | L1 | — | [80](80-Architecture-Optimization.md) |
 | `PUT /v1/eng/fitness/{id}/budget` | Set a budget | L3 to tighten; the owner to loosen | budget, reason | [80](80-Architecture-Optimization.md) |
 | `GET /v1/eng/gaps` | The list with scores and inputs | L1 | target, state | [74](74-Capability-Expansion.md) |
 | `POST /v1/eng/gaps` | Raise a gap; the owner's one line uses this path | L2 | target, text, evidence_ref | [74](74-Capability-Expansion.md) |
 | `POST /v1/eng/gaps/{id}/decision` | Record the answer chosen | L4: the owner confirms | answer, reason | [74](74-Capability-Expansion.md) |
+| `GET /v1/eng/judge/examinations` | Catches, wrong refusals and what they support | L1 | window | [81](81-Autonomous-Testing.md) |
+| `GET /v1/eng/judge/runs` | Verdicts with their reason class | L1 | change_id, from, to | [81](81-Autonomous-Testing.md) |
+| `PUT /v1/eng/release-flags/{name}` | Turn one switch off or on | L3 off; L4 on; L5 on if it acts outside | state, reason | [84](84-Autonomous-SDLC.md) |
+| `POST /v1/eng/releases` | Start a release | L4 | digest, change_ids | [84](84-Autonomous-SDLC.md) |
+| `POST /v1/eng/releases/{id}/rollback` | Return to the previous digest | L3 | trigger | [84](84-Autonomous-SDLC.md) |
 | `GET /v1/fin/books/{book}` | Positions, cash and equity of one book | L1 | returns positions, each with its money kind | [40](40-Portfolio-Management.md) |
 | `GET /v1/fin/books/{book}/attribution` | Where the result came from | L1 | from, to | [40](40-Portfolio-Management.md) |
 | `POST /v1/fin/packets` | Assemble a packet for a protected act | L2 | request_id, the ten parts; refused if one is blank | [43](43-Financial-Execution.md) |
@@ -271,6 +281,10 @@ if this index is stale.
 | `GET /v1/fin/tickets` | Open and closed tickets | L1 | status, strategy_id | [43](43-Financial-Execution.md) |
 | `POST /v1/fin/tickets` | Draft a ticket | L2 | strategy_id, instrument, side, quantity, price_limit | [43](43-Financial-Execution.md) |
 | `POST /v1/fin/tickets/{id}/outcome` | Record what the owner did | L5: the owner | outcome, quantity, price, statement_ref | [43](43-Financial-Execution.md) |
+| `GET /v1/gov/controls` | Each control: what it expects, what was last seen, and how old that is | L1 | state filter | [89](89-Security-Architecture.md) |
+| `GET /v1/gov/egress-rules` | The exits in force, their owners, volumes and end dates | L1 | none in; rows and bytes used out | [88](88-Network-Architecture.md) |
+| `GET /v1/gov/findings` | The register, with ages and end dates | L1 | activity and place filters | [90](90-Compliance-Governance.md) |
+| `POST /v1/gov/findings` | Record a finding, or withdraw one | L5 to permit; L3 to withdraw | activity, place, verdict, conditions, basis, end date | [90](90-Compliance-Governance.md) |
 | `GET /v1/gov/grants` | Who may do what | L1 | principal or class filter | [86](86-Autonomy-Authorization.md) |
 | `PUT /v1/gov/grants/{id}` | Change a grant | L5 | grant, signature | [86](86-Autonomy-Authorization.md) |
 | `GET /v1/gov/requests` | The approvals inbox | L1 | filters; requests with their challenge records | [86](86-Autonomy-Authorization.md) |
@@ -310,9 +324,16 @@ if this index is stale.
 | `GET /v1/know/procedures` | Procedures with their versions and support | L1 | — | [26](26-Institutional-Memory.md) |
 | `POST /v1/know/relations/{id}/retraction` | Retract a relation, keeping the row | L3 | reason, source | [25](25-Knowledge-Graph.md) |
 | `PUT /v1/know/resolutions/{id}` | Decide a held match: link, keep apart, or reverse a merge | L3 | decision, reason | [25](25-Knowledge-Graph.md) |
+| `GET /v1/obs/alerts` | Open alerts and the last 90 days | L1 | state, kind | [91](91-Observability-SRE.md) |
+| `POST /v1/obs/alerts/{alert_id}/acknowledgement` | Say it was seen, what was done and whether it was useful | L1, owner only | note, useful | [91](91-Observability-SRE.md) |
+| `GET /v1/obs/environments` | Every environment, its state, ceiling and review date | L1 | none in; rows out | [87](87-Cloud-Infrastructure.md) |
+| `PUT /v1/obs/environments/{env_id}` | Declare or amend one | L4; L5 to raise a ceiling | purpose, ceiling, review date, approval id | [87](87-Cloud-Infrastructure.md) |
 | `GET /v1/obs/kpis` | Current values of every measure, by area | L1 | area | [98](98-Performance-Metrics.md) |
 | `PUT /v1/obs/kpis/{id}` | Define or redefine a measure | L3; a threshold that would loosen a control needs the owner | query, threshold, decision it informs | [98](98-Performance-Metrics.md) |
 | `GET /v1/obs/kpis/{id}/history` | One measure over time, with definition versions | L1 | period | [98](98-Performance-Metrics.md) |
+| `GET /v1/obs/objectives` | Each objective, its value and the budget left | L1 | window | [91](91-Observability-SRE.md) |
+| `GET /v1/ops/backups` | Each copy, its age, its last test and how long that took | L1 | data set | [92](92-Disaster-Recovery.md) |
+| `POST /v1/ops/backups` | Take one now | L3 | data set, reason | [92](92-Disaster-Recovery.md) |
 | `GET /v1/ops/companies` | Companies, state, last close | L1 | — | [62](62-Portfolio-Company-Operations.md) |
 | `POST /v1/ops/companies/{id}/connections` | Register a permission the company has granted | L4; the grant is the administrator's own act | system kind, step, secret reference | [62](62-Portfolio-Company-Operations.md) |
 | `POST /v1/ops/companies/{id}/covenants` | Enter a term from a signed agreement | L2; in force once the owner confirms it against the page | clause, test, threshold, dates | [62](62-Portfolio-Company-Operations.md) |
@@ -351,12 +372,16 @@ if this index is stale.
 | `POST /v1/ops/ventures` | Open a problem card | L2 | problem, who_pays_today, generator, evidence_refs | [70](70-Business-Creation.md) |
 | `POST /v1/ops/ventures/{id}/close` | Close with a reason | L2 | cause_of_death, what_would_revive_it | [70](70-Business-Creation.md) |
 | `POST /v1/ops/ventures/{id}/comparison` | Compute the six rows | L2 | target cash flow, assumptions; unknowns come back as unknown | [70](70-Business-Creation.md) |
+| `GET /v1/res/advisories` | Known flaws in things in use, and accepted exceptions | L1 | severity, scope | [79](79-Technology-Intelligence.md) |
 | `POST /v1/res/experiments` | Register an experiment and charge its trial | L2 | hypothesis id, measure, baseline, sample rule, stopping rule, cut-off; id, trial sequence | [33](33-Scientific-Discovery.md) |
 | `POST /v1/res/experiments/{id}/conclusion` | Append the conclusion with its evidence | L2 | verdict, effect, interval, evidence digests, replication of; the row | [33](33-Scientific-Discovery.md) |
 | `GET /v1/res/hypotheses` | List hypotheses with current verdicts, nulls included | L1 | family, verdict; rows with verdict versions | [33](33-Scientific-Discovery.md) |
 | `POST /v1/res/hypotheses` | Register a hypothesis and return its screening | L2 | statement, mechanism, falsifier, family; id, screening result | [33](33-Scientific-Discovery.md) |
 | `GET /v1/res/quantum-runs` | List runs with their baselines | L1 | workload, period, provider kind; rows | [36](36-Quantum-Architecture.md) |
 | `POST /v1/res/quantum-runs` | Start a simulated run for a registered experiment | L2 | experiment id, workload, instance digest, solver kind; run id | [36](36-Quantum-Architecture.md) |
+| `GET /v1/res/radar` | Every item, its state, its reason and its next date | L1 | state, area | [79](79-Technology-Intelligence.md) |
+| `POST /v1/res/radar/{id}/state` | Move an item. Into or out of use needs the owner | L4 | to_state, reason, adr_ref | [79](79-Technology-Intelligence.md) |
+| `POST /v1/res/radar/{id}/trials` | Open the one trial | L2 | measure, baseline, margin, budget, ends_on | [79](79-Technology-Intelligence.md) |
 | `POST /v1/res/sandbox-runs` | Start a sandbox run for a registered experiment | L2 | experiment id, code commit, dataset digests, seed, ceiling; run id | [33](33-Scientific-Discovery.md) |
 | `GET /v1/res/scenario-plans` | Plans with their signposts, responses and review dates | L1 | subject and state filters | [12](12-Strategic-Intelligence.md) |
 | `GET /v1/res/trials` | Read the trial ledger | L1 | family, quarter; lifetime and quarter counts, budget, chain status | [33](33-Scientific-Discovery.md) |
@@ -377,7 +402,7 @@ if this index is stale.
 | `POST /v1/sim/twins` | Create a twin for a subject | L2 | target kind, subject ref, model form; id | [34](34-Digital-Twins.md) |
 | `PUT /v1/sim/twins/{id}/assumptions` | Set or change assumptions; a change makes a new version | L2 | name, value, range, source ref, evidence class; the version | [34](34-Digital-Twins.md) |
 
-254 rows, harvested from 72 documents.
+279 rows, harvested from 82 documents.
 <!-- apis:end -->
 
 ## 5. Brief coverage

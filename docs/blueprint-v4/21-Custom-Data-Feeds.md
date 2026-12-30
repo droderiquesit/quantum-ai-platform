@@ -27,7 +27,7 @@ in [18](18-Email-Management.md); credentials in
   unchanged**: custom typed connectors `ADOPT`; inbound mail as a feed
   `ADOPT`; Playwright `TRIAL` only where the terms allow; Scrapy, Crawlee,
   Airbyte and Apache NiFi `HOLD`; dlt `ASSESS`.
-- **Class** `KEEP` for the kit, with breadth frozen; `ADD` for three Version A
+- **Class** `KEEP` for the kit and every connector in it; `ADD` for three Version A
   lanes: alert mail, owner-supplied documents (`svc.data.documents`, a lane in
   `qip-ingest-fabric`, not a new crate) and public files. Priority `P1`.
 - **Repair is a closed list.** Five repairs are pre-approved at `L3`.

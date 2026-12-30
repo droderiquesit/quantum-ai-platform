@@ -119,13 +119,13 @@ follows. The first row of each is the headline.
 
 | Measure | Definition | Cadence | Target or threshold | Decision it informs | Detects |
 |---|---|---|---|---|---|
-| Lead time for a change | Median time from first commit to merged | Weekly | Baseline first; then falling | Whether the freeze is working | `F69` |
+| Lead time for a change | Median time from first commit to merged | Weekly | Baseline first; then falling | Whether tiered checks are working | `F69` |
 | Change failure rate | Changes rolled back or fixed within seven days | Weekly | Baseline first; paired with lead time | How much autonomy engineering agents get | `F59` |
 | Time to restore | From detection to recovery | Per incident | Within the row's tolerance in [97](97-Failure-Scenarios.md) | Drill priorities | `F62`, `F63` |
 | Pipeline minutes per change | Job-minutes for the gate | Weekly | Under the measured 104 [V] | Which suites to split or prune | `F70` |
 | Session start cost | Input tokens to open a fresh agent session | Monthly | Under the measured 117,072 [V] | What leaves the standing instructions | `F56`, `F69` |
 | Share of new tests that are mutation-verified | From the change record | Per change | 100% | Whether a change is done | `F59` |
-| Lines in dormant crates | From the classification in [106](106-Repository-Structure.md) | Monthly | Falling | What to retire next | `F69` |
+| Crates no program contains | `bp4.py crates` | Monthly | Falling from 7 | What to connect next | `F69` |
 | Cost per successful software change | [93](93-FinOps.md) | Monthly | Falling | Build budget | `F74` |
 
 ### 5.4 Acquisitions

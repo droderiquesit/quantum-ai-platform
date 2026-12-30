@@ -134,7 +134,7 @@ request, which only the owner can grant.
 | Service | Purpose | Exists | Verdict | Pkg A | Max level | Schema |
 |---|---|---|---|---|---|---|
 | `svc.data.catalog` | Sources and their committed licence records | `qip-data-finder` | KEEP | existing | L3 | `data` |
-| `svc.data.ingest` | Connectors and custom feeds | `qip-ingest-fabric`, `qip-market-ingestion`, `qip-chain` | KEEP, freeze breadth | existing | L3 | `data` |
+| `svc.data.ingest` | Connectors and custom feeds | `qip-ingest-fabric`, `qip-market-ingestion`, `qip-chain` | KEEP | existing | L3 | `data` |
 | `svc.data.documents` | Parse, extract, reconcile and cite a document | — | ADD | `qip-ingest-fabric` | L3 | `data` |
 | `svc.data.quality` | Promotes data through the nine layers or quarantines it | Validation inside the ingestion crates | IMPROVE | existing | L3 | `data` |
 | `svc.data.store` | PostgreSQL, object storage, Parquet | `qip-storage`, `qip-mesh` | IMPROVE | `qip-storage` | L1 | all |
@@ -162,7 +162,7 @@ request, which only the owner can grant.
 
 | Service | Purpose | Exists | Verdict | Pkg A | Max level | Schema |
 |---|---|---|---|---|---|---|
-| `svc.fin.strategies` | The strategy factory | `qip-evolution`, `qip-strategy`, `qip-quant`, `qip-opportunity-engine`, `qip-reasoning-engine`, `qip-prediction` | KEEP, freeze breadth | existing | L2 | `fin` |
+| `svc.fin.strategies` | The strategy factory | `qip-evolution`, `qip-strategy`, `qip-quant`, `qip-opportunity-engine`, `qip-reasoning-engine`, `qip-prediction` | KEEP | existing | L2 | `fin` |
 | `svc.fin.portfolio` | Construction and sizing | `qip-portfolio-engine`, `qip-optimization-engine`, `qip-portfolio` | KEEP | existing | L2 | `fin` |
 | `svc.fin.paper` | Simulated execution and reconciliation | `qip-execution-engine`, `qip-brokers`, `qip-routing`, `qip-orderbook` | KEEP | existing | L3, simulated only | `fin` |
 | `svc.fin.advisory` | Writes a trade ticket for the owner to place by hand, and records what the owner reports | — | ADD, gated by `OD-08` | `qip-enterprise` | L2 to draft; placing is the owner's act | `fin` |
@@ -195,9 +195,9 @@ request, which only the owner can grant.
 
 | Service | Purpose | Exists | Verdict | Pkg A | Max level | Schema |
 |---|---|---|---|---|---|---|
-| `svc.eng.factory` | Change requests, the judge, canary and release | `qip-release-assurance`, the fleet of ADR 0102, CI | IMPROVE | CI and `qip-cli` | L3; material change is L4 | `eng` |
+| `svc.eng.factory` | Change requests, canary and release. It never holds the judge | `qip-release-assurance`, the fleet of ADR 0102, CI | IMPROVE | CI and `qip-cli` | L3; material change is L4 | `eng` |
 | `svc.eng.healing` | Detects, diagnoses and repairs inside a runbook | Fault detection and fixed runbook actions | IMPROVE | `qip-hq` | L3 | `eng` |
-| `svc.eng.quality` | Tests, mutation and independent verification | 13,299 test functions; manual mutation procedure | KEEP | CI | L3 | `eng` |
+| `svc.eng.quality` | The judge, under its own identity: tests, planted faults and independent verification | 13,299 test functions; manual mutation procedure | KEEP | CI | L3 | `eng` |
 | `svc.obs.telemetry` | Traces, metrics and logs | `qip-observability`, `qip-telemetry-drain` | KEEP | existing | L1 | `obs` |
 | `svc.obs.audit` | The hash-chained record of every decision and action | `qip-events`, `qip-streaming`, `qip-fabricd` | KEEP | existing | append only | `obs` |
 | `svc.obs.slo` | Objectives, error budgets and alerts | SLO types in `qip-observability` | IMPROVE | `qip-hq` | L3 | `obs` |

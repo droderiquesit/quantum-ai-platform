@@ -12,8 +12,9 @@ evidence class are in [112](112-Research-References.md).
   long on purpose.** A design that states no open question has hidden
   them. Every question here names who answers it and what it blocks.
 - **Nineteen decisions belong to the owner and block more than any
-  engineering question.** Six of them gate Phase 0. Until they are
-  made, the honest status of this set is PROPOSED (`OD-07`).
+  engineering question.** Two were answered on 2026-12-30 and a third in
+  part: the scope is kept whole, v14.0 governs, and nothing is frozen. Four
+  still gate Phase 0. This set is advice, whatever they turn out to be.
 - **Nine outside facts are unresolved and two would change a
   conclusion**: the interest rate and fees a lender would actually quote
   (`R-40`), and whether listing marketplaces allow their alerts to be
@@ -51,7 +52,7 @@ question: the inputs are.
 
 | Phase | Blocked by owner decisions | Blocked by questions |
 |---|---|---|
-| 0: decide, freeze, measure | `OD-01`, `OD-06`, `OD-07`, `OD-09`, `OD-10`, `OD-11` | `Q-56` |
+| 0: decide, connect, measure | `OD-06`, `OD-09`, `OD-10`, `OD-11` | `Q-56` |
 | 1 and 2: lean runtime, authority | `OD-16`, `OD-18`, `OD-19` | `Q-53`, `Q-54`, `Q-55`, `Q-57`, `Q-59`, `Q-60`, `Q-61`, `Q-134` |
 | 3 and 4: sourcing, valuation | `OD-04`, `OD-05`, `OD-12`, `OD-15` | The questions raised in [47](47-Deal-Origination.md), [48](48-Business-Discovery.md), [49](49-Business-Valuation.md) |
 | 5 to 7: financing, diligence, counterparties | `OD-02`, `OD-03`, `OD-13`, `OD-14` | The questions raised in [55](55-Acquisition-Financing.md) |
@@ -101,16 +102,16 @@ this index is stale.
 | ID | Question | Who answers | Blocks | Raised in |
 |---|---|---|---|---|
 | Q-01 | Billing is absent on the project that held the development environment. Did the owner close it on purpose, and what data, keys and identities are still in it? | Owner, from the cloud console | Phase 0 | [02](02-Existing-Architecture-Audit.md) |
-| Q-02 | Should v14.0 enter the register, or does this review's outcome replace that step? | Owner (`OD-07`) | Phase 0 | [02](02-Existing-Architecture-Audit.md) |
+| Q-02 | Should v14.0 enter the requirement register now that ADR 0769 makes it the governing blueprint? | Owner | Phase 0 | [02](02-Existing-Architecture-Audit.md) |
 | Q-03 | Which of the 76 proposed decision records are still wanted? An unaccepted record is a design nobody has agreed to | Owner, in a pruning session | Phase 1 | [02](02-Existing-Architecture-Audit.md) |
-| Q-04 | Which of the three statements of direction does the owner want as the single one after this review? | Owner (`OD-01`, `OD-07`) | Phase 0 | [03](03-Gap-Analysis.md) |
+| Q-04 | The single statement of direction is now v14.0 section 73. Which of the older texts are amended to match it, and by whom? | Owner, for `CLAUDE.md`; a documentation session for the rest | Phase 0 | [03](03-Gap-Analysis.md) |
 | Q-05 | Is `svc.sec.authority` extracted from the existing gates in the capital, treasury and governance crates, or written fresh and the old gates pointed at it? Extraction keeps tested behaviour; a fresh kernel is easier to keep under 5,000 lines | The solution-architect session that writes the ADR for `qip-authority` | Phase 2 | [102](102-Service-Catalog.md) |
 | Q-06 | Which is the one operator interface: the server-rendered `qip-web` or the portal? Two interfaces for one operator drift | Owner, on a recommendation in [95](95-Mobile-Command-Center.md) | Phase 1 | [102](102-Service-Catalog.md) |
 | Q-07 | Which existing crates may `qip-hq` link? The proposal is the core libraries for events, storage, financial types, compliance, observability and the model gateway, and nothing from the kernel's closure | The solution-architect session that writes the ADR | Phase 1 | [05](05-Target-Architecture.md) |
 | Q-08 | Does the daily paper job run on the same host as the process, or on a workflow runner? | Owner (`OD-18`), on measured duration | Phase 1 | [05](05-Target-Architecture.md) |
 | Q-09 | Is a second hosted model provider admitted, and under which ADR, given that ADR 0037 admits one? | Owner, on a recommendation in [31](31-Model-Routing.md) | Phase 1 | [05](05-Target-Architecture.md) |
 | Q-10 | Do the twenty-two operations runbooks describe the Version A deployment, or the larger one that was planned? Most assume services Version A will not run | The session that builds Version A | Phase 1 | [04](04-Enterprise-Architecture.md) |
-| Q-11 | What wording of the mission and the non-goals does the owner accept for the ADR? Section 3.1 is the proposal | Owner (`OD-01`) | Phase 0 | [01](01-Platform-Mission.md) |
+| Q-11 | What wording of the non-goals in `CLAUDE.md` and the vision document matches the owner's decision of 2026-12-30? Section 3.1 is the proposal | Owner (`OD-01`) | Phase 0 | [01](01-Platform-Mission.md) |
 | Q-12 | Is the one number measured for the owner alone, or for a legal entity that may later have other investors? | Owner, with counsel (`OD-14`) | Phase 7 | [01](01-Platform-Mission.md) |
 | Q-13 | Does the owner want real estate and alternative investments designed at all, or left as declined? | Owner | Phase 22 | [06](06-Business-Capabilities.md) |
 | Q-14 | Which one income experiment runs first: a research product, a service, or a small software product? | Owner, on the ranking in [71](71-Revenue-Generation.md) | Phase 8 | [06](06-Business-Capabilities.md) |
@@ -153,7 +154,7 @@ this index is stale.
 | Q-51 | Which nine measures does the owner want on the first screen, if not the headline of each area? | Owner | Phase 2 | [98](98-Performance-Metrics.md) |
 | Q-52 | Is the owner willing to record time, even roughly, so owner-hours can be measured at all? | Owner | Phase 1 | [98](98-Performance-Metrics.md) |
 | Q-53 | Which existing binary runs the nightly paper cycle in Version A, and what does it link once trimmed? | Engineering, Phase 0 | Phase 1 | [106](106-Repository-Structure.md) |
-| Q-54 | Are the seven unlinked crates wired into a program or retired to `DORMANT` for good? The gateway and the release evidence are worth wiring; the rest need a reason | Owner, on engineering's recommendation | Phase 1 | [106](106-Repository-Structure.md) |
+| Q-54 | In what order are the seven unlinked crates connected to a program? The owner has decided that they are. The gateway and the release evidence have a use on the first day; the rest need a consumer named first | Engineering | Phase 1 | [106](106-Repository-Structure.md) |
 | Q-55 | Does the new root use `qip-transport` or an audited HTTP crate? The answer sets fitness function 9's direction | An ADR under ADR 0109 | Phase 1 | [80](80-Architecture-Optimization.md) |
 | Q-56 | Which of the 331 acceptance suites are boundary suites that must run on every change? | Engineering, Phase 0; the owner approves the list | Phase 0 | [80](80-Architecture-Optimization.md) |
 | Q-57 | Is the hash-chained log written by the relay, or is the outbox itself chained inside PostgreSQL and exported? One chain, not two | An ADR | Phase 1 | [104](104-Event-Schemas.md) |
@@ -162,7 +163,7 @@ this index is stale.
 | Q-60 | How does the owner's phone authenticate: a passkey bound to the device, and what is the recovery path if it is lost? | Owner, with [19](19-Identity-Architecture.md) | Phase 1 | [103](103-API-Contracts.md) |
 | Q-61 | If `OD-19` is accepted: which PostgreSQL client crate, with which features, and does it bring an async runtime onto a path ADR 0109 keeps blocking? If it is declined: which of these tables become journal projections first? | An ADR | Phase 1 | [105](105-Database-Design.md) |
 | Q-62 | Do simulated-trading facts from the existing cycle land in `fin` and `acct` by event, or stay only in the embedded store with a nightly summary? | Engineering, Phase 2 | The ledger | [105](105-Database-Design.md) |
-| Q-64 | Are the accepted parts promoted one ADR per decision, or as one ADR for the review with the decisions as clauses? | Owner, with `OD-07` | Phase 0 | [101](101-Architecture-Decisions.md) |
+| Q-64 | v14.0 is updated in place. Is each accepted finding written there with its own decision record, or are several carried by one? | Owner | Phase 0 | [101](101-Architecture-Decisions.md) |
 | Q-65 | How many hours a week will the owner give to the build, as distinct from operating the result? Every estimate here scales with the answer | Owner | Phase 0 | [107](107-Implementation-Roadmap.md) |
 | Q-66 | Does Phase 8 run beside Phases 3 to 7 at about one day a week, or wait until Phase 7 exits? | Owner | Phase 2 | [107](107-Implementation-Roadmap.md) |
 | Q-67 | What baseline, horizon and cost assumptions does the owner pre-register for the paper cycle's test, before the window of Phase 12 opens? | Owner, on a proposal from research | Phase 9 | [107](107-Implementation-Roadmap.md) |
@@ -238,7 +239,7 @@ this index is stale.
 | Q-150 | Does key enrolment stay a reviewed file in the image, as ADR 0120 has it, or become a row written by the kernel on the owner's signature? A file cannot be altered by a running agent; a row can be rotated without a release | The ADR for `qip-authority` | Phase 2 | [19](19-Identity-Architecture.md) |
 | Q-151 | Is the broker a module inside the one process in Version A, accepting that other code in that process could read its memory, or a separate small process from the start? The proposal is a module with a private type | The ADR for `qip-authority` | Phase 2 | [20](20-Secrets-Management.md) |
 | Q-152 | Which rotations are pre-approved at L3? The proposal is only those a provider's own interface performs within the same account and scope | Owner, as `Q-129` asks for feed repairs | Phase 2 | [20](20-Secrets-Management.md) |
-| Q-153 | Do the existing binaries move behind the broker, or keep the resolver while frozen? Sixteen files call it today. The proposal is to leave them | Engineering, under `OD-09` | Phase 2 | [20](20-Secrets-Management.md) |
+| Q-153 | Do the existing binaries move behind the broker, or keep the resolver? Sixteen files call it today. The proposal is to leave them | Engineering | Phase 2 | [20](20-Secrets-Management.md) |
 | Q-154 | Counterparties arrive in Phase 7 and the graph in Phase 11. Are lenders, brokers and investors held as rows of their own service until then and linked afterwards, as proposed, or does the graph move earlier? | Owner, on engineering's recommendation | Phases 7 and 11 | [25](25-Knowledge-Graph.md) |
 | Q-155 | What makes a fact verified, and who may mark one by hand? The proposal is one primary source, or two independent sources that agree, and by hand only at L3 with the source named | Owner | Phase 11 | [25](25-Knowledge-Graph.md) |
 | Q-156 | Two types are named `KnowledgeGraph`. Which is the persisted one, and does a takedown recorded in the second retract the relations of the first? The proposal is one type, with the takedown calling the retraction by source | Engineering, in the ADR that persists the graph | Phase 11 | [25](25-Knowledge-Graph.md) |
@@ -339,9 +340,37 @@ this index is stale.
 | Q-294 | What would one additional entity cost a year in filings, returns, insurance and bookkeeping where the owner lives? | Accountant (`OD-13`) | Phase 21 | [67](67-Holding-Company-Management.md) |
 | Q-295 | How long does the owner want to hold a first purchase, and is running it part of the appeal or a price to pay? | Owner (`OD-05`) | Phase 5 | [68](68-Exit-Strategies.md) |
 | Q-296 | Above what single receipt should the ninety-day rule start? | Owner | Phase 18 | [69](69-Capital-Recycling.md) |
-| Q-297 | Does the owner accept that a capability unused for sixty days is proposed for removal, including parts of the present repository? | Owner (`OD-09`) | Phase 13 | [74](74-Capability-Expansion.md) |
+| Q-297 | When a capability this process added has gone unused for sixty days, is it switched off, or proposed for removal? The owner declined removals from the present repository on 2026-12-30, so the default is off | Owner | Phase 13 | [74](74-Capability-Expansion.md) |
+| Q-298 | Will the owner strike "Silence means go" from v14.0 section 54.3, since section 73.5 now says the opposite? | Owner | Phase 13 | [75](75-Autonomous-Evolution.md) |
+| Q-299 | Will the owner make a person's approval a required check for the protected core, given that one person is both author and owner? | Owner (`OD-05`) | Phase 13 | [75](75-Autonomous-Evolution.md) |
+| Q-300 | Will the owner switch on the code host's alerts for this repository? It is one free setting | Owner | Nothing. It narrows today's gap at once | [79](79-Technology-Intelligence.md) |
+| Q-301 | Can the Rust and web package tools in use enforce a waiting period themselves, or does the check have to? | The build agent, from the tools' own documentation | Phase 13 | [79](79-Technology-Intelligence.md) |
+| Q-320 | Does the owner suspend decision 2 of ADR 0124 until the six conditions hold, and accept a record that replaces it? | Owner | Phase 13 | [84](84-Autonomous-SDLC.md) |
+| Q-321 | In what order are the 191 waiting protected decisions read? The proposal is a few at a time, those the next release needs first | Owner | The first release | [84](84-Autonomous-SDLC.md) |
+| Q-322 | Does an objective nobody measured pass or block a release? Two crates disagree. The proposal is that it blocks | A decision record | Phase 13 | [84](84-Autonomous-SDLC.md) |
+| Q-324 | Will the owner open the judge's private repository, under rights no session holds? | Owner | Phase 13 | [81](81-Autonomous-Testing.md) |
+| Q-325 | Is the second reader from another vendor worth a second prepaid account, or does another family of the same vendor do? Decide after the first 59 planted changes | Owner | Nothing in Version A | [81](81-Autonomous-Testing.md) |
+| Q-326 | Does a mutation tool beat the hand procedure on one money crate, in minutes and in survivors found? If not, the sampled operators are a small script | The build agent, by trial | Check 5 | [81](81-Autonomous-Testing.md) |
+| Q-350 | What does the smallest x86-64 machine with 4 GB, its disk and its outbound address cost a month in this cloud, on the day of adoption? | The owner, from the provider's price page | `OD-18`, Phase 1 | [87](87-Cloud-Infrastructure.md) |
+| Q-351 | Why is there no billing account: closed by the owner, suspended by the provider, or expired? Can a new project be billed at all? | Owner | `OD-18`, `OD-11` | [87](87-Cloud-Infrastructure.md) |
+| Q-352 | Does the portal stay on the managed runtime, or move onto the host behind a tunnel, once its free allowance is known (`R-44`)? | The Phase 1 session, on a month of invoices | Phase 15 | [87](87-Cloud-Infrastructure.md) |
+| Q-354 | Can the provider's firewall match host names at this price, or only address ranges? With ranges, "port 443 anywhere" is all it can say, and the proxy is the only control by name | The Phase 1 session, from the provider's documentation | Barrier 5 | [88](88-Network-Architecture.md) |
+| Q-355 | Is the loopback gate applied to the order-entry adapter now, before `Q-77` decides where the adapter lives? The change is one call and one test | Owner | Phase 0 | [88](88-Network-Architecture.md) |
+| Q-356 | On the low-cost host there is no private network between portal and machine. Does the machine dial out to a tunnel, and whose? | The owner, only if option 2 is chosen | `OD-18` | [88](88-Network-Architecture.md) |
+| Q-357 | Which outside accounts are connected to the assistant account that runs development sessions, and which of them does development need? The proposal is none | Owner | Phase 0 | [89](89-Security-Architecture.md) |
+| Q-358 | Do sessions open pull requests under a machine identity of their own, and is the agent-boundary check made required? | Owner, in the code host's settings | Phase 0 | [89](89-Security-Architecture.md) |
+| Q-359 | Are mail, code host and cloud on passkeys, with recovery by text message removed and a second key stored elsewhere? | Owner | Phase 0 | [89](89-Security-Architecture.md) |
+| Q-361 | Which three questions go to counsel first? The proposal: selling a research letter; what may be stored about sellers and staff; what the Apache-2.0 line in a public manifest has granted | Owner, then counsel | `EL-14`, Phase 8 | [90](90-Compliance-Governance.md) |
+| Q-362 | In whose name were the three template packages bought, and which published files still come from them? | Owner, from the purchase record | `OD-10` | [90](90-Compliance-Governance.md) |
+| Q-363 | How long must books, tax support and deal files be kept in the owner's place? | Accountant (`OD-13`) | Phase 2 | [90](90-Compliance-Governance.md) |
+| Q-365 | Which outside service receives the heartbeat and reaches the phone, at what price, and what does it learn about the platform? | Owner | Phase 1 | [91](91-Observability-SRE.md) |
+| Q-366 | Which hours are quiet, and may anything other than alert 2 break them? | Owner | Phase 2 | [91](91-Observability-SRE.md) |
+| Q-367 | Do the drift and branch-rule workflows stop now, or does the owner make them pass within a week? | Owner (`OD-11`, `Q-358`) | Phase 0 | [91](91-Observability-SRE.md) |
+| Q-368 | Where is copy 3: an encrypted drive at another address, or storage at a second provider? | Owner | Phase 1 | [92](92-Disaster-Recovery.md) |
+| Q-369 | How long does the provider keep the data of a project with no billing, and has any deadline passed for what is still there? | Owner, from the console and the provider's terms | `OD-11` | [92](92-Disaster-Recovery.md) |
+| Q-370 | On `Q-108`: is it enough to keep each released image for a year, and for the life of any loan or holding it helped to decide? | Owner | Phase 13 | [92](92-Disaster-Recovery.md) |
 
-240 rows, harvested from 91 documents.
+268 rows, harvested from 101 documents.
 <!-- questions:end -->
 
 ## 5. Brief coverage

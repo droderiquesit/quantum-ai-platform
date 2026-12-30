@@ -88,7 +88,7 @@ on a trigger, DEFER, or DECLINE in the stated form.
 | Artificial intelligence company | Uses rented models well; does not train its own | BUILD in A | `svc.ai.gateway`, `svc.ai.evals` | Quality per dollar measured on its own tasks |
 | Global intelligence organization | Reads lawful public sources and its own operations | BUILD in A, narrow | `svc.data.catalog`, `svc.data.ingest` | A decision changed by a source, recorded |
 | Scientific research organization | Hypotheses with refutation tests, in a sandbox | BUILD in A | `svc.res.lab`, `svc.res.sandbox` | A result that survived an attempt to refute it |
-| Quantitative research firm | The existing strategy and backtest stack | KEEP, frozen breadth | `svc.fin.strategies`, `svc.sim.backtest` | One strategy through the whole proof ladder |
+| Quantitative research firm | The existing strategy and backtest stack | KEEP; few strategies run at once | `svc.fin.strategies`, `svc.sim.backtest` | One strategy through the whole proof ladder |
 | Investment research organization | Public-market research for the owner's own account | KEEP | `svc.fin.strategies` | A public scored record of forecasts |
 | Wealth management platform | The owner's own wealth only | DECLINE for anyone else | `svc.acct.capital` | The one number of [01](01-Platform-Mission.md) |
 | Private equity research organization | Screening and analysis of private companies and funds | BUILD in A | `svc.acq.screening`, `svc.ops.funds` | Screens that rejected deals later shown to be poor |
@@ -176,7 +176,7 @@ owner's attention.
 
 | Risk | Effect | Control |
 |---|---|---|
-| A design row is built because an agent session had capacity | Breadth returns | The roadmap's entry criteria; the freeze |
+| A design row is built because an agent session had capacity | Work with no use yet crowds out work with one | The roadmap's entry criteria; its switch stays off |
 | A research output is used as advice by someone else | Regulatory exposure | Nothing is published without a licence and counsel check ([71](71-Revenue-Generation.md)) |
 
 | ID | Question | Who answers | Blocks |

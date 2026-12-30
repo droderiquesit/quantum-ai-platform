@@ -205,8 +205,8 @@ Steps 1 to 12 are decided in [15](15-Data-Discovery.md).
 - **Unit**: one source-month, all in: fee, connector upkeep, storage, model
   tokens for extraction and the owner's minutes.
 - **Drivers**: fees are [U] for every vendor; no price is assumed. Upkeep
-  grows with the number of live feeds, which is why breadth is frozen
-  ([102](102-Service-Catalog.md)).
+  grows with the number of live feeds, so a feed is switched on only for a
+  named decision ([22](22-Value-of-Information.md)).
 - **Value hypothesis**: the case costs little for a free source and prevents
   the expensive mistake for a paid one: a subscription nobody reviews.
 - **Stop condition**: the 90-day rule. No decision changed by the review

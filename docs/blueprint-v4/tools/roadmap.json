@@ -60,7 +60,7 @@
   "variants": [
     {
       "decision": "OD-01",
-      "answer": "Acquisitions stay out of scope",
+      "answer": "Acquisitions stay out of scope. **Not the owner's answer**: on 2026-12-30 they were kept as one engine of eight",
       "remove": [
         3,
         4,
@@ -68,7 +68,7 @@
         6,
         7
       ],
-      "effect": "Phases 3 to 7 and 18 to 21 are struck. Phase 17 shrinks to the owner's own purchases and payments. The platform is a research and earning tool"
+      "effect": "Shown only to price the choice. Phases 3 to 7 and 18 to 21 are struck. Phase 17 shrinks to the owner's own purchases and payments. The platform is a research and earning tool"
     },
     {
       "decision": "OD-02",
@@ -107,7 +107,7 @@
       "to": [
         0
       ],
-      "why": "Kept first. Validation without decisions changes nothing, so the six owner decisions and the freeze are added to it"
+      "why": "Kept first. Validation without decisions changes nothing, so the open owner decisions and the first connections of finished code are added to it"
     },
     {
       "brief": "Phase 1 — Core platform foundation",
@@ -301,14 +301,12 @@
   "phases": [
     {
       "n": 0,
-      "name": "Decide, freeze, measure",
+      "name": "Decide, connect, measure",
       "version": "A",
       "class": "P0",
       "depends": [],
       "decisions": [
-        "OD-01",
         "OD-06",
-        "OD-07",
         "OD-09",
         "OD-10",
         "OD-11"
@@ -320,16 +318,16 @@
       "budget": "250",
       "confidence": "high",
       "outside": "None",
-      "objectives": "Turn this review from a proposal into a decided direction, stop breadth from growing, and record the baselines every later phase is measured against",
-      "technical": "The crate classification committed as a file the pipeline reads; the default pull-request path cut to the core crates and the boundary suites (`Q-56`); the nine fitness functions of {80} measured in the pipeline; the repository made private, or cleaned of two files' identifiers and of three licensed template packages (`OD-10`); the abandoned development project closed or funded on purpose, and the two workflows that cannot pass switched off (`OD-11`)",
-      "deliverables": "One decision record for the mission amendment and one for the freeze, each with its number claimed in the index first; a dated baseline of every measure in {98} that can be measured today; the stop rules of {97} section 3.3 with dates; the status of this set changed from PROPOSED by `OD-07`",
+      "objectives": "Close the four owner decisions that are still open, connect finished code that no program contains, and record the baselines every later phase is measured against",
+      "technical": "The crate classification committed as a file the pipeline reads, deciding only when each crate's tests run; the default pull-request path cut to the core crates, the crates a change can feel and the boundary suites (`Q-56`); the nine fitness functions of {80} measured in the pipeline; the first of the seven unlinked crates connected; the repository made private, or cleaned of two files' identifiers and of three licensed template packages (`OD-10`); the abandoned development project closed or funded on purpose, and the two workflows that cannot pass switched off (`OD-11`)",
+      "deliverables": "The amended non-goals that let the working agreement match the owner's answer to `OD-01`; one decision record for the tiered checks, its number claimed in the index first; a dated baseline of every measure in {98} that can be measured today; the stop rules of {97} section 3.3 with dates",
       "entry": "The owner has read {00} and the decision register",
-      "exit": "Each of the six decisions is recorded as accepted, amended or declined; the fitness functions have a first value; the baseline is dated",
-      "acceptance": "A change to a dormant crate without the override label fails the pipeline, and the same change with the label passes; `bp4.py check` passes; the session-start token count is measured before and after",
-      "risks": "The owner declines the acquisition scope, which removes Phases 3 to 7 and 17 to 21; the freeze interrupts a lane already in flight; three months of real cost cannot be reconstructed (`Q-25`)",
+      "exit": "Each of the four open decisions is recorded as accepted, amended or declined; the fitness functions have a first value; the baseline is dated",
+      "acceptance": "A fault planted in a crate on the slow schedule is caught by the nightly run, and the same fault in a core crate stops the pull request; `bp4.py check` passes; the session-start token count is measured before and after",
+      "risks": "A test tier hides a break until the night (`Q-56`); the decisions wait and the phase stretches with them; three months of real cost cannot be reconstructed (`Q-25`)",
       "metrics": "Input tokens to open a session against 117,072; job-minutes per pull request against about 104; owner decisions still open",
-      "stop": "The owner declines `OD-07`. This set is then a review on file and the repository continues under blueprint v14.0",
-      "rollback": "Revert the classification and path-filter commits. Nothing is deleted in this phase"
+      "stop": "The four decisions are still open a month after they were put. Work then continues on the owner's delivery plan alone, and this order is withdrawn",
+      "rollback": "Revert the classification and path-filter commits. Nothing is deleted or closed in this phase"
     },
     {
       "n": 1,
@@ -413,7 +411,7 @@
       "objectives": "Give the owner a weekly ranked list of candidate companies that fit a written thesis, each traceable to a lawful source",
       "technical": "The thesis and the company and deal records of {45} and {47}; intake from saved-search alerts the owner sets up, where the marketplace's terms allow software to read them (`R-46`), and from public registries ({14}, {15}); licensing posture recorded before a source is used ({16}); entity resolution with the existing crate; screening and scoring ({48}); the value-of-information ledger ({22})",
       "deliverables": "A weekly digest with reasons; the declined list with reasons; a source ledger with cost and yield",
-      "entry": "Phase 2 has exited; `OD-01` accepted with acquisitions in scope; `OD-04`, `OD-05` and `OD-15` answered",
+      "entry": "Phase 2 has exited; `OD-04`, `OD-05` and `OD-15` answered",
       "exit": "Four consecutive digests rated by the owner, with the ranking beating a random order on those ratings",
       "acceptance": "No candidate without a source record; no source without a licensing posture; no automated extraction where terms forbid it (`R-21`); duplicates across sources are merged by test",
       "risks": "Marketplace terms forbid software from reading alerts, so the channel becomes manual; few listings fit the thesis; listings that reach the public are the ones insiders passed on",
@@ -682,7 +680,7 @@
       "acceptance": "A decision replays from the log alone to the same bytes; results are compared with buy-and-hold and with the best declined alternative; the paper boundary's three layers are unchanged, named in the review",
       "risks": "The cycle does not beat its baseline, as public experiments with language-model traders suggest (`R-32`); a good window is luck",
       "metrics": "Return against baseline after costs; replay success rate; calibration of the cycle's own confidence",
-      "stop": "The cycle fails its pre-registered test. It stays a research artefact, the dormant crates stay frozen, and `OD-08` stays at paper only",
+      "stop": "The cycle fails its pre-registered test. It stays a research artefact, the crates only it needs stay on the slow test schedule, and `OD-08` stays at paper only",
       "rollback": "Nothing real is at stake. The nightly job is switched off"
     },
     {

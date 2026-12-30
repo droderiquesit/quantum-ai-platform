@@ -124,7 +124,7 @@ not scored. It goes to the front by rule.
 | Answer | When | Level |
 |---|---|---|
 | Ignore | The score is negative, or the gap has been seen once | L2, listed for the owner |
-| Use what exists | A setting, a prompt, a runbook or a dormant crate closes it | L3 inside its class |
+| Use what exists | A setting, a prompt, a runbook or a crate no program contains closes it | L3 inside its class |
 | Ask a person | The missing thing is judgement, access or permission | The owner's act |
 | Adopt | Something outside does it and passes [79](79-Technology-Intelligence.md) | L4 |
 | Build | None of the above, and it is close to what earns money | L4 per slice |
@@ -229,4 +229,4 @@ Nothing here has been built.
 
 | Q | Question | Who answers | Blocks |
 |---|---|---|---|
-| Q-297 | Does the owner accept that a capability unused for sixty days is proposed for removal, including parts of the present repository? | Owner (`OD-09`) | Phase 13 |
+| Q-297 | When a capability this process added has gone unused for sixty days, is it switched off, or proposed for removal? The owner declined removals from the present repository on 2026-12-30, so the default is off | Owner | Phase 13 |

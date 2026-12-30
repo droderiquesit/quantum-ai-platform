@@ -7,6 +7,12 @@ is judged by are in [110](110-Production-Readiness.md), and the money is in
 [93](93-FinOps.md). The phase tables below are generated from
 `tools/roadmap.json`; change the data, then run `bp4.py roadmap`.
 
+**The delivery plan of record is not this one.** On 2026-12-30 the owner
+adopted phases 0 to 18 (`docs/blueprint/components/delivery-plan.md`,
+ADR 0769) and kept the whole scope. This document answers the brief's own
+twenty-seven phases and is advice on order, entry and stop conditions.
+Section 3.5 maps one onto the other.
+
 ## 1. Verdict
 
 - **All twenty-seven phases of the brief are kept, and the order is
@@ -20,8 +26,8 @@ is judged by are in [110](110-Production-Readiness.md), and the money is in
   that does not exist.
 - **Producing code has never been this repository's constraint.** 1,091
   commits landed between 2026-12-06 and 2026-12-30 in the history this
-  session can see, and nothing runs [V]. The constraints are six owner
-  decisions, verification, and the owner's hours. The delivery approach
+  session can see, and nothing runs [V]. The constraints are the owner's
+  open decisions, verification, and the owner's hours. The delivery approach
   limits work in progress; it does not add lanes.
 - **Nine phases are entered on an event, not a date**: a purchase closing,
   income covering cost, a measured limit. Until then they are designs and
@@ -30,8 +36,10 @@ is judged by are in [110](110-Production-Readiness.md), and the money is in
   phase the brief calls limited authorized financial operations consists of
   acts the owner makes outside the platform and the platform records. The
   paper boundary's three layers are untouched in every phase (`BP4-D02`).
-- **Do not build Version C, a fleet of sessions, or any phase ahead of its
-  entry criterion.** Each is drawn so that nothing earlier blocks it.
+- **Building early is allowed; switching on early is not.** The owner's rule
+  is that a capability may be built before it is used, and has its own
+  switch, off by default. The entry criteria here say when building a phase
+  is worth the hours, and when its switch may be asked for.
 
 ## 2. What exists today
 
@@ -52,7 +60,8 @@ is judged by are in [110](110-Production-Readiness.md), and the money is in
 
 Five rules, applied in this order. Where two conflict, the earlier wins.
 
-1. **Decisions before construction.** Six owner decisions gate Phase 0.
+1. **Decisions before construction.** Four owner decisions gate Phase 0;
+   two more were answered on 2026-12-30.
    Building ahead of them produced the breadth [02](02-Existing-Architecture-Audit.md)
    measures.
 2. **Controls before the capability they control.** The cost ledger precedes
@@ -80,7 +89,7 @@ only on Phase 2, and runs beside Phases 3 to 7 at about one day a week
 
 | The brief's phase | Phase here | Why |
 |---|---|---|
-| Phase 0 — Architecture validation | 0 Decide, freeze, measure | Kept first. Validation without decisions changes nothing, so the six owner decisions and the freeze are added to it |
+| Phase 0 — Architecture validation | 0 Decide, connect, measure | Kept first. Validation without decisions changes nothing, so the open owner decisions and the first connections of finished code are added to it |
 | Phase 1 — Core platform foundation | 1 Lean runtime and cost ledger | Kept, and made smaller: one process that does not link the decision kernel, one system of record, one object store, and the cost ledger before any feature |
 | Phase 2 — Identity, security and governance | 2 Authority, identity and accounts | Kept. The protected list and unforgeable approval come before any capability that could reach another person |
 | Phase 3 — Account and credential management | 2 Authority, identity and accounts | Merged into Phase 2. With one owner the account registry is a few tables behind the same guard, not a phase |
@@ -112,7 +121,7 @@ only on Phase 2, and runs beside Phases 3 to 7 at about one day a week
 
 | # | Phase | Version | Priority | Depends on | Owner decisions | Weeks | Scenario a month |
 |---|---|---|---|---|---|---|---|
-| 0 | Decide, freeze, measure | A | `P0` | — | `OD-01`, `OD-06`, `OD-07`, `OD-09`, `OD-10`, `OD-11` | 1 to 2 | $250 |
+| 0 | Decide, connect, measure | A | `P0` | — | `OD-06`, `OD-09`, `OD-10`, `OD-11` | 1 to 2 | $250 |
 | 1 | Lean runtime and cost ledger | A | `P0` | 0 | `OD-18`, `OD-19` | 4 to 6 | $250 |
 | 2 | Authority, identity and accounts | A | `P0` | 1 | `OD-16` | 4 to 6 | $250 |
 | 3 | Sourcing | A | `P1` | 2 | `OD-04`, `OD-05`, `OD-15` | 4 to 6 | $250 |
@@ -143,7 +152,7 @@ only on Phase 2, and runs beside Phases 3 to 7 at about one day a week
 ```mermaid
 flowchart LR
     subgraph VA["Version A"]
-        P0["0 Decide, freeze, measure"]
+        P0["0 Decide, connect, measure"]
         P1["1 Lean runtime and cost ledger"]
         P2["2 Authority, identity and accounts"]
         P3["3 Sourcing"]
@@ -223,7 +232,7 @@ flowchart LR
 
 | Order | Phase | Weeks | Running weeks | Running cost at the scenario | Milestone |
 |---|---|---|---|---|---|
-| 1 | 0 Decide, freeze, measure | 1 to 2 | 1 to 2 | $58 to $115 | Direction decided, baselines dated |
+| 1 | 0 Decide, connect, measure | 1 to 2 | 1 to 2 | $58 to $115 | Direction decided, baselines dated |
 | 2 | 1 Lean runtime and cost ledger | 4 to 6 | 5 to 8 | $289 to $461 |  |
 | 3 | 2 Authority, identity and accounts | 4 to 6 | 9 to 14 | $520 to $807 | Foundation: metered runtime, unforgeable approval |
 | 4 | 3 Sourcing | 4 to 6 | 13 to 20 | $751 to $1,153 |  |
@@ -260,32 +269,32 @@ flowchart LR
 
 | Decision | If the answer is | Bootstrap weeks | What the roadmap becomes |
 |---|---|---|---|
-| `OD-01` | Acquisitions stay out of scope | 42 to 70 | Phases 3 to 7 and 18 to 21 are struck. Phase 17 shrinks to the owner's own purchases and payments. The platform is a research and earning tool |
+| `OD-01` | Acquisitions stay out of scope. **Not the owner's answer**: on 2026-12-30 they were kept as one engine of eight | 42 to 70 | Shown only to price the choice. Phases 3 to 7 and 18 to 21 are struck. Phase 17 shrinks to the owner's own purchases and payments. The platform is a research and earning tool |
 | `OD-02` | Lock 2 stays: no debt the owner is personally liable for | 60 to 97 | Phase 5 models only structures without a personal guarantee. A purchase is by cash and seller note, or not at all |
 | `OD-06` | The budget is 100 dollars a month, not 250 | 60 to 97 | The build line falls to 20 dollars a month. The estimates in weeks no longer hold and must be measured, not scaled |
 | `OD-14` | Outside money is never raised | 60 to 97 | Phase 7 keeps sellers, brokers and lenders and drops investor research. Phase 20 is bounded by the owner's own capital |
 | `OD-17` | No language but Rust, anywhere | 60 to 97 | Phase 9 builds the sandbox in Rust or not at all. Statistical work that needs a mature library waits for an audited crate |
 | `OD-19` | The storage refusals stand | 60 to 97 | Phase 1 keeps every new record on the journal. Queries across cases cost more to write, and Phase 11 has no vector index |
 
-### Phase 0: Decide, freeze, measure
+### Phase 0: Decide, connect, measure
 
 Version A, priority `P0`. In the brief's numbering: "Phase 0 — Architecture validation".
 
 | Attribute | Content |
 |---|---|
-| Objectives | Turn this review from a proposal into a decided direction, stop breadth from growing, and record the baselines every later phase is measured against |
-| Technical requirements | The crate classification committed as a file the pipeline reads; the default pull-request path cut to the core crates and the boundary suites (`Q-56`); the nine fitness functions of [80](80-Architecture-Optimization.md) measured in the pipeline; the repository made private, or cleaned of two files' identifiers and of three licensed template packages (`OD-10`); the abandoned development project closed or funded on purpose, and the two workflows that cannot pass switched off (`OD-11`) |
-| Dependencies | owner decisions `OD-01`, `OD-06`, `OD-07`, `OD-09`, `OD-10`, `OD-11` |
-| Deliverables | One decision record for the mission amendment and one for the freeze, each with its number claimed in the index first; a dated baseline of every measure in [98](98-Performance-Metrics.md) that can be measured today; the stop rules of [97](97-Failure-Scenarios.md) section 3.3 with dates; the status of this set changed from PROPOSED by `OD-07` |
+| Objectives | Close the four owner decisions that are still open, connect finished code that no program contains, and record the baselines every later phase is measured against |
+| Technical requirements | The crate classification committed as a file the pipeline reads, deciding only when each crate's tests run; the default pull-request path cut to the core crates, the crates a change can feel and the boundary suites (`Q-56`); the nine fitness functions of [80](80-Architecture-Optimization.md) measured in the pipeline; the first of the seven unlinked crates connected; the repository made private, or cleaned of two files' identifiers and of three licensed template packages (`OD-10`); the abandoned development project closed or funded on purpose, and the two workflows that cannot pass switched off (`OD-11`) |
+| Dependencies | owner decisions `OD-06`, `OD-09`, `OD-10`, `OD-11` |
+| Deliverables | The amended non-goals that let the working agreement match the owner's answer to `OD-01`; one decision record for the tiered checks, its number claimed in the index first; a dated baseline of every measure in [98](98-Performance-Metrics.md) that can be measured today; the stop rules of [97](97-Failure-Scenarios.md) section 3.3 with dates |
 | Entry criteria | The owner has read [00](00-Executive-Summary.md) and the decision register |
-| Exit criteria | Each of the six decisions is recorded as accepted, amended or declined; the fitness functions have a first value; the baseline is dated |
-| Acceptance criteria | A change to a dormant crate without the override label fails the pipeline, and the same change with the label passes; `bp4.py check` passes; the session-start token count is measured before and after |
+| Exit criteria | Each of the four open decisions is recorded as accepted, amended or declined; the fitness functions have a first value; the baseline is dated |
+| Acceptance criteria | A fault planted in a crate on the slow schedule is caught by the nightly run, and the same fault in a core crate stops the pull request; `bp4.py check` passes; the session-start token count is measured before and after |
 | Estimated effort | 1 to 2 elapsed weeks [E], confidence high |
 | Operating expenses | $58 to $115 of platform cost at the $250 a month scenario of [93](93-FinOps.md). Outside the platform: none |
-| Risks | The owner declines the acquisition scope, which removes Phases 3 to 7 and 17 to 21; the freeze interrupts a lane already in flight; three months of real cost cannot be reconstructed (`Q-25`) |
+| Risks | A test tier hides a break until the night (`Q-56`); the decisions wait and the phase stretches with them; three months of real cost cannot be reconstructed (`Q-25`) |
 | Success metrics | Input tokens to open a session against 117,072; job-minutes per pull request against about 104; owner decisions still open |
-| Stop conditions | The owner declines `OD-07`. This set is then a review on file and the repository continues under blueprint v14.0 |
-| Rollback strategy | Revert the classification and path-filter commits. Nothing is deleted in this phase |
+| Stop conditions | The four decisions are still open a month after they were put. Work then continues on the owner's delivery plan alone, and this order is withdrawn |
+| Rollback strategy | Revert the classification and path-filter commits. Nothing is deleted or closed in this phase |
 
 ### Phase 1: Lean runtime and cost ledger
 
@@ -337,7 +346,7 @@ Version A, priority `P1`. In the brief's numbering: "Phase 4 — Data acquisitio
 | Technical requirements | The thesis and the company and deal records of [45](45-Private-Equity-Architecture.md) and [47](47-Deal-Origination.md); intake from saved-search alerts the owner sets up, where the marketplace's terms allow software to read them (`R-46`), and from public registries ([14](14-Global-Data-Intelligence.md), [15](15-Data-Discovery.md)); licensing posture recorded before a source is used ([16](16-Data-Procurement.md)); entity resolution with the existing crate; screening and scoring ([48](48-Business-Discovery.md)); the value-of-information ledger ([22](22-Value-of-Information.md)) |
 | Dependencies | Phases 2; owner decisions `OD-04`, `OD-05`, `OD-15` |
 | Deliverables | A weekly digest with reasons; the declined list with reasons; a source ledger with cost and yield |
-| Entry criteria | Phase 2 has exited; `OD-01` accepted with acquisitions in scope; `OD-04`, `OD-05` and `OD-15` answered |
+| Entry criteria | Phase 2 has exited; `OD-04`, `OD-05` and `OD-15` answered |
 | Exit criteria | Four consecutive digests rated by the owner, with the ranking beating a random order on those ratings |
 | Acceptance criteria | No candidate without a source record; no source without a licensing posture; no automated extraction where terms forbid it (`R-21`); duplicates across sources are merged by test |
 | Estimated effort | 4 to 6 elapsed weeks [E], confidence medium |
@@ -524,7 +533,7 @@ Version A, priority `P1`. In the brief's numbering: "Phase 9 — Investment rese
 | Operating expenses | $231 to $462 of platform cost at the $250 a month scenario of [93](93-FinOps.md). Outside the platform: none. The observation window that follows the build is calendar time, thirteen weeks at least |
 | Risks | The cycle does not beat its baseline, as public experiments with language-model traders suggest (`R-32`); a good window is luck |
 | Success metrics | Return against baseline after costs; replay success rate; calibration of the cycle's own confidence |
-| Stop conditions | The cycle fails its pre-registered test. It stays a research artefact, the dormant crates stay frozen, and `OD-08` stays at paper only |
+| Stop conditions | The cycle fails its pre-registered test. It stays a research artefact, the crates only it needs stay on the slow test schedule, and `OD-08` stays at paper only |
 | Rollback strategy | Nothing real is at stake. The nightly job is switched off |
 
 ### Phase 13: Engineering factory and self-healing
@@ -864,6 +873,49 @@ Phases 0 to 17, 22 and 24 are Version A. Phases 18 to 21, 23 and 25 are
 Version B and are entered only on their events. Phase 26 is Version C. The
 versions and the triggers between them are defined once, in
 [05](05-Target-Architecture.md) section 3.4.
+
+### 3.5 Against the owner's delivery phases
+
+The owner's delivery phases, 0 to 18, are the plan of record. They order
+components of the whole platform. The phases here order what one person
+needs to earn, research a purchase and stay safe. Both are kept, and this
+table is the bridge. `D` marks a delivery phase, so that a bare number
+still means a phase of this document.
+
+| Delivery phase of record | Where it meets this roadmap | What this review adds to it |
+|---|---|---|
+| D0 Reconciliation | 0 | Baselines with dates; stop rules |
+| D1 Critical defects and safety | 0, 2 | The protected list and unforgeable approval, before anything can reach a person |
+| D2 Core infrastructure and fabric | 1 | A lean root and a cost ledger first ([05](05-Target-Architecture.md), [93](93-FinOps.md)) |
+| D3 Data ingestion and quality | 3, 11 | Mail and document lanes, and a price on every source ([22](22-Value-of-Information.md)) |
+| D4 Regional state | 12 | The nightly paper cycle as its proof |
+| D5 Ledger, treasury, accounting | 10 | Real and simulated money as different types ([44](44-Financial-Accounting.md)) |
+| D6 Risk and capital controls | 10 | One risk view across eight pools ([42](42-Financial-Risk.md), [72](72-Enterprise-Capital-Allocation.md)) |
+| D7 Intelligence and training | 1, 14 | Evaluation sets before routing ([31](31-Model-Routing.md)) |
+| D8 Strategies | 12 | Pre-registration and a count of trials ([33](33-Scientific-Discovery.md)) |
+| D9 Paper execution, reconciled | 12 | A baseline the result has to beat ([39](39-Paper-Trading.md)) |
+| D10 Continuous learning | 14 | The learner against a frozen copy of itself ([75](75-Autonomous-Evolution.md)) |
+| D11 Quantum and hybrid | 24 | An entry test, a yearly cap on hours ([36](36-Quantum-Architecture.md)) |
+| D12 Software evolution | 13 | The judge apart from the factory ([76](76-Autonomous-Engineering.md)) |
+| D13 Acquisition intelligence | 3, 4, 6 | Documents [46](46-Business-Acquisition-Engine.md) to [54](54-Legal-Due-Diligence.md) |
+| D14 Financing and private equity | 5, 7, 22 | Documents [55](55-Acquisition-Financing.md) to [59](59-Negotiation-Intelligence.md) and [66](66-Private-Equity-Fund-Investing.md) |
+| D15 Portfolio operations | 18 to 21, 23 | Documents [60](60-Business-Transformation.md) to [65](65-Roll-Up-Strategies.md) and [67](67-Holding-Company-Management.md) to [69](69-Capital-Recycling.md) |
+| D16 Multi-region expansion | 26 | A measured reason for each region ([87](87-Cloud-Infrastructure.md)) |
+| D17 Economic intelligence | 24 | Forecasts scored against a naive baseline ([11](11-World-Models.md)) |
+| D18 Operational readiness | 15, 16, 17 | Gates that include the owner's own readiness ([110](110-Production-Readiness.md)) |
+
+**What the plan of record does not yet contain**, and this review would add
+to it: first revenue experiments (Phase 8 here), counterparties and the
+securities question behind them (7), the approvals inbox as its own
+deliverable (2, 15), a budget that stops work (1), and stop conditions for
+every phase. The first is the one that matters most. No delivery phase from
+D0 to D18 has income as its deliverable.
+
+**Where the order differs.** The plan of record puts acquisition
+intelligence after the ledger and the data plane. This review would start
+sourcing and valuation beside them, because they need only mail, documents
+and arithmetic, and the first screen is already built. That is a difference
+of order, and the owner's order stands unless the owner changes it.
 
 ## 4. Contracts
 

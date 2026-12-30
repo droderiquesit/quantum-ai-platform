@@ -37,19 +37,23 @@ findings in their own right.
 
 ## 3. Conflicts between the three layers
 
+The owner settled conflicts 1 and 7 on 2026-12-30, after this list was drawn
+up ([decision-register.md](decision-register.md)). They stay in the table
+because two older texts have not caught up.
+
 Existing architectural decisions were treated as unverified proposals, the
 ones this reviewer's predecessors wrote included. Where a decision survived,
 the reason is stated; none is defended because of who made it.
 
 | # | Conflict | Layers | This review's position | Owner decision |
 |---|---|---|---|---|
-| 1 | Who the platform is for, and whether acquisitions are in scope | Rules versus brief | Research and decision support now, by amending the non-goals in an ADR | `OD-01` |
+| 1 | Who the platform is for, and whether acquisitions are in scope | Rules versus brief | **Settled**: in scope, as one engine of eight. Left to do: amend the non-goals in `CLAUDE.md` and the vision document | `OD-01` |
 | 2 | Approval: v14.0 section 45.1 removes per-action approval; the brief's Level 5 requires it for a named list | v14.0 versus brief | The protected list wins for irreversible acts. That is v14.0's own test in section 45.2 | `OD-16` |
 | 3 | Lock 2 forbids debt the owner is personally liable for; programme lending requires a guarantee | v14.0 versus brief | Keep the lock as default; decide a capped written exception or a narrower search | `OD-02` |
 | 4 | Rust everywhere versus a research sandbox in another language | Rules versus v14.0 section 59.1 and the brief | Allow Python in a sandbox with no credentials and no authority | `OD-17` |
 | 5 | Paper trading absolute versus Door 3 | Rules versus v14.0 | The rules govern. No venue credential or adapter in any version designed here | `OD-08` |
 | 6 | Budget: 50 dollars a month, or 940 to 1,290, or up to 10,000 | v14.0 versus the November plan versus the brief | 250 dollars until the first income | `OD-06` |
-| 7 | v14.0 governs but is not in the requirement register | v14.0 versus the register | File this review; decide whether v14.0 or a successor enters the register | `OD-07` |
+| 7 | v14.0 governs but is not in the requirement register | v14.0 versus the register | **Settled**: v14.0 governs and is updated in place (ADR 0769); this set is advice. Whether its rows enter the register is open (`Q-02`) | `OD-07` |
 
 ```mermaid
 flowchart TB
@@ -199,9 +203,9 @@ without change, and the target architecture leans on them.
 
 | Risk | Effect | Control |
 |---|---|---|
-| The owner accepts the additions and not the freeze | The acquisition plane is built on the full carrying cost and progress slows further | [107](107-Implementation-Roadmap.md) makes the freeze an entry criterion of the first build phase |
+| The owner accepts the additions and declines the freeze. **This happened on 2026-12-30** | Every change still pays for the whole tree, and progress slows as it grows | Tiered checks and a shorter session start, which cost no scope ([80](80-Architecture-Optimization.md)) |
 | The review is read as approval to act | Outreach or spending before the decisions are made | Every action above `L3` is gated; this set enables nothing |
 
 | ID | Question | Who answers | Blocks |
 |---|---|---|---|
-| Q-04 | Which of the three statements of direction does the owner want as the single one after this review? | Owner (`OD-01`, `OD-07`) | Phase 0 |
+| Q-04 | The single statement of direction is now v14.0 section 73. Which of the older texts are amended to match it, and by whom? | Owner, for `CLAUDE.md`; a documentation session for the rest | Phase 0 |

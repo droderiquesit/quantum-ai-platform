@@ -8,16 +8,17 @@ technology is in [79](79-Technology-Intelligence.md).
 
 ## 1. Verdict
 
-- **The architecture is not missing a component. It has too many.**
-  Optimization here is subtraction and decoupling, not a new layer. Class
-  `IMPROVE`, priority `P0`.
+- **The problem is not breadth. It is that breadth is paid for on every
+  change.** The owner has decided the breadth is intentional
+  (2026-12-30), so optimization here is decoupling, connecting and
+  measuring, not removal. Class `IMPROVE`, priority `P0`.
 - **Three measured facts set the agenda** [V]. One binary links 61 of the
   other 77 crates. Seven crates, 30,203 lines, are in no program. About
   57,000 lines are in-tree infrastructure (HTTP, TLS, storage, numerics)
   that one person maintains.
 - **Six moves, cheapest first, and the first three cost almost nothing**:
-  classify and freeze; shrink what an agent session reads at start; split
-  the gate by class. Then a new root that does not link the kernel;
+  classify; shrink what an agent session reads at start; split the gate
+  by class. Then a new root that does not link the kernel;
   consolidation of duplicates; and a decision on in-tree protocols.
 - **No rewrite.** Not into services, not into another language, not into a
   framework. Working, tested code is left alone; new code is kept from
@@ -62,7 +63,7 @@ optimization and is declined.
 
 | # | Move | Changes | Measure it should move | Cost | Phase |
 |---|---|---|---|---|---|
-| 1 | Classify every crate and freeze by class | Process and pipeline only | Crates open to change: 78 to 17 | Hours | 0 |
+| 1 | Classify every crate by when its tests must run, and connect the unlinked ones | Process and pipeline only | Crates no program contains: 7, falling to zero | Hours to classify; days per crate to connect | 0 |
 | 2 | Shrink the session start | Standing instructions load by path; long history moves out of always-read files | Input tokens at start: 117,072 | Hours | 0 |
 | 3 | Split the gate by class | Path filters; a nightly and a weekly run; the acceptance crate's 331 suites tagged boundary or domain | Job-minutes per change: about 104 | Days | 0 |
 | 4 | A new root that does not link the kernel | `qip-hq` with an allow-list held by a test | Crates the new root links: target under 20, against 52 to 61 for the existing roots | Weeks | 1 |
@@ -85,16 +86,21 @@ is set after the first measurement.
 | 1 | Workspace crates | 78 [V] | 83: the five proposed and no more | An acceptance test |
 | 2 | Crates the new root links | Root not built | Under 20 [A] | An acceptance test on its manifest |
 | 3 | Crates the largest binary links | 61 [V] | Not rising | `bp4.py crates`, compared weekly |
-| 4 | Library crates no program contains | 7 [V] | Falling to zero: wired or declared dormant | `bp4.py crates` |
+| 4 | Library crates no program contains | 7 [V] | Falling to zero, by connecting them | `bp4.py crates` |
 | 5 | Job-minutes per pull request | About 104 [V] | Set after move 3 | The pipeline's own record |
 | 6 | Input tokens to open a session | 117,072 [V] | Set after move 2 | The session's first result event |
 | 7 | Libraries that open a socket | 2, both named [V] | 2 | The existing socket guard |
 | 8 | Third-party packages | 42 on 2026-10-17 | Each new one by ADR | `scripts/check-dependencies.sh` |
 | 9 | Lines of in-tree protocol code | 25,741 [V] | Not rising | `bp4.py crates` |
 
-### 3.4 What is held, and why holding is the optimization
+### 3.4 What is built and not switched on
 
-| Held | Size or count | What would lift the hold |
+This section first proposed holding these. The owner's rule of 2026-12-30
+is better put: when a capability is built is separate from when it is
+switched on. So each row names what would justify switching it on, and
+says nothing about whether it may be worked on.
+
+| Capability | Size or count | What would justify switching it on |
 |---|---|---|
 | Regional cells and the peer mesh | Nine edge crates and the cell binary | Real orders with a measured latency need: not before `OD-08`, and not in Version A or B |
 | An in-tree event broker and ledger daemon | `qip-fabricd`, `qip-ledgerd` | More than one process that must share events at a rate the outbox cannot carry |
@@ -102,8 +108,9 @@ is set after the first measurement.
 | The quantum path as a product | `qip-quantum`, `qip-quantum-profit` | A benefit over the classical baseline that survives replication (`BP4-D13`) |
 | Seven regional environments | In configuration | A second region's worth of users or data |
 
-Each hold is reversible in a day. That is the point: the work is kept,
-and its cost stops being paid on every change.
+The work is kept, and tiered checks stop its cost being paid on every
+change. A capability that is off costs its tests on a schedule and nothing
+else.
 
 ## 4. Contracts
 
@@ -126,19 +133,19 @@ and its cost stops being paid on every change.
 
 | The brief asks the review to find what is | Finding | Move |
 |---|---|---|
-| Unnecessary | Seven crates no program contains | 1, and `Q-54` |
+| Unnecessary | Nothing is proposed for removal. Seven crates no program contains earn nothing until they are connected | 1, and `Q-54` |
 | Redundant | Three allocators of simulated capital; ceilings and gates in three places | 5 |
 | Overengineered | Cells, a mesh, a broker and 35 modules for simulated orders on no deployment | 1, and section 3.4 |
 | Underengineered | No relational store; no cost ledger; no authority kernel as one readable thing | [05](05-Target-Architecture.md) |
 | Inefficient | 117,072 tokens to start; about 104 job-minutes a change | 2, 3 |
 | Unreliable | In-tree protocol code with one maintainer | 6 |
-| Unscalable | Not the system: the person. One developer cannot keep 78 crates current | 1 |
+| Unscalable | Not the system: the person. One developer cannot review 78 crates on every change, so the checks have to choose | 1, 3 |
 | Technically unrealistic | Operating seven cells and a mesh alone | Section 3.4 |
 
 The brief's technology radar classes apply to architecture as well as to
-outside technology. In those terms section 3.4 is the `HOLD` ring, moves
-1 to 4 are `ADOPT`, move 6 is `ASSESS`, and nothing is `RETIRE`: this
-review removes no code.
+outside technology. In those terms section 3.4 is the `HOLD` ring for
+running, not for building; moves 1 to 4 are `ADOPT`, move 6 is `ASSESS`,
+and nothing is `RETIRE`: this review removes no code.
 
 ## 6. Controls and authorization
 
@@ -146,7 +153,7 @@ review removes no code.
 |---|---|
 | Measure; propose a move; prove it on a branch | L3 |
 | Adopt a move that changes only pipeline or process | L4, with the before-and-after numbers |
-| Loosen a budget; add a crate; lift a hold | The owner, with a decision record |
+| Loosen a budget; add a crate; switch a capability of section 3.4 on | The owner, with a decision record |
 | Change a boundary suite or the classification file | L5 |
 
 An engineering agent may not raise a budget it is failing. Budgets for
@@ -177,9 +184,9 @@ reverted and the reason recorded.
 | Risk | Effect | Control |
 |---|---|---|
 | Optimization becomes the project | Months of tidying, no income | Moves 1 to 3 only in Phase 0; the rest only when a phase needs them |
-| The freeze starves a crate the cycle needs | A silent break | Nightly tests; dependents run when a dependency changes |
+| A crate on the slow schedule breaks unseen | The cycle fails days later | Nightly tests; dependents run when a dependency changes |
 | A new root quietly grows into the kernel | The coupling returns | Function 2 is a test, not a guideline |
-| Holding the cells is read as abandoning ADR 0008 | A standing decision reopened by a document | It is not reopened: cells stay decided, built and tested; they are not run or extended in Version A, and saying more needs an ADR |
+| Not running the cells is read as abandoning ADR 0008 | A standing decision reopened by a document | It is not reopened: cells stay decided, built, tested and open to work; they are simply not run in Version A |
 
 | ID | Question | Who answers | Blocks |
 |---|---|---|---|

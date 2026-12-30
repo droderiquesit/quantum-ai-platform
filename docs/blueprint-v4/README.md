@@ -8,19 +8,20 @@ against the brief preserved at
 
 ## What this set is, and what it is not
 
-- **It is a proposal.** Nothing here is a decision until an ADR or a dated
-  owner decision accepts it. The rules files and the three paper-trading layers
+- **It is advice.** On 2026-12-30 the owner decided that blueprint v14.0
+  governs, is updated in place, and keeps its whole scope (ADR 0769). Nothing
+  here is a decision until an ADR or a dated owner decision accepts it. The rules files and the three paper-trading layers
   outrank every blueprint, including this one
   ([`../blueprint/README.md`](../blueprint/README.md), "What outranks what").
 - **It enables nothing.** No document in this folder opens a live-order path,
   moves money, creates an account, or contacts anyone. Where the brief asks for
   such a capability, the design stops at a draft the owner sends.
-- **It replaces nothing.** Master Blueprint v14.0 stays the blueprint of
-  record, with v13.0, v12.0 and GCP v3.0 beneath it. Every earlier edition is
-  preserved where it was. The folder is named `blueprint-v4` because the brief
-  names it; the edition it reviews is v14.0, and if the owner accepts this set
-  the next edition would be v15.0 (decision `OD-07` in
-  [`decision-register.md`](decision-register.md)).
+- **It replaces nothing and competes with nothing.** Master Blueprint v14.0
+  stays the blueprint of record, with v13.0, v12.0 and GCP v3.0 beneath it.
+  Every earlier edition is preserved where it was. The name comes from the
+  brief; the edition reviewed is v14.0. What the owner answered, and what
+  that settles here, is at the top of the
+  [decision register](decision-register.md).
 - **It is not in the register.** The 1,584-row requirement register under
   `../blueprint/requirements/` is unchanged. This set has its own generated
   matrix, [`requirements-matrix.md`](requirements-matrix.md), which tracks the

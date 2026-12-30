@@ -9,6 +9,24 @@ or a dated owner decision accepts it; the full argument for each is in
 Nothing here changes a standing decision. Where a row conflicts with an
 accepted ADR, the ADR governs until it is superseded in `docs/adr/`.
 
+## What the owner decided on 2026-12-30
+
+The same brief was given to two sessions. The other one finished first, and
+the owner answered it in writing that morning (`docs/blueprint/owner-decisions-2026-12-30.md`,
+decisions 34 to 39, carried by ADR 0769). The answers are general, so they
+settle rows here too.
+
+| The owner's decision | What it settles here |
+|---|---|
+| The breadth is intentional. The platform is not reduced, and is not turned into an acquisition application. Acquisition is one capability in it | `OD-01` is answered: yes, as one engine of eight. `BP4-D25` changes order only, never scope |
+| When a capability is built is separate from when it is switched on. Each one with an outside effect has its own switch, off by default | Adopted here as the rule for every plane. It agrees with `BP4-D02`, `BP4-D06` and the levels of [86](86-Autonomy-Authorization.md) |
+| Proposed reductions are not accepted: no freeze of quantum, mesh or regional cells, no parked cloud design, no removal of unlinked crates | `OD-09` and `BP4-D05` are declined as a freeze. What is left is a smaller question: which checks run on a small change |
+| One governing blueprint, v14.0, updated in place. No competing collection | `OD-07` is answered: this set is advice. It is not a v15.0. Accepted findings go into v14.0 one by one |
+
+Where this review still thinks otherwise, it says so once, in
+[115](115-Executive-Recommendations.md), as a recorded dissent. The plan
+follows the owner.
+
 ## Owner decisions
 
 Order is the order in which they block work. `Blocks` names the roadmap phase
@@ -16,15 +34,15 @@ in [107](107-Implementation-Roadmap.md).
 
 | ID | Decision needed | Why only the owner can make it | Review's recommendation | Blocks |
 |---|---|---|---|---|
-| OD-01 | Does the platform's purpose now include researching, and later owning and operating, businesses? | `CLAUDE.md` and `docs/product/VISION.md` list the users as the research and risk desk and exclude outside customers; the brief calls acquisitions "a primary business capability" | Yes to **research and decision support** now, by an ADR that amends the non-goals. Owning and operating waits for the evidence gates in [107](107-Implementation-Roadmap.md) | Phase 0 |
+| OD-01 | **Answered 2026-12-30: yes, as one engine of eight, never as the purpose.** The question was: does the platform's purpose now include researching, and later owning and operating, businesses? | `CLAUDE.md` and `docs/product/VISION.md` list the users as the research and risk desk and exclude outside customers; the brief calls acquisitions "a primary business capability" | The answer allows building all of it. Still to do: amend the non-goals in `CLAUDE.md`, which exclude it. Switching on a real act stays a separate owner decision each time | Phase 0, for the amendment |
 | OD-02 | Lock 2 of v14.0 forbids "debt the owner is personally liable for". Programme lending for a business purchase requires a personal guarantee (`R-09`). Which gives way? | It is the owner's house, savings and risk tolerance | Keep Lock 2 as the default. Allow a **written, per-deal exception** with a stated cap on the guaranteed amount and a stated worst case, or restrict the search to structures without a guarantee and accept a far smaller set of deals. [55](55-Acquisition-Financing.md) models both | Phase 5 |
 | OD-03 | Eligibility facts: citizenship or residency status against `R-07`, the legal entity, credit standing | Personal facts. They stay **off the repository**, which is public | The platform stores only derived values (eligible or not; a ceiling), never documents or identifiers | Phase 5 |
 | OD-04 | How much capital is set aside: the equity ceiling for a purchase, the search budget, and months of reserve | It sets the largest deal that can be considered and therefore every screen | State three numbers. [72](72-Enterprise-Capital-Allocation.md) derives the deal-size band from them | Phase 3 |
 | OD-05 | Operator model: the owner runs an acquired company, hires an operator, or invests passively | It decides which businesses are candidates at all, and whether programme lending is available | Decide before screening criteria are fixed ([48](48-Business-Discovery.md)) | Phase 3 |
 | OD-06 | The monthly platform budget, chosen from the seven scenarios, and the commitment to twelve months without revenue | It is the owner's cash | The 250 dollar scenario until the first income, per the arithmetic in [93](93-FinOps.md); v14.0 says 50 | Phase 0 |
-| OD-07 | Is this set a review to be filed, or the basis of a v15.0 edition with register rows? | The register and the blueprint of record are the owner's | File it as a review now. Promote accepted parts by ADR; write register rows only for what is accepted | Phase 0 |
+| OD-07 | **Answered 2026-12-30: advice; v14.0 governs.** The question was: is this set a review to be filed, or the basis of a v15.0 edition with register rows? | The register and the blueprint of record are the owner's | File it as a review. Move accepted findings into v14.0 one by one. Still open: whether this second set lands on `main` at all | Nothing |
 | OD-08 | Real-money trading posture: paper only; owner-placed trades from platform research with bookkeeping; or the Door 3 route v14.0 plans | ADR 0003 holds until the owner accepts otherwise in writing (ADR 0108) | Paper only now. Owner-placed advisory tickets after Door 2 gives real books. Door 3 not before one strategy has passed the whole proof ladder | Phase 12 |
-| OD-09 | Accept the freeze: three classes of crate and a smaller default pull-request path | It changes what CI runs, which the change-management rules govern | Accept by ADR ([80](80-Architecture-Optimization.md)). No test is deleted, skipped or weakened; dormant suites move to a nightly run | Phase 0 |
+| OD-09 | **The freeze was declined on 2026-12-30.** What remains: may a small change run only the checks it can break, with the full set every night? | It changes what CI runs, which the change-management rules govern | Yes, by ADR ([80](80-Architecture-Optimization.md)). No test is deleted, skipped or weakened, and no crate is closed to work | Phase 0 |
 | OD-10 | Should this repository stay public? Two files at its root carry a phone number, a billing identifier, an organization name and project identifiers. It also holds 971 files of three purchased template packages, source included, which their marketplace's licence does not allow to be redistributed (`R-39`). And its manifest declares a permissive licence that no licence file states | History cannot be rewritten under the rules, and visibility is the owner's setting. Private has a price (`R-20`): about 62 cents of runner time per full pull-request run beyond the monthly allowance, no hosted code scanning on an individual plan, and a paid plan to keep the branch rules | Make it private. That answers all three at once, and every identifier in the two files is still treated as disclosed. If it stays public: replace the two files, remove the template sources from the tree, and state one licence. This review does not repeat the values | Phase 0 |
 | OD-11 | The development environment was last healthy on 2026-11-14. Its cloud project has no billing account today, and nothing was torn down. Close it, or fund it on purpose? | Only the owner can see the console, and deletion needs approval that names the resource. Until it is decided, the publish and drift workflows fail every day and teach everyone to ignore red | Confirm what it holds, export what matters, close it. Switch off the two workflows that cannot pass until Phase 1 needs them | Phase 0 |
 | OD-12 | Which model tiers may read a document received under a confidentiality agreement, given retention terms (`R-27`)? | It is a contractual risk the owner carries | Until counsel answers: only a tier whose retention terms the owner has read and accepted, or a local model ([24](24-Data-Governance.md)) | Phase 4 |
@@ -38,12 +56,12 @@ in [107](107-Implementation-Roadmap.md).
 
 ```mermaid
 flowchart LR
-    OD01["OD-01 mission"] --> P0["Phase 0"]
+    OD01["OD-01 mission: answered"] --> P0["Phase 0"]
     OD06["OD-06 budget"] --> P0
-    OD07["OD-07 status of this set"] --> P0
+    OD07["OD-07 status of this set: answered"] --> P0
     OD10["OD-10 public repository"] --> P0
     OD11["OD-11 abandoned development project"] --> P0
-    OD09["OD-09 freeze"] --> P0
+    OD09["OD-09 which checks run when"] --> P0
     P0 --> P1["Phases 1 and 2: lean runtime, authority"]
     OD16["OD-16 levels"] --> P1
     OD18["OD-18 hosting"] --> P1
@@ -72,8 +90,8 @@ and `PROPOSED` otherwise. `Reversible` says how hard it is to undo.
 | BP4-D02 | The paper-trading boundary is kept exactly as it is. No design here adds a venue credential, adapter or path | STANDING | — | [39](39-Paper-Trading.md) |
 | BP4-D03 | The five autonomy levels are the only authorization vocabulary. Protected actions are a closed list held by the authority kernel, and no agent can raise its own level | PROPOSED, needs `OD-16` | Easy | [86](86-Autonomy-Authorization.md) |
 | BP4-D04 | Version A is one process, one database and one object store, with at most five new crates | PROPOSED | Easy | [05](05-Target-Architecture.md) |
-| BP4-D05 | Freeze breadth. Each crate is CORE, SUPPORT or DORMANT. Dormant crates leave the default pull-request path; their tests run nightly and whenever they are touched; boundary suites always run | PROPOSED, needs `OD-09` | Easy | [80](80-Architecture-Optimization.md) |
-| BP4-D06 | Acquisition research before acquisition action. The plane reads, computes and drafts. Contact, offers, applications and signatures are the owner's acts at L5 | PROPOSED, needs `OD-01` | Easy | [45](45-Private-Equity-Architecture.md) |
+| BP4-D05 | Tier the checks. Each crate is CORE, SUPPORT or DORMANT, and the class decides only when its tests run: on every change, on a change it can feel, or nightly and when touched. Boundary suites always run. **The freeze this row first proposed was declined on 2026-12-30**: no class closes a crate to work | DECLINED as a freeze; the tiers are PROPOSED, need `OD-09` | Easy | [80](80-Architecture-Optimization.md) |
+| BP4-D06 | Acquisition research before acquisition action. The plane reads, computes and drafts. Contact, offers, applications and signatures are the owner's acts at L5 | PROPOSED. It agrees with v14.0 section 73.4 | Easy | [45](45-Private-Equity-Architecture.md) |
 | BP4-D07 | Deterministic first. Coverage, valuation arithmetic, eligibility, limits and books are code. Models read, extract, draft and criticize | PROPOSED | Moderate | [29](29-Decision-Intelligence.md) |
 | BP4-D08 | PostgreSQL is the system of record for the new domains. **Two accepted records refuse this today**: ADR 0113 names Spanner as the ledger of record and rejects PostgreSQL for it, and ADR 0707 admits no Postgres wire client and names what reopens that. The decision takes effect only by that route: a superseding ADR with a measured need and a monthly ceiling, and a client ADR under ADR 0109 | PROPOSED, needs `OD-19` | Hard once data exists | [23](23-Data-Architecture.md) |
 | BP4-D09 | A governed research sandbox in Python: no credentials, no network, evidence out only | PROPOSED, needs `OD-17` | Easy | [33](33-Scientific-Discovery.md) |
@@ -88,11 +106,11 @@ and `PROPOSED` otherwise. `Reversible` says how hard it is to undo.
 | BP4-D18 | The command center is the existing portal, extended. No separate mobile application until a measured need | PROPOSED | Easy | [95](95-Mobile-Command-Center.md) |
 | BP4-D19 | Events reuse the existing envelope and hash chain. Version A uses a transactional outbox, not a broker | PROPOSED | Moderate | [104](104-Event-Schemas.md) |
 | BP4-D20 | Failure first. A capability names its failure scenarios and its stop condition before it is built | PROPOSED | Easy | [97](97-Failure-Scenarios.md) |
-| BP4-D21 | No register rows from this review until `OD-07`. The generated matrix here tracks the brief only | PROPOSED | Easy | [111](111-Requirements-Traceability.md) |
+| BP4-D21 | No register rows from this review. The generated matrix here tracks the brief only; the platform's own progress lives in `docs/blueprint/components` | STANDING (ADR 0769) | Easy | [111](111-Requirements-Traceability.md) |
 | BP4-D22 | A confidential document is classified at intake and read only by a model tier whose retention terms the owner accepted | PROPOSED, needs `OD-12` | Easy | [24](24-Data-Governance.md) |
 | BP4-D23 | An agent is used only where judgement over unstructured input is needed. The roster is capped and delegation depth is one | PROPOSED | Easy | [27](27-Agent-Organization.md) |
 | BP4-D24 | Design completeness and build readiness are scored separately. With nothing deployed, production readiness is near zero whatever the test count | PROPOSED | — | [99](99-Architecture-Scorecard.md) |
-| BP4-D25 | The roadmap is reordered: owner decisions and a lean runtime first, the acquisition research plane before any further intelligence breadth, and real financial operations last, by the owner's door only | PROPOSED | Easy | [107](107-Implementation-Roadmap.md) |
+| BP4-D25 | The roadmap is an order, not a scope: owner decisions and a lean runtime first, the acquisition research engine early, real financial operations last, by the owner's door only. The delivery plan of record is phases 0 to 18 under ADR 0769 | PROPOSED as advice on order | Easy | [107](107-Implementation-Roadmap.md) |
 
 ## How a row changes
 

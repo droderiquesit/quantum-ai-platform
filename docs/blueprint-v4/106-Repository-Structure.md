@@ -2,29 +2,34 @@
 
 Every crate in the workspace, measured and classified, and where the new
 work goes. The services these crates implement are in
-[102](102-Service-Catalog.md); the freeze this classification enforces is
-argued in [80](80-Architecture-Optimization.md).
+[102](102-Service-Catalog.md); why the checks are tiered is argued in
+[80](80-Architecture-Optimization.md).
+
+**The classes decide when tests run, not who may work where.** This
+document first proposed freezing the `DORMANT` crates. The owner declined
+that on 2026-12-30: the breadth is intentional, and unlinked crates are to
+be connected, not retired. Every crate below is open to work.
 
 ## 1. Verdict
 
 - **Seventy-eight crates, 1,407,586 lines, and the breadth is structurally
   coupled.** The kernel links 49 other crates. The command-line binary
-  links 61 of the 77 others [V]. A freeze cannot be done by leaving crates
-  out of the build; it has to be done on the pull-request path and by
-  where new work is allowed.
+  links 61 of the 77 others [V]. The cost of a change cannot be cut by
+  leaving crates out of the build; it can be cut by choosing which tests
+  run on which change.
 - **Seven crates are named in no other crate's manifest** [V]:
   `qip-frontier-ai`, `qip-money-engine`, `qip-release-assurance`,
   `qip-daily-mandate`, `qip-ingest-fabric`, `qip-quantum-profit` and
   `qip-web-trust`. They build, their own tests pass, and no program
   contains them. That includes the model gateway and the simulated books.
-  "Implemented and tested" has been true of them without "used".
-- **Three classes, by change policy.** `CORE`: 17 crates that the new work
-  touches. `SUPPORT`: 44 that the nightly paper cycle needs and nobody
-  changes. `DORMANT`: 17 that Version A does not run. Class `IMPROVE` for
-  the structure, priority `P0`: this is the cheapest change in the set.
-- **Nothing is deleted.** Every crate stays in the tree and in history.
-  Dormant means its tests run when it is touched and on a schedule, not on
-  every pull request.
+  "Implemented and tested" has been true of them without "used". Pull
+  request 370 connects the first of them, `qip-daily-mandate` [V].
+- **Three classes, by test schedule.** `CORE`: 17 crates that the new work
+  touches. `SUPPORT`: 44 that the nightly paper cycle needs. `DORMANT`: 17
+  that Version A does not run. Class `IMPROVE` for the structure, priority
+  `P0`: this is the cheapest change in the set.
+- **Nothing is deleted and nothing is closed.** Dormant means its tests run
+  when it is touched and on a schedule, not on every pull request.
 - **Five new crates, and a test that holds the number.** The whole new
   mission is planned at under 5% of the lines already present.
 
@@ -55,8 +60,8 @@ flowchart TB
     C["A crate"] --> Q1{"On the allow-list of the new root, or a shared library the new crates use?"}
     Q1 -->|"yes"| CORE["CORE: tests on every pull request; changes welcome"]
     Q1 -->|"no"| Q2{"Linked by the kernel, or one of the four binaries that can run the paper cycle?"}
-    Q2 -->|"yes"| SUP["SUPPORT: built always; tests nightly and when touched; fixes only"]
-    Q2 -->|"no"| DOR["DORMANT: tests weekly and when touched; no new work without a decision record"]
+    Q2 -->|"yes"| SUP["SUPPORT: built always; tests nightly and when touched"]
+    Q2 -->|"no"| DOR["DORMANT: tests weekly and when touched"]
     CORE --> B["Boundary suites run on every pull request, whatever changed"]
     SUP --> B
     DOR --> B
@@ -65,8 +70,8 @@ flowchart TB
 | Class | May change | Tests run | Leaves the class when |
 |---|---|---|---|
 | `CORE` | Yes | Every pull request | — |
-| `SUPPORT` | Fixes and security updates | Nightly; and on any change to the crate or to a crate it depends on | A phase in [107](107-Implementation-Roadmap.md) names it |
-| `DORMANT` | Only with a decision record | Weekly; and on any change to it | A measured need, written down |
+| `SUPPORT` | Yes | Nightly; and on any change to the crate or to a crate it depends on | A phase in [107](107-Implementation-Roadmap.md) names it |
+| `DORMANT` | Yes | Weekly; and on any change to it | A program links it |
 
 Boundary suites always run: the paper-trading boundary, the library
 input-output guard, the documentation checks and the infrastructure
@@ -109,7 +114,7 @@ Other additions to the tree, all proposed:
 | `research/` | The Python sandbox: its own lockfile, no credentials, no network | Its outputs enter the platform only as evidence files (`BP4-D09`) |
 | `backend/crate-classes.toml` | The classification, as data the pipeline reads | The mirror of `tools/crate-classes.json` in this folder |
 
-### 3.3 How the freeze is held
+### 3.3 How the tiers are held
 
 | Mechanism | What it does | Where |
 |---|---|---|
@@ -265,8 +270,8 @@ not decided here (`Q-53`). Once it is, the other three move from
 | Act | Level |
 |---|---|
 | Change a `CORE` crate | L3, through the gates |
-| Change a `SUPPORT` crate | L3 for a fix; L4 for anything else |
-| Change a `DORMANT` crate; move a crate between classes; add a crate | The owner, with a decision record |
+| Change a `SUPPORT` or `DORMANT` crate | L3, through the gates; its own tests then run on that change |
+| Move a crate to a slower class; add a crate | The owner, with a decision record |
 | Change `qip-authority`, the classification file, or a boundary suite | L5 |
 | Delete a crate | Not proposed anywhere in this set |
 
@@ -287,7 +292,7 @@ less and breaks less.
 - Phase 0 exit: the gate's time and job-minutes before and after the path
   filters, quoted from the pipeline, and a week of nightly runs with no
   failure that the pull-request path would have caught.
-- Mutation check for the freeze itself: break a `SUPPORT` crate on a
+- Mutation check for the tiers themselves: break a `SUPPORT` crate on a
   branch and confirm the nightly run fails and opens work.
 
 ## 9. Risks and open questions
@@ -297,9 +302,9 @@ less and breaks less.
 | A `SUPPORT` crate rots unseen | The paper cycle breaks weeks later | Nightly tests; a change to any dependency runs dependents |
 | The classification file drifts from the tree | A new crate escapes the rule | The check fails on an unclassified crate |
 | Path filters hide a cross-crate break | A defect merges | Boundary suites always run; nightly catches the rest within a day |
-| "Dormant" is read as "deleted" | Loss of working code | Nothing is removed; reactivation is one line and a decision record |
+| "Dormant" is read as "closed" or "deleted" | Loss of working code, or a freeze the owner declined | Nothing is removed and nothing is closed; the class names a test schedule |
 
 | ID | Question | Who answers | Blocks |
 |---|---|---|---|
 | Q-53 | Which existing binary runs the nightly paper cycle in Version A, and what does it link once trimmed? | Engineering, Phase 0 | Phase 1 |
-| Q-54 | Are the seven unlinked crates wired into a program or retired to `DORMANT` for good? The gateway and the release evidence are worth wiring; the rest need a reason | Owner, on engineering's recommendation | Phase 1 |
+| Q-54 | In what order are the seven unlinked crates connected to a program? The owner has decided that they are. The gateway and the release evidence have a use on the first day; the rest need a consumer named first | Engineering | Phase 1 |

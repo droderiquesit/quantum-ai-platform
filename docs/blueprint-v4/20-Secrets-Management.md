@@ -225,4 +225,4 @@ fail); remove the destination binding (the second must fail).
 |---|---|---|---|
 | Q-151 | Is the broker a module inside the one process in Version A, accepting that other code in that process could read its memory, or a separate small process from the start? The proposal is a module with a private type | The ADR for `qip-authority` | Phase 2 |
 | Q-152 | Which rotations are pre-approved at L3? The proposal is only those a provider's own interface performs within the same account and scope | Owner, as `Q-129` asks for feed repairs | Phase 2 |
-| Q-153 | Do the existing binaries move behind the broker, or keep the resolver while frozen? Sixteen files call it today. The proposal is to leave them | Engineering, under `OD-09` | Phase 2 |
+| Q-153 | Do the existing binaries move behind the broker, or keep the resolver? Sixteen files call it today. The proposal is to leave them | Engineering | Phase 2 |

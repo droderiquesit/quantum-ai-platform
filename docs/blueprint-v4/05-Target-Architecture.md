@@ -26,7 +26,7 @@ in [107](107-Implementation-Roadmap.md).
 
 | Thing | Path | State | Use in the target |
 |---|---|---|---|
-| Composition roots for an API, two brains, an edge node, a ledger daemon | `backend/crates/apps/` | IMPLEMENTED, TESTED, never deployed | The API and command line stay; the rest are dormant in Version A |
+| Composition roots for an API, two brains, an edge node, a ledger daemon | `backend/crates/apps/` | IMPLEMENTED, TESTED, never deployed | The API and command line stay; the rest are not run in Version A |
 | The decision cycle | `backend/crates/runtime/qip-kernel` | IMPLEMENTED, TESTED | Runs as a daily paper job through the existing command line |
 | Embedded storage engine, file and memory stores | `backend/crates/libs/qip-storage` | IMPLEMENTED, TESTED | Kept for the existing cycle; new domains use PostgreSQL |
 | Portal | `frontend/portal` | IMPLEMENTED | Becomes the one operator interface and the command center |
@@ -92,11 +92,11 @@ topology, not contracts:
 ### 3.3 Version C — Enterprise
 
 Entered only when several companies are owned or a product has paying
-customers. This is where the dormant assets return, each behind its own
-decision: the event fabric as a broker, the distributed ledger database of
+customers. This is where assets that are built and off are switched on, each
+by its own decision: the event fabric as a broker, the distributed ledger database of
 ADR 0113, a warehouse, regional deployment, and specialized compute. Regional
-edge cells return only if the owner has opened Door 3, which this design does
-not assume.
+edge cells are switched on only if the owner has opened Door 3, which this
+design does not assume.
 
 ### 3.4 Migration paths
 
@@ -190,9 +190,9 @@ The counterpart of the twenty-five deficiencies in
 
 | # | Improvement | Closes deficiency | Document |
 |---|---|---|---|
-| 1 | Settle direction in one decision record: mission, non-goals and one authorization vocabulary | 2 | [01](01-Platform-Mission.md), [86](86-Autonomy-Authorization.md) |
+| 1 | Finish settling direction: the mission was decided on 2026-12-30; the non-goals and one authorization vocabulary remain | 2 | [01](01-Platform-Mission.md), [86](86-Autonomy-Authorization.md) |
 | 2 | Decide whether the repository stays public, and close the development environment properly | 12, 13 | `OD-10`, `OD-11` |
-| 3 | Freeze breadth into three classes and shrink the default pull-request path | 6, 14, 15, 16 | [80](80-Architecture-Optimization.md) |
+| 3 | Tier the checks into three classes, shrink the default pull-request path and connect the unlinked crates | 6, 14, 15, 16 | [80](80-Architecture-Optimization.md) |
 | 4 | Build the lean runtime: one process, one database, one object store | 1, 13 | This document |
 | 5 | Build the authority kernel: a protected list in code, approval tokens, three principals | 4 | [86](86-Autonomy-Authorization.md) |
 | 6 | Switch on the cost ledger and budgets that stop work | 11 | [93](93-FinOps.md) |

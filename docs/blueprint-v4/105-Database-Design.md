@@ -253,9 +253,18 @@ if this index is stale.
 | `data.voi_review` | source_id, window_end, touched, changed, cost_ref, verdict, next_review_at | `svc.data.voi` | internal | [22](22-Value-of-Information.md) |
 | `data.voi_touch` | decision_ref, source_id, changed, method, at | `svc.data.voi` | internal | [22](22-Value-of-Information.md) |
 | `eng.capability` | id, name, person, number, predicted_low, predicted_high, monthly_cost, entered_on, review_on, last_used, state | `svc.eng.factory` | internal | [74](74-Capability-Expansion.md) |
+| `eng.change_class` | id, name, paths, level, changed_by_approval | `svc.eng.factory` | internal | [84](84-Autonomous-SDLC.md) |
+| `eng.change_request` | id, source_ref, class, level, author, acceptance_ref, predicted, measured, state, commit, judge_run_id, approval_id | `svc.eng.factory` | internal | [84](84-Autonomous-SDLC.md) |
+| `eng.core_item` | id, kind, path_or_contract, guard_test, added_on, owner_signature_ref | `svc.sec.authority` | internal | [75](75-Autonomous-Evolution.md) |
+| `eng.evolution_quarter` | quarter, live_digest, frozen_digest, measures, predictions_made, predictions_met, spend, verdict | `svc.eng.quality` | internal | [75](75-Autonomous-Evolution.md) |
 | `eng.fitness_function` | id, name, command, budget, enforced_by | `svc.eng.factory` | internal | [80](80-Architecture-Optimization.md) |
 | `eng.fitness_value` | function_id, commit, at, value | `svc.eng.factory` | internal | [80](80-Architecture-Optimization.md) |
 | `eng.gap` | id, target, source, evidence_ref, first_seen, times_seen, score, inputs, answer, decided_at | `svc.eng.factory` | internal | [74](74-Capability-Expansion.md) |
+| `eng.judge_run` | id, change_id, commit, attempt, judge_digest, checks, verdict, reason_class, record_digest, minutes | `svc.eng.quality` | internal | [81](81-Autonomous-Testing.md) |
+| `eng.mutation_run` | id, judge_run_id, path, operator, killed_by, seconds, called_equivalent | `svc.eng.quality` | internal | [81](81-Autonomous-Testing.md) |
+| `eng.planted_change` | id, kind, good_or_bad, planted_by, commit, judge_run_id, caught | `svc.eng.quality` | confidential: hidden from every author | [81](81-Autonomous-Testing.md) |
+| `eng.release` | id, digest, config_digest, change_ids, migrations, started_at, ended_at, state, trigger, minutes_to_restore | `svc.eng.factory` | internal | [84](84-Autonomous-SDLC.md) |
+| `eng.release_flag` | name, state (off when created), acts_outside, change_id, review_on, set_by | `svc.eng.factory` | internal | [84](84-Autonomous-SDLC.md) |
 | `fin.attribution` | book, period, component, amount, residual | `svc.fin.portfolio` | internal | [40](40-Portfolio-Management.md) |
 | `fin.book` | id, name, money_kind, mandate_digest, opened_at | `svc.fin.portfolio` | internal; confidential when it holds the owner's tickets | [40](40-Portfolio-Management.md) |
 | `fin.gate_outcome` | id, strategy_id, stage, checks, passed, evidence_digest, decided_at, approvers | `svc.fin.strategies` | internal | [37](37-Strategy-Factory.md) |
@@ -272,7 +281,10 @@ if this index is stale.
 | `fin.ticket` | id, strategy_id, instrument, side, quantity, price_limit, expires_at, label, state | `svc.fin.advisory` | confidential | [43](43-Financial-Execution.md) |
 | `fin.ticket_outcome` | ticket_id, outcome, quantity, price, approval_id, statement_line_ref | `svc.fin.advisory` | confidential | [43](43-Financial-Execution.md) |
 | `gov.action_request` | id, class, level, author, parameters_hash, state, deadline | `svc.sec.authority` | internal | [86](86-Autonomy-Authorization.md) |
+| `gov.activity_finding` | id, activity, place, verdict, conditions, given_by_role, counsel_review_id, basis_ref, granted_at, expires_at, withdrawn_at | `svc.sec.policy` | confidential | [90](90-Compliance-Governance.md) |
 | `gov.approval` | id, request_id, signer, signature, signed_hash, used_at | `svc.sec.authority` | internal | [86](86-Autonomy-Authorization.md) |
+| `gov.control_check` | control_id, statement, expected, observed, source, checked_at, evidence_ref, state | `svc.sec.policy` | confidential | [89](89-Security-Architecture.md) |
+| `gov.egress_rule` | capability, host, method, path_prefix, max_data_class, daily_byte_cap, licence_ref, review_by, file_hash | `svc.sec.policy` | internal | [88](88-Network-Architecture.md) |
 | `gov.grant` | id, principal, class, scope, budget, expires_at, approval_id | `svc.sec.authority` | internal | [86](86-Autonomy-Authorization.md) |
 | `gov.stop_state` | scope, engaged_by, engaged_at, released_by | `svc.sec.authority` | internal | [86](86-Autonomy-Authorization.md) |
 | `id.access_review` | account_id, reviewed_at, reviewer, findings, next_review_at | `svc.id.accounts` | confidential | [17](17-Account-Management.md) |
@@ -302,9 +314,13 @@ if this index is stale.
 | `know.relation` | id, from_entity, to_entity, kind, attributes, valid_from, valid_to, known_at, retracted_at, review_at, standing, confidence | `svc.know.graph` | internal; confidential for a deal or an owned company; personal when an end is a natural person | [25](25-Knowledge-Graph.md) |
 | `know.relation_source` | relation_id, source_id, document_id, span, excerpt of 280 characters at most, recorded_at | `svc.know.graph` | internal; confidential when its source is | [25](25-Knowledge-Graph.md) |
 | `know.resolution` | id, record_source, record_digest, candidate_entity_id, score, decision, decided_by, decided_at, reversed_at | `svc.know.graph` | internal | [25](25-Knowledge-Graph.md) |
+| `obs.alert` | id, kind, subject, first_seen, last_seen, acknowledged_at, action_taken, useful, incident_id | `svc.obs.slo` | internal | [91](91-Observability-SRE.md) |
+| `obs.environment` | env_id, purpose, provider, region, monthly_ceiling, last_healthy_at, billing_state, review_by, closed_at | `svc.obs.slo` | internal | [87](87-Cloud-Infrastructure.md) |
 | `obs.kpi_definition` | id, area, version, query, threshold, decision, detects | `svc.obs.telemetry` | internal | [98](98-Performance-Metrics.md) |
 | `obs.kpi_value` | kpi_id, version, at, value, class | `svc.obs.telemetry` | internal; confidential for financial measures | [98](98-Performance-Metrics.md) |
+| `obs.objective` | id, service, indicator, target, window, budget_left, measured_at, state | `svc.obs.slo` | internal | [91](91-Observability-SRE.md) |
 | `ops.activity_decision` | company_id, activity, answer, reason, decided_by, review_on | `svc.ops.company` | confidential | [62](62-Portfolio-Company-Operations.md) |
+| `ops.backup_set` | id, data_set, taken_at, copy_no, digest, chain_head, key_fingerprint, image_digest, checked_at, restored_at, restore_seconds, expires_at | `svc.eng.healing` | internal | [92](92-Disaster-Recovery.md) |
 | `ops.company` | id, entity_ref, deal_ref, owned_since, deputy_role, state | `svc.ops.company` | confidential | [62](62-Portfolio-Company-Operations.md) |
 | `ops.company_connection` | id, company_id, system_kind, step, scope_seen, granted_at, withdrawn_at, last_read_at, secret_ref | `svc.ops.company` | confidential | [62](62-Portfolio-Company-Operations.md) |
 | `ops.company_report` | company_id, period, measure, value, unknown_reason, source_ref, issued_at | `svc.ops.company` | confidential | [62](62-Portfolio-Company-Operations.md) |
@@ -338,14 +354,17 @@ if this index is stale.
 | `ops.venture` | id, kind, problem, who_pays_today, generator, stage, answer, opened_at, closed_at | `svc.ops.ventures` | confidential | [70](70-Business-Creation.md) |
 | `ops.venture_comparison` | venture_id, answer, cash_at_risk, months_to_first_dollar, odds, odds_class, owner_hours, cash_flow_if_works | `svc.ops.ventures` | confidential | [70](70-Business-Creation.md) |
 | `ops.venture_output` | venture_id, output, step, artifact_ref, produced_by, verdict | `svc.ops.ventures` | confidential | [70](70-Business-Creation.md) |
+| `res.advisory_match` | id, advisory_id, package, version, scope, severity, found_at, closed_at, exception_until | `svc.res.radar` | internal | [79](79-Technology-Intelligence.md) |
 | `res.experiment` | id, hypothesis_id, primary_measure, baseline, sample_rule, stopping_rule, data_cutoff, registered_at, verdict, effect, interval_low, interval_high, replication_of | `svc.res.lab` | internal | [33](33-Scientific-Discovery.md) |
 | `res.game_model` | id, subject, players, stages, inputs, guesses, first_move_shares, pivotal_guess, prediction_ids, created_at | `svc.res.lab` | confidential | [12](12-Strategic-Intelligence.md) |
 | `res.hypothesis` | id, family, statement, mechanism, falsifier, source, formed_at, verdict, verdict_version | `svc.res.lab` | internal | [33](33-Scientific-Discovery.md) |
 | `res.quantum_entry_test` | id, quarter, workload, beats_baseline, ablation_passed, net_gain, replicated, decision, decided_by | `svc.qnt.lab` | internal | [36](36-Quantum-Architecture.md) |
 | `res.quantum_run` | id, experiment_id, workload, instance_digest, variables, solver_kind, provider_kind, baseline_value, candidate_value, margin, verdict, cost, wall_ms, ran_at | `svc.qnt.lab` | internal | [36](36-Quantum-Architecture.md) |
+| `res.radar_item` | id, name, area, state, reason, trigger, person, monthly_cost, way_out, next_date | `svc.res.radar` | internal | [79](79-Technology-Intelligence.md) |
 | `res.refutation_run` | id, claim_id, test, seed, result, estimate_before, estimate_after, trial_id, run_at | `svc.res.lab` | internal | [09](09-Causal-Intelligence.md) |
 | `res.sandbox_run` | id, experiment_id, code_commit, lockfile_digest, dataset_digests, seed, processor_seconds, exit_status, manifest_digest | `svc.res.sandbox` | internal | [33](33-Scientific-Discovery.md) |
 | `res.scenario_plan` | id, subject, scenarios, signposts, responses, review_date, state | `svc.res.lab` | confidential | [12](12-Strategic-Intelligence.md) |
+| `res.technology_trial` | id, item_id, measure, baseline, margin, budget, ends_on, result, spend | `svc.res.radar` | internal | [79](79-Technology-Intelligence.md) |
 | `res.trial` | family, sequence, experiment_id, charged_at, lifetime_after, quarter, quarter_count, previous_hash, hash | `svc.res.lab` | internal | [33](33-Scientific-Discovery.md) |
 | `risk.challenge` | id, request_id, challenger, claim_restated, alternatives, change_of_mind | `svc.risk.challenge` | internal | [85](85-Independent-Challenge.md) |
 | `risk.finding` | id, challenge_id, kind, severity, evidence_ref, response, later_verdict | `svc.risk.challenge` | internal | [85](85-Independent-Challenge.md) |
@@ -362,7 +381,7 @@ if this index is stale.
 | `sim.scenario` | id, kind, drivers, magnitudes, duration, source_ref, version | `svc.sim.twin` | internal | [34](34-Digital-Twins.md) |
 | `sim.twin` | id, target_kind, subject_ref, model_form, version, calibrated_at, reconciliation_error, state | `svc.sim.twin` | confidential | [34](34-Digital-Twins.md) |
 
-215 rows, harvested from 72 documents.
+234 rows, harvested from 82 documents.
 <!-- tables:end -->
 
 ## 5. Brief coverage

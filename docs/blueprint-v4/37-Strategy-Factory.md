@@ -19,8 +19,8 @@ what "deployment" may mean in [43](43-Financial-Execution.md).
   planned contribution to income is zero until one strategy has held
   through simulated trading and shadow evaluation against a baseline chosen
   in advance. Never assume profitability.
-- **Freeze breadth.** The brief names twenty-three styles. Version A runs
-  three families at a time, chosen by what data is licensed and what is
+- **Run few, keep all.** The brief names twenty-three styles, and all stay
+  in scope. Version A runs three families at a time, chosen by what data is licensed and what is
   cheap to test (section 3.3). Priority `P1`, built in Phase 12.
 - **The ladder's two top rungs describe something this platform does not
   do.** The pilot gate's default allows up to 1,000,000 in gross exposure
@@ -265,7 +265,7 @@ the owner. The pilot and scaled gates stay in the code unreached.
 | Simulated results flatter (`F04`) | A pass that would not hold | Shadow evaluation, and forward error as a measure |
 | All families fail together (`F03`) | The factory reports nothing for a year | The stop condition; the preservation family as floor |
 | The owner trades on research that has not passed (`F09`) | A real loss the platform recorded as advice | Tickets only from `Advisory`; every ticket carries its stage |
-| Breadth returns under another name (`F88`) | Cost with no result | The cap is a test, not a guideline |
+| More families run than can be tested honestly (`F88`) | Cost with no result, and more luck to correct for | The cap is a test, not a guideline |
 
 | Q | Question | Who answers | Blocks |
 |---|---|---|---|

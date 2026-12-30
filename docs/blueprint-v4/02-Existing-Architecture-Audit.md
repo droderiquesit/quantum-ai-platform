@@ -202,9 +202,9 @@ No figure is given where none was measured.
 
 | # | Economic contribution | Operating expenses | Security considerations | Available alternatives | Recommended improvements | Class | Implementation priority |
 |---|---|---|---|---|---|---|---|
-| C01 | None yet | Compute; high change cost | Composition root reads configuration, services do not | A smaller root for Version A | Freeze growth; add `qip-hq` beside it | IMPROVE | P1 |
+| C01 | None yet | Compute; high change cost | Composition root reads configuration, services do not | A smaller root for Version A | Leave it whole; add `qip-hq` beside it | IMPROVE | P1 |
 | C02 | None; negative as carried cost | Seven regions if deployed [U] | Holds one of the three paper layers: its tests must keep running | A single process | Leave the default build path; keep boundary suites | DEFER | P3 |
-| C03 | Enables every decision | Vendor fees where paid [U] | Hostile input; licence breach | Vendor platforms (held, document 100) | Add document and mail lanes; freeze market-feed breadth | IMPROVE | P1 |
+| C03 | Enables every decision | Vendor fees where paid [U] | Hostile input; licence breach | Vendor platforms (held, document 100) | Add document and mail lanes; run a market feed only where a decision needs it | IMPROVE | P1 |
 | C04 | Enables | Storage | Poisoning | A graph database (held) | Back it with PostgreSQL; add business entities | IMPROVE | P1 |
 | C05 | Enables | Tokens, by far the largest variable cost | Injection; data sent to a vendor | A package gateway (refused, `R-24`) | Route by measured quality per dollar; evaluation sets | IMPROVE | P1 |
 | C06 | Would compound everything, if closed | Compute | Self-scoring | — | Close the loop before adding learners | IMPROVE | P1 |
@@ -274,8 +274,9 @@ controls and are raised to the owner rather than acted on:
 ## 7. Cost and value
 
 The audit's economic finding in one line: **the platform's carrying cost is
-real today and its income is zero, so every month spent adding breadth
-lengthens the distance to break-even.** The arithmetic is in
+real today and its income is zero, so every month in which nothing is
+switched on that could earn lengthens the distance to break-even.** The
+arithmetic is in
 [93](93-FinOps.md); the evidence about the odds of the income routes is in
 [112](112-Research-References.md) (`R-16`, `R-17`, `R-32`).
 
@@ -293,12 +294,12 @@ lengthens the distance to break-even.** The arithmetic is in
 
 | Risk | Effect | Control |
 |---|---|---|
-| The audit sampled, it did not read every line | A verdict may be wrong for a crate | Each verdict is revisited by the crate's owner session before any freeze |
+| The audit sampled, it did not read every line | A verdict may be wrong for a crate | Each verdict is revisited by the session that next works on the crate |
 | "Tested" was not re-run | A test may be failing today | The nightly full run in [80](80-Architecture-Optimization.md) is the standing evidence |
 | The shallow clone hides history | Trends before December are unknown | Stated wherever a rate is quoted |
 
 | ID | Question | Who answers | Blocks |
 |---|---|---|---|
 | Q-01 | Billing is absent on the project that held the development environment. Did the owner close it on purpose, and what data, keys and identities are still in it? | Owner, from the cloud console | Phase 0 |
-| Q-02 | Should v14.0 enter the register, or does this review's outcome replace that step? | Owner (`OD-07`) | Phase 0 |
+| Q-02 | Should v14.0 enter the requirement register now that ADR 0769 makes it the governing blueprint? | Owner | Phase 0 |
 | Q-03 | Which of the 76 proposed decision records are still wanted? An unaccepted record is a design nobody has agreed to | Owner, in a pruning session | Phase 1 |
