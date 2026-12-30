@@ -73,7 +73,6 @@ Counted from `docs/blueprint/assessment`. Each figure is the register's score, n
 | Id | Capability | Phase | Done when |
 |---|---|---:|---|
 | CMP-PL-SOURCING | Business discovery | 13 | Known duplicate listings merge, distinct ones do not, and a listing from a source with no recorded licence is refused. |
-| CMP-PL-VALUATION | Company screening and valuation | 13 | Matches docs/blueprint-v4/tools/deal_model.py to the cent on ten fixtures; every screening rule has a passing and a refused case. |
 | CMP-PL-STATEMENTS | Financial statement analysis | 13 | A planted gap returns missing; each figure carries the page it came from. |
 | CMP-PL-DILIGENCE | Due diligence | 13 | A deal cannot advance while a required item has no evidence. |
 | CMP-PL-MNA | Mergers and acquisitions | 13 | Each rejection rule fires in a test and the downside case is always shown. |

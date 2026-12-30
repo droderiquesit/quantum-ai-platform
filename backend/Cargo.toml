@@ -70,6 +70,7 @@ members = [
     "crates/services/qip-brokers",
     "crates/services/qip-evolution",
     "crates/services/qip-money-engine",
+    "crates/services/qip-private-markets",
     "crates/services/qip-daily-mandate",
     "crates/services/qip-ingest-fabric",
     "crates/services/qip-web-trust",
@@ -183,6 +184,7 @@ qip-training = { path = "crates/services/qip-training", version = "0.1.0" }
 qip-brokers = { path = "crates/services/qip-brokers", version = "0.1.0" }
 qip-evolution = { path = "crates/services/qip-evolution", version = "0.1.0" }
 qip-money-engine = { path = "crates/services/qip-money-engine", version = "0.1.0" }
+qip-private-markets = { path = "crates/services/qip-private-markets", version = "0.1.0" }
 qip-daily-mandate = { path = "crates/services/qip-daily-mandate", version = "0.1.0" }
 qip-ingest-fabric = { path = "crates/services/qip-ingest-fabric", version = "0.1.0" }
 qip-web-trust = { path = "crates/services/qip-web-trust", version = "0.1.0" }

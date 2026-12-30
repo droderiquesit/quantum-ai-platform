@@ -20,12 +20,12 @@ In order. Take the first `ready` item. `ready` means it needs no approval, not t
 | BL-011 | CMP-RS-qip-quantum-profit | 11 | Put benchmark qualification in front of the quantum path | ready |
 | BL-012 | CMP-RS-qip-frontier-ai | 7 | Reconcile with the live model gateway, then link | ready |
 | BL-013 | CMP-PL-ENTITY | 5 | Decision record and entity on every posting | ready |
-| BL-014 | CMP-PL-VALUATION | 13 | Port the deal model to exact decimals with golden cases | ready |
+| BL-014 | CMP-RS-qip-private-markets | 13 | Port the deal model to exact decimals with golden cases, and screen a deal with qip deal screen | done |
 | BL-015 | CMP-PL-SOURCING | 13 | Listing record and duplicate detection over fixtures | ready |
 | BL-016 | CMP-PL-QISKIT | 11 | Offline contract tests for a hardware provider that stays off | ready |
 | BL-017 | CMP-PL-CREDLIFE | 3 | Expiry and rotation on source registrations | ready |
 | BL-018 | CMP-PL-SELFREPAIR | 12 | Map the agent sandbox to the repair loop and list what is missing | ready |
-| BL-019 | CMP-PL-FINANCING | 14 | Encode dated lending rules from primary sources | waits for BL-014 |
+| BL-019 | CMP-PL-FINANCING | 14 | Encode dated lending rules from primary sources | waits for the agency's own text: the fee source in hand is secondary |
 | BL-020 | CMP-PL-PORTCO | 15 | Company performance from entity books | waits for BL-013 |
 | BL-021 | CMP-PL-ECON | 17 | Score one macro series against a naive baseline | ready |
 | BL-022 | CMP-RS-qip-peer-link | 16 | Multi-region deployment | blocked: needs infrastructure approval |

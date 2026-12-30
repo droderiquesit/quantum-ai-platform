@@ -100,6 +100,7 @@ past `qip_peer_link::boundary`; and when the port declares a method beyond
 | qip-entity-resolution | 3 | entity resolution over evidence |
 | qip-evolution | 3 | challenger and promotion; shadow before live |
 | qip-money-engine | 3 | profit-centre books, cost-to-edge accounting, promotion gates, kill rules and close; paper and simulation only, never on the order path |
+| qip-private-markets | 3 | business valuation, stress cases and stated buying rules on supplied figures; contacts nobody and commits nothing, never on the order path |
 | qip-daily-mandate | 3 | daily clock, hunt, exploration quota, miss review and ledger-reconciled report; paper and simulation only |
 | qip-ingest-fabric | 3 | coverage matrix, crawl frontier and lawful fetch decision; egress is policy-controlled and never touches the reflex fabric |
 | qip-web-trust | 3 | corroboration, poisoning quarantine, personal-data minimisation and takedown propagation; pure records, slow lane |

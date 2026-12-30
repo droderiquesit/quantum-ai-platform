@@ -260,7 +260,7 @@ flowchart LR
 | Operating cost | No new spend while local |
 | Rollback | Feature stays off; no outside effect exists. |
 | Exit | The acceptance line has a quoted passing run and no component here is Planned |
-| Components (5) | CMP-PL-SOURCING, CMP-PL-VALUATION, CMP-PL-STATEMENTS, CMP-PL-DILIGENCE, CMP-PL-MNA |
+| Components (5) | CMP-RS-qip-private-markets, CMP-PL-SOURCING, CMP-PL-STATEMENTS, CMP-PL-DILIGENCE, CMP-PL-MNA |
 
 ## Delivery phase 14: Financing and private equity intelligence
 

@@ -1480,6 +1480,9 @@ const NO_MONEY_AUTHORITY: &[&str] = &[
     "qip-frontier-ai",
     "qip-ingest-fabric",
     "qip-money-engine",
+    // Values a business from supplied figures and tests stated rules. Depends
+    // on qip-core and serde only, and a pass is a report, not an offer.
+    "qip-private-markets",
     "qip-quantum-profit",
     "qip-release-assurance",
     "qip-web-trust",

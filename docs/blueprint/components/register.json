@@ -3024,7 +3024,7 @@
       "R12-TICK-9036",
       "R12-WORLD-9004"
     ],
-    "existing": "25 modules, reached by qip-cli",
+    "existing": "26 modules, reached by qip-cli",
     "paths": [
       "backend/crates/apps/qip-cli"
     ],
@@ -3036,6 +3036,7 @@
       "components",
       "control_pack",
       "cost_anomalies",
+      "deal",
       "doubles",
       "mod",
       "script",
@@ -3076,6 +3077,7 @@
       "CMP-RS-qip-mesh",
       "CMP-RS-qip-numerics",
       "CMP-RS-qip-observability",
+      "CMP-RS-qip-private-markets",
       "CMP-RS-qip-quantum",
       "CMP-RS-qip-risk",
       "CMP-RS-qip-risk-engine",
@@ -3107,6 +3109,7 @@
       "CMP-RS-qip-mesh",
       "CMP-RS-qip-numerics",
       "CMP-RS-qip-observability",
+      "CMP-RS-qip-private-markets",
       "CMP-RS-qip-quantum",
       "CMP-RS-qip-risk",
       "CMP-RS-qip-risk-engine",
@@ -4377,6 +4380,7 @@
       "CMP-RS-qip-portfolio",
       "CMP-RS-qip-portfolio-engine",
       "CMP-RS-qip-prediction",
+      "CMP-RS-qip-private-markets",
       "CMP-RS-qip-protocols",
       "CMP-RS-qip-quant",
       "CMP-RS-qip-quantum",
@@ -13454,6 +13458,42 @@
     "next": "Close R12-COVERAGE-7161: Checklist: Prediction/event markets are first-class; regulated wagering is isolated."
   },
   {
+    "id": "CMP-RS-qip-private-markets",
+    "name": "qip-private-markets",
+    "kind": "crate",
+    "engine": "Business acquisition and private markets",
+    "purpose": "Private-market analysis: what a business is worth to a buyer who must repay the debt, and which stated rule refuses it. Contacts nobody and commits nothing.",
+    "required_capabilities": [],
+    "existing": "2 modules, reached by qip-cli",
+    "paths": [
+      "backend/crates/services/qip-private-markets"
+    ],
+    "modules": [
+      "loan",
+      "valuation"
+    ],
+    "depends_on": [
+      "CMP-RS-qip-core"
+    ],
+    "upstream": [
+      "CMP-RS-qip-core"
+    ],
+    "downstream": [
+      "CMP-RS-qip-cli"
+    ],
+    "missing": [],
+    "technical_debt": [],
+    "security": ".claude/rules/domains/core-rust.md and .claude/rules/01-security-and-safety.md",
+    "performance": "Off the latency-critical path; bounded memory, and a timeout on every outside call.",
+    "acceptance": "Every requirement listed here is COMPLETE with integrated true.",
+    "tests": "cargo test -p qip-private-markets",
+    "phase": 13,
+    "priority": "P13",
+    "effort": "none recorded",
+    "status": "Integrated",
+    "next": "Read statements into cited figures (CMP-PL-STATEMENTS), so a screen stops relying on typed-in numbers."
+  },
+  {
     "id": "CMP-RS-qip-protocols",
     "name": "qip-protocols",
     "kind": "crate",
@@ -21854,43 +21894,6 @@
     "next": "Define the Listing record and its fingerprint in a library crate, fed from fixture files only."
   },
   {
-    "id": "CMP-PL-VALUATION",
-    "name": "Company screening and valuation",
-    "kind": "planned",
-    "engine": "Business acquisition and private markets",
-    "purpose": "Screen against stated rules, value from normalised earnings and debt service, and show the price at which the answer flips.",
-    "required_capabilities": [],
-    "existing": "None",
-    "paths": [],
-    "modules": [],
-    "depends_on": [
-      "CMP-PL-SOURCING",
-      "CMP-PL-STATEMENTS"
-    ],
-    "upstream": [
-      "CMP-PL-SOURCING",
-      "CMP-PL-STATEMENTS"
-    ],
-    "downstream": [],
-    "missing": [
-      {
-        "requirement": "v14.0 §73",
-        "status": "MISSING",
-        "title": "Company screening and valuation"
-      }
-    ],
-    "technical_debt": [],
-    "security": "Built switched off. No outside contact, account, spend or commitment without the owner.",
-    "performance": "Off the latency-critical path. No figure is set for this component alone.",
-    "acceptance": "Matches docs/blueprint-v4/tools/deal_model.py to the cent on ten fixtures; every screening rule has a passing and a refused case.",
-    "tests": "Written with the component",
-    "phase": 13,
-    "priority": "P13",
-    "effort": "not estimated",
-    "status": "Planned",
-    "next": "Port deal_model.py to exact decimals with golden fixtures."
-  },
-  {
     "id": "CMP-PL-STATEMENTS",
     "name": "Financial statement analysis",
     "kind": "planned",
@@ -21971,11 +21974,11 @@
     "paths": [],
     "modules": [],
     "depends_on": [
-      "CMP-PL-VALUATION",
+      "CMP-RS-qip-private-markets",
       "CMP-PL-DILIGENCE"
     ],
     "upstream": [
-      "CMP-PL-VALUATION",
+      "CMP-RS-qip-private-markets",
       "CMP-PL-DILIGENCE"
     ],
     "downstream": [],
@@ -22008,10 +22011,10 @@
     "paths": [],
     "modules": [],
     "depends_on": [
-      "CMP-PL-VALUATION"
+      "CMP-RS-qip-private-markets"
     ],
     "upstream": [
-      "CMP-PL-VALUATION"
+      "CMP-RS-qip-private-markets"
     ],
     "downstream": [],
     "missing": [

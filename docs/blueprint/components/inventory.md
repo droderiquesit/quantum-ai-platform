@@ -8,9 +8,9 @@
 |---|---:|
 | Designed | 1 |
 | Implemented | 23 |
-| Integrated | 38 |
+| Integrated | 39 |
 | Partially implemented | 105 |
-| Planned | 16 |
+| Planned | 15 |
 
 ## Artificial intelligence
 
@@ -219,7 +219,7 @@
 | CMP-PL-MNA | 13 | Planned | 1 | Structure model after valuation lands. |
 | CMP-PL-SOURCING | 13 | Planned | 1 | Define the Listing record and its fingerprint in a library crate, fed from fixture files only. |
 | CMP-PL-STATEMENTS | 13 | Planned | 1 | Typed statement record with a citation on every line. |
-| CMP-PL-VALUATION | 13 | Planned | 1 | Port deal_model.py to exact decimals with golden fixtures. |
+| CMP-RS-qip-private-markets | 13 | Integrated | 0 | Read statements into cited figures (CMP-PL-STATEMENTS), so a screen stops relying on typed-in numbers. |
 | CMP-PL-FINANCING | 14 | Planned | 1 | Check current lending rules against primary sources, then encode them as dated data. |
 | CMP-PL-FUNDS | 14 | Planned | 1 | Dated cash-flow return with exact fees. |
 | CMP-PL-LENDERS | 14 | Planned | 1 | Read-only profile record. |

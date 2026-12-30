@@ -34,3 +34,5 @@ pub mod simulate;
 pub mod source_manifest;
 #[rustfmt::skip]
 pub mod quantum_benchmark;
+
+pub mod deal;

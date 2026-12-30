@@ -1,0 +1,486 @@
+[
+ {
+  "name": "as published, at the asking price",
+  "target": {
+   "name": "Invented company",
+   "revenue": "2400000",
+   "reported_earnings": "640000",
+   "unsupported_addbacks": "60000",
+   "replacement_manager": "150000",
+   "maintenance_capex": "30000",
+   "contribution_margin": "0.45",
+   "largest_customer_share": "0.18",
+   "fixed_costs": "900000"
+  },
+  "structure": {
+   "asking_price": "2387200",
+   "closing_costs": "75000",
+   "working_capital": "150000",
+   "bank_share": "0.90",
+   "bank_rate": "0.1025",
+   "bank_years": 10,
+   "seller_note_share": "0",
+   "seller_note_rate": "0.07",
+   "seller_note_years": 7,
+   "standby_share": "0",
+   "buyer_cash_share": "0.10",
+   "investor_share": "0"
+  },
+  "expected": {
+   "verified_earnings": "430000.00",
+   "cash_flow": "400000.00",
+   "total_need": "2677473.55",
+   "yearly_debt_service": "386150.92",
+   "stressed_covers": [
+    "1.04",
+    "0.76",
+    "0.48",
+    "0.53",
+    "0.92",
+    "0.85",
+    "0.70"
+   ],
+   "flips_at_price": "1020668.82"
+  }
+ },
+ {
+  "name": "as published, at the price 1.50 cover allows",
+  "target": {
+   "name": "Invented company",
+   "revenue": "2400000",
+   "reported_earnings": "640000",
+   "unsupported_addbacks": "60000",
+   "replacement_manager": "150000",
+   "maintenance_capex": "30000",
+   "contribution_margin": "0.45",
+   "largest_customer_share": "0.18",
+   "fixed_costs": "900000"
+  },
+  "structure": {
+   "asking_price": "1579696.94",
+   "closing_costs": "75000",
+   "working_capital": "150000",
+   "bank_share": "0.90",
+   "bank_rate": "0.1025",
+   "bank_years": 10,
+   "seller_note_share": "0",
+   "seller_note_rate": "0.07",
+   "seller_note_years": 7,
+   "standby_share": "0",
+   "buyer_cash_share": "0.10",
+   "investor_share": "0"
+  },
+  "expected": {
+   "verified_earnings": "430000.00",
+   "cash_flow": "400000.00",
+   "total_need": "1848999.75",
+   "yearly_debt_service": "266666.67",
+   "stressed_covers": [
+    "1.50",
+    "1.09",
+    "0.69",
+    "0.77",
+    "1.33",
+    "1.23",
+    "1.01"
+   ],
+   "flips_at_price": "1020668.82"
+  }
+ },
+ {
+  "name": "five percent cash with a standby seller note",
+  "target": {
+   "name": "Invented company",
+   "revenue": "2400000",
+   "reported_earnings": "640000",
+   "unsupported_addbacks": "60000",
+   "replacement_manager": "150000",
+   "maintenance_capex": "30000",
+   "contribution_margin": "0.45",
+   "largest_customer_share": "0.18",
+   "fixed_costs": "900000"
+  },
+  "structure": {
+   "asking_price": "2387200",
+   "closing_costs": "75000",
+   "working_capital": "150000",
+   "bank_share": "0.90",
+   "bank_rate": "0.1025",
+   "bank_years": 10,
+   "seller_note_share": "0",
+   "seller_note_rate": "0.07",
+   "seller_note_years": 7,
+   "standby_share": "0.05",
+   "buyer_cash_share": "0.05",
+   "investor_share": "0"
+  },
+  "expected": {
+   "verified_earnings": "430000.00",
+   "cash_flow": "400000.00",
+   "total_need": "2677473.55",
+   "yearly_debt_service": "386150.92",
+   "stressed_covers": [
+    "1.04",
+    "0.76",
+    "0.48",
+    "0.53",
+    "0.92",
+    "0.85",
+    "0.70"
+   ],
+   "flips_at_price": "1020668.82"
+  }
+ },
+ {
+  "name": "bank and a repaid seller note",
+  "target": {
+   "name": "Invented company",
+   "revenue": "2400000",
+   "reported_earnings": "640000",
+   "unsupported_addbacks": "60000",
+   "replacement_manager": "150000",
+   "maintenance_capex": "30000",
+   "contribution_margin": "0.45",
+   "largest_customer_share": "0.18",
+   "fixed_costs": "900000"
+  },
+  "structure": {
+   "asking_price": "2387200",
+   "closing_costs": "75000",
+   "working_capital": "150000",
+   "bank_share": "0.65",
+   "bank_rate": "0.1025",
+   "bank_years": 10,
+   "seller_note_share": "0.25",
+   "seller_note_rate": "0.07",
+   "seller_note_years": 7,
+   "standby_share": "0",
+   "buyer_cash_share": "0.10",
+   "investor_share": "0"
+  },
+  "expected": {
+   "verified_earnings": "430000.00",
+   "cash_flow": "400000.00",
+   "total_need": "2658296.99",
+   "yearly_debt_service": "397251.81",
+   "stressed_covers": [
+    "1.01",
+    "0.74",
+    "0.46",
+    "0.52",
+    "0.92",
+    "0.83",
+    "0.69"
+   ],
+   "flips_at_price": "985267.41"
+  }
+ },
+ {
+  "name": "seller financed with no bank",
+  "target": {
+   "name": "Invented company",
+   "revenue": "2400000",
+   "reported_earnings": "640000",
+   "unsupported_addbacks": "60000",
+   "replacement_manager": "150000",
+   "maintenance_capex": "30000",
+   "contribution_margin": "0.45",
+   "largest_customer_share": "0.18",
+   "fixed_costs": "900000"
+  },
+  "structure": {
+   "asking_price": "2387200",
+   "closing_costs": "75000",
+   "working_capital": "150000",
+   "bank_share": "0",
+   "bank_rate": "0.1025",
+   "bank_years": 10,
+   "seller_note_share": "0.60",
+   "seller_note_rate": "0.07",
+   "seller_note_years": 7,
+   "standby_share": "0",
+   "buyer_cash_share": "0.40",
+   "investor_share": "0"
+  },
+  "expected": {
+   "verified_earnings": "430000.00",
+   "cash_flow": "400000.00",
+   "total_need": "2612200.00",
+   "yearly_debt_service": "283860.71",
+   "stressed_covers": [
+    "1.41",
+    "1.03",
+    "0.65",
+    "0.72",
+    "1.41",
+    "1.16",
+    "1.03"
+   ],
+   "flips_at_price": "1468241.73"
+  }
+ },
+ {
+  "name": "investor backed",
+  "target": {
+   "name": "Invented company",
+   "revenue": "2400000",
+   "reported_earnings": "640000",
+   "unsupported_addbacks": "60000",
+   "replacement_manager": "150000",
+   "maintenance_capex": "30000",
+   "contribution_margin": "0.45",
+   "largest_customer_share": "0.18",
+   "fixed_costs": "900000"
+  },
+  "structure": {
+   "asking_price": "2387200",
+   "closing_costs": "75000",
+   "working_capital": "150000",
+   "bank_share": "0.50",
+   "bank_rate": "0.1025",
+   "bank_years": 10,
+   "seller_note_share": "0",
+   "seller_note_rate": "0.07",
+   "seller_note_years": 7,
+   "standby_share": "0",
+   "buyer_cash_share": "0.05",
+   "investor_share": "0.45"
+  },
+  "expected": {
+   "verified_earnings": "430000.00",
+   "cash_flow": "400000.00",
+   "total_need": "2646941.10",
+   "yearly_debt_service": "212081.92",
+   "stressed_covers": [
+    "1.89",
+    "1.38",
+    "0.87",
+    "0.97",
+    "1.67",
+    "1.55",
+    "1.27"
+   ],
+   "flips_at_price": "2041316.67"
+  }
+ },
+ {
+  "name": "all equity",
+  "target": {
+   "name": "Invented company",
+   "revenue": "2400000",
+   "reported_earnings": "640000",
+   "unsupported_addbacks": "60000",
+   "replacement_manager": "150000",
+   "maintenance_capex": "30000",
+   "contribution_margin": "0.45",
+   "largest_customer_share": "0.18",
+   "fixed_costs": "900000"
+  },
+  "structure": {
+   "asking_price": "2387200",
+   "closing_costs": "75000",
+   "working_capital": "150000",
+   "bank_share": "0",
+   "bank_rate": "0.1025",
+   "bank_years": 10,
+   "seller_note_share": "0",
+   "seller_note_rate": "0.07",
+   "seller_note_years": 7,
+   "standby_share": "0",
+   "buyer_cash_share": "1",
+   "investor_share": "0"
+  },
+  "expected": {
+   "verified_earnings": "430000.00",
+   "cash_flow": "400000.00",
+   "total_need": "2612200.00",
+   "yearly_debt_service": "0.00",
+   "stressed_covers": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "flips_at_price": null
+  }
+ },
+ {
+  "name": "small loan in the lowest fee band",
+  "target": {
+   "name": "Invented company",
+   "revenue": "300000",
+   "reported_earnings": "95000",
+   "unsupported_addbacks": "5000",
+   "replacement_manager": "45000",
+   "maintenance_capex": "4000",
+   "contribution_margin": "0.45",
+   "largest_customer_share": "0.18",
+   "fixed_costs": "110000"
+  },
+  "structure": {
+   "asking_price": "120000",
+   "closing_costs": "12000",
+   "working_capital": "10000",
+   "bank_share": "0.90",
+   "bank_rate": "0.1025",
+   "bank_years": 10,
+   "seller_note_share": "0",
+   "seller_note_rate": "0.07",
+   "seller_note_years": 7,
+   "standby_share": "0",
+   "buyer_cash_share": "0.10",
+   "investor_share": "0"
+  },
+  "expected": {
+   "verified_earnings": "45000.00",
+   "cash_flow": "41000.00",
+   "total_need": "143943.23",
+   "yearly_debt_service": "20759.80",
+   "stressed_covers": [
+    "1.97",
+    "1.32",
+    "0.67",
+    "0.80",
+    "1.75",
+    "1.55",
+    "1.22"
+   ],
+   "flips_at_price": "73762.01"
+  }
+ },
+ {
+  "name": "one customer is most of the revenue",
+  "target": {
+   "name": "Invented company",
+   "revenue": "2400000",
+   "reported_earnings": "640000",
+   "unsupported_addbacks": "60000",
+   "replacement_manager": "150000",
+   "maintenance_capex": "30000",
+   "contribution_margin": "0.45",
+   "largest_customer_share": "0.55",
+   "fixed_costs": "900000"
+  },
+  "structure": {
+   "asking_price": "1100000",
+   "closing_costs": "75000",
+   "working_capital": "150000",
+   "bank_share": "0.90",
+   "bank_rate": "0.1025",
+   "bank_years": 10,
+   "seller_note_share": "0",
+   "seller_note_rate": "0.07",
+   "seller_note_years": 7,
+   "standby_share": "0",
+   "buyer_cash_share": "0.10",
+   "investor_share": "0"
+  },
+  "expected": {
+   "verified_earnings": "430000.00",
+   "cash_flow": "400000.00",
+   "total_need": "1357060.56",
+   "yearly_debt_service": "195718.15",
+   "stressed_covers": [
+    "2.04",
+    "1.49",
+    "0.94",
+    "-0.99",
+    "1.81",
+    "1.68",
+    "1.37"
+   ],
+   "flips_at_price": "-1570147.31"
+  }
+ },
+ {
+  "name": "a loan past the fee threshold",
+  "target": {
+   "name": "Invented company",
+   "revenue": "12000000",
+   "reported_earnings": "2100000",
+   "unsupported_addbacks": "0",
+   "replacement_manager": "220000",
+   "maintenance_capex": "180000",
+   "contribution_margin": "0.45",
+   "largest_customer_share": "0.18",
+   "fixed_costs": "3500000"
+  },
+  "structure": {
+   "asking_price": "4200000",
+   "closing_costs": "160000",
+   "working_capital": "400000",
+   "bank_share": "0.90",
+   "bank_rate": "0.0975",
+   "bank_years": 10,
+   "seller_note_share": "0",
+   "seller_note_rate": "0.07",
+   "seller_note_years": 7,
+   "standby_share": "0",
+   "buyer_cash_share": "0.10",
+   "investor_share": "0"
+  },
+  "expected": {
+   "verified_earnings": "1880000.00",
+   "cash_flow": "1700000.00",
+   "total_need": "4881051.62",
+   "yearly_debt_service": "689360.01",
+   "stressed_covers": [
+    "2.47",
+    "1.68",
+    "0.90",
+    "1.06",
+    "2.18",
+    "2.06",
+    "1.55"
+   ],
+   "flips_at_price": "3721323.80"
+  }
+ },
+ {
+  "name": "cash flow is already negative",
+  "target": {
+   "name": "Invented company",
+   "revenue": "2400000",
+   "reported_earnings": "170000",
+   "unsupported_addbacks": "60000",
+   "replacement_manager": "150000",
+   "maintenance_capex": "30000",
+   "contribution_margin": "0.45",
+   "largest_customer_share": "0.18",
+   "fixed_costs": "900000"
+  },
+  "structure": {
+   "asking_price": "400000",
+   "closing_costs": "75000",
+   "working_capital": "150000",
+   "bank_share": "0.90",
+   "bank_rate": "0.1025",
+   "bank_years": 10,
+   "seller_note_share": "0",
+   "seller_note_rate": "0.07",
+   "seller_note_years": 7,
+   "standby_share": "0",
+   "buyer_cash_share": "0.10",
+   "investor_share": "0"
+  },
+  "expected": {
+   "verified_earnings": "-40000.00",
+   "cash_flow": "-70000.00",
+   "total_need": "637917.84",
+   "yearly_debt_service": "92001.86",
+   "stressed_covers": [
+    "-0.76",
+    "-1.93",
+    "-3.11",
+    "-2.87",
+    "-0.67",
+    "-1.54",
+    "-1.78"
+   ],
+   "flips_at_price": "-2208052.23"
+  }
+ }
+]

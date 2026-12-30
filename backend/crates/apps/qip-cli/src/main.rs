@@ -128,6 +128,7 @@ fn main() {
                 code
             })
         }
+        "deal" => deal_command(&arguments[1..]),
         "source-manifest" => qip_cli::source_manifest::run(
             &arguments[1..],
             SystemClock.now(),
@@ -157,6 +158,38 @@ fn main() {
     }
 }
 
+/// `qip deal screen <deal.json> [--json]`. A refused deal exits with
+/// [`qip_cli::deal::REFUSED_BY_RULE`], so a script cannot read a refusal as a pass.
+fn deal_command(arguments: &[String]) -> Result<u8> {
+    let usage = || Error::invalid("usage: qip deal screen <deal.json> [--json]");
+    let json = arguments.iter().any(|argument| argument == "--json");
+    let rest: Vec<&str> = arguments
+        .iter()
+        .map(String::as_str)
+        .filter(|argument| *argument != "--json")
+        .collect();
+    let ["screen", path] = rest.as_slice() else {
+        return Err(usage());
+    };
+    let screen = qip_cli::deal::screen(std::path::Path::new(path), SystemClock.now())?;
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&screen)
+                .map_err(|error| Error::invalid(format!("the screen: {error}")))?
+        );
+    } else {
+        for line in qip_cli::deal::lines(&screen) {
+            println!("{line}");
+        }
+    }
+    Ok(if screen.passes {
+        OK
+    } else {
+        qip_cli::deal::REFUSED_BY_RULE
+    })
+}
+
 fn print_help() {
     println!("qip — operator command line");
     println!();
@@ -166,6 +199,9 @@ fn print_help() {
     println!("  agents            the agent roster and each agent's grants");
     println!("  governance        run the roster's governance review");
     println!("  limits            the risk limits and their rationales");
+    println!("  deal screen <deal.json> [--json]");
+    println!("                    value a business and test it against stated rules;");
+    println!("                    exit 3 if a rule refuses it");
     println!("  storage           the configured store, and what survives a restart");
     println!("  registrations [--config <path>]");
     println!("  registrations propose --candidates <path> [--config <path>]");
