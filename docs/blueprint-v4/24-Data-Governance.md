@@ -62,7 +62,7 @@ Paths are under `backend/crates/`.
 ### 3.1 Classification
 
 ```mermaid
-flowchart LR
+flowchart TB
     B["Outside bytes: mail, document, connector payload"] --> G["svc.sec.guard"]
     G --> C{"Classify at intake, before any model reads"}
     C --> PUB["public"]

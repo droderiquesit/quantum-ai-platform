@@ -132,7 +132,7 @@ in, a higher polling rate, a new parser. A new credential or new terms are
 ### 3.5 Inbound mail is the listing channel
 
 ```mermaid
-flowchart LR
+flowchart TB
     M["Marketplace or broker alert"] --> BOX["Alias on a mailbox the owner controls"]
     BOX --> RAW["Raw message held once, by content hash"]
     RAW --> G["svc.sec.guard: sender checks, hostile-text screen"]

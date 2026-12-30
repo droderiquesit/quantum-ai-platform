@@ -319,7 +319,7 @@ The priority columns count features. A story inherits its feature's priority.
 | Story | Epic and feature | User story | Acceptance | Engineering tasks | Priority | Level |
 |---|---|---|---|---|---|---|
 | `US-16.1.1.1` | `EP-16.1` Review / `FE-16.1.1` Gates with evidence | As the owner, I want each readiness gate passed or failed with its evidence line, so that ready is a table and not a feeling | No gate is passed without a quoted line | a. Run every gate of [110](110-Production-Readiness.md); b. Compile the report | `P0` | `L5` |
-| `US-16.1.2.1` | `EP-16.1` Review / `FE-16.1.2` Drills | As the owner, I want the five drills run before anything that matters, so that the first failure is a rehearsal | Each drill has a result and a time | a. Run the restore, key-loss, stop, budget and injection drills | `P0` | `L4` |
+| `US-16.1.2.1` | `EP-16.1` Review / `FE-16.1.2` Drills | As the owner, I want the eight drills run before anything that matters, so that the first failure is a rehearsal | Each drill has a result and a time | a. Run the drills of [97](97-Failure-Scenarios.md): restore, order boundary, injection, key loss, runaway budget, weakened control, lost host, and the stop | `P0` | `L4` |
 | `US-16.1.3.1` | `EP-16.1` Review / `FE-16.1.3` Independent security review | As the owner, I want the authority kernel reviewed by a role that did not write it, so that the lock is tested by someone who wants it to fail | Findings are recorded and closed, or accepted by the owner | a. Commission the review; b. Track findings to closure | `P0` | `L5` |
 
 ### Phase 17: Limited authorized financial operations

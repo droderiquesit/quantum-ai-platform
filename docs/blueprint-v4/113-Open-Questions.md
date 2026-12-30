@@ -193,6 +193,7 @@ this index is stale.
 | Q-91 | Who outside this vendor scores rows 17 to 23 once: an accountant, a broker or an owner who has sold a company? The proposal is the accountant of `OD-13`, in the first engagement | Owner | Nothing before Phase 4 | [99](99-Architecture-Scorecard.md) |
 | Q-92 | Which delivery phase takes "a first outside payment, or a written no" as its deliverable, and by what date? | Owner | Recommendation 4; the ninety-day checkpoint | [115](115-Executive-Recommendations.md) |
 | Q-93 | Who else at home must agree before a guarantee is capped, and where is that agreement kept, outside this repository? | Owner; a lawyer for what the law requires | `OD-02` | [115](115-Executive-Recommendations.md) |
+| Q-94 | Which recommendations does the owner accept, and who writes them into v14.0? The proposal is one change for each accepted point, with its decision record, and no new edition | Owner | Recommendation 12 of [115](115-Executive-Recommendations.md) | [116](116-Master-Blueprint.md) |
 | Q-100 | Does the owner accept that six capabilities are reframed as measurable functions and that swarm intelligence is not built as named? | Owner | The intelligence epics in [108](108-Prioritized-Backlog.md) | [07](07-Intelligence-Architecture.md) |
 | Q-101 | Which forecast categories get a ledger first: event contracts, deal screens, the platform's own cost and time estimates, or valuation ranges? | Owner, on the recommendation in [11](11-World-Models.md) | Phase 1 | [07](07-Intelligence-Architecture.md) |
 | Q-102 | For categories that will never reach a few hundred outcomes, which interval and band does the owner accept, and is the base rate alone enough? | Owner | Phase 1 thresholds | [08](08-Metacognition.md) |
@@ -387,7 +388,7 @@ this index is stale.
 | Q-378 | May a question that names a deal go to a model vendor? | Owner, with `OD-12` | Phase 15 | [95](95-Mobile-Command-Center.md) |
 | Q-379 | Does the first revenue experiment need a public page, and is it the existing site or one page of its own? Until then the eleven public pages stay off | Owner | Phase 8 | [95](95-Mobile-Command-Center.md) |
 
-285 rows, harvested from 111 documents.
+286 rows, harvested from 112 documents.
 <!-- questions:end -->
 
 ## 5. Brief coverage

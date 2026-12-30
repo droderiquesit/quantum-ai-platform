@@ -43,7 +43,7 @@ releases undone in [84](84-Autonomous-SDLC.md), the machine in
 ### 3.1 Three copies and two keys
 
 ```mermaid
-flowchart LR
+flowchart TB
     DB[("PostgreSQL on the machine")] -->|"every night"| DUMP["Dump, checked in a scratch database"]
     RAW[("Raw files")] -->|"every night, new files"| ENC
     DUMP --> ENC["Encrypted to the owner's public key"]

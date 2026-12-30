@@ -93,7 +93,7 @@ flowchart TB
 | Words and layout | A report, a page, a prompt that carries no authority | `L3` |
 | Learned state | Memory, calibration, weights, routes: by the rules of [32](32-Continuous-Learning.md), not by this loop | `L3` inside stated bounds |
 | Ordinary code | A connector, a feature, a refactor | `L3` to build, `L4` to release when material |
-| Money code | Valuation, limits arithmetic, the books | `L4`: judge, challenge, and a replay of recorded cases |
+| Money code | Valuation, coverage, cash flow, the books | `L4`: judge, challenge, and a replay of recorded cases |
 | The improver | The factory's own prompts, tools and order of work | `L4`, one version at a time |
 | The protected core | The list below | `L5` |
 
@@ -101,8 +101,9 @@ flowchart TB
 kernel and every grant; limits, budgets and reserves; the stop; the record;
 the judge, its tests and its thresholds; the tests that hold the paper-trading
 boundary; and this list. The factory may write a proposal about any of them.
-It may not merge one, and a good score does not help. Making a limit stricter
-is allowed at `L3`; making it looser never is.
+It may not merge one, and a good score does not help. Making the value of a
+limit stricter is allowed at `L3`. Making it looser, or changing the code that
+enforces it, never is.
 
 ### 3.4 Why the author never sees the whole examination
 

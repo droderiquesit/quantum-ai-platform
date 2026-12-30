@@ -426,8 +426,8 @@ S owner | each readiness gate passed or failed with its evidence line | ready is
 T Run every gate of {110}
 T Compile the report
 F Drills | P0
-S owner | the five drills run before anything that matters | the first failure is a rehearsal | Each drill has a result and a time | L4
-T Run the restore, key-loss, stop, budget and injection drills
+S owner | the eight drills run before anything that matters | the first failure is a rehearsal | Each drill has a result and a time | L4
+T Run the drills of {97}: restore, order boundary, injection, key loss, runaway budget, weakened control, lost host, and the stop
 F Independent security review | P0
 S owner | the authority kernel reviewed by a role that did not write it | the lock is tested by someone who wants it to fail | Findings are recorded and closed, or accepted by the owner | L5
 T Commission the review

@@ -72,7 +72,7 @@ may last before lasting harm.
 ### 3.2 The response path
 
 ```mermaid
-flowchart LR
+flowchart TB
     D["Detection: a measure crosses a threshold"] --> C{"Can software tighten alone?"}
     C -->|"yes"| T["Automated response: stop, quarantine, demote, hold"]
     C -->|"no"| E["Escalation"]
@@ -104,12 +104,12 @@ must be paid whether or not income arrives.
 | The November plan's $940 to $1,290 (`R-31`) | $11,280 to $15,480 | The deployment v14.0 itself deferred |
 
 ```mermaid
-flowchart LR
+flowchart TB
     M0["Month 0: budget set, stop rules written"] --> M3["Month 3: no customer and no prize?"]
     M3 -->|"none"| A3["Stop building products; keep research and acquisition screening"]
     M3 --> M6["Month 6: still none?"]
     A3 --> M6
-    M6 -->|"none"| A6["Drop one budget scenario; freeze everything off the path to first income"]
+    M6 -->|"none"| A6["Drop one budget scenario; the owner decides what pauses that is off the path to first income"]
     M6 --> M9["Month 9: still none?"]
     A6 --> M9
     M9 -->|"none"| A9["Lowest scenario; data and knowledge preserved, nothing new built"]
@@ -326,7 +326,7 @@ Every row here applies only once the owner pursues or owns a business.
 | F85 | The owner's time is exhausted | Likely | S4 | Poor decisions; abandonment | Everything slows | Owner-hours a week | A cap on requests; fewer things in flight | Shrink the queue | Owner | Cut scope | Weeks |
 | F86 | Documents describe things the code does not do | Expected (already observed) | S3 | Decisions on a false picture | Misplaced confidence | Claims checked against code by script | Four truths kept apart; counts by command, not by number | Fail the document gate | Digest | Correct the document | One week |
 | F87 | An adviser is unavailable at a decisive moment | Possible | S3 | A delayed or lost deal | A deadline passes | Adviser engagement status per case | Advisers engaged before an offer, not after | Alert | Owner | A second adviser | Days |
-| F88 | Mission drift: breadth is built instead of income | Expected (already observed) | S5 | Time and money with no return | A larger system that earns nothing | The share of work tied to a paying outcome | The order of obligations ([01](01-Platform-Mission.md)); phase exit criteria | Refuse work outside the current phase | Owner | Re-plan against the roadmap | One quarter |
+| F88 | Mission drift: breadth is built instead of income | Expected (already observed) | S5 | Time and money with no return | A larger system that earns nothing | The share of work tied to a paying outcome | The order of obligations ([01](01-Platform-Mission.md)); phase exit criteria | The signed week shows that share, and work tied to no outcome is named on it; the owner decides, and nothing is refused for its subject | Owner | Re-plan against the roadmap | One quarter |
 
 ## 6. Controls and authorization
 
@@ -353,8 +353,8 @@ before signing, which is when prevention is free.
   [98](98-Performance-Metrics.md) or a check in code; a row whose detection
   does not exist yet is a backlog item in
   [108](108-Prioritized-Backlog.md).
-- Drills: `F64` (restore) monthly; `F08`, `F47`, `F60` and `F62` before
-  Version A is used for anything that matters; the acquisition rows as a
+- Drills: `F64` (restore) monthly; `F08`, `F37`, `F47`, `F51`, `F60`, `F62`
+  and the stop before Version A is used for anything that matters; the acquisition rows as a
   table-top exercise before any letter of intent.
 - An incident that matches no row adds one.
 

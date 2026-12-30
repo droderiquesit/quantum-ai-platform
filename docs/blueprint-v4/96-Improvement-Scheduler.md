@@ -35,7 +35,7 @@ and what never starts by itself. How a gap is scored is
 ### 3.1 One table, one loop
 
 ```mermaid
-flowchart LR
+flowchart TB
     T["Its time has come"] --> Q[("Jobs: one row for each name and period")]
     E["Something happened"] --> Q
     P["The owner or an open case asks"] --> Q

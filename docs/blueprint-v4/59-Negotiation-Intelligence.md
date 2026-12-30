@@ -40,7 +40,7 @@ offers and the drafts.
 ### 3.1 The ceiling
 
 ```mermaid
-flowchart LR
+flowchart TB
     V["Governing price: 49, with the rules of 55"] --> C["Ceiling: written, dated, confidential"]
     C --> N["The owner negotiates, outside the platform"]
     F["A finding, a higher rate, earnings that do not verify"] -->|"lowers it at once"| C

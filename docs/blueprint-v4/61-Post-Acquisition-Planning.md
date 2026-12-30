@@ -40,7 +40,7 @@ a test exists; none was run here.
 ### 3.1 From diligence to a tracked plan
 
 ```mermaid
-flowchart LR
+flowchart TB
     F50["50: findings to repair after closing"] --> GEN["Fixed template plus this deal's facts"]
     F52["52: processes only the seller knows"] --> GEN
     F53["53: accounts and whose name they are in"] --> GEN

@@ -39,6 +39,7 @@ in [86](86-Autonomy-Authorization.md); governance of the enterprise is in
 ## 3. Design
 
 ```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 130, "actorMargin": 30}}}%%
 sequenceDiagram
     participant A as Author
     participant K as Authority kernel

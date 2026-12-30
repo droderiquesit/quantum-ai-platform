@@ -151,7 +151,7 @@ at the smallest size, mind views only as far as scoring.
 | Risk | Effect | Control |
 |---|---|---|
 | The table is read as a build list | Thirty-four parallel efforts | The roadmap orders them, and most are `P2` or `P3` |
-| A strong view decays while frozen | A boundary test stops running | Boundary suites always run, whatever is frozen ([80](80-Architecture-Optimization.md)) |
+| A strong view decays while unused | A boundary test stops running | Boundary suites always run, whatever changed ([80](80-Architecture-Optimization.md)) |
 
 | ID | Question | Who answers | Blocks |
 |---|---|---|---|

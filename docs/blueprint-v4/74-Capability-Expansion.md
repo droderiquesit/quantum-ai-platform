@@ -44,7 +44,7 @@ already has is in [75](75-Autonomous-Evolution.md); building the change is in
 ### 3.1 The loop
 
 ```mermaid
-flowchart LR
+flowchart TB
     S["Signals: cost, failures, refusals, owner's notes, lost deals, customers"] --> G["Gap record, with evidence and a number"]
     G --> D["Merged with the same gap seen before"]
     D --> R["Scored in dollars and owner-hours"]

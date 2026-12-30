@@ -61,7 +61,7 @@ names an instrument's exposure to a driver. No ranking routine exists.
 ## 3. Design
 
 ```mermaid
-flowchart LR
+flowchart TB
     D["Documents and data, each with a class and a source"] --> A["Assumption register: value, range, source, evidence class"]
     A --> T["Twin: a deterministic model of the target"]
     S["Scenario set"] --> R["Run: grid, sensitivity ranking, Monte Carlo"]

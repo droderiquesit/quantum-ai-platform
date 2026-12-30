@@ -389,10 +389,18 @@ def check_mermaid() -> tuple[bool, str, list[str]]:
         if not blocks and key not in MERMAID_EXEMPT:
             bad.append(f"{p.name}: no mermaid diagram")
         for n, b in enumerate(blocks, 1):
-            first = next((l.strip() for l in b.split("\n") if l.strip()), "")
+            # A %% line is a comment or a setting, such as the one that wraps
+            # long messages so that a sequence fits a phone.
+            first = next((l.strip() for l in b.split("\n") if l.strip() and not l.lstrip().startswith("%%")), "")
+            b = "\n".join(l for l in b.split("\n") if not l.lstrip().startswith("%%"))
             if not first.startswith(MERMAID_KINDS):
                 bad.append(f"{p.name} diagram {n}: unknown kind '{first[:30]}'")
             stripped = re.sub(r'"[^"\n]*"', '""', b)
+            # A semicolon ends a statement, so a message such as "append; seal"
+            # is cut in half and the whole diagram is refused. This lint passed
+            # one until a real parser was run over the set on 2026-12-30.
+            if ";" in stripped:
+                bad.append(f"{p.name} diagram {n}: a semicolon ends the statement; use a comma")
             # Entity-relationship cardinalities (||--o{, }o--o{, }|..|{) are
             # single tokens whose braces do not pair; drop them before
             # counting, or every correct erDiagram is reported as broken.
@@ -1258,7 +1266,7 @@ def roadmap_block() -> str:
     out.append("")
 
     out.append("```mermaid")
-    out.append("flowchart LR")
+    out.append("flowchart TB")
     for ver, title in (("A", "Version A"), ("B", "Version B"), ("C", "Version C")):
         out.append(f'    subgraph V{ver}["{title}"]')
         for n in sorted(phases):
@@ -1710,8 +1718,10 @@ def matrix_text() -> str:
             body.append("")
             body.append(f"## Section {cur} — {r['section_title'].title() if cur else 'Preamble'}")
             body.append("")
-            body.append(f"Implementation in the repository today: {m.get('implementation', 'see document 02')}. "
-                        f"Depends on: {m.get('depends', 'nothing outside this set')}.")
+            body.append(f"**Today**: {m.get('implementation', 'see document 02')}. "
+                        f"**Depends on**: {m.get('depends', 'nothing outside this set')}. "
+                        f"**Phase** in [107](107-Implementation-Roadmap.md): {m.get('phases', '?')}; "
+                        f"in the plan of record: {m.get('delivery', '?')}.")
             body.append("")
             body.append("| ID | Requirement | Status | Evidence | Document | Outstanding work | Validation |")
             body.append("|---|---|---|---|---|---|---|")
@@ -1724,8 +1734,6 @@ def matrix_text() -> str:
             f"[{k}]({files[k].name})" if k in files else f"[{k}]({k if k.endswith('.md') else k + '.md'})"
             for k in a["docs"] if k in files or (ROOT / k).exists() or (ROOT / f"{k}.md").exists()
         ) or "none yet"
-        if a["question"] if "question" in a else False:
-            pass
         if r["question"] is not None:
             ev = f"answer Q{r['question']} present" if a["named"] else "answer missing"
             val = "checked: answer marker"
@@ -1887,6 +1895,122 @@ def check_contracts() -> tuple[bool, str, list[str]]:
     return (not bad, f"{n} events, paths, tables and questions each declared once and indexed", bad)
 
 
+def trace_block() -> str:
+    """One row for each section of the brief: subject, documents, state, phase."""
+    cmap, files = load_map(), doc_files()
+    titles = {s["num"]: s["title"] for s in sections(read_brief())}
+    n, items = {}, {}
+    for r in requirements():
+        n[r["section"]] = n.get(r["section"], 0) + 1
+        items[r["section"]] = items.get(r["section"], 0) + len(r["items"])
+    out = ["| § | Subject | Requirements, items | Documents | Today | Phase | Plan of record |", "|---|---|---|---|---|---|---|"]
+    for k in sorted(n):
+        m = cmap["section_meta"][str(k)]
+        docs = ", ".join(f"[{x}]({files[x].name})" if x in files else f"[{x[:-3]}]({x})"
+                         for x in cmap["section_docs"][str(k)] if x in files or (ROOT / x).exists())
+        words = titles.get(k, "Preamble").capitalize()
+        for w in ("ai", "sdlc", "finops"):
+            words = re.sub(rf"\b{w}\b", {"ai": "AI", "sdlc": "SDLC", "finops": "FinOps"}[w], words, flags=re.I)
+        out.append(f"| {k} | {words} | {n[k]}, {items[k]} | {docs} | {esc(m['implementation'])} | {m['phases']} | {m['delivery']} |")
+    out += ["", f"{sum(n.values())} requirements and {sum(items.values())} list items in {len(n)} sections, the preamble counted as section 0."]
+    return "\n".join(out)
+
+
+def check_trace() -> tuple[bool, str, list[str]]:
+    """Every section has a state, a phase that exists and a delivery phase."""
+    bad, meta = [], load_map().get("section_meta", {})
+    phases = {int(p["n"]) for p in roadmap_data()["phases"]}
+    want = {str(r["section"]) for r in requirements()}
+    for k in sorted(want, key=int):
+        m = meta.get(k, {})
+        for f in ("implementation", "depends", "outstanding", "phases", "delivery"):
+            if not m.get(f):
+                bad.append(f"section {k}: no {f} in tools/coverage-map.json")
+        for x in re.findall(r"\d+", m.get("phases", "")):
+            if int(x) not in phases:
+                bad.append(f"section {k}: phase {x} is not in document 107")
+    p = doc_files().get("111")
+    if not p:
+        bad.append("111-Requirements-Traceability.md missing")
+    else:
+        text = p.read_text(encoding="utf-8")
+        b = block_pattern("trace").search(text)
+        if not b:
+            bad.append(f"{p.name}: no generated trace block")
+        elif not bad and text[b.start():b.end()] != b.group(1) + trace_block() + "\n" + b.group(2):
+            bad.append(f"{p.name}: the trace table is stale (run bp4.py trace)")
+    return (not bad, f"{len(want)} sections of the brief traced to documents, a state today and a phase", bad)
+
+
+def cmd_trace(_args) -> int:
+    p = doc_files().get("111")
+    if not p:
+        print("document 111 missing; nothing written")
+        return 1
+    new, n = block_pattern("trace").subn(lambda m: m.group(1) + trace_block() + "\n" + m.group(2),
+                                         p.read_text(encoding="utf-8"))
+    if n:
+        p.write_text(new, encoding="utf-8")
+    print(f"wrote the trace table in {p.name}" if n else f"{p.name}: no <!-- traces:begin --> block")
+    return 0 if n else 1
+
+
+DIAGRAM_WORDS = {"flowchart": "flow", "graph": "flow", "sequenceDiagram": "sequence",
+                 "stateDiagram": "states", "stateDiagram-v2": "states", "erDiagram": "records"}
+
+
+def diagrams() -> list[tuple[str, str, str, str]]:
+    """(document, title, what is drawn, kind) for every diagram outside 114.
+
+    What is drawn is the heading above it, so an index row cannot promise a
+    picture the document does not hold."""
+    out = []
+    for key, p in doc_files().items():
+        if key == "114":
+            continue
+        title, head, fence, first = "", "", "", False
+        for line in p.read_text(encoding="utf-8").split("\n"):
+            if line.startswith("```"):
+                fence = "" if fence else (line[3:].strip() or "text")
+                first = fence == "mermaid"
+            elif fence:
+                if first and line.strip() and not line.lstrip().startswith("%%"):
+                    out.append((key, title, head, DIAGRAM_WORDS.get(line.split()[0], line.split()[0])))
+                    first = False
+            elif line.startswith("#"):
+                text = re.sub(r"^#+\s*", "", line)
+                if line.startswith("# "):
+                    title = re.sub(r"^\d+\s*—\s*", "", text)
+                head = re.sub(r"^\d+(?:\.\d+)*\.?\s*", "", text)
+                if head in ("Design", "What exists today"):
+                    head = "The design as a whole"
+    return out
+
+
+def diagrams_block() -> str:
+    files, rows = doc_files(), {}
+    for key, title, head, kind in diagrams():
+        rows.setdefault(key, [title, []])[1].append(f"{head} ({kind})")
+    out = ["| Document | Drawn there |", "|---|---|"]
+    for key, (title, drawn) in sorted(rows.items(), key=lambda r: int(r[0])):
+        out.append(f"| [{key}]({files[key].name}) {esc(title)} | {esc('; '.join(drawn))} |")
+    n = sum(len(v[1]) for v in rows.values())
+    return "\n".join(out + ["", f"{n} diagrams in {len(rows)} documents."])
+
+
+def check_diagrams() -> tuple[bool, str, list[str]]:
+    p, n = doc_files().get("114"), len(diagrams())
+    if not p:
+        return False, f"{n} diagrams, and no document 114 to list them", ["114-Architecture-Diagrams.md missing"]
+    text = p.read_text(encoding="utf-8")
+    m = block_pattern("diagram").search(text)
+    if not m:
+        return False, f"{n} diagrams indexed", [f"{p.name}: no generated diagram block"]
+    fresh = text[m.start():m.end()] == m.group(1) + diagrams_block() + "\n" + m.group(2)
+    return (fresh, f"{n} diagrams in the set, each listed in 114 under the heading it stands below",
+            [] if fresh else [f"{p.name}: the index of diagrams is stale (run bp4.py diagrams)"])
+
+
 def check_refs() -> tuple[bool, str, list[str]]:
     """Every identifier cited anywhere is defined in its home document."""
     files = doc_files()
@@ -1927,8 +2051,8 @@ CHECKS = [("files", check_files), ("substance", check_substance), ("links", chec
           ("privacy", check_privacy), ("scorecard", check_scorecard), ("answers", check_answers),
           ("failures", check_failures), ("finops", check_finops),
           ("dealmodel", check_dealmodel), ("crates", check_crates), ("roadmap", check_roadmap), ("backlog", check_backlog), ("readiness", check_readiness),
-          ("contracts", check_contracts), ("refs", check_refs),
-          ("coverage", check_coverage), ("matrix", check_matrix)]
+          ("contracts", check_contracts), ("diagrams", check_diagrams), ("refs", check_refs),
+          ("trace", check_trace), ("coverage", check_coverage), ("matrix", check_matrix)]
 
 
 # ---------------------------------------------------------------- commands
@@ -2020,6 +2144,21 @@ def cmd_contracts(_args) -> int:
     return 0
 
 
+def cmd_diagrams(_args) -> int:
+    p = doc_files().get("114")
+    if not p:
+        print("document 114 missing; nothing written")
+        return 1
+    text = p.read_text(encoding="utf-8")
+    new, n = block_pattern("diagram").subn(lambda m: m.group(1) + diagrams_block() + "\n" + m.group(2), text)
+    if not n:
+        print(f"{p.name}: no <!-- diagrams:begin --> block; nothing written")
+        return 1
+    p.write_text(new, encoding="utf-8")
+    print(f"wrote the index of diagrams in {p.name}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -2037,6 +2176,8 @@ def main() -> int:
     sub.add_parser("matrix").set_defaults(fn=cmd_matrix)
     sub.add_parser("finops").set_defaults(fn=cmd_finops)
     sub.add_parser("contracts").set_defaults(fn=cmd_contracts)
+    sub.add_parser("diagrams").set_defaults(fn=cmd_diagrams)
+    sub.add_parser("trace").set_defaults(fn=cmd_trace)
     sub.add_parser("deal").set_defaults(fn=cmd_deal)
     sub.add_parser("failures").set_defaults(fn=cmd_failures)
     sub.add_parser("crates").set_defaults(fn=cmd_crates)

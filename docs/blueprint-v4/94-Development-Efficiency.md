@@ -47,7 +47,7 @@ the tree for this review [V].
 ### 3.1 The path of one change
 
 ```mermaid
-flowchart LR
+flowchart TB
     PH["Phone: one command, one story"] --> S["Cloud session: opening context, small"]
     S --> Q["Quick check: gates the change touches"]
     Q -->|"red three times"| STOP["Stop, write the handoff note"]

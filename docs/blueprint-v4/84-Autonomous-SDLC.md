@@ -40,7 +40,7 @@ through. The judge is in [81](81-Autonomous-Testing.md), the authors in
 ### 3.1 One change
 
 ```mermaid
-flowchart LR
+flowchart TB
     REQ["Request, acceptance and class"] --> BUILD["Built in isolation, default gates"]
     BUILD --> JUDGE{"Judge"}
     JUDGE -->|"refused, three times at most"| BUILD

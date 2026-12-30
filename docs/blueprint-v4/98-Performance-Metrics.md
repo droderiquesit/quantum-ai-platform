@@ -41,7 +41,7 @@ defined in [93](93-FinOps.md); the failures are in
 ## 3. Design
 
 ```mermaid
-flowchart LR
+flowchart TB
     SRC["Sources: the books, the event log, the pipeline, the owner's marks"] --> DEF["Definitions: one query per measure, versioned"]
     DEF --> VAL["Values, stored with the definition version"]
     VAL --> TH{"Threshold crossed?"}

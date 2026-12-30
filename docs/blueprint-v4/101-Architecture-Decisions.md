@@ -38,7 +38,7 @@ and what would make it wrong. The one-line register is the
 ### 3.1 How a review decision becomes binding
 
 ```mermaid
-flowchart LR
+flowchart TB
     R["Review decision, PROPOSED here"] --> O{"Owner accepts the set or the part (OD-07)?"}
     O -->|"no"| F["Stays a filed review; binds nothing"]
     O -->|"yes"| C{"Departs from an accepted record?"}

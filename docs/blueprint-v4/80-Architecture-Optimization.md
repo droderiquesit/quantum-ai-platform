@@ -44,7 +44,7 @@ technology is in [79](79-Technology-Intelligence.md).
 ### 3.1 The loop
 
 ```mermaid
-flowchart LR
+flowchart TB
     M["Measure: nine fitness functions, weekly"] --> W{"One over budget, or a trend worsening?"}
     W -->|"no"| M
     W -->|"yes"| P["Propose one move, with the number it should change"]

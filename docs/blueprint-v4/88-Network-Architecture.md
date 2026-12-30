@@ -46,7 +46,7 @@ is chosen in [87](87-Cloud-Infrastructure.md). Who the caller is belongs to
 ### 3.1 The flows of Version A
 
 ```mermaid
-flowchart LR
+flowchart TB
     PHONE["Owner's device"] -->|"the one entrance"| DOOR["Identity-aware door"]
     DOOR --> PORTAL["Portal"]
     PORTAL -->|"private address, one port, encrypted"| API

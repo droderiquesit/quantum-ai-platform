@@ -56,7 +56,7 @@ ranked faults are in [03](03-Gap-Analysis.md) section 6, the scores in
 | 12 | Take accepted points into v14.0 and stop | A rising design score with a flat readiness score is a warning ([99](99-Architecture-Scorecard.md)) | Owner | One governing document |
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph WEEK["This week: the owner"]
         D["Four decisions"] --> R["Repository, cloud project"]
         D --> G["Guarantee cap, end date of the search"]
@@ -143,7 +143,7 @@ nobody has written down. Figures come from the linked documents.
 
 | # | Question | Answer | Today | Correct it by |
 |---|---|---|---|---|
-| Q9 | How can it discover information it does not know exists? | By asking why it was surprised. Three things open a question nobody asked: a forecast that missed, a decision refused for want of a fact, papers that disagree. Each becomes a gap with a price on it, and a source is sought only if the answer could change a decision ([08](08-Metacognition.md), [15](15-Data-Discovery.md), [22](22-Value-of-Information.md), [74](74-Capability-Gap-Discovery.md)) | DESIGN | The missing fact recorded with every refusal and every miss. `ADD`, `P1`, Phase 9. Measure: share of closed gaps that changed a decision |
+| Q9 | How can it discover information it does not know exists? | By asking why it was surprised. Three things open a question nobody asked: a forecast that missed, a decision refused for want of a fact, papers that disagree. Each becomes a gap with a price on it, and a source is sought only if the answer could change a decision ([08](08-Metacognition.md), [15](15-Data-Discovery.md), [22](22-Value-of-Information.md), [74](74-Capability-Expansion.md)) | DESIGN | The missing fact recorded with every refusal and every miss. `ADD`, `P1`, Phase 9. Measure: share of closed gaps that changed a decision |
 | Q10 | How can it continuously improve its own capabilities? | One loop with a different owner for each step: a gap, a predicted effect, a change on a branch, a judge the author cannot edit, a small release, a measured result ([75](75-Autonomous-Evolution.md), [84](84-Autonomous-SDLC.md)). Two changes in work at most. Each quarter the live version meets a frozen copy of itself | PARTLY: 293 merged changes, and no effect of one was ever measured | The judge before the factory. `ADD`, `P1`, Phase 13. Measure: share of changes whose predicted effect was checked afterwards |
 | Q11 | How can it prevent ineffective self-improvement? | By expecting it. About one idea in three helps (`R-47`). Each change states its effect first, is compared with doing nothing, and is taken out if the effect does not appear. If the live version fails to beat the frozen one for two quarters, the factory stops and gives its budget back ([75](75-Autonomous-Evolution.md) section 3.6) | DESIGN | Taking the five numbers of that section before the first improvement. `ADD`, `P1`, Phase 13. Measure: changes removed are more than none and fewer than half |
 | Q29 | How can it prevent uncontrolled resource consumption? | With caps that stop work and sit outside what they stop. The gateway refuses the next call, the scheduler does not start the next run, a session ends at its limit ([93](93-FinOps.md), [28](28-Agent-Orchestration.md), [76](76-Autonomous-Engineering.md)). No line borrows from another | PARTLY: the repository's gateway meters its own calls; agent sessions are outside it | One meter for all spending. `ADD`, `P0`, Phase 1. Measure: a planted runaway job is stopped, and what it had cost by then |

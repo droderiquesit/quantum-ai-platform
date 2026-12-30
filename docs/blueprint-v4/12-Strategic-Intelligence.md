@@ -51,7 +51,7 @@ practice is in [59](59-Negotiation-Intelligence.md), structuring in
 ## 3. Design
 
 ```mermaid
-flowchart LR
+flowchart TB
     DF["Deal file: facts with sources"] --> OWN["Our side, computed: reservation price, walk-away, best alternative"]
     DF --> THEM["Their side, estimated: alternatives, deadline, constraints"]
     OWN --> GF["Game form: players, moves, payoffs as ranges"]

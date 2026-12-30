@@ -40,7 +40,7 @@ are in [46](46-Business-Acquisition-Engine.md).
 the existing funnel with one more thesis, one more gate and a limit of one.
 
 ```mermaid
-flowchart LR
+flowchart TB
     OC{"Owned company ready? Five tests of 63"} -->|"no"| W["No search is run"]
     OC -->|"yes"| TH["Add-on thesis: what the company lacks, and why a contract cannot supply it"]
     TH --> CA["Candidates, by the rules of 48"]

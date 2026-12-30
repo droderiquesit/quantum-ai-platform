@@ -68,6 +68,7 @@ a directory are in `backend/crates/services/qip-twin/src/`.
 | Used for | Audit, regression, proof that nothing looked ahead | Reviewing rules, sizes and gates; scoring abstentions |
 
 ```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 130, "actorMargin": 30}}}%%
 sequenceDiagram
     participant D as Decision record
     participant T as Twin

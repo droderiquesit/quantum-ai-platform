@@ -41,6 +41,7 @@ truth. Simulated orders are in [39](39-Paper-Trading.md). Authority is in
 ### 3.1 Four records around one act
 
 ```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 130, "actorMargin": 30}}}%%
 sequenceDiagram
     participant S as "Proposing service"
     participant R as "svc.risk.enterprise"

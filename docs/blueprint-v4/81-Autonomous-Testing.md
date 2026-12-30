@@ -38,6 +38,7 @@ who wrote it. Which tests exist and when they run is in
 ### 3.1 One verdict
 
 ```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 130, "actorMargin": 30}}}%%
 sequenceDiagram
     participant W as Acceptance writer
     participant A as Author

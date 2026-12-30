@@ -39,7 +39,7 @@ alerts, [94](94-Development-Efficiency.md) commands,
 ### 3.1 Five screens, twenty-two dashboards
 
 ```mermaid
-flowchart LR
+flowchart TB
     PH["Owner's phone"] -->|"sign-in at the provider's door"| PO["Portal: draws, keeps nothing"]
     PO -->|"reads"| HQ["qip-hq: stored views"]
     HQ --> DB[("Records")]

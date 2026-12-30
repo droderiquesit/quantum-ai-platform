@@ -31,7 +31,7 @@ services and to a time. The mission that orders them is in
 | Capability area | Evidence in the repository | State |
 |---|---|---|
 | Quantitative and investment research | Strategy, backtest, portfolio and risk crates; 31 agent manifests | IMPLEMENTED, TESTED, simulated only |
-| Software engineering | Role agents, hooks, a gate, 1,085 commits in 25 days | Operating |
+| Software engineering | Role agents, hooks, a gate, 1,084 commits in 25 days | Operating |
 | Artificial intelligence | A capped gateway, a cost router, one provider | IMPLEMENTED, TESTED |
 | Data intelligence | A source catalogue with licence records; ingestion; a world model | IMPLEMENTED, TESTED; no live feed deployed |
 | Quantum research | A simulator path with a classical baseline | IMPLEMENTED, TESTED |

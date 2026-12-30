@@ -60,7 +60,7 @@ over the crates prints five unrelated lines) and scoring before training
 ## 3. Design
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph NOTICE["Notice"]
         A1["OBSERVE"] --> A2["DISCOVER KNOWLEDGE GAPS"]
         A2 --> A3["COLLECT"]

@@ -787,7 +787,7 @@
    "confidence": "medium",
    "outside": "A professional's review where money is involved, paid by the owner (`OD-13`)",
    "objectives": "Have the platform judged by reviewers who did not build it, against the gates of {110}",
-   "technical": "The gates of {110} run with evidence; the drills `F64`, `F08`, `F47`, `F60` and `F62`; a security review of the authority kernel by a reviewer that did not write it",
+   "technical": "The gates of {110} run with evidence; the drills `F64`, `F08`, `F37`, `F47`, `F51`, `F60` and `F62`, and the stop drill; a security review of the authority kernel by a reviewer that did not write it",
    "deliverables": "A readiness report: each gate passed or failed, with its evidence and the list of what is not ready",
    "entry": "Phases 1, 2, 10, 13 and 15 have exited",
    "exit": "Every P0 gate passes, or the failures are recorded as blockers",

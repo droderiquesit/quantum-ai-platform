@@ -49,7 +49,7 @@ is allowed to do. The pipeline that runs a single case is in
 ### 3.1 The plane
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph IN["Lawful inputs"]
         M["Alert mail the owner subscribed to"]
         P["Public registries and filings"]

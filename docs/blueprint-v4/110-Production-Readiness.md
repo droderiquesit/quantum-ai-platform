@@ -58,7 +58,7 @@ readiness is in [99](99-Architecture-Scorecard.md).
 ### 3.2 How a gate is passed
 
 ```mermaid
-flowchart LR
+flowchart TB
     BUILD["Built, and checked by its author"] --> CLAIM["Claim: the gate's evidence, quoted"]
     CLAIM --> JUDGE{"Judge who did not build it"}
     JUDGE -->|"evidence missing or stale"| BUILD

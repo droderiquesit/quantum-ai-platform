@@ -42,6 +42,7 @@ index below is generated from those rows. Events are in
 ### 3.1 One request
 
 ```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 130, "actorMargin": 30}}}%%
 sequenceDiagram
     participant U as Owner or agent
     participant A as API

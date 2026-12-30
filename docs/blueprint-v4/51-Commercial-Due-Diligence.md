@@ -45,7 +45,7 @@ means a test exists; none was run here.
 ### 3.1 The evidence, cheapest first
 
 ```mermaid
-flowchart LR
+flowchart TB
     EX["Revenue by customer by month, from the seller"] --> TIE{"Totals tie to the bank?"}
     TIE -->|"no"| BACK["A finding: back to the reconciler"]
     TIE -->|"yes"| KEY["Names resolved, then replaced by keys"]

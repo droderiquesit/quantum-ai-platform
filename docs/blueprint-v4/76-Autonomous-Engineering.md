@@ -42,7 +42,7 @@ life of a change is [84](84-Autonomous-SDLC.md), the judge is
 ### 3.1 One packet, one session
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph OWNERSIDE["Owner"]
         PICK["Picks the work, confirms the acceptance"]
     end

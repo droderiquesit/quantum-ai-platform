@@ -45,7 +45,7 @@ agents' rule that whoever proposes cannot approve
 ### 3.1 The loop
 
 ```mermaid
-flowchart LR
+flowchart TB
     T["Thesis: sector, size, geography, why this owner, what would falsify it"] --> CH["Channels, each with a licence record"]
     CH --> IN["Listings and candidates"]
     IN --> F["Funnel: screens, model, memo"]

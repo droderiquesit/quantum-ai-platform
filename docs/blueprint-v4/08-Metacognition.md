@@ -52,7 +52,7 @@ is in [32](32-Continuous-Learning.md).
 ## 3. Design
 
 ```mermaid
-flowchart LR
+flowchart TB
     F["Forecast with interval and baseline"] --> L["Ledger row, written before the outcome"]
     L --> O["Outcome from a source the forecaster does not control"]
     O --> S["Score: error, interval hit, baseline error"]

@@ -64,6 +64,7 @@ Two times on every event is what lets any later question be asked as
 ### 3.2 From a state change to a consumer
 
 ```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 130, "actorMargin": 30}}}%%
 sequenceDiagram
     participant S as Service
     participant DB as PostgreSQL
@@ -75,7 +76,7 @@ sequenceDiagram
     S->>DB: insert outbox row with the envelope
     S->>DB: commit
     R->>DB: read undelivered outbox rows in sequence order
-    R->>L: append; record hash links to the previous record
+    R->>L: append, and link the record to the previous one by its hash
     R->>C: deliver at least once
     C->>DB: record event_id as processed, in the consumer's own transaction
     R->>DB: mark delivered

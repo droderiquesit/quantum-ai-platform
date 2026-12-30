@@ -53,7 +53,7 @@ after the backtest is in [39](39-Paper-Trading.md).
 ### 3.1 What one run records
 
 ```mermaid
-flowchart LR
+flowchart TB
     HYP["Registered hypothesis and baseline"] --> RUN["Backtest run"]
     DATA["Licensed history, as known on each day"] --> RUN
     COST["The one cost model, by digest"] --> RUN

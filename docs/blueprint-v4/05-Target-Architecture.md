@@ -72,7 +72,7 @@ What Version A is made of:
 | Jobs | The existing paper cycle; document extraction; listing intake; weekly digest; nightly backup and restore test | A job that fails is visible and cheap; a service that idles is neither |
 | Models | The existing gateway, by price tier, with caching and batches first | The fourth table in [93](93-FinOps.md) |
 | Interface | The existing portal, plus an approvals inbox and a stop switch | One interface (`Q-06`) |
-| Hosting | The existing cloud project at its smallest footprint, or a low-cost host | `OD-18` |
+| Hosting | A new and empty project in the cloud already used, at its smallest footprint; or a low-cost host ([87](87-Cloud-Infrastructure.md)) | `OD-18` |
 | Not present | A broker, a stream processor, an orchestrator, a container scheduler, a cache, a graph database, a second region, any venue path | Each is a `HOLD` in [100](100-Technology-Selection.md) with the measurement that would lift it |
 
 ### 3.2 Version B — Growth
@@ -87,7 +87,7 @@ topology, not contracts:
   staging environment appears.
 - The financing and portfolio-operations services leave design and are built
   ([55](55-Acquisition-Financing.md), [62](62-Portfolio-Company-Operations.md)).
-- The engineering plane takes on pre-approved change classes
+- The engineering plane takes on more pre-approved change classes
   ([76](76-Autonomous-Engineering.md)).
 
 ### 3.3 Version C — Enterprise
@@ -161,7 +161,7 @@ migrations possible are indexed in 103, 104 and 105.
 | Advanced AI | Retrieval over the knowledge store, evaluation sets, fine-tuning only where a test shows a gain | [30](30-Advanced-AI.md) |
 | Financing intelligence | Matching scored against what real lenders answered. The first matching and comparison are Version A (Phases 5 and 7) | [55](55-Acquisition-Financing.md), [56](56-Lender-Discovery.md) |
 | Portfolio company integrations | Read-only feeds from an owned company's accounting and payroll | [62](62-Portfolio-Company-Operations.md) |
-| Autonomous engineering | Pre-approved change classes through a judge the author cannot edit | [76](76-Autonomous-Engineering.md) |
+| Autonomous engineering | More pre-approved change classes, each earned by its record. The judge the author cannot edit, and the first classes, are Version A (Phase 13) | [76](76-Autonomous-Engineering.md) |
 | Advanced simulation | Company and financing twins calibrated on real statements | [34](34-Digital-Twins.md) |
 | Additional revenue capabilities | The second and third income routes, each as an experiment with a stop condition | [71](71-Revenue-Generation.md) |
 
@@ -223,7 +223,7 @@ The counterpart of the twenty-five deficiencies in
 |---|---|---|---|
 | Monthly budget (see [93](93-FinOps.md)) | 100 to 500 dollars | 1,000 to 2,500 dollars | 5,000 dollars and up |
 | Who can approve a protected action | The owner | The owner | The owner, or a named officer for a named class |
-| Recovery | Restore one database and one bucket; tested nightly | Point-in-time recovery; tested weekly | A second region; tested quarterly |
+| Recovery | Restore one database and one bucket; loaded every night by the machine, and once a month by the owner from the copy kept apart ([92](92-Disaster-Recovery.md)) | Point-in-time recovery; tested weekly | A second region; tested quarterly |
 | Evidence that the version works | A week of jobs with no missed run; a restore that passes; a cost ledger that matches the statement | The same, plus a staging environment that caught a defect | The same, plus a failover exercise |
 
 Validation of the architecture itself:

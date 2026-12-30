@@ -50,6 +50,7 @@ destination and a purpose. The broker attaches the credential to the
 outbound request itself and returns the response.
 
 ```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 130, "actorMargin": 30}}}%%
 sequenceDiagram
     participant C as Caller, a feed or a service
     participant B as svc.id.secrets
@@ -97,7 +98,7 @@ succeeds.
 
 | | Version A | Version B | Version C |
 |---|---|---|---|
-| Store | One, in the existing cloud project | The same | A second only if secrets must leave the provider |
+| Store | One, in the cloud project Version A runs in (`OD-18`) | The same | A second only if secrets must leave the provider |
 | Broker | A module in the one process | Its own small process (`Q-151`) | The same |
 | References | A dozen or so [A] | Per company, with a company id | The same |
 | Existing binaries | Keep the resolver (`Q-153`) | Move behind the broker if still run | — |

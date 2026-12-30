@@ -44,6 +44,7 @@ run here.
 ### 3.1 Public records first
 
 ```mermaid
+%%{init: {"sequence": {"wrap": true, "width": 130, "actorMargin": 30}}}%%
 sequenceDiagram
     participant PUB as Public registers
     participant OWN as The owner

@@ -20,7 +20,7 @@ uses these numbers is in
   bills would earn. That is small. The larger cost is not on any invoice.
 - **The owner's time is the scarce resource, and no document in the
   repository prices it.** v14.0 budgets about thirty minutes a week of
-  owner attention; 1,085 commits in twenty-five days were not made in
+  owner attention; 1,084 commits in twenty-five days were not made in
   thirty minutes a week. Every proposal carries owner-hours, and the
   platform's own build is the largest line.
 - **The cost of a wrong "no" is real too.** Declined proposals are kept
@@ -43,7 +43,7 @@ uses these numbers is in
 ### 3.1 Three costs on every proposal
 
 ```mermaid
-flowchart LR
+flowchart TB
     P["A proposed use of money or time"] --> A["1. Against cash: the hurdle after tax"]
     P --> B["2. Against the best declined alternative"]
     P --> C["3. Against the owner's hours"]

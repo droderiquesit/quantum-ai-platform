@@ -125,8 +125,8 @@ flowchart TB
 | Declared first | A table exists only if a document in this set declares it; the check compares |
 | Destructive change | Never in the migration that adds its replacement; data is copied, verified, then the old column is dropped a release later |
 | Backfill | A separate, resumable job; never inside a migration |
-| Restore | Proven monthly by restoring to a scratch database and running the reconciliation queries ([92](92-Disaster-Recovery.md)) |
-| Who applies | L4: an agent prepares, the owner approves, the pipeline applies |
+| Restore | Every night the machine loads the backup into a scratch database and runs the reconciliation queries; once a month the owner restores from the copy kept apart ([92](92-Disaster-Recovery.md)) |
+| Who applies | L4: an agent prepares, the judge and a challenger pass it, the owner is told, the pipeline applies ([84](84-Autonomous-SDLC.md)) |
 
 ### 3.4 By version
 

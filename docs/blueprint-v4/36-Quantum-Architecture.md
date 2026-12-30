@@ -213,7 +213,7 @@ The verdict column below quotes [100](100-Technology-Selection.md) unchanged.
   for portfolio problems. Its present value is the baseline discipline, which
   [30](30-Advanced-AI.md) generalizes to every approach.
 - **Stop condition:** four quarterly entry tests in a row that fail move the
-  test to once a year and freeze the hosted adapter. No quantum family is
+  test to once a year and leave the hosted adapter switched off. No quantum family is
   added without the note ADR 0706 names. No spend occurs before `Q-192` and
   `Q-194` are answered.
 

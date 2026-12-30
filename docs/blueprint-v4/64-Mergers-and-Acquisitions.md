@@ -39,7 +39,7 @@ in [67](67-Holding-Company-Management.md).
 ### 3.1 Four layers, decided on the third
 
 ```mermaid
-flowchart LR
+flowchart TB
     A["Layer 0: each company alone, verified figures"] --> B["Layer 1: added together, overlaps removed"]
     B --> C["Layer 2: less the cost of joining and the loss in the failed scenario"]
     C --> D{"Clears the hurdle of 73 and the limits of 42?"}

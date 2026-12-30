@@ -1,62 +1,607 @@
 {
-  "_comment": "Which documents answer which brief section. section_docs is the default for every requirement in a section; requirement_docs overrides one requirement; aliases gives an accepted alternative wording for item k of a requirement (key 'B12.03#4'); status sets a state by hand with a reason and a basis. section_meta is printed above each section of the generated matrix.",
-  "section_docs": {
-    "0": ["00", "02", "03", "README.md"],
-    "1": ["01", "06"],
-    "2": ["02", "03", "04", "111"],
-    "3": ["07", "08", "09", "10", "11", "12", "13", "29"],
-    "4": ["14"],
-    "5": ["15", "16"],
-    "6": ["17", "18", "19", "20"],
-    "7": ["21"],
-    "8": ["22"],
-    "9": ["23", "24"],
-    "10": ["25", "26"],
-    "11": ["27", "28"],
-    "12": ["30", "31"],
-    "13": ["32", "33", "82"],
-    "14": ["34"],
-    "15": ["35", "36"],
-    "16": ["37", "38", "39", "40", "43"],
-    "17": ["45", "46"],
-    "18": ["47", "48"],
-    "19": ["49"],
-    "20": ["50", "51", "52", "53", "54"],
-    "21": ["55"],
-    "22": ["56", "57"],
-    "23": ["58", "59"],
-    "24": ["60"],
-    "25": ["61"],
-    "26": ["62"],
-    "27": ["63", "64", "65"],
-    "28": ["66"],
-    "29": ["67"],
-    "30": ["68", "69"],
-    "31": ["70", "71"],
-    "32": ["72", "73", "41"],
-    "33": ["42", "44"],
-    "34": ["74", "75", "76", "77", "78"],
-    "35": ["79", "80"],
-    "36": ["81", "109"],
-    "37": ["83", "84", "91"],
-    "38": ["85"],
-    "39": ["86"],
-    "40": ["87", "88", "89", "90", "92"],
-    "41": ["93"],
-    "42": ["94"],
-    "43": ["95"],
-    "44": ["96"],
-    "45": ["97", "98"],
-    "46": ["99"],
-    "47": ["README.md", "114"],
-    "48": ["107", "108"],
-    "49": ["05", "107"],
-    "50": ["README.md", "audit-progress.md", "decision-register.md", "next-session.md"],
-    "51": ["115"],
-    "52": ["00", "115", "116"]
+ "_comment": "Which documents answer which brief section. section_docs is the default for every requirement in a section; requirement_docs overrides one requirement; aliases gives an accepted alternative wording for item k of a requirement (key 'B12.03#4'); status sets a state by hand with a reason and a basis. section_meta is printed above each section of the generated matrix and in the table of document 111; phases are those of document 107, delivery is the owner's plan of record.",
+ "section_docs": {
+  "0": [
+   "00",
+   "02",
+   "03",
+   "README.md"
+  ],
+  "1": [
+   "01",
+   "06"
+  ],
+  "2": [
+   "02",
+   "03",
+   "04",
+   "111"
+  ],
+  "3": [
+   "07",
+   "08",
+   "09",
+   "10",
+   "11",
+   "12",
+   "13",
+   "29"
+  ],
+  "4": [
+   "14"
+  ],
+  "5": [
+   "15",
+   "16"
+  ],
+  "6": [
+   "17",
+   "18",
+   "19",
+   "20"
+  ],
+  "7": [
+   "21"
+  ],
+  "8": [
+   "22"
+  ],
+  "9": [
+   "23",
+   "24"
+  ],
+  "10": [
+   "25",
+   "26"
+  ],
+  "11": [
+   "27",
+   "28"
+  ],
+  "12": [
+   "30",
+   "31"
+  ],
+  "13": [
+   "32",
+   "33",
+   "82"
+  ],
+  "14": [
+   "34"
+  ],
+  "15": [
+   "35",
+   "36"
+  ],
+  "16": [
+   "37",
+   "38",
+   "39",
+   "40",
+   "43"
+  ],
+  "17": [
+   "45",
+   "46"
+  ],
+  "18": [
+   "47",
+   "48"
+  ],
+  "19": [
+   "49"
+  ],
+  "20": [
+   "50",
+   "51",
+   "52",
+   "53",
+   "54"
+  ],
+  "21": [
+   "55"
+  ],
+  "22": [
+   "56",
+   "57"
+  ],
+  "23": [
+   "58",
+   "59"
+  ],
+  "24": [
+   "60"
+  ],
+  "25": [
+   "61"
+  ],
+  "26": [
+   "62"
+  ],
+  "27": [
+   "63",
+   "64",
+   "65"
+  ],
+  "28": [
+   "66"
+  ],
+  "29": [
+   "67"
+  ],
+  "30": [
+   "68",
+   "69"
+  ],
+  "31": [
+   "70",
+   "71"
+  ],
+  "32": [
+   "72",
+   "73",
+   "41"
+  ],
+  "33": [
+   "42",
+   "44"
+  ],
+  "34": [
+   "74",
+   "75",
+   "76",
+   "77",
+   "78"
+  ],
+  "35": [
+   "79",
+   "80"
+  ],
+  "36": [
+   "81",
+   "109"
+  ],
+  "37": [
+   "83",
+   "84",
+   "91"
+  ],
+  "38": [
+   "85"
+  ],
+  "39": [
+   "86"
+  ],
+  "40": [
+   "87",
+   "88",
+   "89",
+   "90",
+   "92"
+  ],
+  "41": [
+   "93"
+  ],
+  "42": [
+   "94"
+  ],
+  "43": [
+   "95"
+  ],
+  "44": [
+   "96"
+  ],
+  "45": [
+   "97",
+   "98"
+  ],
+  "46": [
+   "99"
+  ],
+  "47": [
+   "README.md",
+   "111",
+   "114"
+  ],
+  "48": [
+   "107",
+   "108"
+  ],
+  "49": [
+   "05",
+   "107"
+  ],
+  "50": [
+   "README.md",
+   "111",
+   "audit-progress.md",
+   "decision-register.md",
+   "next-session.md"
+  ],
+  "51": [
+   "115"
+  ],
+  "52": [
+   "00",
+   "115",
+   "116"
+  ]
+ },
+ "requirement_docs": {},
+ "aliases": {},
+ "status": {},
+ "section_meta": {
+  "0": {
+   "implementation": "The review itself; nothing was built",
+   "depends": "The owner's decisions of 2026-12-30 (ADR 0769)",
+   "outstanding": "The owner decides which points enter v14.0 (`Q-94`)",
+   "phases": "0",
+   "delivery": "D0"
   },
-  "requirement_docs": {},
-  "aliases": {},
-  "status": {},
-  "section_meta": {}
+  "1": {
+   "implementation": "The trading loop is built and tested; finding, buying and running a business is not",
+   "depends": "`OD-04`, `OD-05`",
+   "outstanding": "State the mission once, and give income a delivery phase (`Q-92`)",
+   "phases": "0, 8",
+   "delivery": "D0"
+  },
+  "2": {
+   "implementation": "Done in this review",
+   "depends": "`OD-11`, for what could not be measured",
+   "outstanding": "Repeat the measurements at each phase exit",
+   "phases": "0",
+   "delivery": "D0"
+  },
+  "3": {
+   "implementation": "Calibration, cost routing and a veto path are tested on simulated prices; no forecast has been scored against a real outcome",
+   "depends": "A nightly paper cycle",
+   "outstanding": "Start the forecast record, then add one layer at a time",
+   "phases": "1, 9, 12, 14",
+   "delivery": "D7, D17"
+  },
+  "4": {
+   "implementation": "Seven source connectors exist, and none can be reached in this build",
+   "depends": "`OD-15`; a licence record for each source",
+   "outstanding": "36 of 93 data items in Version A",
+   "phases": "3, 4, 12",
+   "delivery": "D3"
+  },
+  "5": {
+   "implementation": "One sourcing path with licence records is tested; procurement does not exist",
+   "depends": "`OD-06`, `OD-15`",
+   "outstanding": "A case for every paid source",
+   "phases": "3",
+   "delivery": "D3"
+  },
+  "6": {
+   "implementation": "A seed account record and a secret reader exist; no registry, no mail, no brokered use",
+   "depends": "`OD-15`, `OD-19`",
+   "outstanding": "The registry, the signing key, brokered use",
+   "phases": "2",
+   "delivery": "D1, D2"
+  },
+  "7": {
+   "implementation": "A connector kit for one shape of feed is tested",
+   "depends": "`OD-15`",
+   "outstanding": "A mail lane and a document lane",
+   "phases": "3, 4",
+   "delivery": "D3"
+  },
+  "8": {
+   "implementation": "None: no source carries a price",
+   "depends": "The cost ledger of section 41",
+   "outstanding": "Cost and decisions changed, for each source",
+   "phases": "1, 3",
+   "delivery": "D3"
+  },
+  "9": {
+   "implementation": "The embedded engine, the event log and object storage code are tested; there is no relational store",
+   "depends": "`OD-19`, which would supersede ADR 0113 and ADR 0707",
+   "outstanding": "Nine layers in one database and one object store",
+   "phases": "1",
+   "delivery": "D2, D3"
+  },
+  "10": {
+   "implementation": "A graph in memory, with validity in time, is tested",
+   "depends": "`OD-19`",
+   "outstanding": "Two tables, ten memory types, and retrieval measured against plain search",
+   "phases": "11",
+   "delivery": "D7"
+  },
+  "11": {
+   "implementation": "31 manifests serve the paper cycle, and most are computations",
+   "depends": "`Q-112`",
+   "outstanding": "Three roles for the new work",
+   "phases": "2, 4, 6",
+   "delivery": "D7"
+  },
+  "12": {
+   "implementation": "A gateway with budgets and failover is tested and switched off",
+   "depends": "`OD-06`, `OD-12`",
+   "outstanding": "One door for every call, then evaluation sets, then routing",
+   "phases": "1, 14",
+   "delivery": "D7"
+  },
+  "13": {
+   "implementation": "Scores and weights move on simulated results",
+   "depends": "`OD-17`",
+   "outstanding": "Claims written down first, calibration in use, a frozen copy to beat",
+   "phases": "9, 14",
+   "delivery": "D10"
+  },
+  "14": {
+   "implementation": "A twin of the trading loop is tested",
+   "depends": "An owned company, for the other twins",
+   "outstanding": "A deal as arithmetic now; companies later",
+   "phases": "5, 23",
+   "delivery": "D8, D15"
+  },
+  "15": {
+   "implementation": "A simulated quantum path with a classical baseline is tested; no quantum computer ever ran a job",
+   "depends": "The entry test of [36](36-Quantum-Architecture.md); `Q-192`",
+   "outstanding": "The decision rule in seven parts, and a quarterly entry test",
+   "phases": "9, 24",
+   "delivery": "D11"
+  },
+  "16": {
+   "implementation": "A seven-step ladder, a backtester and paper execution are tested; no strategy has passed",
+   "depends": "`OD-08`, for anything beyond paper",
+   "outstanding": "Three families at a time, on data they never saw",
+   "phases": "12",
+   "delivery": "D8, D9"
+  },
+  "17": {
+   "implementation": "None, except the deal screen of pull request 370",
+   "depends": "`OD-02`, `OD-03`, `OD-05`",
+   "outstanding": "Case records, criteria and the pipeline",
+   "phases": "3, 4, 6",
+   "delivery": "D13"
+  },
+  "18": {
+   "implementation": "None",
+   "depends": "`OD-15`",
+   "outstanding": "Mail alerts into a screened weekly list",
+   "phases": "3",
+   "delivery": "D13"
+  },
+  "19": {
+   "implementation": "A valuation with stated lending rules and stress cases, in pull request 370; its figures are typed in",
+   "depends": "`OD-12`, for documents",
+   "outstanding": "Reading papers, normalizing earnings, twelve methods",
+   "phases": "4",
+   "delivery": "D13"
+  },
+  "20": {
+   "implementation": "None",
+   "depends": "`OD-13`",
+   "outstanding": "Checklists, the reconciler, a register of findings",
+   "phases": "4, 6",
+   "delivery": "D13"
+  },
+  "21": {
+   "implementation": "Debt cover and stress cases, in pull request 370",
+   "depends": "`OD-02`, `OD-03`",
+   "outstanding": "Capital stacks, exposure under a guarantee, covenants",
+   "phases": "5",
+   "delivery": "D14"
+  },
+  "22": {
+   "implementation": "None",
+   "depends": "`OD-14`; a lawyer",
+   "outstanding": "Profiles with a source and a date. Nobody is contacted",
+   "phases": "7",
+   "delivery": "D14"
+  },
+  "23": {
+   "implementation": "None",
+   "depends": "`OD-13`",
+   "outstanding": "Price mechanics, and a ceiling an offer cannot pass",
+   "phases": "5, 7",
+   "delivery": "D14"
+  },
+  "24": {
+   "implementation": "None",
+   "depends": "An owned company",
+   "outstanding": "Changes tried against a baseline taken first",
+   "phases": "19",
+   "delivery": "D15"
+  },
+  "25": {
+   "implementation": "None",
+   "depends": "An owned company",
+   "outstanding": "A tracked plan for a hundred days",
+   "phases": "18",
+   "delivery": "D15"
+  },
+  "26": {
+   "implementation": "None",
+   "depends": "`OD-05`; an owned company",
+   "outstanding": "One page a week: cash, covenants, plan",
+   "phases": "18",
+   "delivery": "D15"
+  },
+  "27": {
+   "implementation": "None",
+   "depends": "The first company at plan for twelve months",
+   "outstanding": "Growth against its limit first; add-ons after",
+   "phases": "20",
+   "delivery": "D15"
+  },
+  "28": {
+   "implementation": "None",
+   "depends": "`OD-03`, `OD-04`",
+   "outstanding": "Judge a fund as its investor would. No commitment",
+   "phases": "22",
+   "delivery": "D14"
+  },
+  "29": {
+   "implementation": "None",
+   "depends": "`OD-13`",
+   "outstanding": "Entities when two companies or a lender require them",
+   "phases": "21",
+   "delivery": "D15"
+  },
+  "30": {
+   "implementation": "None",
+   "depends": "An owned company",
+   "outstanding": "A yearly review: hold or sell",
+   "phases": "21",
+   "delivery": "D15"
+  },
+  "31": {
+   "implementation": "None: no customer and no payment",
+   "depends": "Time set aside each week (`Q-66`)",
+   "outstanding": "One income route tried on real people",
+   "phases": "8",
+   "delivery": "None (`Q-92`)"
+  },
+  "32": {
+   "implementation": "Pools for simulated capital are tested",
+   "depends": "`OD-04`",
+   "outstanding": "Eight pools, a hurdle, and doing nothing as an option",
+   "phases": "6, 10",
+   "delivery": "D6"
+  },
+  "33": {
+   "implementation": "24 kinds of market limit are tested; none reads an obligation",
+   "depends": "`OD-02`, `OD-04`",
+   "outstanding": "Sixteen enterprise limits, each shown to fire",
+   "phases": "10",
+   "delivery": "D5, D6"
+  },
+  "34": {
+   "implementation": "Sessions open and merge pull requests today; a gap engine is tested",
+   "depends": "`Q-320`",
+   "outstanding": "A judge apart from the author, then classes of change",
+   "phases": "13",
+   "delivery": "D12"
+  },
+  "35": {
+   "implementation": "The 163 verdicts of this review",
+   "depends": "Nothing outside this set",
+   "outstanding": "Five lines a week; trials with an end date",
+   "phases": "13",
+   "delivery": "D12"
+  },
+  "36": {
+   "implementation": "13,299 tests; 155 of 2,429 acceptance tests cannot fail",
+   "depends": "`OD-09`",
+   "outstanding": "Classes of suite, planted faults, private tests",
+   "phases": "0, 13",
+   "delivery": "D1, D12"
+  },
+  "37": {
+   "implementation": "24 required checks; fixed repairs drilled on one machine",
+   "depends": "`Q-320`, `Q-343`",
+   "outstanding": "Releases switched off first; nine repairs, each with a drill",
+   "phases": "13",
+   "delivery": "D12"
+  },
+  "38": {
+   "implementation": "A veto path inside the trading loop",
+   "depends": "The signing key of section 39",
+   "outstanding": "A challenger on every material decision, itself scored",
+   "phases": "2, 6",
+   "delivery": "D6"
+  },
+  "39": {
+   "implementation": "An autonomy ladder, and a stop that a restart lifts",
+   "depends": "`OD-16`",
+   "outstanding": "Nineteen acts signed on the owner's device; a stop that is stored",
+   "phases": "2",
+   "delivery": "D1"
+  },
+  "40": {
+   "implementation": "35 Terraform modules; the development environment last healthy on 2026-11-14",
+   "depends": "`OD-10`, `OD-11`, `OD-18`",
+   "outstanding": "One small host, one entrance, three copies",
+   "phases": "0, 1",
+   "delivery": "D1, D2"
+  },
+  "41": {
+   "implementation": "Cost records in code; no bill has been read",
+   "depends": "`OD-06`",
+   "outstanding": "A ledger that matches the statement, and caps that stop work",
+   "phases": "1",
+   "delivery": "D5"
+  },
+  "42": {
+   "implementation": "In use: cloud sessions, hooks, handoff notes",
+   "depends": "`OD-09`",
+   "outstanding": "A small change runs the checks it can break",
+   "phases": "0",
+   "delivery": "D0, D12"
+  },
+  "43": {
+   "implementation": "A portal that installs on a phone and signs nothing",
+   "depends": "The signing key of section 39",
+   "outstanding": "Approvals and the stop first, then five screens",
+   "phases": "2, 15",
+   "delivery": "D1, D18"
+  },
+  "44": {
+   "implementation": "Three daily checks, two of which have never passed",
+   "depends": "`OD-19`",
+   "outstanding": "One table, one loop, one signed week",
+   "phases": "1",
+   "delivery": "D2"
+  },
+  "45": {
+   "implementation": "Runbooks, and six drills on one machine",
+   "depends": "A running platform",
+   "outstanding": "Drills with dates; measures with a baseline",
+   "phases": "0, 16",
+   "delivery": "D18"
+  },
+  "46": {
+   "implementation": "Done in this review",
+   "depends": "An outside scorer (`Q-91`)",
+   "outstanding": "Score again at each phase exit",
+   "phases": "16",
+   "delivery": "D18"
+  },
+  "47": {
+   "implementation": "117 documents, written by this review",
+   "depends": "The owner's word on this set",
+   "outstanding": "Fold accepted points into v14.0",
+   "phases": "0",
+   "delivery": "D0"
+  },
+  "48": {
+   "implementation": "Done. The owner's delivery phases are the plan of record",
+   "depends": "`OD-06`, `OD-09`, `OD-10`, `OD-11`",
+   "outstanding": "Start Phase 0",
+   "phases": "0",
+   "delivery": "D0"
+  },
+  "49": {
+   "implementation": "None of the three versions runs",
+   "depends": "`OD-18`, `OD-19`",
+   "outstanding": "Version A",
+   "phases": "1, 25, 26",
+   "delivery": "D2, D16"
+  },
+  "50": {
+   "implementation": "The tracking files and the checker of this folder",
+   "depends": "Nothing outside this set",
+   "outstanding": "Keep them current while the set is used",
+   "phases": "0",
+   "delivery": "D0"
+  },
+  "51": {
+   "implementation": "Forty answers in [115](115-Executive-Recommendations.md); two are shown by a test",
+   "depends": "The owner",
+   "outstanding": "The work each answer names",
+   "phases": "0 to 26",
+   "delivery": "D0 to D18"
+  },
+  "52": {
+   "implementation": "Followed; see [116](116-Master-Blueprint.md) section 5.4",
+   "depends": "Nothing outside this set",
+   "outstanding": "None in this phase",
+   "phases": "0",
+   "delivery": "D0"
+  }
+ }
 }

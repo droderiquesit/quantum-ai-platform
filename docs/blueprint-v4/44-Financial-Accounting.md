@@ -54,7 +54,7 @@ deployed, and `OD-19` decides what happens after.
 ### 3.1 Two kinds of money
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph REAL["Real"]
         SL["Statement line, hashed"] --> RE["Real entry"]
         AT["Owner attestation"] --> UN["Real entry, unconfirmed"]

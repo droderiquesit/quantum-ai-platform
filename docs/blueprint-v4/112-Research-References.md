@@ -24,7 +24,7 @@ here by its identifier (`R-07`) and do not restate the source.
 ## 2. How a fact enters this table
 
 ```mermaid
-flowchart LR
+flowchart TB
     Q["Question a design depends on"] --> S["Search official source first"]
     S --> F{"Primary text found"}
     F -->|yes| V["Class V, primary"]

@@ -70,7 +70,7 @@ table, because nothing in Version A runs them.
 ### 3.2 The rule of two
 
 ```mermaid
-flowchart LR
+flowchart TB
     OUT["Outside text: mail, filings, pages, packages"] --> RD["Reader: no secrets, no sending"]
     RD -->|"typed fields and quoted text"| AN["Analyst agents: private facts, drafts only"]
     AN -->|"typed request"| K["Authority kernel: never reads free text"]
@@ -101,9 +101,9 @@ courtesy and are never counted as a control.
 |---|---|---|---|
 | Checks before a merge | 7 named in `.github/rulesets` | 24, for administrators too [V] | Keep the live list and commit it |
 | A review before a merge | One code owner's approval | None [V] | Sessions open pull requests under a machine identity, so that the owner can approve them. Ask for that approval on protected paths only |
-| A person on protected paths | The agent-boundary check | It judges at deployment. Whether a merge needs it is unknown [U] | Make it required (`Q-358`) |
+| A person on protected paths | The agent-boundary check | It runs on each pull request and is not among the 24 required checks. Four of the last five merged pull requests were merged while it was red [V] | Make it required (`Q-358`) |
 | The file equals the setting | A daily check | It failed on all 61 runs [V] | Apply the file, or delete the check |
-| The author cannot edit the judge | Path list in `scripts/agent-policy.json` | As above | Private tests outside the repository, in Phase 13 ([83](83-Self-Healing.md)) |
+| The author cannot edit the judge | Path list in `scripts/agent-policy.json` | As above | Private tests outside the repository, in Phase 13 ([81](81-Autonomous-Testing.md)) |
 
 If the repository becomes private, rules of this kind need a paid plan
 (`R-20`). That belongs in the decision on `OD-10`
@@ -173,8 +173,9 @@ passing. The table is a list of weak points, so it is not in the repository.
 
 ## 6. Controls and authorization
 
-Tightening a control is `L4` with the owner told. Loosening any control, or
-the list of protected paths, is a security policy change and `L5`. Anyone may
+Tightening a setting is `L3` with the owner told. Loosening any control,
+changing the code that enforces one, or changing the list of protected paths,
+is a security policy change and `L5`. Anyone may
 report; any principal may engage the stop. A suspected takeover of an account
 starts [97](97-Failure-Scenarios.md) row `F46`: stop first, rotate second,
 investigate third.

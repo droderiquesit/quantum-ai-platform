@@ -61,7 +61,7 @@ flowchart TB
     Q1 -->|"yes"| CORE["CORE: tests on every pull request; changes welcome"]
     Q1 -->|"no"| Q2{"Linked by the kernel, or one of the four binaries that can run the paper cycle?"}
     Q2 -->|"yes"| SUP["SUPPORT: built always; tests nightly and when touched"]
-    Q2 -->|"no"| DOR["DORMANT: tests weekly and when touched"]
+    Q2 -->|"no"| DOR["DORMANT: tests nightly and when touched"]
     CORE --> B["Boundary suites run on every pull request, whatever changed"]
     SUP --> B
     DOR --> B
@@ -71,7 +71,7 @@ flowchart TB
 |---|---|---|---|
 | `CORE` | Yes | Every pull request | — |
 | `SUPPORT` | Yes | Nightly; and on any change to the crate or to a crate it depends on | A phase in [107](107-Implementation-Roadmap.md) names it |
-| `DORMANT` | Yes | Weekly; and on any change to it | A program links it |
+| `DORMANT` | Yes | Nightly; and on any change to it | A program links it |
 
 Boundary suites always run: the paper-trading boundary, the library
 input-output guard, the documentation checks and the infrastructure
@@ -119,7 +119,7 @@ Other additions to the tree, all proposed:
 | Mechanism | What it does | Where |
 |---|---|---|
 | Path filters on the gate | A pull request runs `CORE` tests and boundary suites; the rest by class | `.github/workflows/ci.yml` |
-| A nightly and a weekly run | `SUPPORT` and `DORMANT` tests, with failures opened as work | A scheduled workflow |
+| A nightly run | `SUPPORT` and `DORMANT` tests, with failures opened as work | A scheduled workflow |
 | An acceptance test on the new root's dependencies | Fails if `qip-hq` links a crate off its allow-list | `qip-acceptance` |
 | A cap on crate count | Fails if the workspace gains a sixth new crate without a decision record | `qip-acceptance` |
 | Ownership | Only the owner approves changes to `qip-authority` | `.github/CODEOWNERS` |

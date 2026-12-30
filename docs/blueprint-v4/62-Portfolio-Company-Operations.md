@@ -39,7 +39,7 @@ and "HubSpot" appear only as icon and colour names in two stylesheets [V].
 ### 3.1 One direction
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph CO["The company, with its own people and tools"]
         BK["Books, kept by its bookkeeper"]
         BANK["Bank"]

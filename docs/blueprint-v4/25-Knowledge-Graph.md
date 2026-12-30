@@ -55,7 +55,7 @@ instant and a known instant; `known_at` is the one predicate, as in
 [23](23-Data-Architecture.md). A correction is a new row.
 
 ```mermaid
-flowchart LR
+flowchart TB
     L["A promoted layer of svc.data.store"] --> R{"Resolver: which entity is this?"}
     R -->|"identifiers agree"| E["An entity row"]
     R -->|"uncertain, or two candidates"| H["Held for a person"]

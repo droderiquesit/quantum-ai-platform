@@ -63,7 +63,7 @@ authorizes nothing. A source reaches a running feed only through the case in
 [16](16-Data-Procurement.md).
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph SRC["Lawful source classes"]
         OFF["Official and public: filings, statistics, registries"]
         MAILS["Mail alerts to a mailbox the owner controls"]

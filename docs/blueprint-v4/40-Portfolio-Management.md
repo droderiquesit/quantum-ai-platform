@@ -49,7 +49,7 @@ are in [42](42-Financial-Risk.md); placing a trade by hand is in
 ### 3.1 From idea to proposal
 
 ```mermaid
-flowchart LR
+flowchart TB
     STAGE["Strategies at Paper, Shadow or Advisory"] --> VIEW["Convictions with a forecast and a horizon"]
     VIEW --> FAM["Budget per family"]
     FAM --> SIZE["Size inside the family by the proof tier"]

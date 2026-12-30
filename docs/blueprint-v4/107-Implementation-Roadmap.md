@@ -24,7 +24,7 @@ Section 3.5 maps one onto the other.
   readiness review, and 21 to 34 weeks to the first product** [E]. Those are
   serial sums for one developer. A plan that shows less has assumed a team
   that does not exist.
-- **Producing code has never been this repository's constraint.** 1,091
+- **Producing code has never been this repository's constraint.** 1,084
   commits landed between 2026-12-06 and 2026-12-30 in the history this
   session can see, and nothing runs [V]. The constraints are the owner's
   open decisions, verification, and the owner's hours. The delivery approach
@@ -150,7 +150,7 @@ only on Phase 2, and runs beside Phases 3 to 7 at about one day a week
 | 26 | Version C migration | C | `PX` | 20, 25 | `OD-06` | 12 to 24 | $5,000 |
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph VA["Version A"]
         P0["0 Decide, connect, measure"]
         P1["1 Lean runtime and cost ledger"]
@@ -603,7 +603,7 @@ Version A, priority `P1`. In the brief's numbering: "Phase 19 — Independent pr
 | Attribute | Content |
 |---|---|
 | Objectives | Have the platform judged by reviewers who did not build it, against the gates of [110](110-Production-Readiness.md) |
-| Technical requirements | The gates of [110](110-Production-Readiness.md) run with evidence; the drills `F64`, `F08`, `F47`, `F60` and `F62`; a security review of the authority kernel by a reviewer that did not write it |
+| Technical requirements | The gates of [110](110-Production-Readiness.md) run with evidence; the drills `F64`, `F08`, `F37`, `F47`, `F51`, `F60` and `F62`, and the stop drill; a security review of the authority kernel by a reviewer that did not write it |
 | Dependencies | Phases 1, 2, 10, 13, 15 |
 | Deliverables | A readiness report: each gate passed or failed, with its evidence and the list of what is not ready |
 | Entry criteria | Phases 1, 2, 10, 13 and 15 have exited |
@@ -824,14 +824,14 @@ Claude Code cloud agents. The measurements say what "realistic" has to mean:
 
 | Measured [V] | Value | What it implies |
 |---|---|---|
-| Commits in the visible history, 2026-12-06 to 2026-12-30 | 1,091 | Throughput is not scarce. A shallow clone; earlier history was not counted |
+| Commits in the visible history of `main`, 2026-12-06 to 2026-12-30 | 1,084 | Throughput is not scarce. A shallow clone; earlier history was not counted |
 | Register rows implemented against deployable against running | 1,459 against 210 against 0 | The gap is finishing, not starting |
 | Input tokens to open a session | 117,072 | A session cannot afford to rediscover its task |
 | A pull request | 16 to 17 minutes, about 104 job-minutes | Every extra lane multiplies this |
 | Lanes that collided on one decision-record number on 2026-09-14 | 6 | Parallel work has already cost a day |
 
 ```mermaid
-flowchart LR
+flowchart TB
     PLAN["Monday: the owner picks stories and writes acceptance"] --> RUN["Sessions: one story each, a brief in, evidence out"]
     RUN --> JUDGE["Judge: a role that did not write it"]
     JUDGE -->|"fails"| RUN
@@ -1009,7 +1009,7 @@ platform is spent only by the owner.
 
 | Risk | Consequence | Mitigation |
 |---|---|---|
-| The six Phase 0 decisions are not made | Nothing in this roadmap starts; the repository keeps growing under the old plan | [00](00-Executive-Summary.md) puts the six first, each with a default and a cost of waiting |
+| The four open Phase 0 decisions are not made | The work that needs them waits, and the cost of building keeps rising unmeasured | [00](00-Executive-Summary.md) puts the four first, each with a default and a cost of waiting |
 | The estimates are wrong by a large factor | The bootstrap takes years | Re-estimate at every exit; stop for a re-plan on a large overrun |
 | Phase 8 starves Phases 3 to 7, or the reverse | Neither finishes | One day a week for Phase 8, enforced by the work-in-progress limit (`Q-66`) |
 | A later phase is started early because it is interesting | Breadth returns | Entry criteria are checked by a role that is not the author; `PX` phases have no open stories |

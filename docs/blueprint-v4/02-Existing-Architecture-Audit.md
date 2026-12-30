@@ -20,7 +20,7 @@ in [106](106-Repository-Structure.md).
   [V, section 2.1].
 - **The mass is the main risk.** Each new change pays for the whole: 16 to 17
   minutes and about 104 job-minutes of CI per pull request, 117,072 input
-  tokens to open a fresh agent session, 1,085 commits in 25 days [V]. Motion
+  tokens to open a fresh agent session, 1,084 commits in 25 days [V]. Motion
   is very high. Evidence that any of it earns is zero.
 - **The platform wrote its own machinery where it could have rented it**: an
   HTTP stack, a storage engine, a message broker, a numerics library, a
@@ -59,7 +59,7 @@ recorded in [audit-progress.md](audit-progress.md).
 | Workflows | 13 files, 8,403 lines | [V] |
 | Frontend | 45,531 lines of TypeScript; 75 portal pages; `frontend/mobile` is a README | [V] |
 | Scripts | 146 tracked files under `scripts/` | [V] |
-| Commit rate | 1,085 commits visible between 2026-12-06 and 2026-12-30 (a shallow clone) | [V] |
+| Commit rate | 1,084 commits on `main` visible between 2026-12-06 and 2026-12-30 (a shallow clone) | [V] |
 | Pull-request CI | 16 to 17 minutes, about 104 job-minutes | [V] `docs/claude/CLOUD_SESSIONS.md` |
 | Fresh agent session | 117,072 input tokens before the first instruction | [V] same file |
 | Third-party packages | 42 on the allow-list on 2026-10-17 (a dated figure; recount before quoting) | [V] rules file |

@@ -49,7 +49,7 @@ All of it reasons about simulated capital.
 ### 3.1 The position, projected
 
 ```mermaid
-flowchart LR
+flowchart TB
     ST["Statements the owner supplies"] --> REC{"Reconciled in 44?"}
     REC -->|"no"| X["Counts as zero in every surplus"]
     REC -->|"yes"| BAL["Verified balance per pool"]

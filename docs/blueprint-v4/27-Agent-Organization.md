@@ -18,8 +18,8 @@ roles. How a role runs, hands off and stops is in
   language-model capability; 21 are computations wearing manifests [V].
   Nothing bounds the count [V]. Class `IMPROVE`, priority `P1`.
 - **Two manifest types exist**, one in a crate no program links [V].
-- **Recommendation for `Q-112`:** freeze the 31 as the investment roster,
-  retire by measured contribution, and cap new-mission roles at three in
+- **Recommendation for `Q-112`:** hold the investment roster at its 31 until
+  each has a record, retire by measured contribution, and cap new-mission roles at three in
   Version A: reader, author, challenger. A fourth is an L5 request.
 - **What should not be built:** an executive agent, a role per
   responsibility, agents that create agents, or a credential, mailbox or
@@ -164,9 +164,9 @@ has a reader or author step inside a service that checks the result.
 | Sales operations | BUSINESS DEVELOPMENT | not built | — | People in an owned company, not an agent |
 | Revenue analytics; Pricing intelligence; Customer retention analysis | BUSINESS DEVELOPMENT | service | `svc.ops.company` | Analysis over the company's own records |
 | Enterprise architecture | ENGINEERING | service | `svc.eng.factory` | Records and fitness functions; the owner accepts them |
-| Software engineering; Code review | ENGINEERING | development role | `svc.eng.factory`, `svc.eng.quality` | Outside the runtime; an independent reviewer. ADR 0124 covers record-keeping changes only |
+| Software engineering; Code review | ENGINEERING | development role | `svc.eng.factory`, `svc.eng.quality` | Outside the runtime; an independent reviewer. Under ADR 0124 record-keeping changes pass unreviewed and the agent merges its own green pull request; [84](84-Autonomous-SDLC.md) proposes that another identity merges (`Q-320`) |
 | Data engineering | ENGINEERING | service | `svc.data.store` | As under DATA OPERATIONS |
-| Platform engineering; DevOps; Release management | ENGINEERING | service | `svc.eng.factory` | Reviewed plans, the pipeline, the judge and canary; L4 |
+| Platform engineering; DevOps; Release management | ENGINEERING | service | `svc.eng.factory` | Reviewed plans, the pipeline and canary, after the judge of `svc.eng.quality` has passed the change; L4 |
 | Site reliability engineering | ENGINEERING | service | `svc.obs.slo`, `svc.eng.healing` | Runbooks |
 | Testing | ENGINEERING | service | `svc.eng.quality` | Mutation-verified |
 | Performance engineering; Technical debt management | ENGINEERING | service | `svc.eng.factory` | Fitness budgets |

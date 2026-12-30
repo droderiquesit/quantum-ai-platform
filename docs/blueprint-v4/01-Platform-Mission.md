@@ -181,7 +181,7 @@ Each has a structural holder, and none is weighed against return.
 ## 7. Cost and value
 
 A mission costs nothing to write and a great deal to get wrong: the last
-three weeks produced 1,085 commits toward a purpose the rules files, the
+three weeks produced 1,084 commits toward a purpose the rules files, the
 blueprint and the brief each describe differently. The value of this document
 is one page the owner can hold a proposal against. Its stop condition: if a
 quarter passes and no act of the platform was refused or reordered because

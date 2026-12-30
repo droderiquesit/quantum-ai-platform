@@ -141,8 +141,10 @@ generated views.
 ```
 python3 docs/blueprint-v4/tools/bp4.py check      # one evidence line per gate
 python3 docs/blueprint-v4/tools/bp4.py items 21   # the brief's items for a section, found or missing
+python3 docs/blueprint-v4/tools/bp4.py brief 21   # the brief's own words for a section
 python3 docs/blueprint-v4/tools/bp4.py matrix     # regenerate requirements-matrix.md
-python3 docs/blueprint-v4/tools/bp4.py finops     # recompute the scenario tables in document 93
+python3 docs/blueprint-v4/tools/bp4.py finops     # the scenario tables in 93; also deal, failures, crates,
+                                                  # roadmap, backlog, contracts and diagrams
 ```
 
 | Gate | What it refuses |
@@ -155,8 +157,15 @@ python3 docs/blueprint-v4/tools/bp4.py finops     # recompute the scenario table
 | `names` | A `qip-…` name that is neither an existing crate nor in the catalogue |
 | `privacy` | An address, phone number or billing identifier (the repository is public) |
 | `scorecard` | A scorecard whose stated means are not the arithmetic of its table |
+| `answers` | One of the forty closing questions missing, reworded, or without a state and a measure |
 | `failures` | Fewer than 75 failure scenarios, or one without all ten attributes |
-| `finops` | Scenario tables that are not the arithmetic of `tools/finops-inputs.json` |
+| `finops`, `dealmodel` | A table that is not the arithmetic of its input file |
+| `crates` | A crate on disk with no class, or a class table that differs from `tools/crate-classes.json` |
+| `roadmap`, `backlog` | A phase or a story without its attributes, a dependency cycle, or a stale table |
+| `readiness` | A readiness gate with no evidence, judge, phase or state |
+| `contracts` | An event, path, table or question declared twice, or an index that is stale |
+| `diagrams` | An index of diagrams that differs from the diagrams |
+| `refs` | An identifier such as `OD-10` or `F64` that no table defines |
 | `coverage` | A brief item not named in the document its section maps to |
 | `matrix` | A requirements matrix that is stale |
 
@@ -325,7 +334,7 @@ which gates ran and what they printed.
 | 103 | [API Contracts](103-API-Contracts.md) | Paths, payloads, errors and authorization |
 | 104 | [Event Schemas](104-Event-Schemas.md) | The envelope and every event |
 | 105 | [Database Design](105-Database-Design.md) | Schemas, tables and keys |
-| 106 | [Repository Structure](106-Repository-Structure.md) | Where new code goes and what is frozen |
+| 106 | [Repository Structure](106-Repository-Structure.md) | Where new code goes, and which checks run when |
 | 107 | [Implementation Roadmap](107-Implementation-Roadmap.md) | Phases 0 to 26, challenged and reordered |
 | 108 | [Prioritized Backlog](108-Prioritized-Backlog.md) | Epics, features, stories and tasks |
 | 109 | [Testing Strategy](109-Testing-Strategy.md) | What proves each kind of claim |
