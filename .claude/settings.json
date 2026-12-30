@@ -5,8 +5,7 @@
     "CLAUDE_MEM_TELEMETRY": "off",
     "CLAUDE_MEM_TELEMETRY_ERRORS": "off",
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "2",
-    "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1",
-    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+    "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"
   },
   "effortLevel": "medium",
   "permissions": {

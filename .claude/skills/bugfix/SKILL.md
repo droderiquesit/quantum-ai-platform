@@ -1,6 +1,6 @@
 ---
 name: bugfix
-description: Fix a defect: reproduce it with a failing test first, then fix the cause.
+description: Fix a defect by reproducing it with a failing test first, then removing the cause.
 argument-hint: "[the symptom, or a failing test]"
 disable-model-invocation: true
 ---

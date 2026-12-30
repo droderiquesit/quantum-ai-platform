@@ -1,6 +1,6 @@
 ---
 name: feature
-description: Deliver one feature slice end to end: plan, implement, test, validate.
+description: Deliver one feature slice end to end, from the plan through the code, its tests and the gates.
 argument-hint: "[the outcome, in one sentence]"
 disable-model-invocation: true
 ---

@@ -79,8 +79,8 @@ cd backend && cargo clippy --workspace --all-targets  # must be zero warnings
 
 ## Sessions: agents, cloud and mobile
 
-- One primary agent, at most two subagents at once, none of which delegates
-  (`.claude/settings.json`). A lookup needing no judgement: `model: haiku`.
+- One primary agent, two subagents at most, none delegating. A lookup needing
+  no judgement takes `model: haiku`; never pass one to a `.claude/agents/` role.
 - Unfinished work goes in the branch's handoff note (`scripts/handoff.sh`):
   state only, no credentials, transcript or private reasoning.
 - Finish with five short lines: STATUS, CHANGES, TESTS, RISKS, NEXT ACTION.
@@ -94,6 +94,6 @@ cd backend && cargo clippy --workspace --all-targets  # must be zero warnings
   that applies ran and its evidence is quoted; one that did not run is named.
 - Rules — `.claude/rules/`. `domains/observability.md` loads only when a file
   in its `paths` is opened: read it before changing one from the shell.
-- Agents — `.claude/agents/` · Skills — `.claude/skills/`
-- Cloud sessions, tools and measurements — `docs/claude/CLOUD_SESSIONS.md`
+- Agents — `.claude/agents/` · Skills — `.claude/skills/` · Cloud sessions,
+  tools and measurements — `docs/claude/CLOUD_SESSIONS.md`
 - Layout and counts (`REPO_MAP.md`), the delivery loop, the six-level map — `docs/claude/`

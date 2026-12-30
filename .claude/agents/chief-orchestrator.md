@@ -62,10 +62,12 @@ discard. Finish it, or commit it to a WIP branch and say where it went.
   so this role is run as the main conversation: as a subagent it has no
   `Agent` tool and would do every specialist's job itself. Work that needs
   more hands at once needs more sessions, each on its own branch.
-- A specialist runs on the model its file pins, or else on the default in
-  `.claude/settings.json`. Pass a model with the task only for a reason the
-  brief states: a larger one for one hard piece of work, the smallest for a
-  lookup that needs no judgement.
+- A specialist runs on the model its file pins, or else on this
+  conversation's model. Never pass a model to a specialist: one passed with
+  the task outranks the file's pin, and the reviewers' pins are what keep a
+  review independent of the code it reviews. The one use of that parameter
+  is the smallest model for a lookup that needs no judgement, given to the
+  general-purpose agent.
 - Brief each agent with: objective, strict path ownership, the domain rule that
   governs it, the house constraints, the required evidence, and the mutation
   discipline. A brief that omits the constraints produces work that has to be

@@ -60,9 +60,17 @@ skip() { skipped=$((skipped + 1)); report SKIP "$1" "$2"; }
 # The diff: committed since the base, uncommitted, and untracked. Without a
 # base there is no honest notion of "what changed", so quick refuses to guess
 # and says to run full.
-base="$(git merge-base HEAD "${BASE_REF:-origin/main}" 2>/dev/null || true)"
+base_ref="${BASE_REF:-origin/main}"
+# A cloud session clones the one branch it was started on. Main's commits are
+# then usually present and only its name is missing, so ask the remote for
+# the name once. On 2026-12-30 a fresh session got "no merge base" here, in
+# the one place this script was written for.
+if [[ "${base_ref}" == origin/* ]] && ! git rev-parse --verify --quiet "${base_ref}^{commit}" >/dev/null; then
+  git fetch --quiet origin "${base_ref#origin/}:refs/remotes/${base_ref}" 2>/dev/null || true
+fi
+base="$(git merge-base HEAD "${base_ref}" 2>/dev/null || true)"
 if [[ -z "${base}" && "${mode}" == "quick" ]]; then
-  echo "validate: no merge base with ${BASE_REF:-origin/main}; fetch it or run 'full'" >&2
+  echo "validate: no merge base with ${base_ref} (a shallow clone cut before the branch point?): run 'git fetch --deepen=200 origin' or 'full'" >&2
   exit 2
 fi
 changed="$({
@@ -245,15 +253,36 @@ else
   skip shell "no shell script changed"
 fi
 
-mapfile -t node_tests < <(grep -E '^scripts/.*\.mjs$' <<<"${changed}" \
-  | sed -E 's/\.(test|spec)\.mjs$/.mjs/' | sort -u \
-  | while IFS= read -r f; do
-      for t in "${f%.mjs}.test.mjs" "${f%.mjs}.spec.mjs"; do [[ -f "${t}" ]] && echo "${t}"; done
-    done)
+# A script test runs when the script beside it changed, or when its own code
+# reads a changed path, by the rule the suites above are chosen with.
+# scripts/agent-guard.test.mjs reads every agent file and every pending
+# release patch; on 2026-12-30 it was the test that refused an agent file
+# with no row in the policy, and this gate had skipped it because no .mjs
+# file had changed. `full` runs the list CI's scripts job runs, read from
+# ci.yml so that the list is written once.
+mapfile -t node_tests < <({
+  if [[ "${mode}" == "full" ]]; then
+    grep -m1 -oE 'node --test [^#]*' .github/workflows/ci.yml | tr ' ' '\n' | grep -E '\.mjs$'
+  else
+    grep -E '^scripts/.*\.mjs$' <<<"${changed}" | sed -E 's/\.(test|spec)\.mjs$/.mjs/' \
+      | while IFS= read -r f; do
+          for t in "${f%.mjs}.test.mjs" "${f%.mjs}.spec.mjs"; do [[ -f "${t}" ]] && echo "${t}"; done
+        done
+    if [[ -n "${patterns:-}" ]]; then
+      while IFS= read -r t; do
+        grep -qE -f <(printf '%s\n' "${patterns}") <(grep -vE '^[[:space:]]*(//|/?\*)' "${t}") && echo "${t}"
+      done < <(git ls-files 'scripts/*.test.mjs' 'scripts/**/*.test.mjs')
+    fi
+  fi
+} | sort -u)
 if [[ "${#node_tests[@]}" -gt 0 ]]; then
-  gate node node_line node --test "${node_tests[@]}"
+  if command -v node >/dev/null 2>&1; then
+    gate node node_line node --test "${node_tests[@]}"
+  else
+    skip node "node is not installed; CI's scripts job runs these"
+  fi
 else
-  skip node "no script with a test beside it changed"
+  skip node "no script test reads a changed path"
 fi
 
 # --- Infrastructure and frontend --------------------------------------------
