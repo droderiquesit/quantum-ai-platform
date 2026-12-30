@@ -79,11 +79,11 @@
  "backlog": [
   ["BL-001","CMP-IF-VENUE",1,"Refuse a venue address off the loopback proxy before its credential is read","done"],
   ["BL-002","CMP-RS-qip-daily-mandate",9,"Serve reconciled paper profit from the event log","done"],
-  ["BL-003","CMP-RS-qip-deepbrain",1,"Refuse an in-memory event log unless asked for by name","ready"],
+  ["BL-003","CMP-RS-qip-deepbrain",1,"Refuse an in-memory event log unless asked for by name","done"],
   ["BL-004","CMP-RS-qip-daily-mandate",5,"Charge compute and model use to the daily ledger from each cycle's own record","done"],
   ["BL-023","CMP-RS-qip-money-engine",5,"Charge data licences and set tax aside beside the daily ledger","ready"],
   ["BL-005","CMP-RS-qip-kernel",9,"Carry a profit centre from decision to fill","ready"],
-  ["BL-006","CMP-TF-root",1,"Wire or remove the Terraform variable venue_adapter_type, which nothing reads","ready"],
+  ["BL-006","CMP-TF-root",1,"Leave venue_adapter_type as a declaration: the node template pins the simulated feed as a literal, and wiring the variable in would turn a safety pin into a setting","closed, no change"],
   ["BL-007","CMP-FE-PORTAL",1,"Triage the npm audit findings (12 on 2026-12-30, most in development tools)","ready"],
   ["BL-008","CMP-RS-qip-release-assurance",18,"Link release evidence bundles to qip-cli","ready"],
   ["BL-009","CMP-RS-qip-ingest-fabric",3,"Put the lawful-fetch decision ahead of the connectors","ready"],

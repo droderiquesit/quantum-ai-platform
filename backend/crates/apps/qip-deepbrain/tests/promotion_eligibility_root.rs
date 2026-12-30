@@ -30,6 +30,9 @@ fn a_deployed_deep_brain_without_the_image_seed_exits_78_naming_it() {
             root.join("data/datasets/universe.json"),
         )
         .env("QIP_DEPLOYMENT", "dev")
+        // Named as Terraform names it, so the refusal under test is the seed's
+        // and not the one for a log kept in memory by omission.
+        .env("QIP_STORAGE_TARGET", "memory")
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
