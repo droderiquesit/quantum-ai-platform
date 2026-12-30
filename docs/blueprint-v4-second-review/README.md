@@ -187,7 +187,7 @@ which gates ran and what they printed.
 | [`audit-progress.md`](audit-progress.md) | What was inspected, what was measured, what was not reached |
 | [`decision-register.md`](decision-register.md) | The review's decisions (`BP4-D`) and the owner's open decisions (`OD`) |
 | [`requirements-matrix.md`](requirements-matrix.md) | Generated: every requirement in the brief, its status, evidence and document |
-| [`next-session.md`](next-session.md) | The handoff: state, next steps and the exact next prompt |
+| [`next-session.md`](next-session.md) | The handoff: what stands, what waits, what can be done now, and where the next prompt is |
 | [`reconciliation.md`](reconciliation.md) | This review beside the first one: where they agree, where they do not, and which to believe |
 
 ## Index

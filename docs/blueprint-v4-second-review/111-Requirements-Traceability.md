@@ -130,7 +130,7 @@ is written here.
 | 47 | Required architecture documentation | 9, 117 | [README](README.md), [111](111-Requirements-Traceability.md), [114](114-Architecture-Diagrams.md) | 117 documents, written by this review | 0 | D0 |
 | 48 | Implementation roadmap | 6, 40 | [107](107-Implementation-Roadmap.md), [108](108-Prioritized-Backlog.md) | Done. The owner's delivery phases are the plan of record | 0 | D0 |
 | 49 | Three implementation architectures | 6, 30 | [05](05-Target-Architecture.md), [107](107-Implementation-Roadmap.md) | None of the three versions runs | 1, 25, 26 | D2, D16 |
-| 50 | Execution and context management | 15, 8 | [README](README.md), [111](111-Requirements-Traceability.md), [audit-progress](audit-progress.md), [decision-register](decision-register.md) | The tracking files and the checker of this folder | 0 | D0 |
+| 50 | Execution and context management | 15, 8 | [README](README.md), [111](111-Requirements-Traceability.md), [audit-progress](audit-progress.md), [decision-register](decision-register.md), [next-session](next-session.md) | The tracking files and the checker of this folder | 0 | D0 |
 | 51 | Final independent review | 42, 0 | [115](115-Executive-Recommendations.md) | Forty answers in [115](115-Executive-Recommendations.md); two are shown by a test | 0 to 26 | D0 to D18 |
 | 52 | Final directive | 14, 77 | [00](00-Executive-Summary.md), [115](115-Executive-Recommendations.md), [116](116-Master-Blueprint.md) | Followed; see [116](116-Master-Blueprint.md) section 5.4 | 0 | D0 |
 

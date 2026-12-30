@@ -1894,8 +1894,9 @@ def matrix_text() -> str:
         "|---|---|",
         "| Status | `ADDRESSED`: the mapped document exists and names every item. `PARTIAL`: items are missing. "
         "`REVIEW`: a directive whose words overlap the mapped document by less than 70%, so a person must "
-        "read it. `OPEN`: no document yet. `DECLINED`, `OWNER-DECISION` and `DEFERRED` are set by hand in "
-        "the coverage map with a reason. |",
+        "read it. `OPEN`: no document yet. `BOUNDED`: done up to a limit that the row states. "
+        "`BOUNDED`, `DECLINED`, `OWNER-DECISION` and `DEFERRED` are set by hand in the coverage map with "
+        "a reason. |",
         "| Evidence | What the checker counted. It proves a term was addressed, not that the design is right. |",
         "| Outstanding work | What still has to happen. For an addressed requirement this is the build, which "
         "the roadmap in [107](107-Implementation-Roadmap.md) orders. |",
@@ -1915,10 +1916,23 @@ def check_matrix() -> tuple[bool, str, list[str]]:
             [] if ok else ["stale: run bp4.py matrix"])
 
 
+# What a person may set by hand. PARTIAL, REVIEW and OPEN are not here: those
+# are the checker's findings, and a hand that could write them could hide them.
+HAND_SET = ("ADDRESSED", "BOUNDED", "DECLINED", "OWNER-DECISION", "DEFERRED")
+
+
 def check_coverage() -> tuple[bool, str, list[str]]:
     cmap = load_map()
     reqs = requirements()
     bad, named, total, states = [], 0, 0, {}
+    known = {r["id"] for r in reqs}
+    for rid, m in cmap.get("status", {}).items():
+        if rid not in known:
+            bad.append(f"{rid}: a status is set for a requirement that does not exist")
+        if m.get("status") not in HAND_SET:
+            bad.append(f"{rid}: '{m.get('status')}' may not be set by hand")
+        if len(m.get("basis", "").split()) < 5:
+            bad.append(f"{rid}: set by hand without a reason")
     for r in reqs:
         a = assess(r, cmap)
         named += a["named"]
