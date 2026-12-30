@@ -105,6 +105,23 @@ cd backend && cargo clippy --workspace --all-targets  # must be zero warnings
 6. **Bill what ran, not what was planned.** Two independent claims about the
    same fact will disagree, and the louder one will be wrong.
 
+## Token Efficiency
+
+- Keep responses concise and technical.
+- Search before reading entire files.
+- Read only relevant code sections.
+- Avoid repeating previously established context.
+- Return changed code or diffs when sufficient.
+- Filter logs for relevant errors and warnings.
+- Summarize successful command output.
+- Run targeted tests before full test suites.
+- Avoid unnecessary subagents and parallel agents.
+- Exclude generated files, dependencies and build
+  artifacts from routine exploration.
+- Reuse existing analysis when still valid.
+- Avoid unnecessary documentation generation.
+- Preserve validation and correctness.
+
 ## Definition of Done
 
 See `.claude/rules/02-change-management.md`. In short: every applicable gate
