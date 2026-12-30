@@ -30,9 +30,10 @@ Three errors among the few claims checked twice means that others probably remai
 | `tools/scorecard.py`, `deal_model.py`, `opex.py` | Pass |
 | Mermaid parser over every diagram | 118 diagrams, 0 errors |
 | `scripts/check-secrets.sh` | "nothing found" |
-| Acceptance suites `documentation`, `architecture_memory_index`, `paper_boundary` | 9, 5 and 30 tests passed, 0 failed |
+| `scripts/validate.sh` (quick, against `origin/main`) | 8 gates passed, 0 failed, 3 skipped: format, clippy with 0 warnings, 1,648 acceptance tests in 196 suites, dependencies, secrets, hooks, Node scripts, Terraform format |
+| Suites `documentation`, `architecture_memory_index`, `paper_boundary`, `order_placement_paths` | 30, 9, 5 and 13 passed, 0 failed |
 | `qip-edge-node` suite `venue` | 18 passed, 0 failed |
 
 ## Not checked
 
-The whole workspace test suite, lint, Terraform and the portal build: no code changed. The official text of the loan rules. Any legal, tax or accounting statement by a professional. Whether diagrams look good on a phone. Scores by anyone but the author.
+The whole workspace test suite, Terraform validate and plan, shellcheck and the portal build: no code changed. The official text of the loan rules. Any legal, tax or accounting statement by a professional. Whether diagrams look good on a phone. Scores by anyone but the author.

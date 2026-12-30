@@ -40,7 +40,7 @@ flowchart LR
 
 ## Honest limits
 
-689,000 lines of tests exist and this review ran only a few suites. Volume is not proof: none could have shown that nobody uses the product.
+689,000 lines of tests exist and this review ran the acceptance part. Volume is not proof: none could have shown that nobody uses the product.
 
 ## Failure
 

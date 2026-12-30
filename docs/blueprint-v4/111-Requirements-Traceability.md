@@ -11,7 +11,7 @@ Design: *full* means every listed item has a decision; *part* means that some re
 | Section of the brief | Documents | Design | Built today | Outstanding work | Dependencies | Validation status |
 |---|---|---|---|---|---|---|
 | 1 Mission | [01](01-Platform-Mission.md) | Full | n/a | Owner accepts or not | Owner | None |
-| 2 Audit | [02](02-Existing-Architecture-Audit.md), [03](03-Gap-Analysis.md) | Full | n/a | Whole test suite not run here | None | Headline findings checked again; three were corrected |
+| 2 Audit | [02](02-Existing-Architecture-Audit.md), [03](03-Gap-Analysis.md) | Full | n/a | Whole workspace not tested here | None | Headline findings checked again; three were corrected |
 | 3 Intelligence | [07](07-Intelligence-Architecture.md) to [13](13-Collective-Intelligence.md) | Full | Part | Real outcomes | Phases 4, 11 | None |
 | 4 Global data | [14](14-Global-Data-Intelligence.md) | Full | 7 connectors | Licences to read per source | Owner | Terms of one marketplace seen indirectly |
 | 5 Discovery and procurement | [15](15-Data-Discovery.md), [16](16-Data-Procurement.md) | Full | Little | Build | Phase 4 | None |

@@ -40,7 +40,7 @@ flowchart LR
 
 ## What this review is not
 
-It is a design, not a build. No code, rule or earlier blueprint was changed. Of the platform's tests, only the documentation, paper-boundary and venue suites were run. Loan rules come from secondary sources. Many figures are judgements and are marked as such. No lawyer, accountant, lender or buyer has looked at it.
+It is a design, not a build. No code, rule or earlier blueprint was changed. Of the platform's tests, the acceptance suites and one crate's venue suite were run; the whole workspace was not. Loan rules come from secondary sources. Many figures are judgements and are marked as such. No lawyer, accountant, lender or buyer has looked at it.
 
 ## Decide this week
 

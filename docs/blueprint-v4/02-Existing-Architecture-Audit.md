@@ -12,7 +12,7 @@ The platform is unusually careful and unusually large, and it has never run for 
 |---|---|
 | D | Documented capabilities: a document or decision record describes it |
 | I | Implemented capabilities: code exists and something other than a test calls it |
-| T | Tested capabilities: tests for it are in the tree. **This review ran only a few of the suites** |
+| T | Tested capabilities: tests for it are in the tree. **This review ran 196 acceptance suites and one crate suite, not the whole workspace** |
 | V | Independently verified production capabilities. **No component has this mark, because nothing has been deployed** |
 
 Method: two read-only passes over the tree on 2026-12-30, with the counts that matter most repeated by hand. The repository's own requirement register claims 680 of 1,584 rows complete, 85 deploy-ready, 727 partial, 57 missing, 34 blocked and 1 awaiting validation. Those are its own scores. Known defects are in [document 03](03-Gap-Analysis.md).
