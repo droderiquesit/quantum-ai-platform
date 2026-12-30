@@ -181,5 +181,5 @@ owner's attention.
 
 | ID | Question | Who answers | Blocks |
 |---|---|---|---|
-| Q-13 | Does the owner want real estate and alternative investments designed at all, or left as declined? | Owner | Phase 8 |
+| Q-13 | Does the owner want real estate and alternative investments designed at all, or left as declined? | Owner | Phase 22 |
 | Q-14 | Which one income experiment runs first: a research product, a service, or a small software product? | Owner, on the ranking in [71](71-Revenue-Generation.md) | Phase 3 |

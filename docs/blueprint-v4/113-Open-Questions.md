@@ -12,15 +12,15 @@ evidence class are in [112](112-Research-References.md).
   long on purpose.** A design that states no open question has hidden
   them. Every question here names who answers it and what it blocks.
 - **Nineteen decisions belong to the owner and block more than any
-  engineering question.** Five of them gate Phase 0. Until they are
+  engineering question.** Six of them gate Phase 0. Until they are
   made, the honest status of this set is PROPOSED (`OD-07`).
 - **Nine outside facts are unresolved and two would change a
   conclusion**: the interest rate and fees a lender would actually quote
   (`R-40`), and whether listing marketplaces allow their alerts to be
   parsed (`R-46`). No figure in this set depends on a value that was
   guessed; where a rate was needed, a grid was used.
-- **Four accepted records are contradicted by this set's
-  recommendations.** They are named in section 3.3 and argued in
+- **This set departs from accepted records in four places.** They are
+  named in section 3.3 and argued in
   [101](101-Architecture-Decisions.md). A document cannot overrule an
   accepted record; only the owner can, by a new one.
 
@@ -51,26 +51,30 @@ question: the inputs are.
 
 | Phase | Blocked by owner decisions | Blocked by questions |
 |---|---|---|
-| 0: decide, freeze, measure | `OD-01`, `OD-06`, `OD-07`, `OD-10`, `OD-11` | `Q-56` |
-| 1 and 2: lean runtime, authority | `OD-09`, `OD-16`, `OD-18`, `OD-19` | `Q-53`, `Q-54`, `Q-55`, `Q-57`, `Q-59`, `Q-60`, `Q-61`, `Q-134` |
+| 0: decide, freeze, measure | `OD-01`, `OD-06`, `OD-07`, `OD-09`, `OD-10`, `OD-11` | `Q-56` |
+| 1 and 2: lean runtime, authority | `OD-16`, `OD-18`, `OD-19` | `Q-53`, `Q-54`, `Q-55`, `Q-57`, `Q-59`, `Q-60`, `Q-61`, `Q-134` |
 | 3 and 4: sourcing, valuation | `OD-04`, `OD-05`, `OD-12`, `OD-15` | The questions raised in [47](47-Deal-Origination.md), [48](48-Business-Discovery.md), [49](49-Business-Valuation.md) |
 | 5 to 7: financing, diligence, counterparties | `OD-02`, `OD-03`, `OD-13`, `OD-14` | The questions raised in [55](55-Acquisition-Financing.md) |
 | Any real act | A separate L5 approval each time | — |
 
 The order is argued in [107](107-Implementation-Roadmap.md).
 
-### 3.3 Where this set contradicts an accepted record
+### 3.3 Where this set departs from an accepted record
 
-| This set recommends | Accepted record that says otherwise | Settled by |
+| This set recommends | Record that says otherwise, and its status | Settled by |
 |---|---|---|
-| PostgreSQL as system of record for the new domains (`BP4-D08`) | ADR 0113; ADR 0707 | `OD-19` |
-| Agents of the new domains read evidence from that store | ADR 0638: only the warehouse, through one gated port | `OD-19` |
-| A Python research sandbox (`BP4-D09`) | ADR 0001 and ADR 0011: Rust everywhere but the browser | `OD-17` |
-| Five autonomy levels as the one vocabulary (`BP4-D03`) | The six variants of `AutonomyLevel` in `qip-risk-engine` and the six-step ladder in v14.0 section 67 | `OD-16` |
+| PostgreSQL as system of record for the new domains (`BP4-D08`) | ADR 0113 and ADR 0707, both accepted | `OD-19` |
+| Agents of the new domains read evidence from that store | ADR 0638, accepted: only the warehouse, through one gated port | `OD-19` |
+| A Python research sandbox (`BP4-D09`) | ADR 0001, accepted, and the half of ADR 0011 that stands: Rust everywhere but the browser | `OD-17` |
+| Events of the new domains leave by an outbox, not the fabric (`BP4-D19`) | ADR 0100, accepted: the event fabric's first build is the in-tree broker | An ADR in Phase 1 (`Q-57`) |
+| Five levels and a protected list as the one authorization vocabulary (`BP4-D03`) | Blueprint v14.0 section 45.1, which removes per-action approval inside the locks; its ADR 0768 is proposed. The six postures in code are kept and mapped, not replaced | `OD-16` |
+| A new composition root, `qip-hq` (`BP4-D04`) | ADR 0759, proposed: "no further service is split" | The ADR that admits the root; ADR 0759 amended or declined |
 
-The search behind this table read record titles for the subjects of the
-twenty-five review decisions and then the records found. It did not read
-all 335 records, so the table may be incomplete (`Q-63`).
+The first four rows are accepted records; the last two are a blueprint
+of record and a proposed record. The search behind this table read
+record titles for the subjects of the twenty-five review decisions and
+then the records found, status line included. It did not read all 335
+records, so the table may be incomplete (`Q-63`).
 
 ### 3.4 Unresolved outside facts
 
@@ -108,7 +112,7 @@ this index is stale.
 | Q-10 | Do the twenty-two operations runbooks describe the Version A deployment, or the larger one that was planned? Most assume services Version A will not run | The session that builds Version A | Phase 1 | [04](04-Enterprise-Architecture.md) |
 | Q-11 | What wording of the mission and the non-goals does the owner accept for the ADR? Section 3.1 is the proposal | Owner (`OD-01`) | Phase 0 | [01](01-Platform-Mission.md) |
 | Q-12 | Is the one number measured for the owner alone, or for a legal entity that may later have other investors? | Owner, with counsel (`OD-14`) | Phase 7 | [01](01-Platform-Mission.md) |
-| Q-13 | Does the owner want real estate and alternative investments designed at all, or left as declined? | Owner | Phase 8 | [06](06-Business-Capabilities.md) |
+| Q-13 | Does the owner want real estate and alternative investments designed at all, or left as declined? | Owner | Phase 22 | [06](06-Business-Capabilities.md) |
 | Q-14 | Which one income experiment runs first: a research product, a service, or a small software product? | Owner, on the ranking in [71](71-Revenue-Generation.md) | Phase 3 | [06](06-Business-Capabilities.md) |
 | Q-15 | Which device and key type holds the owner's approval key, and where is the offline second key kept? | Owner | Phase 2 | [86](86-Autonomy-Authorization.md) |
 | Q-16 | For L4, is the owner only notified, or is there a waiting period in which the owner can veto before a release proceeds? | Owner (`OD-16`) | Phase 2 | [86](86-Autonomy-Authorization.md) |
@@ -158,6 +162,7 @@ this index is stale.
 | Q-60 | How does the owner's phone authenticate: a passkey bound to the device, and what is the recovery path if it is lost? | Owner, with [19](19-Identity-Architecture.md) | Phase 1 | [103](103-API-Contracts.md) |
 | Q-61 | If `OD-19` is accepted: which PostgreSQL client crate, with which features, and does it bring an async runtime onto a path ADR 0109 keeps blocking? If it is declined: which of these tables become journal projections first? | An ADR | Phase 1 | [105](105-Database-Design.md) |
 | Q-62 | Do simulated-trading facts from the existing cycle land in `fin` and `acct` by event, or stay only in the embedded store with a nightly summary? | Engineering, Phase 2 | The ledger | [105](105-Database-Design.md) |
+| Q-64 | Are the accepted parts promoted one ADR per decision, or as one ADR for the review with the decisions as clauses? | Owner, with `OD-07` | Phase 0 | [101](101-Architecture-Decisions.md) |
 | Q-100 | Does the owner accept that six capabilities are reframed as measurable functions and that swarm intelligence is not built as named? | Owner | The intelligence epics in [108](108-Prioritized-Backlog.md) | [07](07-Intelligence-Architecture.md) |
 | Q-101 | Which forecast categories get a ledger first: event contracts, deal screens, the platform's own cost and time estimates, or valuation ranges? | Owner, on the recommendation in [11](11-World-Models.md) | Phase 1 | [07](07-Intelligence-Architecture.md) |
 | Q-102 | For categories that will never reach a few hundred outcomes, which interval and band does the owner accept, and is the base rate alone enough? | Owner | Phase 1 thresholds | [08](08-Metacognition.md) |
@@ -195,7 +200,7 @@ this index is stale.
 | Q-138 | Which personal data is unavoidable in acquisition research (sellers, brokers, employees in a data room), and on what lawful basis is each kind held? | Counsel | Holding any personal field; the relationship records of [47](47-Deal-Origination.md) | [24](24-Data-Governance.md) |
 | Q-139 | Who is the second principal for a downgrade of class, and is any downgrade allowed in Version A? The review recommends none | Owner | Any reuse of a confidential figure outside its case | [24](24-Data-Governance.md) |
 
-98 rows, harvested from 41 documents.
+99 rows, harvested from 42 documents.
 <!-- questions:end -->
 
 ## 5. Brief coverage

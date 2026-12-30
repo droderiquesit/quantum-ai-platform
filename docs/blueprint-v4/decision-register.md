@@ -24,7 +24,7 @@ in [107](107-Implementation-Roadmap.md).
 | OD-06 | The monthly platform budget, chosen from the seven scenarios, and the commitment to twelve months without revenue | It is the owner's cash | The 250 dollar scenario until the first income, per the arithmetic in [93](93-FinOps.md); v14.0 says 50 | Phase 0 |
 | OD-07 | Is this set a review to be filed, or the basis of a v15.0 edition with register rows? | The register and the blueprint of record are the owner's | File it as a review now. Promote accepted parts by ADR; write register rows only for what is accepted | Phase 0 |
 | OD-08 | Real-money trading posture: paper only; owner-placed trades from platform research with bookkeeping; or the Door 3 route v14.0 plans | ADR 0003 holds until the owner accepts otherwise in writing (ADR 0108) | Paper only now. Owner-placed advisory tickets after Door 2 gives real books. Door 3 not before one strategy has passed the whole proof ladder | Phase 12 |
-| OD-09 | Accept the freeze: three classes of crate and a smaller default pull-request path | It changes what CI runs, which the change-management rules govern | Accept by ADR ([80](80-Architecture-Optimization.md)). No test is deleted, skipped or weakened; dormant suites move to a nightly run | Phase 1 |
+| OD-09 | Accept the freeze: three classes of crate and a smaller default pull-request path | It changes what CI runs, which the change-management rules govern | Accept by ADR ([80](80-Architecture-Optimization.md)). No test is deleted, skipped or weakened; dormant suites move to a nightly run | Phase 0 |
 | OD-10 | Two files at the repository root carry a phone number, a billing identifier, an organization name and project identifiers, in a public repository | History cannot be rewritten under the rules, and visibility is the owner's setting | Make the repository private, or replace the files and treat every identifier in them as disclosed. This review does not repeat the values | Phase 0 |
 | OD-11 | A small slice of infrastructure was applied to a development project on 2026-10-04 and 2026-10-05. Is it running? | Only the owner can see the console, and deletion needs approval that names the resource | Confirm its state this week. Destroy it if nothing uses it | Phase 0 |
 | OD-12 | Which model tiers may read a document received under a confidentiality agreement, given retention terms (`R-27`)? | It is a contractual risk the owner carries | Until counsel answers: only a tier whose retention terms the owner has read and accepted, or a local model ([24](24-Data-Governance.md)) | Phase 4 |
@@ -43,8 +43,8 @@ flowchart LR
     OD07["OD-07 status of this set"] --> P0
     OD10["OD-10 public identifiers"] --> P0
     OD11["OD-11 running slice"] --> P0
+    OD09["OD-09 freeze"] --> P0
     P0 --> P1["Phases 1 and 2: lean runtime, authority"]
-    OD09["OD-09 freeze"] --> P1
     OD16["OD-16 levels"] --> P1
     OD18["OD-18 hosting"] --> P1
     OD19["OD-19 storage refusals"] --> P1
