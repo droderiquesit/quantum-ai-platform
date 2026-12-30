@@ -202,7 +202,7 @@ this index is stale.
 | `evt.data.classification-assigned.v1` | `svc.sec.guard` | object hash, class, basis (channel, declared source or content finding) | `svc.data.store`, `svc.ai.gateway` | [24](24-Data-Governance.md) |
 | `evt.data.correction-recorded.v1` | `svc.data.quality` | dataset id, key, superseded row, new row, corrected at, decisions that cited the old row | The deciding services, `svc.data.voi` | [23](23-Data-Architecture.md) |
 | `evt.data.decision-touched.v1` | `svc.data.voi` | decision id, source ids in its evidence, changed or not, method | `svc.acct.finops`, `svc.ai.evals` | [22](22-Value-of-Information.md) |
-| `evt.data.document-extracted.v1` | `svc.data.documents` | object hash, kind, periods, fields with pages, arithmetic verdict, tier used | `svc.acq.diligence`, `svc.acq.valuation` | [50](50-Financial-Due-Diligence.md) |
+| `evt.data.document-extracted.v1` | `svc.data.documents` | object hash, kind, periods, fields with page, line and how each was read, arithmetic verdict, tier used | `svc.acq.diligence`, `svc.acq.valuation` | [50](50-Financial-Due-Diligence.md) |
 | `evt.data.feed-health-changed.v1` | `svc.data.ingest` | feed id, from state, to state, failing check, evidence | `svc.data.catalog`, `svc.obs.slo`, `svc.eng.healing` | [21](21-Custom-Data-Feeds.md) |
 | `evt.data.feed-repair-applied.v1` | `svc.data.ingest` | feed id, repair class, repairer, validator, harness report hash, way back | `svc.obs.audit`, `svc.data.voi` | [21](21-Custom-Data-Feeds.md) |
 | `evt.data.layer-promoted.v1` | `svc.data.quality` | dataset id, layer, partition, manifest hash, row count, rule version | `svc.know.graph`, `svc.obs.slo`, consumers of the dataset | [23](23-Data-Architecture.md) |

@@ -32,7 +32,7 @@ uses these numbers is in
 | Thing | Path | State | Note |
 |---|---|---|---|
 | The hurdle as the bill yield; growth of the logarithm of net worth as the one number | Blueprint v14.0 section 44.2 | DOCUMENTED | Adopted unchanged |
-| "The daily number is a report, not a quota" | Blueprint v14.0 section 44.2 | DOCUMENTED | Adopted: a quota manufactures trades |
+| "The daily number is a report, not a quota" | Blueprint v14.0 section 44.2 | DOCUMENTED | Adopted: a quota manufactures trades. In force only once `OD-20` is answered |
 | Benefit against cost before a model rung is chosen | `backend/crates/services/qip-cost-router/src/benefit.rs` | IMPLEMENTED, TESTED | Opportunity cost at the scale of one call; the pattern to generalize |
 | A falsification ledger that counts trials | `backend/crates/runtime/qip-kernel/src/falsification.rs` | IMPLEMENTED, TESTED | The cost of searching, for strategies |
 | Stop rules by phase | Blueprint v14.0 sections 60.1 and 63 | DOCUMENTED | The honest part of v14.0; kept and extended in [107](107-Implementation-Roadmap.md) |

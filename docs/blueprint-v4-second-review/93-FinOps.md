@@ -38,7 +38,7 @@ clear is in [73](73-Opportunity-Cost.md); the cost of building software is in
 | Cost-to-edge accounting for strategies | `backend/crates/services/qip-money-engine/src/cost.rs` | IMPLEMENTED, TESTED | Simulated money only |
 | Measured session and CI cost | `docs/claude/CLOUD_SESSIONS.md` | DOCUMENTED, measured | 117,072 input tokens per fresh session; 16 to 17 minutes per pull request |
 | A daily ceiling for the agent fleet | ADR 0102 | DOCUMENTED | 25 dollars a day, which alone is about 750 dollars a month if used in full [E] |
-| The lean-start rule | Blueprint v14.0 section 58.3 | DOCUMENTED | At most 50 dollars a month until the first 1,000 dollars is earned (`R-31`) |
+| The lean-start rule | Blueprint v14.0 section 58.3 | DOCUMENTED, not yet in force (`OD-20`) | At most 50 dollars a month until the first 1,000 dollars is earned (`R-31`) |
 | Cost by cause across the whole platform | — | Absent | No table joins model, infrastructure, data and build cost |
 | A registry of subscriptions with renewal dates | — | Absent | Designed in [17](17-Account-Management.md) |
 

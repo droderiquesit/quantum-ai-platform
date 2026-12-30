@@ -94,6 +94,17 @@ deepens questions 5 and 7; buying assets makes assignment the hard question.
 
 ### 3.3 Where the numbers meet
 
+**The reader points and code reads.** The rule in force is that a language model
+never produces a number a decision depends on (v13.0, invariant I3), and the
+code holds it: a model's answer has no numeric kind of field, and a number in
+one is refused (`backend/crates/libs/qip-ai/src/language.rs`) [V]. So for each
+field the reader returns the page, the line and the characters printed there, as
+text. Code finds those characters at that place in the document and takes the
+amount from the document, never from the reply. If they are not there, the field
+is refused. A scanned page has no text to search, so a character-recognition
+step makes some first and marks every field it feeds. A marked amount that does
+not tie to a total goes to a person, who reads the page image.
+
 | Check | Compares | An innocent difference would be [A] |
 |---|---|---|
 | Integrity | Lines against totals; a closing balance against the next opening | None. A statement that does not add is rejected |
@@ -146,7 +157,7 @@ packet of facts and open questions saves the adviser the assembly.
 
 | Event | Emitted by | Payload | Consumers |
 |---|---|---|---|
-| `evt.data.document-extracted.v1` | `svc.data.documents` | object hash, kind, periods, fields with pages, arithmetic verdict, tier used | `svc.acq.diligence`, `svc.acq.valuation` |
+| `evt.data.document-extracted.v1` | `svc.data.documents` | object hash, kind, periods, fields with page, line and how each was read, arithmetic verdict, tier used | `svc.acq.diligence`, `svc.acq.valuation` |
 | `evt.acq.check-completed.v1` | `svc.acq.diligence` | deal id, question id, verdict, both amounts where numbers meet, document references | `svc.acq.valuation`, `svc.acq.pipeline` |
 | `evt.acq.finding-recorded.v1` | `svc.acq.diligence` | deal id, finding id, workstream, severity, needs professional, evidence references | `svc.acq.pipeline`, `svc.risk.challenge` |
 | `evt.acq.finding-cleared.v1` | `svc.acq.diligence` | finding id, profession, question, answer reference, date | `svc.acq.pipeline` |

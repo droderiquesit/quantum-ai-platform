@@ -91,7 +91,7 @@ phase and every release. `Today` is one of: `EVIDENCE TODAY`, `PARTIAL`,
 <!-- readiness:gates -->
 | Gate | Group | What must be true | Evidence | Judge | Priority | Exit of | Today |
 |---|---|---|---|---|---|---|---|
-| RG-01 | Governance | The owner decisions that gate the phase are recorded | The decision records named in the phase's entry criteria | Owner | `P0` | 0 | OWNER: nineteen decisions are open |
+| RG-01 | Governance | The owner decisions that gate the phase are recorded | The decision records named in the phase's entry criteria | Owner | `P0` | 0 | OWNER: eighteen of twenty decisions are open, and four of them gate Phase 0 |
 | RG-02 | Governance | The protected acts are a closed list in code, and a protected request without a token is refused | Output of the refusal tests | Security role | `P0` | 2 | NOT BUILT |
 | RG-03 | Governance | An approval cannot be forged, replayed, used after expiry or moved to another request, and a lost key is recoverable | The four negative tests and the recovery drill `F47` | Security role | `P0` | 2 | NOT BUILT |
 | RG-04 | Governance | Every `L4` and `L5` request carries a challenge by a role that did not write it | Challenge records and the author check's test | Owner | `P1` | 2 | NOT BUILT |

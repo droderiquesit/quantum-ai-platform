@@ -72,9 +72,9 @@
   },
   {
    "decision": "OD-02",
-   "answer": "Lock 2 stays: no debt the owner is personally liable for",
+   "answer": "v14.0's two rules stay: no debt the owner is personally liable for, and no purchase before 250,000 dollars of capital",
    "remove": [],
-   "effect": "Phase 5 models only structures without a personal guarantee. A purchase is by cash and seller note, or not at all"
+   "effect": "Phase 5 models only structures without a personal guarantee. A purchase is by cash and seller note, and waits for the capital"
   },
   {
    "decision": "OD-06",
@@ -339,7 +339,8 @@
    ],
    "decisions": [
     "OD-18",
-    "OD-19"
+    "OD-19",
+    "OD-20"
    ],
    "weeks": [
     4,
@@ -351,7 +352,7 @@
    "objectives": "Run one always-on process that a single person can understand and pay for, with every dollar it spends metered and capped",
    "technical": "The composition root `qip-hq`, linking an allow-list of existing crates and not the decision kernel (`Q-07`); the system of record that `OD-19` chooses, with migrations and an outbox; the object store for raw documents and backups; the cost ledger and budgets of {93}; the existing model gateway linked behind that ledger; the existing paper cycle run as a nightly job (`Q-53`), with every forecast it makes written to the ledger of {11} and scored at its horizon, because a record can only be earned with time; a nightly backup with a restore test",
    "deliverables": "The process running where `OD-18` puts it; a weekly cost digest; a green restore test; the nightly paper cycle recorded, and its forecasts with it; a record for the envelope reuse of {104} (`Q-57`)",
-   "entry": "Phase 0 has exited; `OD-18` and `OD-19` are answered",
+   "entry": "Phase 0 has exited; `OD-18`, `OD-19` and `OD-20` are answered",
    "exit": "Seven consecutive days in which the paper cycle ran, the backup restored in test, every model call was metered, and a budget stop was demonstrated",
    "acceptance": "A job that would cross its budget is refused and the refusal is a record; the restore drill `F64` passes; the allow-list test fails when the root is made to link the kernel; no secret is read from the environment",
    "risks": "`OD-19` is declined and the new records live on the journal, which costs more to query ({05} section 8); the root drifts toward the kernel one convenient import at a time; the host's price or limits surprise",

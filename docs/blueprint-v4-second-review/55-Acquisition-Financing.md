@@ -31,9 +31,10 @@ Valuation is in [49](49-Business-Valuation.md); lenders are in
   be found beyond the minimum equity [E].
 - **Nothing that borrows is built until `OD-02` is decided.** A calculator is
   not a loan, and the first one arrived on 2026-12-30. v14.0's Lock 2 forbids debt
-  the owner is personally liable for, and its rule of zero forbids loans at
-  the start. Programme lending requires a guarantee (`R-09`). Class `ADD`,
-  priority `P1` for the model, `P2` for anything that touches a lender.
+  the owner is personally liable for, its rule of zero forbids loans at the
+  start, and its section 47.1 lets a small business be bought only from 250,000
+  dollars of capital. Programme lending requires a guarantee (`R-09`). Class
+  `ADD`, priority `P1` for the model, `P2` for anything that touches a lender.
 
 ## 2. What exists today
 

@@ -51,18 +51,19 @@ the reason is stated; none is defended because of who made it.
 |---|---|---|---|---|
 | 1 | Who the platform is for, and whether acquisitions are in scope | Rules versus brief | **Settled**: in scope, as one engine of eight. Left to do: amend the non-goals in `CLAUDE.md` and the vision document | `OD-01` |
 | 2 | Approval: v14.0 section 45.1 removes per-action approval; the brief's Level 5 requires it for a named list | v14.0 versus brief | The protected list wins for irreversible acts. That is v14.0's own test in section 45.2 | `OD-16` |
-| 3 | Lock 2 forbids debt the owner is personally liable for; programme lending requires a guarantee | v14.0 versus brief | Keep the lock as default; decide a capped written exception or a narrower search | `OD-02` |
+| 3 | Lock 2 forbids debt the owner is personally liable for, and section 47.1 lets a small business be bought only from 250,000 dollars of capital; programme lending requires a guarantee and starts far lower | v14.0 versus brief | Keep both as defaults; decide one capped, written exception per deal, or a narrower and later search | `OD-02` |
 | 4 | Rust everywhere versus a research sandbox in another language | Rules versus v14.0 section 59.1 and the brief | Allow Python in a sandbox with no credentials and no authority | `OD-17` |
 | 5 | Paper trading absolute versus Door 3 | Rules versus v14.0 | The rules govern. No venue credential or adapter in any version designed here | `OD-08` |
 | 6 | Budget: 50 dollars a month, or 940 to 1,290, or up to 10,000 | v14.0 versus the November plan versus the brief | 250 dollars until the first income | `OD-06` |
 | 7 | v14.0 governs but is not in the requirement register | v14.0 versus the register | **Settled**: v14.0 governs and is updated in place (ADR 0769); this set is advice. Whether its rows enter the register is open (`Q-02`) | `OD-07` |
+| 8 | v14.0 starts small and ends the daily profit quota, but both wait for ADR 0768. Until then the cloud blueprint's placement and v13.0's quota stand | v14.0 versus the older editions ([02](02-Existing-Architecture-Audit.md) section 4.4) | v14.0 is right. Put these two rows in force by a record of their own | `OD-20` |
 
 ```mermaid
 flowchart TB
     R["Rules files and accepted ADRs"] -->|"govern"| D{"Conflict"}
     V["Blueprint v14.0"] -->|"is the record"| D
     B["The brief"] -->|"asks for more"| D
-    D --> O["Owner decisions OD-01 to OD-19"]
+    D --> O["Owner decisions OD-01 to OD-20"]
     O --> A["ADR in docs/adr"]
     A --> N["Next blueprint edition or register rows"]
     D -.->|"until decided"| H["The stricter rule holds"]
@@ -84,7 +85,7 @@ has its principal findings here; the full ranked list is section 6.
 | Missing | The acquisition research plane; portfolio operations; an account registry; a relational store; document intake; enterprise risk; an approvals inbox | [45](45-Private-Equity-Architecture.md), [62](62-Portfolio-Company-Operations.md), [17](17-Account-Management.md), [23](23-Data-Architecture.md), [42](42-Financial-Risk.md), [95](95-Mobile-Command-Center.md) |
 | Incorrect | `CLAUDE.md` and the vision state non-goals that v14.0 and the brief contradict. v14.0's Lock 2 cannot coexist with the financing route the brief names. The register reads as 680 complete things when none runs | Section 3; [55](55-Acquisition-Financing.md); [02](02-Existing-Architecture-Audit.md) |
 | Incomplete | The learning loop: scoring exists and nothing calls it. The ledger: simulated money only. Authorization: spread over three crates | [32](32-Continuous-Learning.md), [44](44-Financial-Accounting.md), [86](86-Autonomy-Authorization.md) |
-| Unnecessary | A daily profit mandate that v14.0 removed. A second web interface. A fleet of forty agent tasks for a platform with no user | [106](106-Repository-Structure.md), [95](95-Mobile-Command-Center.md), [27](27-Agent-Organization.md) |
+| Unnecessary | A daily profit quota, which v14.0 would end and which still stands (`OD-20`). A second web interface. A fleet of forty agent tasks for a platform with no user | [106](106-Repository-Structure.md), [95](95-Mobile-Command-Center.md), [27](27-Agent-Organization.md) |
 | Redundant | Two operator interfaces. Several crates that each hold part of capital or approval. Three documents that each claim to be the direction | [80](80-Architecture-Optimization.md), section 3 |
 | Overengineered | Seven regional cells and a peer mesh for simulated orders. An in-tree transport, storage engine and broker. A quantum path. Thirty-five Terraform modules for nothing deployed | [05](05-Target-Architecture.md), [36](36-Quantum-Architecture.md), [87](87-Cloud-Infrastructure.md) |
 | Underengineered | Cost by cause. Document handling. Anything that touches a private company. The owner's side of approval: no hardware-backed step exists | [93](93-FinOps.md), [50](50-Financial-Due-Diligence.md), [19](19-Identity-Architecture.md) |
@@ -191,7 +192,7 @@ without change, and the target architecture leans on them.
 | Licence before use for every data source | Exactly the discipline listing and company data need |
 | A classical baseline every time | The same rule generalizes: a simpler baseline for every clever method |
 | Evidence quoted, never asserted | The reason this review could measure the repository at all |
-| v14.0's stop conditions (sections 60.1 and 63), its rule of zero (section 46.1) and its lean start (section 58.3) | They are right; the gap is that they were not yet followed |
+| v14.0's stop conditions (sections 60.1 and 63), its rule of zero (section 46.1) and its lean start (section 58.3) | They are right; the gap is that they were not yet followed, and that the lean start waits for a signature (`OD-20`) |
 
 ## 8. Validation
 

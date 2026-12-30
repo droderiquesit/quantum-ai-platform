@@ -73,7 +73,7 @@ flowchart TB
 
 | Role | Purpose | Model tier | Returns | Checked by |
 |---|---|---|---|---|
-| Reader | Turn a document, a listing or a message into a typed record with a citation per field | Small; balanced after a failed check | A schema instance or a refusal | The service that asked; `svc.data.documents` reconciles |
+| Reader | Turn a document, a listing or a message into a typed record with a citation per field. An amount comes back as a place, and code reads it there ([50](50-Financial-Due-Diligence.md) section 3.3) | Small; balanced after a failed check | A schema instance or a refusal | The service that asked; `svc.data.documents` reconciles |
 | Author | Draft a memo, a digest, a request or a change, with its evidence | Balanced; large for a memo [A] | A draft with evidence links | The challenger, then the owner |
 | Challenger | Argue against a request ([85](85-Independent-Challenge.md)) | A tier, and where admitted a vendor, different from the author's (`Q-18`) | Findings with severity | Scored against outcomes |
 | Investment roster, frozen | The 31 manifests of the paper cycle | Narrative only | Hypotheses and findings | The existing desk and veto path |

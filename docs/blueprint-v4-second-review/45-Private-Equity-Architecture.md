@@ -44,7 +44,7 @@ is allowed to do. The pipeline that runs a single case is in
 | Evidence records; licence records before a source is used | `backend/crates/libs/qip-evidence`, `backend/crates/services/qip-data-finder` | IMPLEMENTED, TESTED | The discipline listings and documents need |
 | A first screen: verified earnings, cash after a paid manager, loan and fee, six bad cases, and the highest price that still passes | `backend/crates/services/qip-private-markets`, run by `qip deal screen` | IMPLEMENTED, TESTED | On figures typed into a file. It "contacts nobody and commits nothing" [V] |
 | A listing, a seller, a case with a state, a document, a diligence finding, a register of lenders | — | Absent | |
-| Buying a business as a way to earn | Blueprint v14.0 section 47, way P13, at the last gate | DOCUMENTED, one line | |
+| Buying a business as a way to earn | Blueprint v14.0 section 47.1, way P13 | DOCUMENTED, one line | Allowed only from the last stage, 250,000 dollars of capital. A purchase with borrowed money comes long before that (`OD-02`) |
 
 ## 3. Design
 

@@ -84,7 +84,7 @@ By consequence. The evidence for each is in [03](03-Gap-Analysis.md) section 6.
 2. The rules, v14.0 and the brief point in three directions.
 3. Buying a business has one screen for a price. It has no source, no reader and no case record.
 4. The small program that should hold all authority is not built.
-5. v14.0 forbids the personal guarantee that the usual loan demands.
+5. v14.0 forbids the personal guarantee that the usual loan demands, and lets a business be bought only from 250,000 dollars of capital.
 6. Breadth taxes every change, however small.
 7. Forecasts are never scored, so nothing true is learned.
 8. There is no relational database, and two decisions refuse one.
@@ -196,16 +196,16 @@ second cloud, no vector database, no quantum hardware
 - No quantum computer has ever run a job here. The simulator stops at 24 qubits,
   and ordinary search is exact up to 22 variables
   ([36](36-Quantum-Architecture.md)).
-- No money for hardware. One research question at a time, with a yearly cap on
-  hours.
+- No money for hardware. One question a year, with a cap on hours and a date to
+  stop.
 
 ### 12. Autonomous evolution architecture
 
 - A gap, a predicted effect, a change, a separate judge, a small release, a
   measured result ([75](75-Autonomous-Evolution.md)).
 - Expect about one idea in three to help. Remove the others.
-- Every quarter the live version meets a frozen copy of itself. If it does not
-  win twice, the factory stops.
+- Every quarter the live version meets a frozen copy of itself. If it fails to
+  win two quarters in a row, the factory stops.
 - Build the judge before the factory. Silence is a refusal.
 
 ### 13. Business acquisition architecture
@@ -229,7 +229,8 @@ The median deal, computed in [55](55-Acquisition-Financing.md) [E]:
 - The least cash found is 21,049 dollars, under the same guarantee.
 
 Nothing here applies for a loan. `OD-02` decides whether a guarantee is allowed
-at all.
+at all, and whether a purchase may come before the 250,000 dollars of capital
+that v14.0 asks for.
 
 ### 15. Investor sourcing architecture
 
@@ -340,11 +341,13 @@ date. The owner's phases D0 to D18 stay the plan of record.
 
 ### 25. Outstanding decisions
 
-- Nineteen in all, in the [decision register](decision-register.md). Two were
+- Twenty in all, in the [decision register](decision-register.md). Two were
   answered on 2026-12-30.
 - **Now**: `OD-06`, `OD-09`, `OD-10`, `OD-11`.
 - **Before Phases 1 and 2**: who may approve what (`OD-16`), where it runs
-  (`OD-18`), a database or not (`OD-19`).
+  (`OD-18`), a database or not (`OD-19`), and whether v14.0's small start is in
+  force (`OD-20`). Today it waits for ADR 0768, so three regions are still the
+  written start.
 - **Before a listing is read**: capital set aside (`OD-04`), who would run the
   business (`OD-05`), which marketplaces (`OD-15`).
 - **Before a loan is modelled**: the guarantee (`OD-02`), eligibility

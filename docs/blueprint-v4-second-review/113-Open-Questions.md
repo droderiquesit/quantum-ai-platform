@@ -11,7 +11,7 @@ evidence class are in [112](112-Research-References.md).
 - **The set is a proposal with a known list of holes, and the list is
   long on purpose.** A design that states no open question has hidden
   them. Every question here names who answers it and what it blocks.
-- **Nineteen decisions belong to the owner and block more than any
+- **Twenty decisions belong to the owner and block more than any
   engineering question.** Two were answered on 2026-12-30 and a third in
   part: the scope is kept whole, v14.0 governs, and nothing is frozen. Four
   still gate Phase 0. This set is advice, whatever they turn out to be.
@@ -53,7 +53,7 @@ question: the inputs are.
 | Phase | Blocked by owner decisions | Blocked by questions |
 |---|---|---|
 | 0: decide, connect, measure | `OD-06`, `OD-09`, `OD-10`, `OD-11` | `Q-56` |
-| 1 and 2: lean runtime, authority | `OD-16`, `OD-18`, `OD-19` | `Q-53`, `Q-54`, `Q-55`, `Q-57`, `Q-59`, `Q-60`, `Q-61`, `Q-134` |
+| 1 and 2: lean runtime, authority | `OD-16`, `OD-18`, `OD-19`, `OD-20` | `Q-53`, `Q-54`, `Q-55`, `Q-57`, `Q-59`, `Q-60`, `Q-61`, `Q-134` |
 | 3 and 4: sourcing, valuation | `OD-04`, `OD-05`, `OD-12`, `OD-15` | The questions raised in [47](47-Deal-Origination.md), [48](48-Business-Discovery.md), [49](49-Business-Valuation.md) |
 | 5 to 7: financing, diligence, counterparties | `OD-02`, `OD-03`, `OD-13`, `OD-14` | The questions raised in [55](55-Acquisition-Financing.md) |
 | Any real act | A separate L5 approval each time | — |
@@ -70,9 +70,11 @@ The order is argued in [107](107-Implementation-Roadmap.md).
 | Events of the new domains leave by an outbox, not the fabric (`BP4-D19`) | ADR 0100, accepted: the event fabric's first build is the in-tree broker | An ADR in Phase 1 (`Q-57`) |
 | Five levels and a protected list as the one authorization vocabulary (`BP4-D03`) | Blueprint v14.0 section 45.1, which removes per-action approval inside the locks; its ADR 0768 is proposed. The six postures in code are kept and mapped, not replaced | `OD-16` |
 | A new composition root, `qip-hq` (`BP4-D04`) | ADR 0759, proposed: "no further service is split" | The ADR that admits the root; ADR 0759 amended or declined |
+| One small machine as the starting placement (`BP4-D04`) | Cloud blueprint v3.0: three execution regions. ADR 0769 decision 5 keeps it in force until ADR 0768 is accepted | `OD-20` |
 
-The first four rows are accepted records; the last two are a blueprint
-of record and a proposed record. The search behind this table read
+The first four rows are accepted records. The others are a blueprint of
+record, a proposed record, and an older blueprint that an accepted record
+keeps in force. The search behind this table read
 record titles for the subjects of the twenty-five review decisions and
 then the records found, status line included. It did not read all 335
 records, so the table may be incomplete (`Q-63`).

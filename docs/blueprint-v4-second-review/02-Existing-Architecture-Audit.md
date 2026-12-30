@@ -40,7 +40,8 @@ changed.
 - **The current blueprint is better than the code it sits on.** Blueprint
   v14.0 already says to start lean, to earn before trading, and to stop if
   the evidence says stop. The review's main disagreement with v14.0 is not its
-  direction. It is that the repository has not followed it yet.
+  direction. It is that the repository has not followed it yet, and that its
+  small start is still waiting for a signature (section 4.4, `OD-20`).
 - **What to keep is clear**: the hash-chained record, the ledger, the risk
   limits, the paper boundary in three layers, the cost router, the licence
   gate on data, and the culture of quoting evidence. They are the assets a
@@ -139,7 +140,7 @@ is not.
 
 ```mermaid
 flowchart LR
-    B["Blueprint v14.0, read in full"] --> C["Claims: what should exist"]
+    B["Four blueprint editions, read in full"] --> C["Claims: what should exist"]
     R["Register: 1,584 assessed rows"] --> C
     S["Source: crate docs, sizes, term scan"] --> F["Facts: what does exist"]
     T["Tests and CI configuration"] --> F
@@ -255,12 +256,72 @@ No figure is given where none was measured.
 | C22 | The owner's minutes | — | Approval must be unforgeable | A native application (not needed) | Extend the portal | ADD | P1 |
 
 Daily profit quota: `REMOVE` for the quota, not for its crate.
-`qip-daily-mandate` implements v13.0's daily profit mandate, and v14.0
-section 45.1 removed the daily quota. Since pull request 370 the kernel uses
-the crate for something worth keeping: the day's realised result, after fees
-and compute, checked against the books or refused, and served as `GET /pnl`
-[V]. The report stays and the quota retires ([41](41-Capital-Management.md),
-[106](106-Repository-Structure.md)).
+`qip-daily-mandate` implements v13.0's daily profit mandate. v14.0 turns the
+daily number into a report (section 44.2), but that change waits for the owner,
+so the quota is still the rule (section 4.4). Since pull request 370 the kernel
+uses the crate for something worth keeping: the day's realised result, after
+fees and compute, checked against the books or refused, and served as
+`GET /pnl` [V]. The report stays, and the quota should retire
+([41](41-Capital-Management.md), [106](106-Repository-Structure.md)).
+
+### 4.4 The four editions of the blueprint
+
+All four were read in full. The interactive diagram that goes with them was
+read only as text, because a script draws its contents.
+
+| Edition | Size | What it adds | In force today | Class |
+|---|---|---|---|---|
+| Master Blueprint v12.0 | 51 pages | The whole catalogue: agents, engines, asset classes, the regional mesh, causal agency | Wherever v13.0 and v14.0 say nothing | KEEP as the catalogue of scope |
+| Cloud blueprint v3.0 | 30 pages | Where each part runs: three execution regions, a broker and a cluster in each, and a managed store for each kind of data | The starting placement, until the owner accepts ADR 0768. Two accepted records already narrow it: one node in one region (ADR 0035), and no cluster for services (ADR 0114) | DEFER: the design for scale, entered by the triggers of [87](87-Cloud-Infrastructure.md) |
+| Master Blueprint v13.0 | 950 lines | The Money Engine and its eight profit centres, worldwide ingestion, twelve invariants, the daily profit mandate | All of it, the daily target and its quota included, until the owner accepts ADR 0768 | IMPROVE: keep the cost accounting, the invariants and the daily close; end the quota |
+| Master Blueprint v14.0 | 2,041 lines | Real money through four doors, income before trading, five locks, a small start, stop rules | It governs scope and architecture (ADR 0769), except its list of replacements and its doors | KEEP as the governing text |
+
+Side by side, they show seven things that the newest edition alone does not.
+
+1. **The small start is not in force, and neither is the end of the daily
+   quota.** v14.0 says both (sections 58.3 and 44.2). Its section 44.3 lists
+   them among thirteen older statements it replaces, and ADR 0769 decision 5
+   holds every row of that list until the owner accepts ADR 0768. That record
+   also changes six powers of the system, and one of them lets it release its
+   own tested changes. Two harmless rows are waiting behind those six. `OD-20`
+   asks to accept the two alone.
+2. **A small business may be bought only from 250,000 dollars of capital.**
+   That is v14.0's last stage (section 47.1, way P13). Its second lock also
+   forbids the guarantee a lender asks for. The brief wants a purchase with
+   little of the buyer's own money, and the example in
+   [55](55-Acquisition-Financing.md) needs 42,099 dollars. Both texts cannot be
+   followed at once. `OD-02` now asks about both rules.
+3. **A language model may not supply a number.** v13.0 says so (invariant I3),
+   it is in force, and the code holds it: a model's answer has no numeric kind
+   of field, and a number in one is refused
+   (`backend/crates/libs/qip-ai/src/language.rs`) [V]. The first draft of this
+   set had a reader that returned amounts from documents, and it could not have
+   been built. The reader now says where an amount stands, and code reads it
+   there ([50](50-Financial-Due-Diligence.md) section 3.3).
+4. **One phase number means several things.** Phase 16 is "Meta-Intelligence"
+   in the cloud blueprint, "First dollar" in v14.0, "Global and multi-region
+   expansion" in the owner's delivery plan and the readiness review in this
+   set. v12.0 and the cloud blueprint both count from 0 to 10 for different
+   work. The delivery plan is the plan of record, so new text should use its
+   numbers only, with a `D` in front, as [107](107-Implementation-Roadmap.md)
+   does.
+5. **"COMPLETE TARGET" appears 93 times** in the three older editions and not
+   once in v14.0 [V]. Ten of those targets are scored one by one against the
+   register, and two of the ten are complete [V]. v12.0 gave the warning
+   itself: building everything at once "would produce an impressive diagram and
+   an untestable system" (section 30).
+6. **Buying a company to run it is new.** The older editions know private
+   equity, credit and funds as things to hold: commitments, calls, marks,
+   lock-ups (v12.0 sections 9.1 and 12). None has a seller, a lender to the
+   buyer, or a company to run.
+7. **One line crosses the paper boundary.** The cloud blueprint gives `prod`
+   the purpose "Live bounded execution" (section 24). The rules files outrank
+   it, ADR 0099 records the conflict, and nothing in this set relies on it.
+
+The cloud blueprint also asks for a PostgreSQL-compatible store for operational
+records (section 9), which is what `OD-19` is about, and calls one database for
+everything an anti-pattern (section 28), which
+[105](105-Database-Design.md) section 7 answers.
 
 ## 5. The four truths, by component
 

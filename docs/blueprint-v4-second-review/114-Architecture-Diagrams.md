@@ -69,8 +69,9 @@ Below `L4` the owner is not asked: a grant or the judge decides
 flowchart TB
     S["The seller's tax return, by the owner's upload"] --> C["Class set by the channel, before any model reads it"]
     C --> RAW[("Kept once, as received, under its hash")]
-    RAW --> RD["Reader: fields, each with its page"]
-    RD --> OK{"Read twice, same figure?"}
+    RAW --> RD["Reader: where each amount stands"]
+    RD --> CODE["Code reads the amount at that place"]
+    CODE --> OK{"Found there, and ties to the totals?"}
     OK -->|"no"| ASK["A person reads that page"]
     ASK --> REC
     OK -->|"yes"| REC{"Agrees with the bank statements and the books?"}
@@ -270,6 +271,7 @@ flow, sequence, states, records.
 <!-- diagrams:begin -->
 | Document | Drawn there |
 |---|---|
+| [00](00-Executive-Summary.md) Executive Summary | Four decisions come first (flow) |
 | [01](01-Platform-Mission.md) Platform Mission | The order of obligations (flow) |
 | [02](02-Existing-Architecture-Audit.md) Existing Architecture Audit | How the audit was done (flow) |
 | [03](03-Gap-Analysis.md) Gap Analysis | Conflicts between the three layers (flow) |
@@ -385,7 +387,7 @@ flow, sequence, states, records.
 | [115](115-Executive-Recommendations.md) Executive Recommendations | Twelve recommendations, in order (flow) |
 | [116](116-Master-Blueprint.md) Master Blueprint | The platform on one page (flow) |
 
-123 diagrams in 114 documents.
+124 diagrams in 115 documents.
 <!-- diagrams:end -->
 
 ## 6. Controls and authorization

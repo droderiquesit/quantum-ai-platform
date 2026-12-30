@@ -122,7 +122,7 @@ only on Phase 2, and runs beside Phases 3 to 7 at about one day a week
 | # | Phase | Version | Priority | Depends on | Owner decisions | Weeks | Scenario a month |
 |---|---|---|---|---|---|---|---|
 | 0 | Decide, connect, measure | A | `P0` | — | `OD-06`, `OD-09`, `OD-10`, `OD-11` | 1 to 2 | $250 |
-| 1 | Lean runtime and cost ledger | A | `P0` | 0 | `OD-18`, `OD-19` | 4 to 6 | $250 |
+| 1 | Lean runtime and cost ledger | A | `P0` | 0 | `OD-18`, `OD-19`, `OD-20` | 4 to 6 | $250 |
 | 2 | Authority, identity and accounts | A | `P0` | 1 | `OD-16` | 4 to 6 | $250 |
 | 3 | Sourcing | A | `P1` | 2 | `OD-04`, `OD-05`, `OD-15` | 4 to 6 | $250 |
 | 4 | Valuation and document intake | A | `P1` | 3 | `OD-12` | 4 to 6 | $250 |
@@ -270,7 +270,7 @@ flowchart TB
 | Decision | If the answer is | Bootstrap weeks | What the roadmap becomes |
 |---|---|---|---|
 | `OD-01` | Acquisitions stay out of scope. **Not the owner's answer**: on 2026-12-30 they were kept as one engine of eight | 42 to 70 | Shown only to price the choice. Phases 3 to 7 and 18 to 21 are struck. Phase 17 shrinks to the owner's own purchases and payments. The platform is a research and earning tool |
-| `OD-02` | Lock 2 stays: no debt the owner is personally liable for | 60 to 97 | Phase 5 models only structures without a personal guarantee. A purchase is by cash and seller note, or not at all |
+| `OD-02` | v14.0's two rules stay: no debt the owner is personally liable for, and no purchase before 250,000 dollars of capital | 60 to 97 | Phase 5 models only structures without a personal guarantee. A purchase is by cash and seller note, and waits for the capital |
 | `OD-06` | The budget is 100 dollars a month, not 250 | 60 to 97 | The build line falls to 20 dollars a month. The estimates in weeks no longer hold and must be measured, not scaled |
 | `OD-14` | Outside money is never raised | 60 to 97 | Phase 7 keeps sellers, brokers and lenders and drops investor research. Phase 20 is bounded by the owner's own capital |
 | `OD-17` | No language but Rust, anywhere | 60 to 97 | Phase 9 builds the sandbox in Rust or not at all. Statistical work that needs a mature library waits for an audited crate |
@@ -304,9 +304,9 @@ Version A, priority `P0`. In the brief's numbering: "Phase 1 — Core platform f
 |---|---|
 | Objectives | Run one always-on process that a single person can understand and pay for, with every dollar it spends metered and capped |
 | Technical requirements | The composition root `qip-hq`, linking an allow-list of existing crates and not the decision kernel (`Q-07`); the system of record that `OD-19` chooses, with migrations and an outbox; the object store for raw documents and backups; the cost ledger and budgets of [93](93-FinOps.md); the existing model gateway linked behind that ledger; the existing paper cycle run as a nightly job (`Q-53`), with every forecast it makes written to the ledger of [11](11-World-Models.md) and scored at its horizon, because a record can only be earned with time; a nightly backup with a restore test |
-| Dependencies | Phases 0; owner decisions `OD-18`, `OD-19` |
+| Dependencies | Phases 0; owner decisions `OD-18`, `OD-19`, `OD-20` |
 | Deliverables | The process running where `OD-18` puts it; a weekly cost digest; a green restore test; the nightly paper cycle recorded, and its forecasts with it; a record for the envelope reuse of [104](104-Event-Schemas.md) (`Q-57`) |
-| Entry criteria | Phase 0 has exited; `OD-18` and `OD-19` are answered |
+| Entry criteria | Phase 0 has exited; `OD-18`, `OD-19` and `OD-20` are answered |
 | Exit criteria | Seven consecutive days in which the paper cycle ran, the backup restored in test, every model call was metered, and a budget stop was demonstrated |
 | Acceptance criteria | A job that would cross its budget is refused and the refusal is a record; the restore drill `F64` passes; the allow-list test fails when the root is made to link the kernel; no secret is read from the environment |
 | Estimated effort | 4 to 6 elapsed weeks [E], confidence medium |
@@ -854,7 +854,7 @@ flowchart TB
 | Re-estimate at every phase exit | Actual weeks are recorded beside the estimate. A phase past one and a half times its high estimate stops for a re-plan | An estimate nobody ever checks |
 | Mutation-verify every new test | Break the code, watch the test fail for the right reason, restore | A test that passes forever and guards nothing |
 
-What only the owner does, and no agent session replaces: the nineteen owner
+What only the owner does, and no agent session replaces: the twenty owner
 decisions; every approval at `L5`; reading a contract or a marketplace's
 terms where the reading is a commitment; talking to sellers, brokers, lenders
 and advisers; and supplying bank, tax and eligibility facts, which stay off a
@@ -880,7 +880,10 @@ The owner's delivery phases, 0 to 18, are the plan of record. They order
 components of the whole platform. The phases here order what one person
 needs to earn, research a purchase and stay safe. Both are kept, and this
 table is the bridge. `D` marks a delivery phase, so that a bare number
-still means a phase of this document.
+still means a phase of this document. The older blueprints use the same numbers
+for other work ([02](02-Existing-Architecture-Audit.md) section 4.4). If any
+part of this order is accepted, it should move into the delivery plan under a
+`D` number, and these numbers should end.
 
 | Delivery phase of record | Where it meets this roadmap | What this review adds to it |
 |---|---|---|

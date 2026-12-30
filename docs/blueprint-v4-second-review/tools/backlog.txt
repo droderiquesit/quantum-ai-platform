@@ -205,7 +205,7 @@ T Test the refusal and mutation-verify it
 E Figures out
 F Extraction with reconciliation | P1
 S owner | extracted statements whose totals are checked against their lines | a transposed digit is caught by arithmetic | Seeded errors in test documents are caught, and each fact carries its page and line | L2
-T Extract to normalized facts with a page reference
+T Have the reader return where an amount stands, and let code read it from the document there
 T Reconcile subtotals, totals and the ties between periods
 T Build the seeded-error test set
 F Adjustments | P1

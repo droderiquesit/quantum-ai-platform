@@ -427,6 +427,14 @@ each scenario is in [93](93-FinOps.md). The measure that would justify a
 second store is named per store in document 100; none is met today
 because nothing is running.
 
+The cloud blueprint calls one database for the ledger, the graph, agent memory
+and every service table an anti-pattern: "Separate trust/performance domains"
+(section 28). Both reasons are taken seriously. Trust is kept apart inside the
+one database: a schema for each plane, one writing service for each table, and
+row policies the code cannot widen. The load that would need a second database
+does not exist yet. When it does, or when Version B begins, `gov` and `acct` move
+out first, because a fault in them costs the most.
+
 ## 8. Validation
 
 - `every_declared_table_exists_and_every_table_is_declared`,

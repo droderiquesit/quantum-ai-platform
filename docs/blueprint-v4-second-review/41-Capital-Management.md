@@ -41,7 +41,7 @@ All of it reasons about simulated capital.
 | Commitments, scheduled calls, penalties and a forecast that is refused at an instant it was not knowable | `qip-financial/src/cashflow.rs`, used by the kernel | TESTED | `KEEP` for Phase 22 |
 | Envelopes per strategy and a paper record of collateral, currency and idle cash | `backend/crates/services/qip-capital` | TESTED | `CONSOLIDATE` into `svc.acct.capital` |
 | Placing capital before an opportunity exists | `backend/crates/services/qip-capital-fabric` | TESTED | Dormant until capital has somewhere to go |
-| A daily profit mandate | `backend/crates/services/qip-daily-mandate`, whose report the kernel serves since 2026-12-30 | TESTED | Retire the quota; keep the report (v14.0 section 44.2) |
+| A daily profit mandate | `backend/crates/services/qip-daily-mandate`, whose report the kernel serves since 2026-12-30 | TESTED | Retire the quota; keep the report (v14.0 section 44.2). v13.0's quota stands until the owner answers `OD-20` |
 | A real balance, an obligation, a runway figure | — | Absent: no file under `backend/crates` is named for runway [V] | Section 3 |
 
 ## 3. Design

@@ -35,7 +35,7 @@ reads are in [44](44-Financial-Accounting.md); the limits it obeys are in
 |---|---|---|---|
 | Capital envelopes and limits per strategy | `backend/crates/services/qip-capital` | IMPLEMENTED, TESTED, simulated | Becomes the investment pools' internal allocator |
 | A second allocation fabric | `backend/crates/services/qip-capital-fabric` | IMPLEMENTED, TESTED, simulated | CONSOLIDATE into the above |
-| A daily mandate | `backend/crates/services/qip-daily-mandate` | IMPLEMENTED, TESTED, simulated; the kernel's daily report uses it since 2026-12-30 | REMOVE the quota, keep the report: v14.0 already says the daily number is not a target |
+| A daily mandate | `backend/crates/services/qip-daily-mandate` | IMPLEMENTED, TESTED, simulated; the kernel's daily report uses it since 2026-12-30 | REMOVE the quota, keep the report. v14.0 says the daily number is a report; v13.0's daily target stands until `OD-20` is answered |
 | Treasury, extracted by ADR 0385 | `backend/crates/services/qip-treasury` | IMPLEMENTED, TESTED, simulated | KEEP as the reserve's mechanics |
 | A survival floor | `backend/crates/services/qip-survival` | IMPLEMENTED, TESTED | KEEP: the floor logic of the protected reserve |
 | A paper ledger with a close | `backend/crates/services/qip-money-engine` | IMPLEMENTED, TESTED, simulated, linked by nothing | CONSOLIDATE: its close and tax rules move onto the one posting model ([44](44-Financial-Accounting.md)) |
