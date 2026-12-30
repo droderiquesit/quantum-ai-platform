@@ -32,7 +32,7 @@ carry most of it:
 | Source | Path | State |
 |---|---|---|
 | The crates and their head comments | `backend/crates/` | IMPLEMENTED, TESTED |
-| Infrastructure as code | `infrastructure/terraform/modules/` (35 modules) | Written and validated; not applied |
+| Infrastructure as code | `infrastructure/terraform/modules/` (35 modules) | Written and validated; applied only in development |
 | Operations runbooks | `docs/operations/` (22 files, among them disaster recovery, the stop switch, a limit breach, a reconciliation break) | DOCUMENTED; never exercised against a running system |
 
 ## 3. Design
@@ -82,7 +82,7 @@ of the view today: strong, mis-scaled or absent.
 | Product architecture | An operator console; no product anyone outside could buy | Absent | ADD | [71](71-Revenue-Generation.md) |
 | Application architecture | 78 crates, eight composition roots, a 75-page portal | Mis-scaled | IMPROVE | [106](106-Repository-Structure.md) |
 | Solution architecture | One eight-stage cycle composed in one crate | Mis-scaled | IMPROVE | [05](05-Target-Architecture.md) |
-| Infrastructure architecture | 35 Terraform modules, validated, not applied | Mis-scaled | REPLACE for Version A | [87](87-Cloud-Infrastructure.md) |
+| Infrastructure architecture | 35 Terraform modules, validated, applied only in development | Mis-scaled | REPLACE for Version A | [87](87-Cloud-Infrastructure.md) |
 | Cloud architecture | One cloud, keyless identity, binary authorization | Strong, unused | KEEP | [87](87-Cloud-Infrastructure.md) |
 | Network architecture | An egress proxy module, trust zones, connectivity tests | Strong, unused | DEFER most | [88](88-Network-Architecture.md) |
 | Data architecture | Bitemporal records, bounded retention, an embedded engine; no relational store | Mis-scaled | IMPROVE | [23](23-Data-Architecture.md) |
@@ -102,7 +102,7 @@ of the view today: strong, mis-scaled or absent.
 | External account architecture | Described in v14.0 section 70; no code | Absent | ADD | [17](17-Account-Management.md) |
 | Security architecture | Three layers on the paper boundary; secrets as files; guard hooks | Strong | KEEP | [89](89-Security-Architecture.md) |
 | Governance architecture | Rules files, 335 decision records, a 1,584-row register | Strong but overweight | IMPROVE | [90](90-Compliance-Governance.md) |
-| Operational architecture | Twenty-two runbooks for a system that has not run | Mis-scaled | IMPROVE | [91](91-Observability-SRE.md), [96](96-Improvement-Scheduler.md) |
+| Operational architecture | Twenty-two runbooks for a system that has run only in development | Mis-scaled | IMPROVE | [91](91-Observability-SRE.md), [96](96-Improvement-Scheduler.md) |
 | Software development architecture | Agent sessions, role agents, hooks, a 16-minute gate | Strong but costly | IMPROVE | [84](84-Autonomous-SDLC.md), [94](94-Development-Efficiency.md) |
 | Continuous learning architecture | Lifecycle and learning crates; nothing learns from a scored outcome | Mis-scaled | IMPROVE | [32](32-Continuous-Learning.md) |
 | Self-evolution architecture | An evolution crate and v14.0's factory; no judge the author cannot edit | Absent in the form that matters | RESEARCH | [75](75-Autonomous-Evolution.md) |

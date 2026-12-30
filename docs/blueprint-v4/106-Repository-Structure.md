@@ -35,7 +35,7 @@ argued in [80](80-Architecture-Optimization.md).
 | Rust workspace | `backend/crates/{libs,services,runtime,apps,edge,agents,quant,tests}` | 78 crates; 1,407,586 lines; 13,299 tests |
 | Acceptance suites | `backend/crates/tests/qip-acceptance/tests/` | 331 suites |
 | Interface | `frontend/portal`, `frontend/landing`, `frontend/packages`; `frontend/mobile` is a README | 75 portal pages |
-| Infrastructure | `infrastructure/terraform/modules/` | 35 modules; nothing applied |
+| Infrastructure | `infrastructure/terraform/modules/` | 35 modules; applied only in development, last healthy on 2026-11-14 |
 | Pipelines | `.github/workflows/` | 13 workflows |
 | Scripts | `scripts/` | 146 tracked |
 | Decisions | `docs/adr/` | 335 records |

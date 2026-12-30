@@ -100,7 +100,7 @@ this index is stale.
 <!-- questions:begin -->
 | ID | Question | Who answers | Blocks | Raised in |
 |---|---|---|---|---|
-| Q-01 | Is the October development slice still running, and what does it cost? | Owner, from the cloud console | Phase 0 | [02](02-Existing-Architecture-Audit.md) |
+| Q-01 | Billing is absent on the project that held the development environment. Did the owner close it on purpose, and what data, keys and identities are still in it? | Owner, from the cloud console | Phase 0 | [02](02-Existing-Architecture-Audit.md) |
 | Q-02 | Should v14.0 enter the register, or does this review's outcome replace that step? | Owner (`OD-07`) | Phase 0 | [02](02-Existing-Architecture-Audit.md) |
 | Q-03 | Which of the 76 proposed decision records are still wanted? An unaccepted record is a design nobody has agreed to | Owner, in a pruning session | Phase 1 | [02](02-Existing-Architecture-Audit.md) |
 | Q-04 | Which of the three statements of direction does the owner want as the single one after this review? | Owner (`OD-01`, `OD-07`) | Phase 0 | [03](03-Gap-Analysis.md) |
@@ -113,7 +113,7 @@ this index is stale.
 | Q-11 | What wording of the mission and the non-goals does the owner accept for the ADR? Section 3.1 is the proposal | Owner (`OD-01`) | Phase 0 | [01](01-Platform-Mission.md) |
 | Q-12 | Is the one number measured for the owner alone, or for a legal entity that may later have other investors? | Owner, with counsel (`OD-14`) | Phase 7 | [01](01-Platform-Mission.md) |
 | Q-13 | Does the owner want real estate and alternative investments designed at all, or left as declined? | Owner | Phase 22 | [06](06-Business-Capabilities.md) |
-| Q-14 | Which one income experiment runs first: a research product, a service, or a small software product? | Owner, on the ranking in [71](71-Revenue-Generation.md) | Phase 3 | [06](06-Business-Capabilities.md) |
+| Q-14 | Which one income experiment runs first: a research product, a service, or a small software product? | Owner, on the ranking in [71](71-Revenue-Generation.md) | Phase 8 | [06](06-Business-Capabilities.md) |
 | Q-15 | Which device and key type holds the owner's approval key, and where is the offline second key kept? | Owner | Phase 2 | [86](86-Autonomy-Authorization.md) |
 | Q-16 | For L4, is the owner only notified, or is there a waiting period in which the owner can veto before a release proceeds? | Owner (`OD-16`) | Phase 2 | [86](86-Autonomy-Authorization.md) |
 | Q-17 | Is an advisory trade ticket ever produced (`OD-08`), and if so does it print "PAPER" until Door 2 has real books? | Owner | Phase 12 | [86](86-Autonomy-Authorization.md) |
@@ -282,12 +282,66 @@ this index is stale.
 | Q-197 | Who labels evaluation items, and how many owner minutes a quarter may the sets consume? | The owner | Every evaluation set; Phase 14 | [82](82-Model-Evolution.md) |
 | Q-198 | Is the noise bound two standard errors of the difference, or a fixed margin per task class? | The owner, as an L5 rule | Promotion; Phase 14 | [82](82-Model-Evolution.md) |
 | Q-199 | What measured gap and what monthly ceiling would reopen training of own weights under ADR 0706? | The owner | Own weights; Phase 24 | [82](82-Model-Evolution.md) |
+| Q-230 | What amount, or share of the price, makes a finding material, and how small a difference may a check call a tie? | Owner, with the accountant (`OD-13`) | Phase 6 | [50](50-Financial-Due-Diligence.md) |
+| Q-231 | Up to what price is an accountant's reading of the reconciliation enough in place of a full quality-of-earnings report? | Owner, accountant and lender | Phase 6 | [50](50-Financial-Due-Diligence.md) |
+| Q-232 | Which route independent of the seller confirms tax filings and bank balances at this size, at what cost, and with whose consent? | Accountant; lender | Phase 6 | [50](50-Financial-Due-Diligence.md) |
+| Q-234 | What share of revenue in one customer ends a case for this owner, and above what share must part of the price depend on that customer staying? | Owner, with counsel | Phase 6 | [51](51-Commercial-Due-Diligence.md) |
+| Q-235 | How many customers may be called before signing, at what point, and in whose presence? | Owner; the seller, in each case | Phase 6 | [51](51-Commercial-Due-Diligence.md) |
+| Q-236 | What does a person who can replace the seller cost in the target's trade and area, and which source is trusted for it? | Research, from official wage statistics; a recruiter's quote | Phase 6 | [52](52-Operational-Due-Diligence.md) |
+| Q-237 | Which staff may be spoken to before signing, by whom, and what may they be told? | Owner, with counsel; the seller | Phase 6 | [52](52-Operational-Due-Diligence.md) |
+| Q-238 | Which insurance do the lender and the trade require, and who reviews it for a deal of this size? | An insurance broker; the lender | Phase 6 | [52](52-Operational-Due-Diligence.md) |
+| Q-239 | Who reviews the code of a software business, at what price, and how independent of the seller? | Owner (`OD-13`) | Phase 6 | [53](53-Technology-Due-Diligence.md) |
+| Q-240 | Does a usual confidentiality agreement let a model read source code, and at which tier? | Counsel (`OD-12`) | Phase 6 | [53](53-Technology-Due-Diligence.md) |
+| Q-241 | Which counsel handles small-business purchases as ordinary work in the target's state, and will they quote a fixed fee per stage? | Owner (`OD-13`) | Phase 6 | [54](54-Legal-Due-Diligence.md) |
+| Q-242 | Which registers of the first state may software read, under what terms and at what fee? | Research, as licence records | Phase 6 | [54](54-Legal-Due-Diligence.md) |
+| Q-243 | Does the chosen trade require the buyer to hold a personal licence, and how long does it take to obtain? | The licensing body; counsel | Phase 3 | [54](54-Legal-Due-Diligence.md) |
+| Q-244 | How many of the owner's hours a week may improvement work take in the first year? | Owner | Phase 19 | [60](60-Business-Transformation.md) |
+| Q-245 | Who measures a result when the owner is both the proposer and the operator? | Owner, with the company's accountant | Phase 19 | [60](60-Business-Transformation.md) |
+| Q-246 | Which results from comparable small businesses, if any, may set a range before anything is tried here? | Research, with a source per range | Phase 19 | [60](60-Business-Transformation.md) |
+| Q-247 | How many hours a week will the owner give the company in the first hundred days, and which work stops to make room? | Owner | Phase 17 | [61](61-Post-Acquisition-Planning.md) |
+| Q-248 | How long do payroll registration, licences, card processing, insurance and supplier credit take for a new owner where the business is? | Accountant, counsel, providers | Phase 17 | [61](61-Post-Acquisition-Planning.md) |
+| Q-249 | How far below last year is still ordinary variation for a small firm over three months? | Research, from the target's own monthly history | Phase 18 | [61](61-Post-Acquisition-Planning.md) |
+| Q-250 | Which systems does the company use, and does each offer a permission that only reads? | Owner, with the company's bookkeeper | Phase 18 | [62](62-Portfolio-Company-Operations.md) |
+| Q-251 | Which covenants, reports and test dates does the signed loan agreement hold? | Lender and counsel, asked by the owner | Phase 18 | [62](62-Portfolio-Company-Operations.md) |
+| Q-252 | What must staff be told, and what may not be read, where the company works? | Counsel | Phase 18 | [62](62-Portfolio-Company-Operations.md) |
 | Q-260 | Which banks does the owner already use, and does an accountant or broker the owner knows work with a lender that funds purchases? | Owner | Phase 7 | [56](56-Lender-Discovery.md) |
 | Q-261 | What rate, fees and equity would a local programme lender quote today for a purchase near the median size? A general enquiry, with no application, would close `R-40` | Owner, by conversation | Phase 5 | [56](56-Lender-Discovery.md) |
 | Q-262 | May software open the pages on which the chosen lenders publish their criteria? Terms differ by site | Owner, per site, with the source record | Phase 7 | [56](56-Lender-Discovery.md) |
 | Q-263 | Who reviews a lender package before the owner uses it, and at what price? | Owner | Phase 7 | [56](56-Lender-Discovery.md) |
+| Q-264 | Which lawyer with securities experience would the owner consult, and what would a first opinion cost? | Owner | Phase 7 | [57](57-Investor-Discovery.md) |
+| Q-265 | What is the smallest share of ownership, and which decisions must stay with the owner, in a business bought with other people's money? | Owner | Phase 5 | [57](57-Investor-Discovery.md) |
+| Q-266 | Which investors would a programme lender treat as passive, and which would have to guarantee? | Lender and counsel, asked by the owner | Phase 7 | [57](57-Investor-Discovery.md) |
+| Q-267 | If a deal dies before closing, who bears the costs already spent: the owner alone, or the investors too? | Owner, with counsel | Phase 7 | [57](57-Investor-Discovery.md) |
+| Q-268 | Does the programme lender accept a contingent price, and how long may a seller stay after closing? | Lender, asked by the owner | Phase 7 | [58](58-Transaction-Structuring.md) |
+| Q-269 | Which liabilities would follow the assets in the owner's state and the target's sector? | Counsel | Phase 6 | [58](58-Transaction-Structuring.md) |
+| Q-270 | What does an asset purchase change in tax for this buyer and for a typical seller? | Accountant | Phase 6 | [58](58-Transaction-Structuring.md) |
+| Q-271 | How much is commonly held back, and for how long, at this size? The reviewed sources do not say (`R-15`) | Counsel or a broker, asked by the owner | Phase 5 | [58](58-Transaction-Structuring.md) |
+| Q-272 | Does the owner accept that the ceiling cannot rise while an offer is open, even if a deal is lost by a small amount? | Owner | Phase 7 | [59](59-Negotiation-Intelligence.md) |
+| Q-273 | Which parts of a letter of intent would bind where the owner is, and what length of exclusivity is usual at this size? | Counsel | Phase 7 | [59](59-Negotiation-Intelligence.md) |
+| Q-274 | Will the owner record each offer and answer on the day? Neither the ceiling rule nor the scoring works without it | Owner | Phase 7 | [59](59-Negotiation-Intelligence.md) |
+| Q-275 | How much of a good year's surplus will the owner leave in the company to grow it, rather than take it out or repay debt early? | Owner | Phase 20 | [63](63-Business-Scaling.md) |
+| Q-276 | How long an absence, and which commitments kept meanwhile, would convince the owner that the business runs without the owner? | Owner | Phase 18 | [63](63-Business-Scaling.md) |
+| Q-277 | Does the first loan agreement permit a second purchase or a second loan, and on what terms? | The lender's agreement, read by counsel | Phase 20 | [64](64-Mergers-and-Acquisitions.md) |
+| Q-278 | Who measures a synergy when one person owns both companies? | Owner, with the accountant | Phase 20 | [64](64-Mergers-and-Acquisitions.md) |
+| Q-279 | What did joining two companies of this size cost, and how much business was lost? No source in this review says | Owners who have done it, asked by the owner; an accountant | Phase 20 | [64](64-Mergers-and-Acquisitions.md) |
+| Q-280 | Does the owner want to run several companies at all, or is one good one enough? | Owner | Phase 20 | [65](65-Roll-Up-Strategies.md) |
+| Q-281 | Whom do the owned company's customers and suppliers name as good, tired or retiring? | The company's manager, asked by the owner | Phase 20 | [65](65-Roll-Up-Strategies.md) |
+| Q-282 | At what size, in the target sector, would competition or licensing law need a review before an add-on? | Counsel | Phase 20 | [65](65-Roll-Up-Strategies.md) |
+| Q-283 | How much money could be out of reach for ten years without changing the owner's life? | Owner | Phase 22 | [66](66-Private-Equity-Fund-Investing.md) |
+| Q-284 | Who confirms the owner's eligibility, and how often must it be confirmed again? | Counsel, or the fund's administrator | Phase 22 | [66](66-Private-Equity-Fund-Investing.md) |
+| Q-285 | Which public index is the fair comparison for each kind of fund, chosen before any record is read? | Owner, with the challenger | Phase 22 | [66](66-Private-Equity-Fund-Investing.md) |
+| Q-286 | Would licensed fund benchmarks pay for themselves over one or two evaluations? The price is unknown | Owner, on the estimate of [22](22-Value-of-Information.md) | Phase 22 | [66](66-Private-Equity-Fund-Investing.md) |
+| Q-287 | How is a fund interest reported for tax, and when do the forms arrive? | Accountant | Phase 22 | [66](66-Private-Equity-Fund-Investing.md) |
+| Q-290 | Which licence does the owner want the code to carry, if the repository stays public? | Owner (`OD-10`) | Phase 0 | [70](70-Business-Creation.md) |
+| Q-291 | Is the owner willing to sell a few hours a week as a fixed-price service, or must every route run without them? | Owner | Phase 8 | [70](70-Business-Creation.md) |
+| Q-292 | Does the owner accept that the contest needs the bot's method to be shared, and that a commercial bot cannot win unless its code is open? | Owner | Phase 8 | [71](71-Revenue-Generation.md) |
+| Q-293 | Which ten business owners could the owner talk to without a cold approach? | Owner | Phase 8 | [71](71-Revenue-Generation.md) |
+| Q-294 | What would one additional entity cost a year in filings, returns, insurance and bookkeeping where the owner lives? | Accountant (`OD-13`) | Phase 21 | [67](67-Holding-Company-Management.md) |
+| Q-295 | How long does the owner want to hold a first purchase, and is running it part of the appeal or a price to pay? | Owner (`OD-05`) | Phase 5 | [68](68-Exit-Strategies.md) |
+| Q-296 | Above what single receipt should the ninety-day rule start? | Owner | Phase 18 | [69](69-Capital-Recycling.md) |
+| Q-297 | Does the owner accept that a capability unused for sixty days is proposed for removal, including parts of the present repository? | Owner (`OD-09`) | Phase 13 | [74](74-Capability-Expansion.md) |
 
-186 rows, harvested from 70 documents.
+240 rows, harvested from 91 documents.
 <!-- questions:end -->
 
 ## 5. Brief coverage

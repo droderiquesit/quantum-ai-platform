@@ -274,7 +274,7 @@ Version A, priority `P0`. In the brief's numbering: "Phase 0 — Architecture va
 | Attribute | Content |
 |---|---|
 | Objectives | Turn this review from a proposal into a decided direction, stop breadth from growing, and record the baselines every later phase is measured against |
-| Technical requirements | The crate classification committed as a file the pipeline reads; the default pull-request path cut to the core crates and the boundary suites (`Q-56`); the nine fitness functions of [80](80-Architecture-Optimization.md) measured in the pipeline; identifiers removed from the two root files (`OD-10`); the state of the development-project slice confirmed (`OD-11`) |
+| Technical requirements | The crate classification committed as a file the pipeline reads; the default pull-request path cut to the core crates and the boundary suites (`Q-56`); the nine fitness functions of [80](80-Architecture-Optimization.md) measured in the pipeline; the repository made private, or cleaned of two files' identifiers and of three licensed template packages (`OD-10`); the abandoned development project closed or funded on purpose, and the two workflows that cannot pass switched off (`OD-11`) |
 | Dependencies | owner decisions `OD-01`, `OD-06`, `OD-07`, `OD-09`, `OD-10`, `OD-11` |
 | Deliverables | One decision record for the mission amendment and one for the freeze, each with its number claimed in the index first; a dated baseline of every measure in [98](98-Performance-Metrics.md) that can be measured today; the stop rules of [97](97-Failure-Scenarios.md) section 3.3 with dates; the status of this set changed from PROPOSED by `OD-07` |
 | Entry criteria | The owner has read [00](00-Executive-Summary.md) and the decision register |

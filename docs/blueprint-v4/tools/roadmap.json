@@ -321,7 +321,7 @@
       "confidence": "high",
       "outside": "None",
       "objectives": "Turn this review from a proposal into a decided direction, stop breadth from growing, and record the baselines every later phase is measured against",
-      "technical": "The crate classification committed as a file the pipeline reads; the default pull-request path cut to the core crates and the boundary suites (`Q-56`); the nine fitness functions of {80} measured in the pipeline; identifiers removed from the two root files (`OD-10`); the state of the development-project slice confirmed (`OD-11`)",
+      "technical": "The crate classification committed as a file the pipeline reads; the default pull-request path cut to the core crates and the boundary suites (`Q-56`); the nine fitness functions of {80} measured in the pipeline; the repository made private, or cleaned of two files' identifiers and of three licensed template packages (`OD-10`); the abandoned development project closed or funded on purpose, and the two workflows that cannot pass switched off (`OD-11`)",
       "deliverables": "One decision record for the mission amendment and one for the freeze, each with its number claimed in the index first; a dated baseline of every measure in {98} that can be measured today; the stop rules of {97} section 3.3 with dates; the status of this set changed from PROPOSED by `OD-07`",
       "entry": "The owner has read {00} and the decision register",
       "exit": "Each of the six decisions is recorded as accepted, amended or declined; the fitness functions have a first value; the baseline is dated",

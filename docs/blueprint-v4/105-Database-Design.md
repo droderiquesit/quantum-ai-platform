@@ -37,7 +37,7 @@ generated from those rows. Storage technology is argued in
 | An embedded log-structured store, a Redis client, object-store ports | `backend/crates/libs/qip-storage` (20,807 lines) | IMPLEMENTED, TESTED |
 | Point-in-time data mesh ports | `backend/crates/services/qip-mesh` | IMPLEMENTED, TESTED |
 | The hash-chained event log | `backend/crates/libs/qip-events/src/log.rs` | IMPLEMENTED, TESTED |
-| Cloud SQL and BigQuery modules | `infrastructure/terraform/modules/` | Written and validated; not applied |
+| Cloud SQL and BigQuery modules | `infrastructure/terraform/modules/` | Written and validated; never in production |
 | A relational client, migrations, a schema | — | Absent by decision: ADR 0113, ADR 0707 |
 | The rule that workflow state stays on the journal | ADR 0707, decision 3 | Accepted 2026-11-16 |
 | The rule that agents read evidence only from the warehouse | ADR 0638 | Accepted 2026-11-15 |
@@ -153,6 +153,7 @@ if this index is stale.
 | `acct.declined_review` | proposal_id, reviewed_at, counterfactual_return, method, class | `svc.acct.capital` | confidential | [73](73-Opportunity-Cost.md) |
 | `acct.entity` | id, name, kind, base_currency, opened_at | `svc.acct.ledger` | confidential | [44](44-Financial-Accounting.md) |
 | `acct.entry` | id, entity, money_kind, effective_on, recorded_at, cause, evidence_hash, external_ref, confirmed, reverses | `svc.acct.ledger` | confidential | [44](44-Financial-Accounting.md) |
+| `acct.holdback` | id, proceeds_id, promise_ref, amount, expires_on, released_at | `svc.acct.capital` | confidential | [69](69-Capital-Recycling.md) |
 | `acct.hurdle` | effective_from, rate, after_tax_rate, source, read_at | `svc.acct.capital` | internal | [73](73-Opportunity-Cost.md) |
 | `acct.obligation` | id, entity, kind, due_on, amount_low, amount_high, currency, certainty, consequence, source_ref, met_at | `svc.acct.capital` | confidential | [41](41-Capital-Management.md) |
 | `acct.owner_time` | week, activity, hours, source | `svc.acct.finops` | confidential | [73](73-Opportunity-Cost.md) |
@@ -161,6 +162,7 @@ if this index is stale.
 | `acct.pool` | name, kind, floor_formula, limit_ref, reconciled_at | `svc.acct.capital` | confidential | [72](72-Enterprise-Capital-Allocation.md) |
 | `acct.pool_state` | pool, state, since, cause, released_by | `svc.acct.capital` | confidential | [41](41-Capital-Management.md) |
 | `acct.posting` | entry_id, account_id, side, amount, currency | `svc.acct.ledger` | confidential | [44](44-Financial-Accounting.md) |
+| `acct.proceeds` | id, source, asset_ref, gross, fee, debt_repaid, held, arrived, tax_set_aside, cooling_until | `svc.acct.capital` | confidential | [69](69-Capital-Recycling.md) |
 | `acct.projection` | entity, as_of, date, balance, inputs_digest | `svc.acct.capital` | confidential | [41](41-Capital-Management.md) |
 | `acct.reconciliation_break` | id, account_id, amount, opened_at, resolved_at, resolution | `svc.acct.ledger` | confidential | [44](44-Financial-Accounting.md) |
 | `acct.statement` | id, institution, account_id, period, opening, closing, file_hash | `svc.acct.ledger` | confidential | [44](44-Financial-Accounting.md) |
@@ -168,27 +170,46 @@ if this index is stale.
 | `acct.tax_rule` | income_kind, rate, basis, source, supplied_by, effective_from | `svc.acct.ledger` | confidential | [44](44-Financial-Accounting.md) |
 | `acct.transfer` | id, proposal_id, approval_id, debit_entry_id, credit_entry_id, at | `svc.acct.capital` | confidential | [72](72-Enterprise-Capital-Allocation.md) |
 | `acct.unit_cost` | measure, period, numerator, denominator, value | `svc.acct.finops` | internal | [93](93-FinOps.md) |
+| `acq.add_on` | id, company_id, candidate_or_deal_ref, kind, contract_alternative, refusals, combination_id, state | `svc.acq.screening` | confidential | [65](65-Roll-Up-Strategies.md) |
 | `acq.adjustment` | id, deal_id, kind, amount, status, document_ref, reason | `svc.acq.valuation` | confidential | [49](49-Business-Valuation.md) |
 | `acq.candidate` | id, company_id, signals, label, created_at | `svc.acq.sourcing` | internal | [48](48-Business-Discovery.md) |
 | `acq.channel` | id, name, kind, licence_record_ref, status, owner_account_ref | `svc.acq.sourcing` | internal | [48](48-Business-Discovery.md) |
+| `acq.combination` | id, company_id, deal_id, layer, measure, value, overlap_removed, verdict | `svc.acq.valuation` | confidential | [64](64-Mergers-and-Acquisitions.md) |
 | `acq.company` | id, legal_name, industry_code, jurisdiction, resolved_entity_id | `svc.acq.pipeline` | internal; confidential once documents arrive | [45](45-Private-Equity-Architecture.md) |
 | `acq.comparable` | id, segment, measure, value, source, read_at | `svc.acq.valuation` | internal | [49](49-Business-Valuation.md) |
 | `acq.contact_log` | id, counterparty_id, deal_id, at, channel, summary, attested_by | `svc.acq.relationships` | confidential | [47](47-Deal-Origination.md) |
+| `acq.contract_clause` | id, deal_id, document_ref, page, kind, quotation, owed_by, owed_to, trigger, due_on, passes_to_buyer, answer_ref | `svc.acq.diligence` | confidential | [54](54-Legal-Due-Diligence.md) |
+| `acq.counsel_review` | id, subject_kind, subject_ref, subject_version, scope, answered_on, expires_on, document_hash, entered_by | `svc.acq.relationships` | confidential | [57](57-Investor-Discovery.md) |
 | `acq.counterparty` | id, role, organization, business_contact, source, do_not_contact, retain_until | `svc.acq.relationships` | confidential | [47](47-Deal-Origination.md) |
 | `acq.criteria_profile` | name, thresholds, weights, set_by, set_at | `svc.acq.screening` | internal | [46](46-Business-Acquisition-Engine.md) |
+| `acq.customer_revenue` | deal_id, customer_key, month, amount, document_ref | `svc.acq.diligence` | confidential; personal where the customer is a person | [51](51-Commercial-Due-Diligence.md) |
 | `acq.dead_reason` | deal_id, reason_code, detail, reopen_condition | `svc.acq.pipeline` | confidential | [46](46-Business-Acquisition-Engine.md) |
 | `acq.deal` | id, company_id, stage, thesis, profile, dead_reason, opened_at | `svc.acq.pipeline` | confidential | [45](45-Private-Equity-Architecture.md) |
+| `acq.diligence_check` | deal_id, question_id, workstream, sequence, depth, left_ref, right_ref, difference, verdict, waived_reason | `svc.acq.diligence` | confidential | [50](50-Financial-Due-Diligence.md) |
+| `acq.document_index` | deal_id, object_hash, kind, period, source, class, read_by, destroy_by | `svc.acq.diligence` | confidential; personal where marked | [50](50-Financial-Due-Diligence.md) |
 | `acq.financial_fact` | id, deal_id, line_item, period, amount, provenance, document_ref | `svc.acq.valuation` | confidential | [49](49-Business-Valuation.md) |
 | `acq.financing_rule` | id, programme, rule, value, source, read_at | `svc.acq.financing` | internal | [55](55-Acquisition-Financing.md) |
+| `acq.finding` | id, deal_id, workstream, subject, severity, amount, evidence_refs, needs_professional, cleared_by_profession, answer_ref, cleared_at, status | `svc.acq.diligence` | confidential | [50](50-Financial-Due-Diligence.md) |
+| `acq.integration_scenario` | id, combination_id, kind, cost, loss, early_signs, survivable, response | `svc.acq.valuation` | confidential | [64](64-Mergers-and-Acquisitions.md) |
+| `acq.intent_draft` | id, deal_id, term_set_id, version, binding_parts, counsel_review_id, state | `svc.acq.structuring` | confidential | [59](59-Negotiation-Intelligence.md) |
+| `acq.investor_material` | id, deal_id, kind, version, figures_digest, marking, counsel_review_id, state | `svc.acq.relationships` | confidential | [57](57-Investor-Discovery.md) |
 | `acq.listing` | id, channel_id, raw_ref, company_id, asking_price, stated_revenue, stated_earnings, first_seen, last_seen | `svc.acq.sourcing` | internal | [48](48-Business-Discovery.md) |
 | `acq.memo` | id, deal_id, version, recommendation, answers, challenge_id | `svc.acq.pipeline` | confidential | [45](45-Private-Equity-Architecture.md) |
+| `acq.negotiation_brief` | id, deal_id, ceiling_version, opening, expected, concessions, questions, state | `svc.acq.structuring` | confidential | [59](59-Negotiation-Intelligence.md) |
+| `acq.offer` | id, deal_id, direction, term_set_id, headline, at, state, attested_by | `svc.acq.structuring` | confidential | [59](59-Negotiation-Intelligence.md) |
 | `acq.outreach_draft` | id, counterparty_id, kind, body_ref, facts, status | `svc.acq.relationships` | confidential | [47](47-Deal-Origination.md) |
 | `acq.package` | id, deal_id, structure_id, drafts, unknowns, figures_digest, review_state, reviewed_by_role | `svc.acq.financing` | confidential | [56](56-Lender-Discovery.md) |
+| `acq.price_ceiling` | id, deal_id, version, amount, valuation_id, structure_id, direction, cause, approval_id, effective_at | `svc.acq.structuring` | confidential | [59](59-Negotiation-Intelligence.md) |
+| `acq.process_record` | id, deal_id, name, starts_on, role, frequency, minutes, system, written, usual_error, stops_what | `svc.acq.diligence` | confidential | [52](52-Operational-Due-Diligence.md) |
 | `acq.provider_match` | id, deal_id, provider_id, profile_version, verdict, met, failed, unknown, computed_at | `svc.acq.relationships` | confidential | [56](56-Lender-Discovery.md) |
 | `acq.provider_profile` | id, counterparty_id, version, criterion, value, hard, source_ref, verified_at, state | `svc.acq.relationships` | internal | [56](56-Lender-Discovery.md) |
+| `acq.question` | id, deal_id, workstream, text, asked_at, answered_at, answer_ref | `svc.acq.diligence` | confidential | [50](50-Financial-Due-Diligence.md) |
+| `acq.role_dependency` | deal_id, role, holding, sole_holder, replacement_cost, evidence_ref | `svc.acq.diligence` | confidential; personal where one role is one person | [52](52-Operational-Due-Diligence.md) |
 | `acq.screen_result` | deal_id, screen, verdict, value, threshold, evidence_ref | `svc.acq.screening` | confidential | [46](46-Business-Acquisition-Engine.md) |
 | `acq.stress_result` | structure_id, condition, coverage, cash_left, verdict | `svc.acq.financing` | confidential | [55](55-Acquisition-Financing.md) |
 | `acq.structure` | id, deal_id, shares, terms, computed quantities, verdict, reason | `svc.acq.financing` | confidential | [55](55-Acquisition-Financing.md) |
+| `acq.system_record` | id, deal_id, kind, purpose, account_holder, monthly_cost, supported_until, restore_tested_at, required_spend, evidence_ref | `svc.acq.diligence` | confidential | [53](53-Technology-Due-Diligence.md) |
+| `acq.term_set` | id, deal_id, version, structure_id, purchase_kind, adjustments, findings_answered, findings_open, largest_payment, counsel_review_id | `svc.acq.structuring` | confidential | [58](58-Transaction-Structuring.md) |
 | `acq.thesis` | id, version, fields, falsifiers, review_at, status | `svc.acq.sourcing` | internal | [47](47-Deal-Origination.md) |
 | `acq.valuation` | id, deal_id, scenario, method, low, high, governing_price, weakest_provenance | `svc.acq.valuation` | confidential | [49](49-Business-Valuation.md) |
 | `ai.agent_manifest` | role_id, version, digest, the fifteen attributes, approval_id, effective_from | `svc.ai.agents` | internal | [27](27-Agent-Organization.md) |
@@ -214,6 +235,7 @@ if this index is stale.
 | `ai.run_access` | run_id, at, capability, resource, allowed | `svc.ai.agents` | internal | [28](28-Agent-Orchestration.md) |
 | `data.coverage_item` | item, family, decision_ref, source_class, version, state, reviewed_at | `svc.data.catalog` | internal | [14](14-Global-Data-Intelligence.md) |
 | `data.dataset` | id, layer, schema_version, key_columns, time_columns, freshness_bound, classification, owner | `svc.data.store` | internal | [23](23-Data-Architecture.md) |
+| `data.document` | object_hash, kind, pages, extractor_version, tier, arithmetic_verdict | `svc.data.documents` | as the object | [50](50-Financial-Due-Diligence.md) |
 | `data.feed` | id, source_id, manifest_hash, connector_version, state, freshness_bound, credential_ref | `svc.data.ingest` | internal | [21](21-Custom-Data-Feeds.md) |
 | `data.feed_run` | feed_id, started_at, outcome, records, quarantined, duplicates, checkpoint | `svc.data.ingest` | internal | [21](21-Custom-Data-Feeds.md) |
 | `data.licence_ref` | source_id, record_digest, permitted_uses, model_input, storage, reread_at | `svc.data.catalog` | internal | [24](24-Data-Governance.md) |
@@ -230,8 +252,10 @@ if this index is stale.
 | `data.voi_estimate` | id, requirement_id, decision_ref, evpi, evsi, break_even, priced | `svc.data.voi` | internal; confidential when the decision is | [22](22-Value-of-Information.md) |
 | `data.voi_review` | source_id, window_end, touched, changed, cost_ref, verdict, next_review_at | `svc.data.voi` | internal | [22](22-Value-of-Information.md) |
 | `data.voi_touch` | decision_ref, source_id, changed, method, at | `svc.data.voi` | internal | [22](22-Value-of-Information.md) |
+| `eng.capability` | id, name, person, number, predicted_low, predicted_high, monthly_cost, entered_on, review_on, last_used, state | `svc.eng.factory` | internal | [74](74-Capability-Expansion.md) |
 | `eng.fitness_function` | id, name, command, budget, enforced_by | `svc.eng.factory` | internal | [80](80-Architecture-Optimization.md) |
 | `eng.fitness_value` | function_id, commit, at, value | `svc.eng.factory` | internal | [80](80-Architecture-Optimization.md) |
+| `eng.gap` | id, target, source, evidence_ref, first_seen, times_seen, score, inputs, answer, decided_at | `svc.eng.factory` | internal | [74](74-Capability-Expansion.md) |
 | `fin.attribution` | book, period, component, amount, residual | `svc.fin.portfolio` | internal | [40](40-Portfolio-Management.md) |
 | `fin.book` | id, name, money_kind, mandate_digest, opened_at | `svc.fin.portfolio` | internal; confidential when it holds the owner's tickets | [40](40-Portfolio-Management.md) |
 | `fin.gate_outcome` | id, strategy_id, stage, checks, passed, evidence_digest, decided_at, approvers | `svc.fin.strategies` | internal | [37](37-Strategy-Factory.md) |
@@ -280,9 +304,40 @@ if this index is stale.
 | `know.resolution` | id, record_source, record_digest, candidate_entity_id, score, decision, decided_by, decided_at, reversed_at | `svc.know.graph` | internal | [25](25-Knowledge-Graph.md) |
 | `obs.kpi_definition` | id, area, version, query, threshold, decision, detects | `svc.obs.telemetry` | internal | [98](98-Performance-Metrics.md) |
 | `obs.kpi_value` | kpi_id, version, at, value, class | `svc.obs.telemetry` | internal; confidential for financial measures | [98](98-Performance-Metrics.md) |
+| `ops.activity_decision` | company_id, activity, answer, reason, decided_by, review_on | `svc.ops.company` | confidential | [62](62-Portfolio-Company-Operations.md) |
+| `ops.company` | id, entity_ref, deal_ref, owned_since, deputy_role, state | `svc.ops.company` | confidential | [62](62-Portfolio-Company-Operations.md) |
+| `ops.company_connection` | id, company_id, system_kind, step, scope_seen, granted_at, withdrawn_at, last_read_at, secret_ref | `svc.ops.company` | confidential | [62](62-Portfolio-Company-Operations.md) |
+| `ops.company_report` | company_id, period, measure, value, unknown_reason, source_ref, issued_at | `svc.ops.company` | confidential | [62](62-Portfolio-Company-Operations.md) |
+| `ops.consolidation` | period, entity_count, eliminated, breaks, digest, signed_at | `svc.ops.holdco` | confidential | [67](67-Holding-Company-Management.md) |
+| `ops.covenant` | id, company_id, clause_ref, name, kind, threshold, agreed_or_assumed, test_on, observed, headroom | `svc.ops.company` | confidential | [62](62-Portfolio-Company-Operations.md) |
+| `ops.distribution_proposal` | id, entity, amount, first_refusal, decided_at | `svc.ops.holdco` | confidential | [67](67-Holding-Company-Management.md) |
 | `ops.drill` | id, scenario_id, at, result, gaps | `svc.obs.telemetry` | internal | [97](97-Failure-Scenarios.md) |
+| `ops.exit_option` | review_id, answer, measures, blocked_by, rank | `svc.ops.holdco` | confidential | [68](68-Exit-Strategies.md) |
+| `ops.exit_readiness` | entity, item, state, evidence_ref, checked_at | `svc.ops.holdco` | confidential | [68](68-Exit-Strategies.md) |
+| `ops.exit_review` | id, entity, as_of, trigger, answer, value_low, value_high, net_low, net_high, decided_at, next_review_on | `svc.ops.holdco` | confidential | [68](68-Exit-Strategies.md) |
+| `ops.experiment` | id, route_id, claim, number, reach_needed, cap, owner_hours_cap, ends_on, terms_hash, result | `svc.ops.ventures` | confidential | [71](71-Revenue-Generation.md) |
+| `ops.experiment_observation` | experiment_id, at, reached, responses, payment_entry_ref | `svc.ops.ventures` | confidential | [71](71-Revenue-Generation.md) |
+| `ops.fund` | id, kind, vintage, size, terms, term_sources, eligibility_state, confirmed_by_role, confirmed_at | `svc.ops.funds` | confidential | [66](66-Private-Equity-Fund-Investing.md) |
+| `ops.fund_commitment` | id, fund_id, committed, called, recallable, signed_at, approval_id | `svc.ops.funds` | confidential | [66](66-Private-Equity-Fund-Investing.md) |
+| `ops.fund_evaluation` | id, fund_id, case, measure, value, source_class, computed_at | `svc.ops.funds` | confidential | [66](66-Private-Equity-Fund-Investing.md) |
+| `ops.fund_flow` | id, commitment_id, kind, amount, at, notice_ref, attested_by | `svc.ops.funds` | confidential | [66](66-Private-Equity-Fund-Investing.md) |
+| `ops.improvement_plan` | id, subject_kind, subject_ref, version, diligence_digest, none_found, issued_at | `svc.ops.transformation` | confidential | [60](60-Business-Transformation.md) |
 | `ops.incident` | id, scenario_id, opened_at, closed_at, response, recovery, lesson_id | `svc.obs.telemetry` | internal | [97](97-Failure-Scenarios.md) |
+| `ops.income_route` | id, name, rank, evidence, evidence_class, state, revive_condition | `svc.ops.ventures` | confidential | [71](71-Revenue-Generation.md) |
+| `ops.initiative` | id, plan_id, lever, improves, class, baseline_ref, the ten quantities of section 5, way_back, stage | `svc.ops.transformation` | confidential | [60](60-Business-Transformation.md) |
+| `ops.initiative_result` | initiative_id, measure, baseline, observed, period, source_ref, measured_by, verdict | `svc.ops.transformation` | confidential | [60](60-Business-Transformation.md) |
+| `ops.intercompany_agreement` | id, provider, receiver, service, rate, basis, ends_on | `svc.ops.holdco` | confidential | [67](67-Holding-Company-Management.md) |
+| `ops.operating_plan` | id, deal_id, company_ref, version, diligence_digest, closing_on, hours_available, issued_at | `svc.ops.company` | confidential | [61](61-Post-Acquisition-Planning.md) |
+| `ops.ownership_link` | parent, child, share, valid_from, valid_to, document_hash | `svc.ops.holdco` | confidential | [67](67-Holding-Company-Management.md) |
+| `ops.plan_gate` | plan_id, gate, due_on, verdict, missing_items, waived_reason, evaluated_at | `svc.ops.company` | confidential | [61](61-Post-Acquisition-Planning.md) |
+| `ops.plan_item` | id, plan_id, horizon, action, owner_role, due_on, hours, evidence_kind, evidence_ref, required_for_gate, state | `svc.ops.company` | confidential | [61](61-Post-Acquisition-Planning.md) |
+| `ops.promise` | id, kind, promisor, beneficiary, amount, triggers, valid_from, released_at, document_hash | `svc.ops.holdco` | confidential | [67](67-Holding-Company-Management.md) |
+| `ops.scaling_review` | id, company_id, period, tests, evidence_refs, constraint_measure, lever, cash_needed, verdict | `svc.ops.transformation` | confidential | [63](63-Business-Scaling.md) |
 | `ops.scenario` | id, name, probability, severity, detection_measure, last_drill_at | `svc.obs.telemetry` | internal | [97](97-Failure-Scenarios.md) |
+| `ops.synergy` | id, company_id, account_line, period, cause, owner_role, due_on, cost_to_achieve, baseline_ref, amount, state, measured_by | `svc.ops.transformation` | confidential | [64](64-Mergers-and-Acquisitions.md) |
+| `ops.venture` | id, kind, problem, who_pays_today, generator, stage, answer, opened_at, closed_at | `svc.ops.ventures` | confidential | [70](70-Business-Creation.md) |
+| `ops.venture_comparison` | venture_id, answer, cash_at_risk, months_to_first_dollar, odds, odds_class, owner_hours, cash_flow_if_works | `svc.ops.ventures` | confidential | [70](70-Business-Creation.md) |
+| `ops.venture_output` | venture_id, output, step, artifact_ref, produced_by, verdict | `svc.ops.ventures` | confidential | [70](70-Business-Creation.md) |
 | `res.experiment` | id, hypothesis_id, primary_measure, baseline, sample_rule, stopping_rule, data_cutoff, registered_at, verdict, effect, interval_low, interval_high, replication_of | `svc.res.lab` | internal | [33](33-Scientific-Discovery.md) |
 | `res.game_model` | id, subject, players, stages, inputs, guesses, first_move_shares, pivotal_guess, prediction_ids, created_at | `svc.res.lab` | confidential | [12](12-Strategic-Intelligence.md) |
 | `res.hypothesis` | id, family, statement, mechanism, falsifier, source, formed_at, verdict, verdict_version | `svc.res.lab` | internal | [33](33-Scientific-Discovery.md) |
@@ -307,7 +362,7 @@ if this index is stale.
 | `sim.scenario` | id, kind, drivers, magnitudes, duration, source_ref, version | `svc.sim.twin` | internal | [34](34-Digital-Twins.md) |
 | `sim.twin` | id, target_kind, subject_ref, model_form, version, calibrated_at, reconciliation_error, state | `svc.sim.twin` | confidential | [34](34-Digital-Twins.md) |
 
-160 rows, harvested from 51 documents.
+215 rows, harvested from 72 documents.
 <!-- tables:end -->
 
 ## 5. Brief coverage

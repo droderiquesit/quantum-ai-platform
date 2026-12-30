@@ -218,5 +218,68 @@
       "class": "V",
       "source": "scenarios of finops-inputs.json"
     }
+  },
+  "ventures": {
+    "tracked_products": {
+      "value": 8699,
+      "class": "V",
+      "source": "R-36; founders chose to publish, so the sample is better than the field"
+    },
+    "products_with_revenue": {
+      "value": 3787,
+      "class": "V",
+      "source": "R-36"
+    },
+    "median_monthly_revenue": {
+      "value": 145,
+      "class": "V",
+      "source": "R-36, among products with revenue"
+    },
+    "share_above_100k_a_year": {
+      "value": 0.024,
+      "class": "V",
+      "source": "R-36, a separate count of 10,150 listed products"
+    },
+    "margin": {
+      "value": 0.7,
+      "class": "A",
+      "source": "the margin document 93 assumes for its break-even"
+    },
+    "platform_scenario": {
+      "value": "250",
+      "class": "V",
+      "source": "scenario of finops-inputs.json"
+    },
+    "attempts": {
+      "value": 3,
+      "class": "A",
+      "source": "the most experiments Phase 8 allows"
+    }
+  },
+  "exit": {
+    "years_held": {
+      "value": [
+        1,
+        3,
+        5,
+        7,
+        10
+      ],
+      "class": "A",
+      "source": "a grid"
+    },
+    "selling_fee": {
+      "value": 0.1,
+      "class": "A",
+      "source": "the middle of the 8% to 12% range of R-11; the minimum fee is ignored"
+    },
+    "earnings_changes": {
+      "value": [
+        0,
+        -0.2
+      ],
+      "class": "A",
+      "source": "unchanged, and the decline at which the example of document 55 cannot pay both owner and lender"
+    }
   }
 }

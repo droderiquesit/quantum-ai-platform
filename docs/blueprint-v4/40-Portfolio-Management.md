@@ -15,7 +15,8 @@ are in [42](42-Financial-Risk.md); placing a trade by hand is in
   when a cap makes a target unreachable the cap wins and the proposal says
   so. Class `KEEP`, priority `P1`.
 - **Sizing needs return forecasts, and none here has earned belief.** No
-  strategy has a scored record (`R-32`). Until one does, the honest
+  strategy has a scored record on real prices, and the published record of
+  such attempts is poor (`R-32`). Until one does, the honest
   portfolio is the simple one: equal weight inside each family, capped,
   with everything else in bills. Class `ADD`: a sizing rule that starts
   simple and is earned up (section 3.2).

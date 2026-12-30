@@ -169,8 +169,8 @@ request, which only the owner can grant.
 | `svc.risk.market` | Market limits checked before an order object exists | `qip-risk`, `qip-risk-engine`, `qip-survival` | KEEP | existing | tightens alone, never loosens | `risk` |
 | `svc.risk.enterprise` | Liquidity, leverage, concentration and covenant headroom across every pool | — | ADD | `qip-enterprise` | tightens alone, never loosens | `risk` |
 | `svc.risk.challenge` | Argues against every material decision and records the argument | Gates in `qip-lifecycle` | ADD | `qip-lifecycle` | L2 | `risk` |
-| `svc.acct.ledger` | The books: double entry, real and simulated money as different types | `qip-ledgerd`, `qip-portfolio`, `qip-treasury`, `qip-money-engine`, `qip-desk-ship`, `qip-financial` | KEEP | existing | L3, real entries need Door 2 | `acct` |
-| `svc.acct.capital` | The eight capital pools and the rule that moves money between them | `qip-capital`, `qip-capital-fabric`, `qip-daily-mandate` | IMPROVE | `qip-enterprise` | L2 to propose; a move is L5 | `acct` |
+| `svc.acct.ledger` | The books: double entry, real and simulated money as different types | `qip-ledgerd`, `qip-portfolio`, `qip-treasury`, `qip-desk-ship`, `qip-financial`; the close and tax rules of `qip-money-engine` move here and the rest of it retires | KEEP | existing | L3, real entries need Door 2 | `acct` |
+| `svc.acct.capital` | The eight capital pools and the rule that moves money between them | `qip-capital`, `qip-capital-fabric`; `qip-daily-mandate` retires | IMPROVE | `qip-enterprise` | L2 to propose; a move is L5 | `acct` |
 | `svc.acct.finops` | Cost by cause and budgets that stop work | Cost records in `qip-cost-router` | IMPROVE | `qip-hq` | L3 | `acct` |
 
 ### Acquisitions and owned companies

@@ -33,6 +33,7 @@ in [86](86-Autonomy-Authorization.md); governance of the enterprise is in
 | Evidence records with weights | `backend/crates/libs/qip-evidence` | IMPLEMENTED, TESTED | |
 | A trial ledger and a deflated Sharpe ratio for strategies | `backend/crates/runtime/qip-kernel/src/falsification.rs`, `backend/crates/libs/qip-numerics/src/validation.rs` | IMPLEMENTED, TESTED | Guards against a result found by trying many |
 | Mutation verification of tests; a reviewer role that must not review its own code | `.claude/rules/02-change-management.md`, `.claude/agents/` | Operating | Engineering only |
+| Review of merged changes | The code host's history | **Not recorded.** 293 merged pull requests, none with a review [V, [02](02-Existing-Architecture-Audit.md) section 2.1] | The reviewer role exists in rules and prompts. The evidence that it was used does not |
 | Challenge of valuations, financing, synergies, expenses or complexity | — | Absent | |
 
 ## 3. Design

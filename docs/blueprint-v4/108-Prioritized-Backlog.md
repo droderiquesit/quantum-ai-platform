@@ -8,7 +8,7 @@ generated from `tools/backlog.txt`; change the source, then run
 
 ## 1. Verdict
 
-- **The backlog is 44 epics, 107 features, 110 user stories and 207
+- **The backlog is 44 epics, 107 features, 110 user stories and 211
   engineering tasks across the twenty-seven phases**, counted by the script
   on 2026-12-30. Every story names who wants it, why, how anyone would know
   it is done, and the autonomy level of the act it delivers.
@@ -84,7 +84,7 @@ stateDiagram-v2
 <!-- backlog:begin -->
 | Phase | Epics | Features | Stories | Tasks | `P0` | `P1` | `P2` | `P3` | `PX` |
 |---|---|---|---|---|---|---|---|---|---|
-| 0 Decide, freeze, measure | 3 | 8 | 11 | 24 | 7 | 1 | 0 | 0 | 0 |
+| 0 Decide, freeze, measure | 3 | 8 | 11 | 28 | 7 | 1 | 0 | 0 | 0 |
 | 1 Lean runtime and cost ledger | 3 | 10 | 10 | 25 | 7 | 3 | 0 | 0 | 0 |
 | 2 Authority, identity and accounts | 3 | 9 | 9 | 21 | 6 | 2 | 1 | 0 | 0 |
 | 3 Sourcing | 3 | 7 | 7 | 14 | 0 | 5 | 2 | 0 | 0 |
@@ -111,7 +111,7 @@ stateDiagram-v2
 | 24 Advanced intelligence and quantum research | 1 | 2 | 2 | 2 | 0 | 0 | 0 | 2 | 0 |
 | 25 Version B migration | 1 | 2 | 2 | 3 | 0 | 0 | 0 | 0 | 2 |
 | 26 Version C migration | 1 | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 2 |
-| **All** | **44** | **107** | **110** | **207** | **29** | **39** | **18** | **2** | **19** |
+| **All** | **44** | **107** | **110** | **211** | **29** | **39** | **18** | **2** | **19** |
 
 The priority columns count features. A story inherits its feature's priority.
 
@@ -120,7 +120,7 @@ The priority columns count features. A story inherits its feature's priority.
 | Order | Feature | Phase | Stories | What it proves |
 |---|---|---|---|---|
 | 1 | `FE-0.1.1` Owner decision packet | 0 | 2 | Six records exist, each marked accepted, amended or declined, with a date |
-| 2 | `FE-0.1.2` Public repository hygiene | 0 | 2 | The secret scan and a new identifier scan pass on the tree, and a note records what history retains (`OD-10`) |
+| 2 | `FE-0.1.2` Public repository hygiene | 0 | 2 | Either the repository is private, or the identifier scan passes and the template packages are out of the tree, and a note records what history retains and which licence the code carries (`OD-10`, `R-39`) |
 | 3 | `FE-0.2.1` Crate classes enforced | 0 | 1 | A pull request touching a dormant crate fails without the label and passes with it |
 | 4 | `FE-0.2.2` Default path narrowed | 0 | 1 | Job-minutes a pull request fall under the budget set after measurement, with the full suite nightly |
 | 5 | `FE-0.3.1` Fitness functions | 0 | 1 | Nine values with dates exist, and a breach opens work |
@@ -155,8 +155,8 @@ The priority columns count features. A story inherits its feature's priority.
 |---|---|---|---|---|---|---|
 | `US-0.1.1.1` | `EP-0.1` Direction decided / `FE-0.1.1` Owner decision packet | As the owner, I want each of the six decisions that gate Phase 0 put to me with a default, the cost of waiting and what it unblocks, so that I can decide them in one sitting | Six records exist, each marked accepted, amended or declined, with a date | a. Draft the packet from the decision register, one page a decision; b. Claim a decision-record number in the index for each, in its own commit; c. Write each record with its section on what would make it wrong | `P0` | `L5` |
 | `US-0.1.1.2` | `EP-0.1` Direction decided / `FE-0.1.1` Owner decision packet | As the owner, I want the mission text in the working agreement and the vision document amended, or left alone on purpose, so that no agent reads two missions | The working agreement, the vision document and the product-direction rule agree with the `OD-01` record, checked by the documentation suite | a. Propose the amended text as a diff for the owner; b. Extend the documentation acceptance suite to compare the stated users and non-goals of the three texts | `P0` | `L5` |
-| `US-0.1.2.1` | `EP-0.1` Direction decided / `FE-0.1.2` Public repository hygiene | As the owner, I want the identifiers in two root files removed from the tree, and to be told plainly that history still holds them, so that I can decide whether history needs rewriting | The secret scan and a new identifier scan pass on the tree, and a note records what history retains (`OD-10`) | a. Replace the identifiers with placeholders in the two files; b. Add the identifier patterns to the secret scan and prove the scan fails on a planted example | `P0` | `L5` |
-| `US-0.1.2.2` | `EP-0.1` Direction decided / `FE-0.1.2` Public repository hygiene | As the owner, I want to know whether the development-project slice applied in October is still running, so that I am not paying for, or exposed by, something nobody owns | The owner's check of the console is recorded with a date (`OD-11`, `R-45`) | a. Write the three console checks the owner runs, and what each answer means | `P0` | `L5` |
+| `US-0.1.2.1` | `EP-0.1` Direction decided / `FE-0.1.2` Public repository hygiene | As the owner, I want nothing public that should not be: the identifiers in two root files, and three purchased template packages whose licence forbids redistribution, so that I can choose between a private repository and a cleaned one | Either the repository is private, or the identifier scan passes and the template packages are out of the tree, and a note records what history retains and which licence the code carries (`OD-10`, `R-39`) | a. Write the one-page choice, with the cost of a private repository (`R-20`); b. Replace the identifiers with placeholders in the two files; c. Add the identifier patterns to the secret scan and prove the scan fails on a planted example; d. Move the template packages out of the public tree | `P0` | `L5` |
+| `US-0.1.2.2` | `EP-0.1` Direction decided / `FE-0.1.2` Public repository hygiene | As the owner, I want the abandoned development project closed, or funded on purpose, so that nothing I own holds data, exposes keys or fails every day without anyone having decided it | The owner's check of the console is recorded with a date, and no scheduled workflow fails every day (`OD-11`, `R-45`) | a. Write the three console checks the owner runs, and what each answer means; b. Switch off the publish and drift triggers until Phase 1 needs them; c. Apply the committed review rule, or delete the daily check that looks for it | `P0` | `L5` |
 | `US-0.2.1.1` | `EP-0.2` Breadth frozen / `FE-0.2.1` Crate classes enforced | As the developer, I want the crate classification read by the pipeline, so that a change to a dormant crate needs a visible override | A pull request touching a dormant crate fails without the label and passes with it | a. Commit the classification where the pipeline reads it; b. Add the acceptance test that every crate on disk is classified; c. Add the path filter and the override label, and mutation-verify both directions | `P0` | `L4` |
 | `US-0.2.2.1` | `EP-0.2` Breadth frozen / `FE-0.2.2` Default path narrowed | As the developer, I want the default pull-request path to run the core crates and the boundary suites only, so that a change costs minutes, not a quarter of an hour | Job-minutes a pull request fall under the budget set after measurement, with the full suite nightly | a. Classify the 331 acceptance suites as boundary, text scan or other (`Q-56`); b. Split the workflow into the default path and a nightly full run; c. Record job-minutes before and after | `P0` | `L4` |
 | `US-0.2.3.1` | `EP-0.2` Breadth frozen / `FE-0.2.3` Session start reduced | As the developer, I want a session to open with less context, so that more of its budget is work | Input tokens to open a session are measured before and after, against 117,072 | a. Measure what each loaded file contributes; b. Move reference material behind path-scoped rules | `P1` | `L3` |
@@ -349,8 +349,8 @@ The priority columns count features. A story inherits its feature's priority.
 
 | Story | Epic and feature | User story | Acceptance | Engineering tasks | Priority | Level |
 |---|---|---|---|---|---|---|
-| `US-20.1.1.1` | `EP-20.1` Add-ons / `FE-20.1.1` Add-on pipeline | As the owner, I want add-on candidates screened as strictly as the first purchase, so that scale does not lower the bar | The same screens apply, by test | a. Reuse sourcing with an add-on thesis ([64](64-Mergers-and-Acquisitions.md)) | `PX` | `L3` |
-| `US-20.1.2.1` | `EP-20.1` Add-ons / `FE-20.1.2` Integration cost | As the owner, I want integration cost inside every case, so that a roll-up is not only arithmetic | A case without it cannot be recommended | a. Implement the integration model of [65](65-Roll-Up-Strategies.md) | `PX` | `L4` |
+| `US-20.1.1.1` | `EP-20.1` Add-ons / `FE-20.1.1` Add-on pipeline | As the owner, I want add-on candidates screened as strictly as the first purchase, so that scale does not lower the bar | The same screens apply, by test | a. Reuse sourcing with an add-on thesis ([65](65-Roll-Up-Strategies.md)) | `PX` | `L3` |
+| `US-20.1.2.1` | `EP-20.1` Add-ons / `FE-20.1.2` Integration cost | As the owner, I want integration cost inside every case, so that a roll-up is not only arithmetic | A case without it cannot be recommended | a. Implement the integration model of [64](64-Mergers-and-Acquisitions.md) | `PX` | `L4` |
 
 ### Phase 21: Holding company, exits and recycling
 

@@ -183,7 +183,7 @@ owner lawfully and practically own it" without counsel.
 | Business combinations | Design | Two owned companies |
 | Add-on acquisitions | Version B | One owned company ([64](64-Mergers-and-Acquisitions.md)) |
 | Roll-up strategies | Version C | Several, and proof the first worked ([65](65-Roll-Up-Strategies.md)) |
-| Private equity fund investments | Version C, research in B | Accreditation and counsel ([66](66-Private-Equity-Fund-Investing.md)) |
+| Private equity fund investments | Judged on paper in Version A (Phase 22); a commitment waits for Version C | Accreditation and counsel ([66](66-Private-Equity-Fund-Investing.md)) |
 | Direct private investments | Design | The same |
 | Co-investments | Design | A sponsor relationship |
 | Secondary investments | Design | Access to a secondary market |

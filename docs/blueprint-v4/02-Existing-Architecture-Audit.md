@@ -9,10 +9,15 @@ in [106](106-Repository-Structure.md).
 ## 1. Verdict
 
 - **This is one of the most carefully governed codebases a single owner could
-  have, and it has never run.** 1,407,586 lines of Rust in 78 crates, 13,299
+  have, and nobody uses it.** 1,407,586 lines of Rust in 78 crates, 13,299
   test functions, 335 decision records, a 1,584-row requirement register, and
-  **nothing deployed, no income, no real loss** [V]. Every capability is at
-  most TESTED. None is verified in production.
+  **nothing running today, no income, no real loss** [V]. It ran in a
+  development environment, last recorded healthy on 2026-11-14. Every
+  capability is at most TESTED. None is verified in production.
+- **The rules on paper are stricter than the rules in force.** All 293 merged
+  pull requests lack a recorded review, the default branch failed its own gate
+  on 51 of 55 runs in December, and two daily checks have never once passed
+  [V, section 2.1].
 - **The mass is the main risk.** Each new change pays for the whole: 16 to 17
   minutes and about 104 job-minutes of CI per pull request, 117,072 input
   tokens to open a fresh agent session, 1,085 commits in 25 days [V]. Motion
@@ -58,9 +63,32 @@ recorded in [audit-progress.md](audit-progress.md).
 | Pull-request CI | 16 to 17 minutes, about 104 job-minutes | [V] `docs/claude/CLOUD_SESSIONS.md` |
 | Fresh agent session | 117,072 input tokens before the first instruction | [V] same file |
 | Third-party packages | 42 on the allow-list on 2026-10-17 (a dated figure; recount before quoting) | [V] rules file |
-| Deployed services | None. Deployment is paused by owner decision | [V] `docs/blueprint/README.md` |
+| Deployed services | None today. Deployment is paused by owner decision, and the cloud project behind it has no billing account | [V] `docs/blueprint/README.md`; section 2.1 |
 | Income and realized loss | None | [V] blueprint v14.0 |
 | Planned running cost | 940 to 1,290 dollars a month in the November plan | [V] `R-31` |
+
+### 2.1 Delivery in practice, from the code host's own history
+
+Read through the code host's interface on 2026-12-30. These are records of
+what ran, which no document in the repository holds.
+
+| Measure | Value | Class |
+|---|---|---|
+| Merged pull requests, 2026-08-31 to 2026-12-30 | 293. None carries a recorded review. Half were open for less than 27 minutes | [V] |
+| Rules in force on the default branch | 24 required checks, applied to administrators too; no force push, no deletion; **no review required** | [V] |
+| Rules the repository says are in force | `.github/rulesets` also asks for a code owner's approval. It has not been applied. The daily check that looks for it has failed on all 61 of its runs | [V] |
+| The gate on the default branch after merging, December | 55 runs, 4 passed, 51 failed. Of the last eleven failures, the code-scanning job accounts for ten | [V] |
+| Bringing the development environment up | 66 attempts between 2026-08-24 and 2026-11-14, 13 succeeded. The last log reads "Synced and Healthy" | [V] |
+| Building and publishing images | 420 runs, 65 succeeded, the last on 2026-11-14. None of the 112 since then has. Most stop because the gate on the default branch failed | [V] |
+| The latest of those, 2026-12-30 | Five images built in 132 job-minutes, then refused by the registry: the cloud project has no billing | [V] |
+| The daily check that deployed infrastructure matches its code | 60 runs, none passed. The storage that holds the infrastructure's state answers that its billing account is absent; the oldest sampled refusal is 2026-11-09 | [V] |
+
+Three conclusions follow. First, `OD-11` is mostly answered: with billing
+absent, nothing that costs money should be running [E], but data and
+identities may remain. Second, a check that always fails is worse than no
+check, because it teaches everyone to ignore red. Third, the reviewer role the
+rules describe exists in documents and agent prompts and has left no trace on
+the changes themselves ([85](85-Independent-Challenge.md)).
 
 ### Terms that appear in the Rust source
 
@@ -131,7 +159,7 @@ purpose, because the rules forbid discarding work without a decision record.
 | C12 | Identity, secrets, authorization | Who may do what | Partly implemented | Federation only; secrets as files; a live ceiling stops the process | No registry of external accounts; approvals spread over three crates | The authority kernel as one small thing |
 | C13 | In-tree infrastructure libraries | Transport, TLS glue, storage engine, numerics | Implemented, tested; about 60,000 lines | Small audited surface; proven against published vectors | Maintenance carried by one person; no relational store | A database client |
 | C14 | Operator interfaces | See and steer | Implemented: an API, a 75-page portal, a second server-rendered interface, a command line | PAPER TRADING label enforced | Two web interfaces for one operator | Deals, valuations, lenders, companies, approvals inbox |
-| C15 | Cloud infrastructure and deployment | Run it | Written, validated, **not applied** (one small slice excepted) | Binary authorization; no keys; production refused by workflow | Designed for a cost the platform cannot carry | A lean footprint |
+| C15 | Cloud infrastructure and deployment | Run it | Written and validated; applied only in development, last healthy on 2026-11-14 | Binary authorization; no keys; production refused by workflow | Designed for a cost the platform cannot carry | A lean footprint |
 | C16 | Observability | See it run | Implemented; a drain to an external store | Service objectives are typed | Nothing runs, so nothing is observed | Cost by cause |
 | C17 | Delivery system | Change it safely | Operating daily | Evidence rule; mutation verification; guard hooks | Cost per change; reliance on one vendor's agent sessions | A judge the author cannot edit |
 | C18 | Blueprint, ADRs, register | Say what is intended and what is done | Operating daily | Hash-pinned sources; generated views | 1,584 rows and 335 records to keep true; v14.0 itself is not in the register | Pruning |
@@ -208,7 +236,7 @@ daily quota. It stays in the tree and leaves the default build path
 |---|---|---|---|---|
 | C01 to C11, C13, C14, C16, C17, C18 | Yes | Yes | Yes | **No** |
 | C12 | Yes | Partly | Partly | **No** |
-| C15 | Yes | Written and validated | Contract suites | **No**: nothing applied except one small slice whose state is unknown (`OD-11`) |
+| C15 | Yes | Written, validated, applied in development | Contract suites; a healthy development environment on 2026-11-14 | **No**: never in production, and development is down (`OD-11`) |
 | C19, C20 | Only in the brief and, as one line, in v14.0 (way P13) | No | No | No |
 | C21 | v14.0 section 70 | No | No | No |
 | C22 | The brief; a README | No | No | No |
@@ -238,9 +266,10 @@ controls and are raised to the owner rather than acted on:
   number, a billing identifier, an organization name and project identifiers,
   and one of them asserts a waiver of per-action approval that the rules
   files outrank. The values are not repeated here. Decision `OD-10`.
-- **A possibly running slice.** A small set of cloud resources was applied to
-  a development project in October. Whether it still runs was not
-  determinable from the repository. Decision `OD-11`.
+- **A development environment nobody has formally closed.** Its cloud project
+  has no billing account, so it should cost nothing now [E]. No run of the
+  teardown followed the last bring-up, so what it still holds is unknown.
+  Decision `OD-11`.
 
 ## 7. Cost and value
 
@@ -270,6 +299,6 @@ lengthens the distance to break-even.** The arithmetic is in
 
 | ID | Question | Who answers | Blocks |
 |---|---|---|---|
-| Q-01 | Is the October development slice still running, and what does it cost? | Owner, from the cloud console | Phase 0 |
+| Q-01 | Billing is absent on the project that held the development environment. Did the owner close it on purpose, and what data, keys and identities are still in it? | Owner, from the cloud console | Phase 0 |
 | Q-02 | Should v14.0 enter the register, or does this review's outcome replace that step? | Owner (`OD-07`) | Phase 0 |
 | Q-03 | Which of the 76 proposed decision records are still wanted? An unaccepted record is a design nobody has agreed to | Owner, in a pruning session | Phase 1 |

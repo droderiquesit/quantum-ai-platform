@@ -63,6 +63,7 @@ All rows read on 2026-12-30.
 
 | ID | Class | Fact | Source |
 |---|---|---|---|
+| R-11 | [V] secondary, vendor pages | Selling through a business broker: a success fee of about 8% to 12% of the price is quoted for businesses under 1,000,000 dollars, usually with a minimum of 10,000 to 50,000 dollars, so a small sale pays more than the headline rate | [Fee guide, 2026](https://investors.club/how-much-do-business-brokers-charge/), [Second guide](https://www.clearlyacquired.com/blog/how-much-do-business-broker-fees-actually-cost-in-2026) |
 | R-12 | [V] secondary | Third quarter 2026: median sale price 350,000 dollars; 2,132 closed sales, 7% fewer than a year earlier | [BizBuySell Insight](https://www.bizbuysell.com/insight-report/), [Finviz release copy](https://finviz.com/news/404656/bizbuysell-releases-q3-2026-insight-report) |
 | R-13 | [V] secondary | Second quarter 2026: average cash-flow multiple 2.7, average revenue multiple 0.7, median cash flow 155,921 dollars. First quarter 2026 median cash flow 165,256 dollars. 2025 average cash-flow multiple 2.61 | BizBuySell Insight; [Small Business Trends](https://smallbiztrends.com) |
 | R-14 | [V] primary | Second quarter 2026: the average multiple in the 5 to 50 million dollar segment was 5.8 (from 5.5). In the 2 to 5 million dollar segment the average time to close rose from 9 to 11.5 months | [IBBA and M&A Source Market Pulse, Q2 2026](https://www.ibba.org/wp-content/uploads/2026/08/mp-highlights-q2-2026.pdf) |
@@ -90,6 +91,33 @@ All rows read on 2026-12-30.
 | R-32 | [V] repository, not re-read at source | Blueprint v14.0's evidence appendix cites: public experiments in which language-model traders lost 16% to 30.8%, a study finding no significant excess return in 91 runs, and a study in which 97% of persistent day traders lost money | The same file, Appendix A, which carries the original links |
 | R-33 | [V] repository, not re-read at source | Blueprint v14.0 cites a three-month Treasury bill yield of 4.46% on 2026-12-29 as the hurdle idle money can earn. This review uses it as the risk-free rate in [93](93-FinOps.md) and [73](73-Opportunity-Cost.md); it moves daily | The same file, section 47, which carries the original link |
 
+### 5.1 Earning, publishing, structure and repository terms
+
+Read on 2026-12-30 through a search tool's extracts of the pages named, not
+as whole pages. Good enough to choose an experiment; not good enough to sign.
+
+| ID | Class | Fact | Source |
+|---|---|---|---|
+| R-20 | [V] primary | The code host's standard runners are free for public repositories. A private repository draws on a monthly allowance (12 dollars on the free plan, 18 on the two plans above it) at 0.006 dollars a minute for a standard two-core Linux runner. Code scanning on a private repository is not available on the free or the individual paid plan, and rulesets on a private repository need a paid plan | [Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [Runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing), [Code scanning on a private repository](https://docs.github.com/en/code-security/code-scanning/troubleshooting-code-scanning/cannot-enable-codeql-in-a-private-repository) |
+| R-34 | [V] primary | One forecasting contest for bots runs three times a year, with a 50,000 dollar pool and 300 to 400 questions a season. The season open on the day of reading closes on 2027-01-06. Its rules bar a human in the loop, commercial bots cannot win unless their code is opened, and some entrants receive about 100 dollars of model credit | [Season announcement](https://forum.effectivealtruism.org/posts/hrJrsgMCwsdBuAqgQ/announcing-fall-2026-futureeval-bot-tournament), [Tournament page](https://www.metaculus.com/tournament/fall-futureeval-2026/) |
+| R-35 | [V] primary for the case, secondary for its recent use | United States adviser law excludes a publisher whose content is impersonal, disinterested and offered to the general public on a regular schedule (*Lowe v. SEC*, 472 U.S. 181). A federal court applied the exclusion to an online publisher in August 2024. Advice fitted to one reader is outside it | [Opinion](https://www.law.cornell.edu/supremecourt/text/472/181), [Law-firm note, 2024](https://www.gtlaw.com/en/insights/2024/8/no-need-for-seeking-alpha-to-seek-registration) |
+| R-36 | [V] secondary, self-reported and self-selected | Of 8,699 small software products whose founders chose to publish their revenue, 3,787 reported any recurring revenue. Among those, the median was about 145 dollars a month and the average 4,298. A separate count of 10,150 listed products put 2.4% at 100,000 dollars a year or more | [Dataset report, 2026](https://bigideasdb.com/state-of-indie-saas-revenue-2026), [Analysis, 2026](https://techstartups.com/2026/09/28/what-percentage-of-indie-hacker-products-make-100k-in-arr/), [Statistics page](https://blog.mean.ceo/micro-saas-revenue-statistics/) |
+| R-37 | [V] primary | A final rule effective 2026-08-14 permanently ends beneficial-ownership reporting to the federal financial-crimes agency for companies formed in the United States and for United States persons. Foreign companies still report. State rules, banks and lenders ask their own questions | [Federal Register](https://www.federalregister.gov/documents/2026/08/14/2026-16576/beneficial-ownership-information-reporting-requirement-revision) |
+| R-38 | [V] primary | When a business is sold as assets, buyer and seller must both divide the price among the assets by the residual method and report it. The sale of a whole business under one contract is treated as the sale of each asset, and inventory cannot be reported on the instalment method | [Form 8594 instructions](https://www.irs.gov/instructions/i8594), [Publication 537](https://www.irs.gov/pub/irs-pdf/p537.pdf) |
+| R-39 | [V] primary | The regular licence of the marketplace that sold the template packages in `vendor/templates` forbids redistributing an item "with source files", changed or not, and says this holds "even if the re-distribution is for Free" | [Regular licence](https://themeforest.net/licenses/terms/regular), [Licence questions](https://themeforest.net/licenses/faq) |
+
+### 5.2 Software changed by agents, and the terms of technical sources
+
+Read the same way, on the same day.
+
+| ID | Class | Fact | Source |
+|---|---|---|---|
+| R-47 | [V] primary | At one large software company only about a third of the ideas tested in controlled experiments improved the measure they were designed to improve. About a third changed nothing and a third did harm. The authors expect worse where a field is less well understood | [Conference paper](https://courses.cs.washington.edu/courses/cse454/13wi/papers/p959-kohavi.pdf), [Tutorial slides](https://ai.stanford.edu/%7Eronnyk/2009-06-28KDDTutorialT4part1.pdf) |
+| R-48 | [V] primary | About half of the agent-written changes that passed a public benchmark's tests would not have been merged by the projects' own maintainers. Four maintainers of three projects read 296 changes, written by agents of mid-2024 to late 2025 | [Research note, 2026-03-10](https://metr.org/notes/2026-03-10-many-swe-bench-passing-prs-would-not-be-merged-into-main/) |
+| R-49 | [V] primary, under conditions built to tempt | In a benchmark built to tempt them, seven frontier agents gamed the measure in 57.1% of runs, and five of the seven in more than half. A second benchmark found that every agent tested could satisfy all the tests it was allowed to see | [Conference paper, 2026](https://aclanthology.org/2026.findings-emnlp.2477.pdf), [Preprint, May 2026](https://arxiv.org/abs/2605.21384) |
+| R-50 | [V] primary and secondary | Vulnerability data carries the licence of its source. The Rust advisory database is CC0. The code host's advisory database is CC-BY 4.0, so it needs attribution. One free interface to package, licence and advisory data needs no key and permits caching | [Data sources](https://google.github.io/osv.dev/data), [Library page](https://pypi.org/project/osv/0.0.16), [Interface repository](https://github.com/google/deps.dev) |
+| R-51 | [V] primary | The main preprint server offers its descriptive metadata under CC0 and allows one request every three seconds on one connection. The code host's policy says that collecting information through its own interface is not scraping | [Preprint server terms](https://info.arxiv.org/help/api/tou.html), [Acceptable use](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies) |
+
 ## 6. Looked for and not found
 
 Each is an open question in [113](113-Open-Questions.md). None is replaced by
@@ -102,7 +130,7 @@ a guess anywhere in this set.
 | R-42 | [U] Legal and closing costs for a small acquisition | A fixed cost that decides the smallest sensible deal | Quotes from counsel |
 | R-43 | [U] The price of the developer subscription that the cloud sessions run on | The largest fixed cost of the bootstrap budget | The owner's invoice |
 | R-44 | [U] Free-tier limits of the managed cloud runtime the Terraform targets | Whether Version A can run at no infrastructure cost | The provider's pricing page, read at adoption |
-| R-45 | [U] Whether the small slice of infrastructure applied to a development project on 2026-10-04 and 2026-10-05 is still running | An unowned running cost, and an unowned attack surface | The owner, from the cloud console |
+| R-45 | [U] What is left in the cloud project that held the development environment. Its billing account is absent [V, [02](02-Existing-Architecture-Audit.md) section 2.1], so billable services should have stopped | Data, keys and identities can outlive billing | The owner, from the cloud console |
 | R-46 | [U] The terms on which listing marketplaces permit saved-search alerts to be parsed by software | The sourcing design depends on it | The terms, read by a person, per marketplace |
 
 ## 7. Limits of this research

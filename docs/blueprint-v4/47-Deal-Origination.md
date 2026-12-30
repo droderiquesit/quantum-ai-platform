@@ -28,7 +28,12 @@ and what the owner does. The sources themselves are in
 
 ## 2. What exists today
 
-Nothing of origination exists. Reused: entity resolution and the knowledge
+No sourcing exists: no channel, no thesis, no pipeline. One piece of outreach
+does, in the right shape. `backend/crates/services/qip-agency/src/outbox.rs`
+can append a draft to an internal log and nothing else; publishing and
+outreach stay refused (ADR 0114, Amendment 1) [V]. `KEEP`.
+
+Reused: entity resolution and the knowledge
 graph for companies and people
 (`backend/crates/services/qip-entity-resolution`, `qip-world-model`); the
 evidence record (`backend/crates/libs/qip-evidence`); the investment

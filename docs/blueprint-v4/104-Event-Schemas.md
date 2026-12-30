@@ -128,6 +128,7 @@ this index is stale.
 | `evt.acct.cost-recorded.v1` | `svc.acct.finops` | entry id, amount, currency, period, category, cause kind, cause id, source document hash | `svc.obs.slo`, the digest | [93](93-FinOps.md) |
 | `evt.acct.declined-reviewed.v1` | `svc.acct.capital` | proposal id, what it would have returned, method, evidence class | `svc.res.lab`, the command center | [73](73-Opportunity-Cost.md) |
 | `evt.acct.entry-posted.v1` | `svc.acct.ledger` | entry_id, entity, kind, effective_on, cause, evidence_hash, confirmed | `svc.acct.capital`, `svc.risk.enterprise`, `svc.obs.audit` | [44](44-Financial-Accounting.md) |
+| `evt.acct.holdback-released.v1` | `svc.acct.capital` | holdback_id, amount, reason, document_hash | `svc.ctl.command` | [69](69-Capital-Recycling.md) |
 | `evt.acct.hurdle-updated.v1` | `svc.acct.capital` | rate, source, read date, after-tax rate | Every engine that proposes a use of capital | [73](73-Opportunity-Cost.md) |
 | `evt.acct.obligation-missed.v1` | `svc.acct.capital` | obligation_id, due_on, consequence | `svc.risk.enterprise`, `svc.ctl.command` | [41](41-Capital-Management.md) |
 | `evt.acct.obligation-recorded.v1` | `svc.acct.capital` | obligation_id, entity, kind, due_on, amount_or_range, certainty | `svc.risk.enterprise` | [41](41-Capital-Management.md) |
@@ -135,25 +136,37 @@ this index is stale.
 | `evt.acct.pool-floor-breached.v1` | `svc.acct.capital` | pool, balance, floor, cause | `svc.risk.enterprise`, the approvals inbox | [72](72-Enterprise-Capital-Allocation.md) |
 | `evt.acct.pool-state-changed.v1` | `svc.acct.capital` | pool, from_state, to_state, cause | `svc.sec.authority`, `svc.ctl.command` | [41](41-Capital-Management.md) |
 | `evt.acct.position-projected.v1` | `svc.acct.capital` | entity, as_of, verified_cash, owed_90d, lowest_balance, lowest_date, unreconciled_accounts | `svc.risk.enterprise`, `svc.ctl.command` | [41](41-Capital-Management.md) |
+| `evt.acct.proceeds-recorded.v1` | `svc.acct.capital` | proceeds_id, source, gross, fee, debt_repaid, held, arrived, tax_set_aside, cooling_until | `svc.ops.holdco`, `svc.risk.enterprise` | [69](69-Capital-Recycling.md) |
 | `evt.acct.reconciliation-break.v1` | `svc.acct.ledger` | break_id, entity, account, amount, age_days | `svc.risk.enterprise`, `svc.ctl.command` | [44](44-Financial-Accounting.md) |
 | `evt.acct.renewal-due.v1` | `svc.acct.finops` | account id, amount, renewal date, decisions the source changed in the period | `svc.data.voi`, the approvals inbox | [93](93-FinOps.md) |
 | `evt.acct.statement-imported.v1` | `svc.acct.ledger` | statement_id, institution, period, lines, opening, closing, hash | `svc.acct.capital` | [44](44-Financial-Accounting.md) |
 | `evt.acct.transfer-recorded.v1` | `svc.acct.capital` | transfer id, pools, amount, approval id, ledger entry ids | `svc.risk.enterprise`, the command center | [72](72-Enterprise-Capital-Allocation.md) |
+| `evt.acq.add-on-assessed.v1` | `svc.acq.screening` | add-on id, company id, candidate or deal id, kind, refusals fired, combination id | `svc.acq.pipeline`, `svc.risk.challenge` | [65](65-Roll-Up-Strategies.md) |
 | `evt.acq.adjustment-decided.v1` | `svc.acq.valuation` | deal id, adjustment id, accepted or excluded, document reference, amount | `svc.acq.pipeline` | [49](49-Business-Valuation.md) |
 | `evt.acq.candidate-identified.v1` | `svc.acq.sourcing` | candidate id, company id, signals with sources, label | `svc.acq.screening` | [48](48-Business-Discovery.md) |
+| `evt.acq.check-completed.v1` | `svc.acq.diligence` | deal id, question id, verdict, both amounts where numbers meet, document references | `svc.acq.valuation`, `svc.acq.pipeline` | [50](50-Financial-Due-Diligence.md) |
+| `evt.acq.combination-evaluated.v1` | `svc.acq.valuation` | combination id, company ids, layer results, scenarios priced, limits passed and failed | `svc.risk.challenge`, `svc.acq.pipeline` | [64](64-Mergers-and-Acquisitions.md) |
 | `evt.acq.contact-attested.v1` | `svc.acq.relationships` | counterparty id, deal id, date, channel, summary, attested by | `svc.acq.pipeline` | [47](47-Deal-Origination.md) |
+| `evt.acq.counsel-review-recorded.v1` | `svc.acq.relationships` | review id, subject kind, subject reference and version, scope, answered on, expires on | `svc.acq.pipeline`, `svc.acq.diligence`, `svc.acq.structuring`, `svc.obs.audit` | [57](57-Investor-Discovery.md) |
 | `evt.acq.deal-reopened.v1` | `svc.acq.pipeline` | deal id, the dead reason, what changed | The command center | [46](46-Business-Acquisition-Engine.md) |
 | `evt.acq.deal-screened.v1` | `svc.acq.screening` | deal id, screen results, verdict, profile | `svc.acq.pipeline` | [46](46-Business-Acquisition-Engine.md) |
 | `evt.acq.deal-stage-changed.v1` | `svc.acq.pipeline` | deal id, from, to, reason, evidence links, actor | The command center, `svc.acct.finops` | [45](45-Private-Equity-Architecture.md) |
+| `evt.acq.finding-cleared.v1` | `svc.acq.diligence` | finding id, profession, question, answer reference, date | `svc.acq.pipeline` | [50](50-Financial-Due-Diligence.md) |
+| `evt.acq.finding-recorded.v1` | `svc.acq.diligence` | deal id, finding id, workstream, severity, needs professional, evidence references | `svc.acq.pipeline`, `svc.risk.challenge` | [50](50-Financial-Due-Diligence.md) |
+| `evt.acq.investor-material-drafted.v1` | `svc.acq.relationships` | material id, deal id, kind, version, figures digest, marking | `svc.risk.challenge`, the approvals inbox | [57](57-Investor-Discovery.md) |
 | `evt.acq.listing-changed.v1` | `svc.acq.sourcing` | listing id, field, old, new | `svc.acq.pipeline` | [48](48-Business-Discovery.md) |
 | `evt.acq.listing-received.v1` | `svc.acq.sourcing` | listing id, channel, raw object reference, parsed fields with confidence, company id if resolved | `svc.acq.screening` | [48](48-Business-Discovery.md) |
 | `evt.acq.memo-issued.v1` | `svc.acq.pipeline` | deal id, memo id, recommendation, the seventeen answers with evidence classes | `svc.risk.challenge`, the approvals inbox | [45](45-Private-Equity-Architecture.md) |
+| `evt.acq.negotiation-brief-issued.v1` | `svc.acq.structuring` | brief id, deal id, ceiling version, drafts, prediction ids | `svc.risk.challenge`, the approvals inbox | [59](59-Negotiation-Intelligence.md) |
+| `evt.acq.offer-recorded.v1` | `svc.acq.structuring` | deal id, offer id, made or received, term set id, open or closed, attested by | `svc.acq.pipeline` | [59](59-Negotiation-Intelligence.md) |
 | `evt.acq.outreach-drafted.v1` | `svc.acq.relationships` | draft id, counterparty id, kind, facts relied on | The approvals inbox | [47](47-Deal-Origination.md) |
 | `evt.acq.package-drafted.v1` | `svc.acq.financing` | package id, deal id, structure id, drafts included, unknowns remaining, review state | `svc.risk.challenge`, the approvals inbox | [56](56-Lender-Discovery.md) |
-| `evt.acq.provider-matched.v1` | `svc.acq.relationships` | deal id, provider id, verdict, criteria met, failed and unknown, profile version | `svc.acq.pipeline`, the memo | [56](56-Lender-Discovery.md) |
-| `evt.acq.provider-verified.v1` | `svc.acq.relationships` | provider id, criteria checked, criteria changed, source references, checked at, checked by | `svc.acq.financing`, the digest | [56](56-Lender-Discovery.md) |
+| `evt.acq.price-ceiling-set.v1` | `svc.acq.structuring` | deal id, version, direction, cause, valuation id, structure id, approval id. The amount stays in the table | `svc.acq.pipeline`, `svc.obs.audit` | [59](59-Negotiation-Intelligence.md) |
+| `evt.acq.provider-matched.v1` | `svc.acq.relationships` | deal id, provider id, profile version, verdict, criteria met, failed and unknown | `svc.acq.pipeline`, the memo | [56](56-Lender-Discovery.md) |
+| `evt.acq.provider-verified.v1` | `svc.acq.relationships` | provider id, criteria checked and changed, source references, checked at, checked by | `svc.acq.financing`, the digest | [56](56-Lender-Discovery.md) |
 | `evt.acq.rule-reread.v1` | `svc.acq.financing` | rule id, source, read date, changed or unchanged | `svc.acq.pipeline` | [55](55-Acquisition-Financing.md) |
 | `evt.acq.structure-evaluated.v1` | `svc.acq.financing` | deal id, structure id, the computed quantities, pass or reject with reason, rule versions used | `svc.acq.pipeline`, `svc.risk.challenge` | [55](55-Acquisition-Financing.md) |
+| `evt.acq.terms-modelled.v1` | `svc.acq.structuring` | term set id, deal id, version, structure id, findings answered, findings left open, largest total payment, verdict of 55 | `svc.acq.financing`, `svc.risk.challenge`, the memo | [58](58-Transaction-Structuring.md) |
 | `evt.acq.thesis-updated.v1` | `svc.acq.sourcing` | thesis id, version, change, reason, next review | `svc.acq.screening`, the command center | [47](47-Deal-Origination.md) |
 | `evt.acq.valuation-computed.v1` | `svc.acq.valuation` | deal id, valuation id, methods run, the range, governing price, weakest provenance, comparables read dates | `svc.acq.financing`, `svc.acq.pipeline` | [49](49-Business-Valuation.md) |
 | `evt.ai.abstention-recorded.v1` | `svc.ai.evals` | forecast or decision id, reason, evidence that would end it | `svc.data.voi`, `svc.res.lab` | [08](08-Metacognition.md) |
@@ -183,6 +196,7 @@ this index is stale.
 | `evt.data.classification-assigned.v1` | `svc.sec.guard` | object hash, class, basis (channel, declared source or content finding) | `svc.data.store`, `svc.ai.gateway` | [24](24-Data-Governance.md) |
 | `evt.data.correction-recorded.v1` | `svc.data.quality` | dataset id, key, superseded row, new row, corrected at, decisions that cited the old row | The deciding services, `svc.data.voi` | [23](23-Data-Architecture.md) |
 | `evt.data.decision-touched.v1` | `svc.data.voi` | decision id, source ids in its evidence, changed or not, method | `svc.acct.finops`, `svc.ai.evals` | [22](22-Value-of-Information.md) |
+| `evt.data.document-extracted.v1` | `svc.data.documents` | object hash, kind, periods, fields with pages, arithmetic verdict, tier used | `svc.acq.diligence`, `svc.acq.valuation` | [50](50-Financial-Due-Diligence.md) |
 | `evt.data.feed-health-changed.v1` | `svc.data.ingest` | feed id, from state, to state, failing check, evidence | `svc.data.catalog`, `svc.obs.slo`, `svc.eng.healing` | [21](21-Custom-Data-Feeds.md) |
 | `evt.data.feed-repair-applied.v1` | `svc.data.ingest` | feed id, repair class, repairer, validator, harness report hash, way back | `svc.obs.audit`, `svc.data.voi` | [21](21-Custom-Data-Feeds.md) |
 | `evt.data.layer-promoted.v1` | `svc.data.quality` | dataset id, layer, partition, manifest hash, row count, rule version | `svc.know.graph`, `svc.obs.slo`, consumers of the dataset | [23](23-Data-Architecture.md) |
@@ -195,8 +209,11 @@ this index is stale.
 | `evt.data.source-registered.v1` | `svc.data.catalog` | source id, case id, licence record digest, method, classification, review date | `svc.data.ingest`, `svc.data.voi` | [16](16-Data-Procurement.md) |
 | `evt.data.source-retired.v1` | `svc.data.catalog` | source id, reason, what happens to held data | `svc.data.ingest`, `svc.data.store`, `svc.id.accounts` | [16](16-Data-Procurement.md) |
 | `evt.data.voi-reviewed.v1` | `svc.data.voi` | source id, window, touched, changed, cost, verdict, next review date | `svc.data.procure`, `svc.data.catalog`, the weekly digest | [22](22-Value-of-Information.md) |
+| `evt.eng.capability-reviewed.v1` | `svc.eng.factory` | capability_id, day, used, predicted, observed, verdict | `svc.acct.finops`, `svc.ctl.command` | [74](74-Capability-Expansion.md) |
 | `evt.eng.fitness-breached.v1` | `svc.eng.factory` | function id, value, budget, the change that crossed it | The approvals inbox | [80](80-Architecture-Optimization.md) |
 | `evt.eng.fitness-measured.v1` | `svc.eng.factory` | function id, value, budget, commit | `svc.obs.telemetry` | [80](80-Architecture-Optimization.md) |
+| `evt.eng.gap-decided.v1` | `svc.eng.factory` | gap_id, answer, score, inputs_digest, reason | `svc.know.memory`, `svc.obs.audit` | [74](74-Capability-Expansion.md) |
+| `evt.eng.gap-raised.v1` | `svc.eng.factory` | gap_id, target, source, evidence_ref, times_seen | `svc.ctl.scheduler` | [74](74-Capability-Expansion.md) |
 | `evt.fin.attribution-computed.v1` | `svc.fin.portfolio` | book, period, total, components, residual | `svc.ai.evals`, `svc.fin.strategies` | [40](40-Portfolio-Management.md) |
 | `evt.fin.execution-variance.v1` | `svc.fin.advisory` | request_id, expected, obtained, difference, statement_ref | `svc.sim.backtest`, `svc.ai.evals` | [43](43-Financial-Execution.md) |
 | `evt.fin.paper-fill-recorded.v1` | `svc.fin.paper` | order_id, strategy_id, instrument, quantity, price, costs, money_kind | `svc.acct.ledger`, `svc.fin.portfolio` | [39](39-Paper-Trading.md) |
@@ -238,8 +255,29 @@ this index is stale.
 | `evt.know.relation-recorded.v1` | `svc.know.graph` | relation id, from, to, kind, valid interval, known at, standing, confidence, source ids. Emitted again on a retraction or a change of standing | `svc.sim.twin`, `svc.know.memory`, `svc.obs.audit` | [25](25-Knowledge-Graph.md) |
 | `evt.obs.kpi-breached.v1` | `svc.obs.telemetry` | measure id, value, threshold, definition version, scenario ids it detects | The approvals inbox, `svc.eng.healing` | [98](98-Performance-Metrics.md) |
 | `evt.obs.kpi-retired.v1` | `svc.obs.telemetry` | measure id, reason, last value | The command center | [98](98-Performance-Metrics.md) |
+| `evt.ops.capital-call-recorded.v1` | `svc.ops.funds` | commitment id, notice reference, amount, due date, consequence | `svc.acct.capital`, `svc.risk.enterprise` | [66](66-Private-Equity-Fund-Investing.md) |
+| `evt.ops.company-off-plan.v1` | `svc.ops.company` | company, measure, plan, actual, quarters under | `svc.ops.transformation`, `svc.acq.screening`, `svc.ctl.command` | [62](62-Portfolio-Company-Operations.md) |
+| `evt.ops.company-report-issued.v1` | `svc.ops.company` | company, period, measures with sources, measures unknown | `svc.ctl.command`, `svc.risk.enterprise` | [62](62-Portfolio-Company-Operations.md) |
+| `evt.ops.connection-changed.v1` | `svc.ops.company` | company, system kind, step, scope seen, granted or withdrawn | `svc.id.accounts`, `svc.obs.audit` | [62](62-Portfolio-Company-Operations.md) |
+| `evt.ops.consolidation-completed.v1` | `svc.ops.holdco` | period, entities, eliminated_pairs, breaks, digest | `svc.ctl.command` | [67](67-Holding-Company-Management.md) |
+| `evt.ops.exit-review-completed.v1` | `svc.ops.holdco` | review_id, entity, answer, value_low, value_high, net_low, net_high, next_review_on | `svc.acct.capital`, `svc.ctl.command` | [68](68-Exit-Strategies.md) |
+| `evt.ops.exit-trigger-raised.v1` | `svc.ops.holdco` | entity, trigger, source_ref | `svc.ctl.command`, `svc.risk.enterprise` | [68](68-Exit-Strategies.md) |
+| `evt.ops.experiment-closed.v1` | `svc.ops.ventures` | experiment_id, result, reached, number_observed, spent, owner_hours, cause_of_death | `svc.know.memory`, `svc.acct.capital` | [71](71-Revenue-Generation.md) |
+| `evt.ops.experiment-opened.v1` | `svc.ops.ventures` | experiment_id, route, claim, number, reach_needed, cap, owner_hours_cap, ends_on, terms_hash | `svc.acct.finops`, `svc.ctl.command` | [71](71-Revenue-Generation.md) |
+| `evt.ops.fund-evaluated.v1` | `svc.ops.funds` | evaluation id, fund id, eligibility state, net measures by case, routes compared, verdict | `svc.acct.capital`, `svc.risk.challenge` | [66](66-Private-Equity-Fund-Investing.md) |
+| `evt.ops.improvement-plan-issued.v1` | `svc.ops.transformation` | subject, plan id, counts by class, none found, digest; no amount | `svc.acq.pipeline`, `svc.risk.challenge` | [60](60-Business-Transformation.md) |
 | `evt.ops.incident-closed.v1` | `svc.obs.telemetry` | incident id, recovery steps, duration, lesson id, test added | `svc.know.memory` | [97](97-Failure-Scenarios.md) |
 | `evt.ops.incident-opened.v1` | `svc.obs.telemetry` | incident id, scenario id, detection measure, severity, automated response taken | The approvals inbox, `svc.eng.healing` | [97](97-Failure-Scenarios.md) |
+| `evt.ops.initiative-stage-changed.v1` | `svc.ops.transformation` | initiative id, from, to, reason, approval id | `svc.ops.company`, `svc.ctl.command` | [60](60-Business-Transformation.md) |
+| `evt.ops.initiative-verified.v1` | `svc.ops.transformation` | initiative id, measure, baseline, observed, cost, measured by, kept or undone | `svc.acct.capital`, `svc.know.memory` | [60](60-Business-Transformation.md) |
+| `evt.ops.plan-gate-evaluated.v1` | `svc.ops.company` | plan id, gate, green, red or waived, items missing | `svc.risk.enterprise`, `svc.ops.transformation`, `svc.ctl.command` | [61](61-Post-Acquisition-Planning.md) |
+| `evt.ops.plan-issued.v1` | `svc.ops.company` | plan id, deal, version, item count, hours needed, hours available | `svc.acq.pipeline`, `svc.ctl.command` | [61](61-Post-Acquisition-Planning.md) |
+| `evt.ops.plan-item-changed.v1` | `svc.ops.company` | item id, from, to, evidence reference, recorded by | `svc.ctl.command` | [61](61-Post-Acquisition-Planning.md) |
+| `evt.ops.scaling-readiness-assessed.v1` | `svc.ops.transformation` | company id, tests passed and failed, evidence references, constraint named, lever proposed | `svc.acct.capital`, `svc.ctl.command` | [63](63-Business-Scaling.md) |
+| `evt.ops.structure-changed.v1` | `svc.ops.holdco` | link or promise id, kind, from, to, amount, effective_on, document_hash | `svc.risk.enterprise`, `svc.obs.audit` | [67](67-Holding-Company-Management.md) |
+| `evt.ops.synergy-decided.v1` | `svc.ops.transformation` | synergy id, key, counted or struck, amount, reason, measured by | `svc.risk.challenge`, `svc.ops.holdco` | [64](64-Mergers-and-Acquisitions.md) |
+| `evt.ops.venture-assessed.v1` | `svc.ops.ventures` | venture_id, kind, answer, comparison rows, evidence classes, reason | `svc.acct.capital`, `svc.risk.challenge` | [70](70-Business-Creation.md) |
+| `evt.ops.venture-closed.v1` | `svc.ops.ventures` | venture_id, cause_of_death, what_would_revive_it, spent, owner_hours | `svc.know.memory` | [70](70-Business-Creation.md) |
 | `evt.res.experiment-concluded.v1` | `svc.res.lab` | experiment id, verdict, effect and interval, baseline result, lifetime trials, evidence digests, replication id | `svc.ai.evals`, `svc.know.memory`, `svc.fin.strategies` | [33](33-Scientific-Discovery.md) |
 | `evt.res.experiment-registered.v1` | `svc.res.lab` | experiment id, hypothesis id, primary measure, baseline, sample rule, stopping rule, data cut-off, trial sequence | `svc.obs.audit`, `svc.risk.challenge` | [33](33-Scientific-Discovery.md) |
 | `evt.res.hypothesis-registered.v1` | `svc.res.lab` | hypothesis id, family, statement, falsifier, source (gap, person, generator), screening result | `svc.know.memory`, `svc.obs.audit` | [33](33-Scientific-Discovery.md) |
@@ -259,7 +297,7 @@ this index is stale.
 | `evt.sim.run-completed.v1` | `svc.sim.twin` | run id, twin id and version, scenario ids, method, seed, paths, measure with interval and standard error, top assumptions by sensitivity | `svc.acq.valuation`, `svc.acq.financing`, `svc.risk.enterprise`, `svc.ai.evals` | [34](34-Digital-Twins.md) |
 | `evt.sim.twin-calibrated.v1` | `svc.sim.twin` | twin id, target kind, subject ref, data digests, reconciliation error, assumptions version, checked by | `svc.acq.valuation`, `svc.obs.audit` | [34](34-Digital-Twins.md) |
 
-135 rows, harvested from 50 documents.
+173 rows, harvested from 67 documents.
 <!-- events:end -->
 
 ## 5. Brief coverage

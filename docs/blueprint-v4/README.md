@@ -63,7 +63,7 @@ Each capability is described by the furthest of these it has reached.
 | DOCUMENTED | A blueprint, ADR or document describes it | A path under `docs/` |
 | IMPLEMENTED | Code exists in the workspace | A crate or file path |
 | TESTED | A test in the workspace exercises it | A test path or suite name |
-| VERIFIED IN PRODUCTION | It ran in a deployment and an independent party checked the result | Nothing in this repository has reached this state: nothing is deployed |
+| VERIFIED IN PRODUCTION | It ran in a deployment and an independent party checked the result | Nothing in this repository has reached this state. A development environment was last healthy on 2026-11-14 and is no longer funded |
 
 ### Classifying a component
 

@@ -131,6 +131,7 @@ if this index is stale.
 | `GET /v1/acct/declined` | Declined proposals with their later review | L1 | period | [73](73-Opportunity-Cost.md) |
 | `GET /v1/acct/entries` | Entries by account, period or cause | L1 | entity, account, from, to; the kind is in every row | [44](44-Financial-Accounting.md) |
 | `POST /v1/acct/entries` | Post an entry with evidence | L3 for a statement match; L5 for a protected act | postings, evidence_hash, external_ref, cause | [44](44-Financial-Accounting.md) |
+| `POST /v1/acct/holdbacks/{id}/release` | Release a holdback | L5: the owner | reason, document_hash | [69](69-Capital-Recycling.md) |
 | `GET /v1/acct/hurdle` | The current hurdle with source and date | L1 | — | [73](73-Opportunity-Cost.md) |
 | `GET /v1/acct/obligations` | What is owed, by date | L1 | entity, from, to | [41](41-Capital-Management.md) |
 | `POST /v1/acct/obligations` | Record an obligation and its source | L2 | kind, due_on, amount_or_range, certainty, consequence, source_ref | [41](41-Capital-Management.md) |
@@ -141,34 +142,60 @@ if this index is stale.
 | `PUT /v1/acct/pools/{pool}/floor` | Set a floor | L3 to raise; the owner to lower | floor formula, reason | [72](72-Enterprise-Capital-Allocation.md) |
 | `POST /v1/acct/pools/{pool}/release` | Release a frozen pool | L5 | approval_id, reason | [41](41-Capital-Management.md) |
 | `GET /v1/acct/position` | The projected position of one entity | L1 | entity, horizon_days; returns the four numbers and the daily series | [41](41-Capital-Management.md) |
+| `POST /v1/acct/proceeds` | Record what a sale or distribution produced, line by line | L2; the entries behind it are L5 | source, lines, statement_line_refs | [69](69-Capital-Recycling.md) |
+| `GET /v1/acct/proceeds/{id}/scenarios` | The five scenarios with their measures | L1 | available from the last cooling day | [69](69-Capital-Recycling.md) |
 | `POST /v1/acct/statements` | Import a statement file | L2 | institution, account, period, file hash | [44](44-Financial-Accounting.md) |
 | `POST /v1/acct/transfers` | Record an approved transfer | L5 | approval id, pools, amount | [72](72-Enterprise-Capital-Allocation.md) |
 | `GET /v1/acct/unit-costs` | The sixteen measures for a period | L1 | period in; measure, numerator, denominator, value out | [93](93-FinOps.md) |
+| `GET /v1/acq/add-ons` | The list for one owned company, with refusals | L1 | company and state filters | [65](65-Roll-Up-Strategies.md) |
+| `POST /v1/acq/add-ons` | Assess one candidate as an add-on | L2 | company, candidate or deal, kind; refusals out | [65](65-Roll-Up-Strategies.md) |
 | `GET /v1/acq/candidates` | Speculative candidates, labelled | L1 | signal filters | [48](48-Business-Discovery.md) |
 | `GET /v1/acq/channels` | Channels with their licence status and yield | L1 | — | [48](48-Business-Discovery.md) |
+| `POST /v1/acq/combinations` | Evaluate two companies as one | L2 | company, deal, scenarios; layers and refusals out | [64](64-Mergers-and-Acquisitions.md) |
+| `GET /v1/acq/combinations/{id}` | One case with its layers and scenarios | L1 | — | [64](64-Mergers-and-Acquisitions.md) |
 | `POST /v1/acq/contacts` | Record a contact the owner made | L5 attestation | counterparty, date, summary | [47](47-Deal-Origination.md) |
+| `POST /v1/acq/counsel-reviews` | Record counsel's written answer | L5 attestation | subject, version, scope, dates, document hash | [57](57-Investor-Discovery.md) |
 | `GET /v1/acq/counterparties` | The register | L1 | role filter | [47](47-Deal-Origination.md) |
 | `GET /v1/acq/criteria` | Criteria profiles and thresholds | L1 | — | [46](46-Business-Acquisition-Engine.md) |
 | `PUT /v1/acq/criteria/{profile}` | Set a profile | L3 to tighten; the owner to define a new one | thresholds, reason | [46](46-Business-Acquisition-Engine.md) |
 | `GET /v1/acq/deals` | The pipeline | L1 | stage and criteria filters | [45](45-Private-Equity-Architecture.md) |
 | `GET /v1/acq/deals/{id}` | One case with everything attached | L1 | — | [45](45-Private-Equity-Architecture.md) |
 | `POST /v1/acq/deals/{id}/adjustments` | Propose or decide an add-back | L2 to propose and to exclude; accepting needs a document reference | adjustment, document | [49](49-Business-Valuation.md) |
+| `GET /v1/acq/deals/{id}/clauses` | The clause register, each with its quotation | L1 | kind; those a sale could end first | [54](54-Legal-Due-Diligence.md) |
+| `GET /v1/acq/deals/{id}/customers` | Concentration, retention, and price against volume | L1 | window; figures by key, never by name | [51](51-Commercial-Due-Diligence.md) |
+| `GET /v1/acq/deals/{id}/diligence` | The plan, the document index, open questions and findings, most severe first | L1 | workstream and severity filters | [50](50-Financial-Due-Diligence.md) |
+| `POST /v1/acq/deals/{id}/diligence` | Open a plan | L2; a lighter depth than the rule gives is the owner's | depth, transaction type | [50](50-Financial-Due-Diligence.md) |
+| `POST /v1/acq/deals/{id}/documents` | Add a document the owner holds | L3 to store and classify | file, source, period; object hash out | [50](50-Financial-Due-Diligence.md) |
 | `GET /v1/acq/deals/{id}/facts` | Financial facts with provenance | L1 | period, line item | [49](49-Business-Valuation.md) |
+| `POST /v1/acq/deals/{id}/findings` | Record a finding | L2 | subject, severity, amount, evidence | [50](50-Financial-Due-Diligence.md) |
+| `POST /v1/acq/deals/{id}/intent-drafts` | Draft a letter for human and legal review | L2 | term set id; draft and binding parts out | [59](59-Negotiation-Intelligence.md) |
+| `GET /v1/acq/deals/{id}/investor-materials` | Drafts, their version and whether each is cleared | L1 | — | [57](57-Investor-Discovery.md) |
+| `POST /v1/acq/deals/{id}/investor-materials` | Draft one material from stored records | L2, on the owner's request | kind; draft, gaps and marking out | [57](57-Investor-Discovery.md) |
 | `GET /v1/acq/deals/{id}/memo` | The decision memo | L1 | — | [45](45-Private-Equity-Architecture.md) |
+| `GET /v1/acq/deals/{id}/negotiation` | Ceiling, range, concessions and open offers | L1, the owner only | — | [59](59-Negotiation-Intelligence.md) |
+| `POST /v1/acq/deals/{id}/negotiation-briefs` | Prepare one brief | L2 | purpose of the conversation; brief and drafts out | [59](59-Negotiation-Intelligence.md) |
+| `POST /v1/acq/deals/{id}/offers` | Record an offer made or received | L5 attestation | direction, terms, date | [59](59-Negotiation-Intelligence.md) |
 | `POST /v1/acq/deals/{id}/packages` | Draft a package from stored records | L2 | structure id, drafts wanted; drafts and unknowns out | [56](56-Lender-Discovery.md) |
+| `PUT /v1/acq/deals/{id}/price-ceiling` | Set a new version | L3 to lower, L5 to raise | cause, valuation id; an approval token when raising | [59](59-Negotiation-Intelligence.md) |
+| `GET /v1/acq/deals/{id}/processes` | The process records and who holds what | L1 | role filter | [52](52-Operational-Due-Diligence.md) |
 | `GET /v1/acq/deals/{id}/provider-matches` | The match list for one deal | L1 | role filter; verdicts, unknowns and sources out | [56](56-Lender-Discovery.md) |
+| `POST /v1/acq/deals/{id}/questions` | Draft a question, or record its answer | L2 to draft; the owner records | text, answer reference | [50](50-Financial-Due-Diligence.md) |
 | `POST /v1/acq/deals/{id}/screen` | Run the screens | L2 | profile; results out | [46](46-Business-Acquisition-Engine.md) |
 | `POST /v1/acq/deals/{id}/stage` | Move a case | L2 for research stages; L5 for any stage that follows an outside act | stage, reason; an attestation for owner-acted stages | [45](45-Private-Equity-Architecture.md) |
 | `GET /v1/acq/deals/{id}/structures` | The evaluated structures | L1 | — | [55](55-Acquisition-Financing.md) |
 | `POST /v1/acq/deals/{id}/structures` | Evaluate structures for a deal | L2 | option set, owner's pay, reserve months; structures out | [55](55-Acquisition-Financing.md) |
+| `GET /v1/acq/deals/{id}/systems` | The target's systems, holders and required spend | L1 | kind filter | [53](53-Technology-Due-Diligence.md) |
+| `GET /v1/acq/deals/{id}/terms` | Every version of the terms, with what each answers | L1 | — | [58](58-Transaction-Structuring.md) |
+| `POST /v1/acq/deals/{id}/terms` | Model a set of terms | L2 | kind of purchase, adjustments; dollar effects and open findings out | [58](58-Transaction-Structuring.md) |
 | `GET /v1/acq/deals/{id}/valuations` | Valuations for a case, newest first | L1 | — | [49](49-Business-Valuation.md) |
 | `POST /v1/acq/deals/{id}/valuations` | Compute a valuation | L2 | methods, assumptions; valuation out | [49](49-Business-Valuation.md) |
 | `GET /v1/acq/financing-rules` | The programme rules in force, with sources and read dates | L1 | — | [55](55-Acquisition-Financing.md) |
+| `POST /v1/acq/findings/{id}/clearance` | Attest that a professional has answered | L5 attestation | profession, question, answer reference, date | [50](50-Financial-Due-Diligence.md) |
 | `GET /v1/acq/funnel` | Counts and conversion by stage and by dead reason | L1 | period | [46](46-Business-Acquisition-Engine.md) |
 | `GET /v1/acq/listings` | Confirmed listings | L1 | channel, criteria and date filters | [48](48-Business-Discovery.md) |
 | `POST /v1/acq/outreach-drafts` | Prepare one draft for one counterparty | L2, on the owner's request | counterparty, kind, deal | [47](47-Deal-Origination.md) |
 | `GET /v1/acq/providers` | Profiles with their age and state | L1 | role and state filters | [56](56-Lender-Discovery.md) |
-| `POST /v1/acq/providers/{id}/verifications` | Record that criteria were checked at source | L2; the owner confirms a conversation | criteria, source references, date | [56](56-Lender-Discovery.md) |
+| `POST /v1/acq/providers/{id}/verifications` | Record that criteria were checked at source | L2; a conversation needs the owner's attestation | criteria, source references, date | [56](56-Lender-Discovery.md) |
 | `GET /v1/acq/theses` | The active thesis and its history | L1 | — | [47](47-Deal-Origination.md) |
 | `PUT /v1/acq/theses/{id}` | Revise the thesis | The owner; the platform proposes at L2 | fields, reason | [47](47-Deal-Origination.md) |
 | `GET /v1/ai/calibration` | The four measures | L1 | category, horizon and component filters; one row per combination | [08](08-Metacognition.md) |
@@ -220,8 +247,12 @@ if this index is stale.
 | `POST /v1/data/takedowns` | Record a takedown or destruction request and walk its lineage | L3 to record; deletion as in section 6 | object or source, basis, requester | [24](24-Data-Governance.md) |
 | `GET /v1/data/voi` | The ledger: per source, cost, touches, changes, verdicts | L1 | source and window filters | [22](22-Value-of-Information.md) |
 | `POST /v1/data/voi/estimates` | Record an estimate before acquisition | L2 | decision id, prior, payoffs, signal quality, evidence classes | [22](22-Value-of-Information.md) |
+| `GET /v1/eng/capabilities` | What exists, what it costs, when it was last used | L1 | idle_days | [74](74-Capability-Expansion.md) |
 | `GET /v1/eng/fitness` | Every function's value, budget and trend | L1 | — | [80](80-Architecture-Optimization.md) |
 | `PUT /v1/eng/fitness/{id}/budget` | Set a budget | L3 to tighten; the owner to loosen | budget, reason | [80](80-Architecture-Optimization.md) |
+| `GET /v1/eng/gaps` | The list with scores and inputs | L1 | target, state | [74](74-Capability-Expansion.md) |
+| `POST /v1/eng/gaps` | Raise a gap; the owner's one line uses this path | L2 | target, text, evidence_ref | [74](74-Capability-Expansion.md) |
+| `POST /v1/eng/gaps/{id}/decision` | Record the answer chosen | L4: the owner confirms | answer, reason | [74](74-Capability-Expansion.md) |
 | `GET /v1/fin/books/{book}` | Positions, cash and equity of one book | L1 | returns positions, each with its money kind | [40](40-Portfolio-Management.md) |
 | `GET /v1/fin/books/{book}/attribution` | Where the result came from | L1 | from, to | [40](40-Portfolio-Management.md) |
 | `POST /v1/fin/packets` | Assemble a packet for a protected act | L2 | request_id, the ten parts; refused if one is blank | [43](43-Financial-Execution.md) |
@@ -282,9 +313,44 @@ if this index is stale.
 | `GET /v1/obs/kpis` | Current values of every measure, by area | L1 | area | [98](98-Performance-Metrics.md) |
 | `PUT /v1/obs/kpis/{id}` | Define or redefine a measure | L3; a threshold that would loosen a control needs the owner | query, threshold, decision it informs | [98](98-Performance-Metrics.md) |
 | `GET /v1/obs/kpis/{id}/history` | One measure over time, with definition versions | L1 | period | [98](98-Performance-Metrics.md) |
+| `GET /v1/ops/companies` | Companies, state, last close | L1 | — | [62](62-Portfolio-Company-Operations.md) |
+| `POST /v1/ops/companies/{id}/connections` | Register a permission the company has granted | L4; the grant is the administrator's own act | system kind, step, secret reference | [62](62-Portfolio-Company-Operations.md) |
+| `POST /v1/ops/companies/{id}/covenants` | Enter a term from a signed agreement | L2; in force once the owner confirms it against the page | clause, test, threshold, dates | [62](62-Portfolio-Company-Operations.md) |
+| `GET /v1/ops/companies/{id}/reports` | The weekly pages | L1 | period | [62](62-Portfolio-Company-Operations.md) |
+| `GET /v1/ops/companies/{id}/scaling-readiness` | The five tests with their evidence | L1 | period | [63](63-Business-Scaling.md) |
+| `POST /v1/ops/companies/{id}/scaling-readiness` | Assess again after a monthly close | L2 | constraint, lever; verdict out | [63](63-Business-Scaling.md) |
+| `POST /v1/ops/consolidations` | Join a closed period | L2 | period; refused while an entity is open | [67](67-Holding-Company-Management.md) |
+| `POST /v1/ops/distributions` | Propose a distribution through the order of 3.6 | L2; paying it is L5 | entity, amount | [67](67-Holding-Company-Management.md) |
 | `POST /v1/ops/drills` | Record a drill of one scenario | L3 | scenario id, result, gaps found | [97](97-Failure-Scenarios.md) |
+| `GET /v1/ops/exit-reviews` | Reviews with their answers | L1 | entity | [68](68-Exit-Strategies.md) |
+| `POST /v1/ops/exit-reviews` | Run a review | L2 | entity, as_of, tax_estimate_ref; refused without verified books | [68](68-Exit-Strategies.md) |
+| `GET /v1/ops/exit-reviews/{id}/readiness` | What a buyer would ask for and is missing | L1 | item, state, owner | [68](68-Exit-Strategies.md) |
+| `POST /v1/ops/experiments` | Write an experiment | L2 | the five frozen fields; refused if one is missing | [71](71-Revenue-Generation.md) |
+| `POST /v1/ops/experiments/{id}/observations` | Record people reached and what they did | L2; the owner for a conversation | reached, responses, payment_entry_ref | [71](71-Revenue-Generation.md) |
+| `POST /v1/ops/experiments/{id}/result` | Close with a result computed from the observations | L2 | cause_of_death where failed | [71](71-Revenue-Generation.md) |
+| `POST /v1/ops/fund-commitments/{id}/flows` | Record a call, a payment out or a stated value | L5 attestation | kind, amount, date, notice reference | [66](66-Private-Equity-Fund-Investing.md) |
+| `GET /v1/ops/funds` | Funds, terms and commitments | L1 | kind, vintage and state filters | [66](66-Private-Equity-Fund-Investing.md) |
+| `POST /v1/ops/funds/{id}/evaluations` | Evaluate one fund | L2 | cases; measures, comparison and gaps out | [66](66-Private-Equity-Fund-Investing.md) |
+| `POST /v1/ops/improvement-plans` | Draft a plan for a deal or an owned company | L2 | subject; plan id out | [60](60-Business-Transformation.md) |
 | `GET /v1/ops/incidents` | Open and past incidents | L1 | scenario, severity, period | [97](97-Failure-Scenarios.md) |
+| `GET /v1/ops/income-routes` | The ranked list with evidence classes | L1 | state | [71](71-Revenue-Generation.md) |
+| `GET /v1/ops/initiatives` | The register | L1 | subject, stage and class filters | [60](60-Business-Transformation.md) |
+| `POST /v1/ops/initiatives/{id}/results` | Record a measured result | L3; refused from the proposer | measure, value, period, source | [60](60-Business-Transformation.md) |
+| `POST /v1/ops/initiatives/{id}/stage` | Move an initiative | L2 to cost; L4 to start a trial; L5 where the act is protected | stage, approval id | [60](60-Business-Transformation.md) |
+| `POST /v1/ops/plans` | Generate a draft from a deal's findings | L2 | deal, closing date, hours available; plan id and refusals out | [61](61-Post-Acquisition-Planning.md) |
+| `GET /v1/ops/plans/{id}` | The plan, its gates and what is late | L1 | — | [61](61-Post-Acquisition-Planning.md) |
+| `POST /v1/ops/plans/{id}/gates/{gate}/waiver` | Waive a red gate | L5: the owner | reason | [61](61-Post-Acquisition-Planning.md) |
+| `POST /v1/ops/plans/{id}/items/{item_id}` | Record a state with its evidence | L2; L5 attestation where the item is a protected act | state, evidence reference | [61](61-Post-Acquisition-Planning.md) |
 | `GET /v1/ops/scenarios` | This register as data, with last drill date | L1 | — | [97](97-Failure-Scenarios.md) |
+| `GET /v1/ops/structure` | Entities, ownership and promises, as of a date | L1 | as_of | [67](67-Holding-Company-Management.md) |
+| `GET /v1/ops/structure/failures` | What falls if a node fails | L1 | node; dollars payable, by whom, next failures | [67](67-Holding-Company-Management.md) |
+| `POST /v1/ops/structure/models` | Model a proposed structure with its yearly upkeep | L2 | entities, promises, upkeep; marked as a model | [67](67-Holding-Company-Management.md) |
+| `GET /v1/ops/synergies` | The ledger, with state and evidence | L1 | company, period and state filters | [64](64-Mergers-and-Acquisitions.md) |
+| `POST /v1/ops/synergies/{id}/measurements` | Record what the books show | L2, by a principal that did not propose it | period, amount, book references | [64](64-Mergers-and-Acquisitions.md) |
+| `GET /v1/ops/ventures` | Cards with their answer and stage | L1 | kind, answer, stage | [70](70-Business-Creation.md) |
+| `POST /v1/ops/ventures` | Open a problem card | L2 | problem, who_pays_today, generator, evidence_refs | [70](70-Business-Creation.md) |
+| `POST /v1/ops/ventures/{id}/close` | Close with a reason | L2 | cause_of_death, what_would_revive_it | [70](70-Business-Creation.md) |
+| `POST /v1/ops/ventures/{id}/comparison` | Compute the six rows | L2 | target cash flow, assumptions; unknowns come back as unknown | [70](70-Business-Creation.md) |
 | `POST /v1/res/experiments` | Register an experiment and charge its trial | L2 | hypothesis id, measure, baseline, sample rule, stopping rule, cut-off; id, trial sequence | [33](33-Scientific-Discovery.md) |
 | `POST /v1/res/experiments/{id}/conclusion` | Append the conclusion with its evidence | L2 | verdict, effect, interval, evidence digests, replication of; the row | [33](33-Scientific-Discovery.md) |
 | `GET /v1/res/hypotheses` | List hypotheses with current verdicts, nulls included | L1 | family, verdict; rows with verdict versions | [33](33-Scientific-Discovery.md) |
@@ -311,7 +377,7 @@ if this index is stale.
 | `POST /v1/sim/twins` | Create a twin for a subject | L2 | target kind, subject ref, model form; id | [34](34-Digital-Twins.md) |
 | `PUT /v1/sim/twins/{id}/assumptions` | Set or change assumptions; a change makes a new version | L2 | name, value, range, source ref, evidence class; the version | [34](34-Digital-Twins.md) |
 
-188 rows, harvested from 51 documents.
+254 rows, harvested from 72 documents.
 <!-- apis:end -->
 
 ## 5. Brief coverage

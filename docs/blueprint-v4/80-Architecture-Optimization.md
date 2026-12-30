@@ -98,7 +98,7 @@ is set after the first measurement.
 |---|---|---|
 | Regional cells and the peer mesh | Nine edge crates and the cell binary | Real orders with a measured latency need: not before `OD-08`, and not in Version A or B |
 | An in-tree event broker and ledger daemon | `qip-fabricd`, `qip-ledgerd` | More than one process that must share events at a rate the outbox cannot carry |
-| Thirty-five infrastructure modules | Nothing applied | A deployment that needs each one, named |
+| Thirty-five infrastructure modules | Applied only in development; nothing uses them today | A deployment that needs each one, named |
 | The quantum path as a product | `qip-quantum`, `qip-quantum-profit` | A benefit over the classical baseline that survives replication (`BP4-D13`) |
 | Seven regional environments | In configuration | A second region's worth of users or data |
 

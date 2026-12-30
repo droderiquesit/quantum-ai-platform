@@ -42,7 +42,7 @@ readiness is in [99](99-Architecture-Scorecard.md).
 | One limit proven to fire | `the_expected_shortfall_limit_can_actually_fire` in `qip-kernel` | TESTED | The template every other limit must follow |
 | Twenty-two runbooks | `docs/operations/` | DOCUMENTED | Disaster recovery, the kill switch, a limit breach, a reconciliation break. None has been exercised against a running system |
 | A release-readiness procedure for agents | `.claude/skills/release-readiness/` | IMPLEMENTED | A procedure for one change, not for the platform |
-| Infrastructure applied to a development project | ADR 0024; `OD-11` | Unknown | The record says applied in `dev` on 2026-09-05. Whether anything still runs is the owner's to confirm (`R-45`) |
+| Infrastructure applied to a development project | ADR 0024; the workflow history in [02](02-Existing-Architecture-Audit.md) section 2.1 | Was healthy on 2026-11-14; now without billing | What it still holds is the owner's to confirm (`OD-11`) |
 | Drills with recorded results; objectives measured in operation; a readiness review by anyone who did not build it | — | Absent | |
 
 ## 3. Design
@@ -100,7 +100,7 @@ phase and every release. `Today` is one of: `EVIDENCE TODAY`, `PARTIAL`,
 | RG-07 | Paper boundary | The workflows refuse a production deployment and a production infrastructure change | Both refusal steps, located by name | Release role | `P0` | all | EVIDENCE TODAY: both located on 2026-12-30 |
 | RG-08 | Security | No secret is in code, logs, fixtures or the environment | `./scripts/check-secrets.sh`, and secrets mounted as files in the running process | Security role | `P0` | 1 | PARTIAL: the scan passes on the repository; the running half needs a process |
 | RG-09 | Security | Every third-party package is on the allow-list with its admitting record | `./scripts/check-dependencies.sh` | Any role | `P0` | all | EVIDENCE TODAY: 42 packages, all permitted |
-| RG-10 | Security | The public repository holds no personal or billing identifier | An identifier scan added to the secret scan | Owner | `P0` | 0 | FAILS: two root files (`OD-10`) |
+| RG-10 | Security | Nothing public that should not be: no personal or billing identifier, no licensed source the owner may not redistribute | An identifier scan added to the secret scan; the visibility setting, or a tree without the template packages | Owner | `P0` | 0 | FAILS: two root files and `vendor/templates` (`OD-10`) |
 | RG-11 | Security | An independent review of the authority kernel is closed | Findings, each closed or accepted by the owner | A role that did not write it | `P0` | 16 | NOT BUILT |
 | RG-12 | Security | Fetched or supplied content cannot instruct an agent or enter memory as an instruction | The injection test set, refused | Security role | `P1` | 11 | NOT BUILT |
 | RG-13 | Security | Each release has a bill of materials and an audit result | `make audit` and `make sbom` | Release role | `P1` | 16 | PARTIAL: the targets exist; not run in this review |
@@ -120,7 +120,7 @@ phase and every release. `Today` is one of: `EVIDENCE TODAY`, `PARTIAL`,
 | RG-27 | Operation | A deputy is named, with what they may do | The owner's answer to `Q-49` | Owner | `P1` | 17 | OWNER |
 | RG-28 | Cost | Every model call and every bill is a cost entry | A week's ledger total against the vendor's figure | Owner | `P0` | 1 | NOT BUILT |
 | RG-29 | Cost | Cost is inside the budget two months running | The ledger | Owner | `P1` | 16 | NEEDS OPERATION |
-| RG-30 | Engineering | The repository's gate ran, and its output was read | `make check`, with the evidence lines quoted | A role that did not write the change | `P0` | all | PARTIAL: the pipeline runs it on every pull request; this review ran only the gates its diff touches |
+| RG-30 | Engineering | The repository's gate ran, and its output was read | `make check`, with the evidence lines quoted | A role that did not write the change | `P0` | all | PARTIAL: the pipeline runs it on every pull request. After merging, the default branch failed its own gate on 51 of 55 runs in December ([02](02-Existing-Architecture-Audit.md) section 2.1). This review ran only the gates its diff touches |
 | RG-31 | Engineering | An agent cannot edit the tests that judge its change | The refusal test | Test role | `P1` | 13 | NOT BUILT |
 | RG-32 | Engineering | The nine fitness functions are inside their budgets | The weekly values of [80](80-Architecture-Optimization.md) | Any role | `P1` | 0 | NOT BUILT: eight have a first value, none is measured by the pipeline |
 | RG-33 | Legal | A professional has reviewed before any real act | The review recorded in the packet (`OD-13`) | The owner's adviser | `P0` | 17 | OWNER |

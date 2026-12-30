@@ -89,7 +89,7 @@ has its principal findings here; the full ranked list is section 6.
 | Technically unrealistic | Self-directed evolution without a judge the author cannot edit. Demonstrable benefit from quantum hardware at this scale. Full autonomy over acts that law requires a person to make | [75](75-Autonomous-Evolution.md), [36](36-Quantum-Architecture.md), [86](86-Autonomy-Authorization.md) |
 | Insufficiently intelligent | No scored record of any forecast. Agents not ranked by track record. Confidence that is not checked against outcomes | [08](08-Metacognition.md), [13](13-Collective-Intelligence.md) |
 | Insufficiently automated | The dull work is manual: reading alert mail, reconciling statements, renewing or cancelling accounts, weekly digests | [18](18-Email-Management.md), [96](96-Improvement-Scheduler.md) |
-| Insufficiently governed | Public identifiers in the repository. A root file that asserts a waiver of approval. A cloud slice of unknown state. No list of protected actions in code | `OD-10`, `OD-11`, [86](86-Autonomy-Authorization.md) |
+| Insufficiently governed | Public identifiers in the repository. A root file that asserts a waiver of approval. A development environment left without billing and without a teardown. No recorded review on 293 merged changes. No list of protected actions in code | `OD-10`, `OD-11`, [86](86-Autonomy-Authorization.md) |
 | Insufficiently adaptable | New domains must enter a kernel that every crate depends on. No small composition root. One model vendor | [05](05-Target-Architecture.md), [31](31-Model-Routing.md) |
 
 ### 5.2 The review board
@@ -157,8 +157,8 @@ Ranked by consequence, not by effort to fix.
 | 9 | No document intake: the platform cannot read a tax return, a statement or a lease | No document lane in ingestion | [50](50-Financial-Due-Diligence.md), [21](21-Custom-Data-Feeds.md) |
 | 10 | Risk covers the simulated market book only. Its limits include leverage, liquidity and concentration, and `qip-financial` holds a covenant type for credit the platform holds; nothing measures what the owner owes: runway, debt service, covenants, guarantees, fraud | `LimitKind`; `qip-financial/src/credit.rs` | [42](42-Financial-Risk.md) |
 | 11 | No registry of accounts and subscriptions; data spend cannot be justified | v14.0 section 70 is unbuilt | [17](17-Account-Management.md), [22](22-Value-of-Information.md) |
-| 12 | A public repository carries personal and account identifiers, and a file that asserts a waiver of approval | Two files at the repository root | `OD-10` |
-| 13 | Infrastructure is designed for a cost the platform cannot carry; one slice may be running | `R-31`, `R-45` | [87](87-Cloud-Infrastructure.md), `OD-11` |
+| 12 | A public repository carries personal and account identifiers, a file that asserts a waiver of approval, and purchased template source whose licence forbids redistribution | Two files at the repository root; `vendor/templates` (`R-39`) | `OD-10` |
+| 13 | Infrastructure is designed for a cost the platform cannot carry; the development environment was abandoned, not closed | `R-31`, `R-45` | [87](87-Cloud-Infrastructure.md), `OD-11` |
 | 14 | Regional cells and a mesh solve a latency problem that simulated orders do not have | 115,188 lines under `edge/` | [106](106-Repository-Structure.md) |
 | 15 | An in-tree protocol, storage and numerics stack rests on one maintainer | About 60,000 lines | [80](80-Architecture-Optimization.md) |
 | 16 | The composition crate is 15% of the workspace | 218,303 lines | [05](05-Target-Architecture.md) |

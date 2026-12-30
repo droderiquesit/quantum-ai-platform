@@ -30,7 +30,7 @@ in [107](107-Implementation-Roadmap.md).
 | The decision cycle | `backend/crates/runtime/qip-kernel` | IMPLEMENTED, TESTED | Runs as a daily paper job through the existing command line |
 | Embedded storage engine, file and memory stores | `backend/crates/libs/qip-storage` | IMPLEMENTED, TESTED | Kept for the existing cycle; new domains use PostgreSQL |
 | Portal | `frontend/portal` | IMPLEMENTED | Becomes the one operator interface and the command center |
-| Thirty-five Terraform modules | `infrastructure/terraform/modules/` | Written, validated, not applied | A lean module set is derived for Version A ([87](87-Cloud-Infrastructure.md)) |
+| Thirty-five Terraform modules | `infrastructure/terraform/modules/` | Written, validated, applied only in development | A lean module set is derived for Version A ([87](87-Cloud-Infrastructure.md)) |
 | A lean composition root | — | Absent | `qip-hq`, proposed |
 
 ## 3. Design
@@ -158,7 +158,7 @@ migrations possible are indexed in 103, 104 and 105.
 | Additional data sources | Paid sources that passed a trial under the value-of-information rule | [22](22-Value-of-Information.md) |
 | Scalable processing | A worker pool; still no stream processor | [23](23-Data-Architecture.md) |
 | Advanced AI | Retrieval over the knowledge store, evaluation sets, fine-tuning only where a test shows a gain | [30](30-Advanced-AI.md) |
-| Financing intelligence | Lender matching and structure comparison built, not just designed | [55](55-Acquisition-Financing.md), [56](56-Lender-Discovery.md) |
+| Financing intelligence | Matching scored against what real lenders answered. The first matching and comparison are Version A (Phases 5 and 7) | [55](55-Acquisition-Financing.md), [56](56-Lender-Discovery.md) |
 | Portfolio company integrations | Read-only feeds from an owned company's accounting and payroll | [62](62-Portfolio-Company-Operations.md) |
 | Autonomous engineering | Pre-approved change classes through a judge the author cannot edit | [76](76-Autonomous-Engineering.md) |
 | Advanced simulation | Company and financing twins calibrated on real statements | [34](34-Digital-Twins.md) |
@@ -191,7 +191,7 @@ The counterpart of the twenty-five deficiencies in
 | # | Improvement | Closes deficiency | Document |
 |---|---|---|---|
 | 1 | Settle direction in one decision record: mission, non-goals and one authorization vocabulary | 2 | [01](01-Platform-Mission.md), [86](86-Autonomy-Authorization.md) |
-| 2 | Clean the public repository of identifiers and confirm what is running | 12, 13 | `OD-10`, `OD-11` |
+| 2 | Decide whether the repository stays public, and close the development environment properly | 12, 13 | `OD-10`, `OD-11` |
 | 3 | Freeze breadth into three classes and shrink the default pull-request path | 6, 14, 15, 16 | [80](80-Architecture-Optimization.md) |
 | 4 | Build the lean runtime: one process, one database, one object store | 1, 13 | This document |
 | 5 | Build the authority kernel: a protected list in code, approval tokens, three principals | 4 | [86](86-Autonomy-Authorization.md) |

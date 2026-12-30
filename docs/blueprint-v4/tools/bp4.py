@@ -901,8 +901,92 @@ def hurdle_block() -> str:
     return "\n".join(out)
 
 
+def ventures_block() -> str:
+    """The odds that a small product pays the platform's bill.
+
+    Computed because "we will build a product" sounds like a plan until the
+    median of the products that were built is written next to the bill."""
+    d = json.loads(DEAL_INPUTS.read_text(encoding="utf-8"))
+    v = d["ventures"]
+    s = d["small_deal"]
+    n = Decimal(str(v["tracked_products"]["value"]))
+    paid = Decimal(str(v["products_with_revenue"]["value"]))
+    med = Decimal(str(v["median_monthly_revenue"]["value"]))
+    top = Decimal(str(v["share_above_100k_a_year"]["value"]))
+    margin = Decimal(str(v["margin"]["value"]))
+    bill = Decimal(v["platform_scenario"]["value"])
+    tries = int(v["attempts"]["value"])
+    sde = Decimal(str(s["seller_discretionary_earnings"]["value"]))
+    q1, q0 = Decimal("0.1"), Decimal("1")
+
+    def pct(x: Decimal) -> str:
+        return f"{(x * 100).quantize(q1, rounding=ROUND_HALF_UP)}%"
+
+    need = bill / margin
+    if med >= need:
+        raise SystemExit("ventures: the median now covers the bill; the bound below no longer holds")
+    share = paid / n
+    bound = share / 2
+    any_of = 1 - (1 - bound) ** tries
+    match = sde / 12 / margin
+    out = ["| Measure | Value | Basis |",
+           "|---|---|---|",
+           f"| Products that reported any recurring revenue | {pct(share)} | {int(paid):,} of {int(n):,} (`R-36`) |",
+           f"| Median among those | {money(med)} a month | `R-36` |",
+           f"| Revenue that covers the {money(bill)} platform budget | "
+           f"{money(need.quantize(q0, rounding=ROUND_HALF_UP))} a month | at a {pct(margin)} margin ([93](93-FinOps.md)) |",
+           f"| Share of all products that reach it | below {pct(bound)} | fewer than half of those with revenue, because their median is lower |",
+           f"| Chance that at least one of {tries} tries reaches it | below {pct(any_of)} | independent tries at that rate |",
+           f"| Revenue that equals the cash flow of the median small business | "
+           f"{money(match.quantize(q0, rounding=ROUND_HALF_UP))} a month | {money(sde)} a year (`R-13`), same margin |",
+           f"| Share of products at $100,000 a year or more | {pct(top)} | `R-36`; that is "
+           f"{pct(Decimal(100000) / 12 / match)} of the row above |"]
+    return "\n".join(out)
+
+
+def exit_block() -> str:
+    """What an owner takes away from the median purchase, by year of sale.
+
+    Computed because the usual story of an exit leaves out the fee, the loan
+    balance and the case where earnings fell."""
+    d = json.loads(DEAL_INPUTS.read_text(encoding="utf-8"))
+    s, x = d["small_deal"], d["exit"]
+    sde = Decimal(str(s["seller_discretionary_earnings"]["value"]))
+    mult = Decimal(str(s["cash_flow_multiple"]["value"]))
+    eq = Decimal(str(s["minimum_equity_share"]["value"]))
+    term = int(s["term_years"]["value"])
+    rate, pay = Decimal(str(s["base_rate"])), Decimal(str(s["base_owner_pay"]))
+    fee = Decimal(str(x["selling_fee"]["value"]))
+    changes = [Decimal(str(c)) for c in x["earnings_changes"]["value"]]
+    q0 = Decimal("1")
+
+    def usd(v: Decimal) -> str:
+        v = v.quantize(q0, rounding=ROUND_HALF_UP)
+        return f"-{money(-v)}" if v < 0 else money(v)
+
+    price = sde * mult
+    loan = price * (1 - eq)
+    ads = loan * _payment_factor(rate, term) * 12
+    out = [f"The purchase of [55](55-Acquisition-Financing.md), table 1: {usd(price)} paid, {usd(price * eq)} of it "
+           f"the buyer's own, {int(rate * 100)}% interest (illustrative), owner paid {usd(pay)} a year. Sold at the "
+           f"multiple it was bought at, less a {int(fee * 100)}% fee. Before tax.",
+           "",
+           "| Sold after | Loan still owed | " + " | ".join(
+               ("Left to the owner, earnings unchanged" if c == 0 else
+                f"Left to the owner, earnings {int(-c * 100)}% lower") for c in changes) +
+           " | Cash received while holding, earnings unchanged |",
+           "|---|---|" + "---|" * len(changes) + "---|"]
+    for y in x["years_held"]["value"]:
+        bal = _balance_after(loan, rate, term, int(y)) if y < term else Decimal(0)
+        cells = [usd(sde * (1 + c) * mult * (1 - fee) - bal) for c in changes]
+        out.append(f"| {y} year{'s' if y > 1 else ''} | {usd(bal)} | " + " | ".join(cells) +
+                   f" | {usd((sde - pay - ads) * y)} |")
+    return "\n".join(out)
+
+
 COMPUTED_BLOCKS = (("55", "dealmodel", deal_block), ("49", "valuation", valuation_block),
-                   ("73", "hurdle", hurdle_block))
+                   ("73", "hurdle", hurdle_block), ("70", "ventures", ventures_block),
+                   ("68", "exit", exit_block))
 
 
 def check_dealmodel() -> tuple[bool, str, list[str]]:
@@ -920,7 +1004,7 @@ def check_dealmodel() -> tuple[bool, str, list[str]]:
             bad.append(f"{p.name}: no {marker} block")
         elif m.group(1).strip() != fn().strip():
             bad.append(f"{p.name}: {marker} block differs from the arithmetic; run: bp4.py deal")
-    return (not bad, "financing, valuation and hurdle tables equal the arithmetic of their inputs", bad)
+    return (not bad, "financing, valuation, hurdle, venture and exit tables equal the arithmetic of their inputs", bad)
 
 
 def cmd_deal(_args) -> int:
