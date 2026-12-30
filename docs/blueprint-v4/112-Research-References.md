@@ -1,0 +1,118 @@
+# 112 — Research References
+
+Every external fact the set relies on, with its source and its evidence class
+(classes are defined in the [README](README.md)). Other documents cite a row
+here by its identifier (`R-07`) and do not restate the source.
+
+## 1. Verdict
+
+- The research that changes the design most is about **acquisition lending**:
+  the United States Small Business Administration tightened its 7(a) rules for
+  business purchases twice in 2026. A financing model built on 2024 rules of
+  thumb would approve deals a lender now refuses (`R-01` to `R-07`).
+- The second is about **odds**. Published search-fund returns are high in
+  aggregate and roughly half of searchers never buy a company (`R-16`,
+  `R-17`). Both halves belong in every model.
+- The third is about **what was not found**. Seven items could not be verified
+  in this review and are marked `[U]`. They are open questions, not gaps to
+  paper over (section 6).
+- Sources marked *secondary* are law-firm, lender, vendor or trade-press
+  summaries of a primary rule. They are good enough to design against and not
+  good enough to sign against: the primary text is read by counsel or the
+  lender before any commitment.
+
+## 2. How a fact enters this table
+
+```mermaid
+flowchart LR
+    Q["Question a design depends on"] --> S["Search official source first"]
+    S --> F{"Primary text found"}
+    F -->|yes| V["Class V, primary"]
+    F -->|no| T{"Two secondary sources agree"}
+    T -->|yes| V2["Class V, secondary"]
+    T -->|no| U["Class U, open question in 113"]
+    V --> R["Row in this table with date read"]
+    V2 --> R
+    U --> R
+    R --> D["Documents cite the row id"]
+    D --> X["Re-read before any commitment"]
+```
+
+A row is never updated in place when the world changes. A new dated row is
+added and the old one is marked superseded, so a design decision can always be
+traced to what was believed when it was made.
+
+## 3. Acquisition lending (United States, SBA 7(a))
+
+All rows read on 2026-12-30.
+
+| ID | Class | Fact | Source |
+|---|---|---|---|
+| R-01 | [V] secondary | SOP 50 10 8 took effect on 2025-06-01. SOP 50 10 8.1 applies to loans approved on or after 2026-10-01 | [Live Oak Bank](https://www.liveoak.bank/blog/navigating-the-sbas-new-sop-50-10-8), [Starfield and Smith](https://starfieldsmith.com/2026/09/best-practices-change-of-ownership-transactions-under-sop-50-10-8-1-what-sba-lenders-need-to-know/) |
+| R-02 | [V] secondary | Minimum debt service coverage for a change of ownership rose from 1.15x to 1.25x. Sources differ on exactly which transactions (initial acquisitions, owner buyouts, employee-ownership purchases); expansions are reported to keep 1.15x | [PilieroMazza](https://www.pilieromazza.com/five-sba-7a-changes-that-could-reshape-business-acquisitions), [Accredited](https://www.joinaccredited.com/blog/sba-sop-50-10-8-1-acquisition-rules) |
+| R-03 | [V] secondary | Projected cash flow can no longer be used to meet the coverage minimum; historical cash flow must support the debt | [MMC Invest](https://www.mmcginvest.com), [Beancount guide](https://beancount.io/blog/2026/09/23/sba-sop-50-10-8-1-change-of-ownership-equity-dscr-qoe-guide.md) |
+| R-04 | [V] secondary | A quality-of-earnings report is required when the purchase price, excluding owner-occupied real estate, is 3,000,000 dollars or more | Starfield and Smith, Beancount guide (as above) |
+| R-05 | [V] secondary | A complete change of ownership needs an equity injection of at least 10%. A seller note counts toward it only on full standby for the full loan term, and seller standby notes, other standby debt and passive-investor money together may be no more than half of the injection | Starfield and Smith; [Chambers](https://chambers.com) seller-equity article |
+| R-06 | [V] secondary | A seller who keeps equity must personally guarantee the loan for two years | PilieroMazza (as above) |
+| R-07 | [V] primary, with an open point | Ownership and citizenship rules tightened by Procedural Notice 5000-876626, effective 2026-03-01; the agency's release of 2026-03-09 is headed as a ban on foreign nationals. Sources disagree on lawful permanent residents | [SBA notice](https://www.sba.gov/document/procedural-notice-5000-876626-sba-loan-program-requirements-us-citizenship-ownership), [SBA release](https://www.sba.gov/sba-newsroom/2026/03/09/sba-bans-foreign-nationals-accessing-sba-backed-loans/), [NerdWallet](https://www.nerdwallet.com/business/loans/news/sba-loan-green-card-holders) |
+| R-08 | [V] primary | The largest 7(a) loan is 5,000,000 dollars. The guaranty is 85% up to 150,000 dollars and 75% above | [SBA 7(a) loans](https://www.sba.gov/funding-programs/loans/7a-loans) |
+| R-09 | [A] | A personal guarantee is required from each owner of 20% or more. This is long-standing programme practice known to the reviewer and was not re-read in this session; it is the reason decision `OD-02` exists and the first thing to confirm with a lender | SBA 7(a) loans (as above) |
+| R-10 | [A] | Approvals under 7(a) were reported to be falling after the tighter rules. Read in trade coverage during the research; the link was not retained, so nothing is built on it | None retained |
+
+## 4. The market for small businesses
+
+| ID | Class | Fact | Source |
+|---|---|---|---|
+| R-12 | [V] secondary | Third quarter 2026: median sale price 350,000 dollars; 2,132 closed sales, 7% fewer than a year earlier | [BizBuySell Insight](https://www.bizbuysell.com/insight-report/), [Finviz release copy](https://finviz.com/news/404656/bizbuysell-releases-q3-2026-insight-report) |
+| R-13 | [V] secondary | Second quarter 2026: average cash-flow multiple 2.7, average revenue multiple 0.7, median cash flow 155,921 dollars. First quarter 2026 median cash flow 165,256 dollars. 2025 average cash-flow multiple 2.61 | BizBuySell Insight; [Small Business Trends](https://smallbiztrends.com) |
+| R-14 | [V] primary | Second quarter 2026: the average multiple in the 5 to 50 million dollar segment was 5.8 (from 5.5). In the 2 to 5 million dollar segment the average time to close rose from 9 to 11.5 months | [IBBA and M&A Source Market Pulse, Q2 2026](https://www.ibba.org/wp-content/uploads/2026/08/mp-highlights-q2-2026.pdf) |
+| R-15 | [U] | Third quarter 2026 payment mix by deal size (cash at close, seller financing, earn-out, retained equity). The table was read but its column mapping was inferred, so no figure from it is used in a model | [Market Pulse, Q3 2026](https://www.ibba.org/wp-content/uploads/2026/11/mp-highlights-q3-2026.pdf) |
+| R-16 | [V] primary | Search funds: the 2024 Stanford study of 681 funds reports an aggregate internal rate of return of 35.1% and a 4.5 multiple. Stanford's 2026 update, as of 2025-12-31, reports 33.9% and 4.75, with about 58% of searchers ever acquiring a company | [Stanford 2024 study](https://www.gsb.stanford.edu/faculty-research/case-studies/2024-search-fund-study), [Stanford insight](https://www.gsb.stanford.edu/insights/search-funds-keep-offering-proven-path-ownership) |
+| R-17 | [V] primary | Yale reports an acquisition rate of 48% for the 2021 to 2024 cohort and studies the effect of falling acquisition rates on investor returns | Yale School of Management, "How are Search Fund Investors Really Faring" (2025-10) and "The Pernicious Effects of Falling Acquisition Rates in the ETA Ecosystem" (2026-07), at [som.yale.edu](https://som.yale.edu) |
+| R-18 | [V] secondary | Independent sponsors: a 2% closing fee and a management fee of 5% of earnings are the most common terms; 64% of sponsors reach a top carried-interest tier of 25% or more. An earlier survey found that in 60% of deals the equity investors paid no closing economics | [Citrin Cooperman 2026 report](https://www.citrincooperman.com), [CapitalPad summary](https://capitalpad.com/independent-sponsor-economics/) |
+| R-19 | [V] secondary, indicative | A quality-of-earnings report for a small deal is quoted between 5,000 and 50,000 dollars, most often 8,000 to 30,000, and takes two to four weeks | Provider price pages; treat as a range to budget, not a quote |
+
+## 5. Data access, technology and model prices
+
+| ID | Class | Fact | Source |
+|---|---|---|---|
+| R-21 | [V] primary | Flippa's terms forbid scraping and automated extraction without express written consent (terms dated 2026-10-22) | [Flippa terms](https://flippa.com/terms) |
+| R-22 | [U] | BizBuySell's terms of use could not be read (the request was refused, HTTP 403). The address tried for Acquire.com's terms returned not found. No official listing-data interface was found for Flippa or Acquire.com | Attempted 2026-12-30 |
+| R-23 | [V] primary | The United States Securities and Exchange Commission allows automated access to EDGAR at no more than 10 requests a second, with a declared user agent, and states that it does not allow unclassified automated crawling | [Accessing EDGAR data](https://www.sec.gov/os/accessing-edgar-data) |
+| R-24 | [V] primary | The LiteLLM package on PyPI was compromised on 2026-03-24 (versions 1.82.7 and 1.82.8 carried a credential stealer for about three hours). A separate later incident affected the wheels of version 1.107.0 | [LiteLLM security update](https://docs.litellm.ai/blog/security-update-march-2026), [Snyk](https://snyk.io/articles/poisoned-security-scanner-backdooring-litellm), [Socket](https://socket.dev/blog/litellm-compromise) |
+| R-25 | [V] primary | One hosted frontier vendor's published first-party prices, read 2026-12-10, in dollars per million input and output tokens: small tier 0.10 and 0.50 (prompts up to 100,000 tokens; 0.50 and 2.50 beyond); balanced tier 2 and 10; large tier 4 and 20; frontier tier 8 and 40 | [Vendor pricing page](https://platform.claude.com/docs/en/about-claude/pricing) |
+| R-26 | [V] primary | On that vendor, a cache read costs about a tenth of the input price or less; a cache write costs 1.25 times (five-minute life) or twice (one-hour life); asynchronous batches cost half, and the discounts stack. Caches belong to one model, so a cascade of models gives up reuse between them | Vendor documentation (as above) |
+| R-27 | [V] primary | The same vendor's two newest large tiers require thirty-day data retention and are not offered under zero retention without authorization. This matters for documents received under a confidentiality agreement (`OD-12`) | Vendor documentation (as above) |
+| R-28 | [V] primary | A benchmark of 250 portfolio-optimization instances of up to 1,000 assets found that a commercial classical solver reaches proven optimality within seconds and that a tailored classical heuristic consistently does better than the quantum-inspired methods tested, leaving "only very limited room" for a quantum benefit in that problem | [arXiv 2509.17876](https://arxiv.org/abs/2509.17876) |
+| R-29 | [V] primary, titles only | Three further 2025 and 2026 papers on quantum and hybrid optimization in finance were located; their findings were not read in full and nothing is concluded from them | [arXiv 2605.17623](https://arxiv.org/abs/2605.17623), [arXiv 2604.08180](https://arxiv.org/abs/2604.08180), [arXiv 2508.21123](https://arxiv.org/abs/2508.21123) |
+| R-30 | [V] primary | One low-cost host adjusted prices from 2026-06-15; its smallest ARM virtual machine was about 5.99 euros a month and its smallest x86 plan 5.49 euros. Its cheapest plans were reported unavailable to order on several dates in autumn 2026 | [Host price adjustment](https://docs.hetzner.com/general/infrastructure-and-availability/price-adjustment/) |
+| R-31 | [V] repository | The deployment planned in November 2026 was estimated at 940 to 1,290 dollars a month, and blueprint v14.0 sets a ceiling of 50 dollars a month until the first 1,000 dollars is earned | `docs/blueprint/source/algorik-master-blueprint-v14.0.md` section 58.3 |
+| R-32 | [V] repository, not re-read at source | Blueprint v14.0's evidence appendix cites: public experiments in which language-model traders lost 16% to 30.8%, a study finding no significant excess return in 91 runs, and a study in which 97% of persistent day traders lost money | The same file, Appendix A, which carries the original links |
+
+## 6. Looked for and not found
+
+Each is an open question in [113](113-Open-Questions.md). None is replaced by
+a guess anywhere in this set.
+
+| ID | What was sought | Why it matters | Where it would be answered |
+|---|---|---|---|
+| R-40 | [U] The current prime rate and the 7(a) maximum spreads by loan size | The interest rate drives every coverage calculation. Only one tier was found | The lender's term sheet; the agency's published rate notice |
+| R-41 | [U] Default and charge-off rates for 7(a) acquisition loans by vintage | The base rate of failure for the financing structure the brief centres on | The agency's loan-level data release |
+| R-42 | [U] Legal and closing costs for a small acquisition | A fixed cost that decides the smallest sensible deal | Quotes from counsel |
+| R-43 | [U] The price of the developer subscription that the cloud sessions run on | The largest fixed cost of the bootstrap budget | The owner's invoice |
+| R-44 | [U] Free-tier limits of the managed cloud runtime the Terraform targets | Whether Version A can run at no infrastructure cost | The provider's pricing page, read at adoption |
+| R-45 | [U] Whether the small slice of infrastructure applied to a development project on 2026-10-04 and 2026-10-05 is still running | An unowned running cost, and an unowned attack surface | The owner, from the cloud console |
+| R-46 | [U] The terms on which listing marketplaces permit saved-search alerts to be parsed by software | The sourcing design depends on it | The terms, read by a person, per marketplace |
+
+## 7. Limits of this research
+
+- It was done in one session, mostly from secondary sources, on one day. It is
+  a design input.
+- Lending rules are jurisdiction-specific. Everything in section 3 is United
+  States federal programme practice and says nothing about any other country.
+- Nothing here is legal, tax, lending or investment advice. The designs that
+  depend on these rows all end at a draft that a professional and the owner
+  review ([90](90-Compliance-Governance.md)).
+- Model prices change often. The cost model reads them from
+  [`tools/finops-inputs.json`](tools/finops-inputs.json), where one edit
+  re-prices every scenario in [93](93-FinOps.md).
