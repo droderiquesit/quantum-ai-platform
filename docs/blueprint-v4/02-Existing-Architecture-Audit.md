@@ -73,7 +73,7 @@ and it is enough to show where the code is and is not.
 | Spanner | 69 | due diligence | 0 |
 | acquisition (mostly data acquisition) | 48 | vector store | 0 |
 | Redis | 40 | the small-business lending programme | 1 |
-| BigQuery | 38 | private equity | 3 |
+| BigQuery | 38 | private equity, as a phrase (23 files name it as an asset class) | 3 |
 | knowledge graph | 28 | OpenTelemetry | 3 |
 | capital call | 25 | PostgreSQL | 5 |
 | double entry | 23 | lender | 8 |

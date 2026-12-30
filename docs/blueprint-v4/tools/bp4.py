@@ -26,6 +26,7 @@ that does not run on a phone-driven cloud session.
     python3 docs/blueprint-v4/tools/bp4.py matrix            # rewrite requirements-matrix.md
     python3 docs/blueprint-v4/tools/bp4.py finops            # rewrite the computed block in 93
     python3 docs/blueprint-v4/tools/bp4.py contracts         # rebuild the indexes in 103, 104, 105 and 113
+    python3 docs/blueprint-v4/tools/bp4.py deal              # rewrite the computed block in 55
 """
 
 from __future__ import annotations
@@ -392,6 +393,11 @@ def check_mermaid() -> tuple[bool, str, list[str]]:
             if not first.startswith(MERMAID_KINDS):
                 bad.append(f"{p.name} diagram {n}: unknown kind '{first[:30]}'")
             stripped = re.sub(r'"[^"\n]*"', '""', b)
+            # Entity-relationship cardinalities (||--o{, }o--o{, }|..|{) are
+            # single tokens whose braces do not pair; drop them before
+            # counting, or every correct erDiagram is reported as broken.
+            if first.startswith("erDiagram"):
+                stripped = re.sub(r"[|}o]{1,2}(?:--|\.\.)[|{o]{1,2}", " ", stripped)
             for o, c in ("()", "[]", "{}"):
                 if stripped.count(o) != stripped.count(c):
                     bad.append(f"{p.name} diagram {n}: unbalanced {o}{c}")
@@ -612,6 +618,176 @@ def check_finops() -> tuple[bool, str, list[str]]:
     ok = m.group(1).strip() == finops_block().strip()
     return (ok, "FinOps scenario tables equal the arithmetic of finops-inputs.json",
             [] if ok else ["run: bp4.py finops"])
+
+
+# ---------------------------------------------------------------- deal model
+
+DEAL_INPUTS = ROOT / "tools" / "deal-inputs.json"
+
+
+def _payment_factor(rate: Decimal, years: int) -> Decimal:
+    """Monthly payment per dollar borrowed on a level-payment loan."""
+    if years <= 0:
+        return Decimal(0)
+    m = rate / 12
+    if m == 0:
+        return Decimal(1) / (years * 12)
+    return m / (1 - (1 + m) ** (-years * 12))
+
+
+def _balance_after(principal: Decimal, rate: Decimal, years: int, paid_years: int) -> Decimal:
+    m = rate / 12
+    pay = principal * _payment_factor(rate, years)
+    k = paid_years * 12
+    if m == 0:
+        return principal - pay * k
+    return principal * (1 + m) ** k - pay * (((1 + m) ** k - 1) / m)
+
+
+def deal_block() -> str:
+    """Financing tables as arithmetic over deal-inputs.json.
+
+    The point of computing these is that a coverage ratio written in prose is
+    an opinion, and the commonest error in a small acquisition is a coverage
+    ratio that forgot the owner has to be paid."""
+    d = json.loads(DEAL_INPUTS.read_text(encoding="utf-8"))
+    s = d["small_deal"]
+    sde = Decimal(str(s["seller_discretionary_earnings"]["value"]))
+    mult = Decimal(str(s["cash_flow_multiple"]["value"]))
+    cov = Decimal(str(s["minimum_coverage"]["value"]))
+    eq = Decimal(str(s["minimum_equity_share"]["value"]))
+    term = int(s["term_years"]["value"])
+    rates = [Decimal(str(r)) for r in s["rate_grid"]["value"]]
+    pays = [Decimal(str(x)) for x in s["owner_pay_grid"]["value"]]
+    base_rate = Decimal(str(s["base_rate"]))
+    base_pay = Decimal(str(s["base_owner_pay"]))
+    price = sde * mult
+    loan = price * (1 - eq)
+    q2, q0 = Decimal("0.01"), Decimal("1")
+
+    def pct(x: Decimal) -> str:
+        return f"{(x * 100).quantize(q0, rounding=ROUND_HALF_UP)}%"
+
+    def ratio(x: Decimal) -> str:
+        return f"{x.quantize(q2, rounding=ROUND_HALF_UP)}x"
+
+    def usd(x: Decimal) -> str:
+        x = x.quantize(q0, rounding=ROUND_HALF_UP)
+        return f"-{money(-x)}" if x < 0 else money(x)
+
+    out = []
+    out.append("| Item | Value | Basis |")
+    out.append("|---|---|---|")
+    out.append(f"| Seller's discretionary earnings | {usd(sde)} | {s['seller_discretionary_earnings']['source']} |")
+    out.append(f"| Purchase price at {mult} times earnings | {usd(price)} | {s['cash_flow_multiple']['source']} |")
+    out.append(f"| Equity injection at {pct(eq)} | {usd(price * eq)} | {s['minimum_equity_share']['source']} |")
+    out.append(f"| Senior loan at {pct(1 - eq)} | {usd(loan)} | the remainder |")
+    out.append(f"| Term | {term} years, level monthly payments | {s['term_years']['source']} |")
+    out.append("")
+    out.append("| Rate (illustrative) | Monthly payment | Annual debt service | " + " | ".join(
+        f"Coverage if the owner is paid {usd(p)}" for p in pays) + " |")
+    out.append("|---|---|---|" + "---|" * len(pays))
+    for r in rates:
+        ads = loan * _payment_factor(r, term) * 12
+        cells = []
+        for p in pays:
+            c = (sde - p) / ads
+            cells.append(f"{ratio(c)}{'' if c >= cov else ' fails'}")
+        out.append(f"| {pct(r)} | {usd(ads / 12)} | {usd(ads)} | " + " | ".join(cells) + " |")
+    out.append("")
+    out.append(f"| Rate (illustrative) | Largest annual debt service at {cov}x | Largest loan | "
+               f"Maximum supportable purchase price | As a multiple of earnings |")
+    out.append("|---|---|---|---|---|")
+    for r in rates:
+        max_ads = (sde - base_pay) / cov
+        max_loan = max_ads / 12 / _payment_factor(r, term)
+        max_price = max_loan / (1 - eq)
+        out.append(f"| {pct(r)} | {usd(max_ads)} | {usd(max_loan)} | {usd(max_price)} | "
+                   f"{(max_price / sde).quantize(q2, rounding=ROUND_HALF_UP)} |")
+    out.append("")
+    ads = loan * _payment_factor(base_rate, term) * 12
+    out.append("| Earnings decline | Earnings | Coverage | Cash left after the owner's pay and the debt | Result |")
+    out.append("|---|---|---|---|---|")
+    for dec in s["earnings_declines"]:
+        dec = Decimal(str(dec))
+        e = sde * (1 - dec)
+        c = (e - base_pay) / ads
+        left = e - base_pay - ads
+        res = "holds" if c >= cov else ("covenant breach, still pays" if left >= 0 else "cannot pay both")
+        out.append(f"| {pct(dec)} | {usd(e)} | {ratio(c)} | {usd(left)} | {res} |")
+    out.append("")
+    out.append("| Scenario | Buyer cash | Outside equity | Senior debt | Seller note | Year-one debt service | "
+               "Coverage | Cash to equity after pay and debt | Personally guaranteed |")
+    out.append("|---|---|---|---|---|---|---|---|---|")
+    for sc in d["scenarios"]:
+        sh = [Decimal(str(sc[k])) for k in ("buyer", "investors", "senior", "seller")]
+        if sum(sh) != 1:
+            raise SystemExit(f"deal: scenario {sc['name']} shares sum to {sum(sh)}, not 1")
+        b, inv, sen, sel = (price * x for x in sh)
+        ds = sen * _payment_factor(base_rate, int(sc["senior_term"])) * 12
+        if not sc["seller_standby"]:
+            ds += sel * _payment_factor(base_rate, int(sc["seller_term"])) * 12
+        cover = ratio((sde - base_pay) / ds) if ds else "no debt"
+        left = sde - base_pay - ds
+        name = sc["name"]
+        out.append(f"| {name} | {usd(b)} | {usd(inv)} | {usd(sen)} | {usd(sel)}"
+                   f"{' on standby' if sc['seller_standby'] else ''} | {usd(ds)} | {cover} | {usd(left)} | "
+                   f"{usd(sen) if sc['guaranteed'] else 'none assumed'} |")
+        rf = sc.get("refinance")
+        if rf:
+            bal = _balance_after(sel, base_rate, int(sc["seller_term"]), int(rf["after_years"]))
+            ds2 = bal * _payment_factor(base_rate, int(rf["term"])) * 12
+            out.append(f"| — after refinancing in year {rf['after_years']} | — | — | {usd(bal)} | $0 | {usd(ds2)} | "
+                       f"{ratio((sde - base_pay) / ds2)} | {usd(sde - base_pay - ds2)} | {usd(bal)} |")
+    out.append("")
+    lg = d["large_deal"]
+    rev = Decimal(str(lg["revenue"]["value"]))
+    lm = Decimal(str(lg["multiple"]["value"]))
+    cap = Decimal(str(lg["programme_loan_cap"]["value"]))
+    lr = Decimal(str(lg["rate"]))
+    lt = int(lg["term_years"])
+    out.append("| Earnings margin (illustrative) | Earnings | Price at "
+               f"{lm} times | Programme loan cap | Minimum {pct(eq)} equity | Still to fund | "
+               "Debt service on the capped loan | Coverage before any other debt |")
+    out.append("|---|---|---|---|---|---|---|---|")
+    for mg in lg["margin_grid"]["value"]:
+        mg = Decimal(str(mg))
+        e = rev * mg
+        pr = e * lm
+        need = pr - cap - pr * eq
+        ds = cap * _payment_factor(lr, lt) * 12
+        out.append(f"| {pct(mg)} | {usd(e)} | {usd(pr)} | {usd(cap)} | {usd(pr * eq)} | "
+                   f"{usd(need if need > 0 else Decimal(0))} | {usd(ds)} | {ratio(e / ds)} |")
+    return "\n".join(out)
+
+
+def check_dealmodel() -> tuple[bool, str, list[str]]:
+    p = doc_files().get("55")
+    if not p or not DEAL_INPUTS.exists():
+        return (False, "financing document 55 or its inputs missing", ["55-Acquisition-Financing.md"])
+    text = p.read_text(encoding="utf-8")
+    m = re.search(r"<!-- dealmodel:begin -->\n(.*?)\n<!-- dealmodel:end -->", text, flags=re.S)
+    if not m:
+        return (False, "55-Acquisition-Financing.md has no computed block", ["markers missing"])
+    ok = m.group(1).strip() == deal_block().strip()
+    return (ok, "financing tables equal the arithmetic of deal-inputs.json",
+            [] if ok else ["run: bp4.py deal"])
+
+
+def cmd_deal(_args) -> int:
+    p = doc_files().get("55")
+    if not p:
+        print(deal_block())
+        return 0
+    text = p.read_text(encoding="utf-8")
+    new, n = re.subn(r"(<!-- dealmodel:begin -->\n)(?:.*?\n)??(<!-- dealmodel:end -->)",
+                     lambda m: m.group(1) + deal_block() + "\n" + m.group(2), text, flags=re.S)
+    if not n:
+        print(f"{p.name}: no dealmodel markers; nothing written")
+        return 1
+    p.write_text(new, encoding="utf-8")
+    print(f"wrote the computed block in {p.name}")
+    return 0
 
 
 # ---------------------------------------------------------------- matrix
@@ -855,7 +1031,7 @@ CHECKS = [("files", check_files), ("substance", check_substance), ("links", chec
           ("phrases", check_phrases), ("mermaid", check_mermaid), ("names", check_names),
           ("privacy", check_privacy), ("scorecard", check_scorecard),
           ("failures", check_failures), ("finops", check_finops),
-          ("contracts", check_contracts), ("refs", check_refs),
+          ("dealmodel", check_dealmodel), ("contracts", check_contracts), ("refs", check_refs),
           ("coverage", check_coverage), ("matrix", check_matrix)]
 
 
@@ -965,6 +1141,7 @@ def main() -> int:
     sub.add_parser("matrix").set_defaults(fn=cmd_matrix)
     sub.add_parser("finops").set_defaults(fn=cmd_finops)
     sub.add_parser("contracts").set_defaults(fn=cmd_contracts)
+    sub.add_parser("deal").set_defaults(fn=cmd_deal)
     args = ap.parse_args()
     return args.fn(args)
 
