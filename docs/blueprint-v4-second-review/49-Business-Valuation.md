@@ -22,8 +22,10 @@ be run. The earnings that go in are verified in
 - **Three of the twelve methods carry a small-business valuation; four are
   checks; five are for other situations.** Running all twelve on every
   listing would produce twelve numbers and no more knowledge.
-- **The repository's valuation code is about traded instruments.** The term
-  appears in 322 files and none of them values a company.
+- **One piece of the repository values a company, since 2026-12-30.** The
+  other files that say "valuation", over three hundred of them, are about
+  traded instruments. The new screen answers the question this document puts
+  first, what the debt can carry, and none of the twelve methods.
 
 ## 2. What exists today
 
@@ -33,7 +35,8 @@ be run. The earnings that go in are verified in
 | Statistics, distributions, simulation | `backend/crates/libs/qip-numerics`, `backend/crates/services/qip-simulation-engine` | IMPLEMENTED, TESTED | Scenario weighting; ranges |
 | Dated marks on illiquid holdings | `backend/crates/runtime/qip-kernel/src/asset_class_registry.rs` | IMPLEMENTED, TESTED | The holder's view of a mark, not how to derive one |
 | Evidence records | `backend/crates/libs/qip-evidence` | IMPLEMENTED, TESTED | Provenance |
-| Normalization of a company's earnings; any of the twelve methods; a comparables set | — | Absent | |
+| Claimed earnings less unsupported adjustments, less a paid manager and upkeep; the highest price at which both cover rules hold; a fee schedule with its source and its last valid day | `backend/crates/services/qip-private-markets/src/valuation.rs`, shown by `qip deal screen` | IMPLEMENTED, TESTED | `KEEP`: the start of `svc.acq.valuation`. It believes the figures it is given |
+| Any of the twelve methods; a comparables set; a provenance class on each input | — | Absent | |
 
 ## 3. Design
 
@@ -83,7 +86,10 @@ Rules:
 Arithmetic over `tools/deal-inputs.json`, written by `bp4.py deal` and
 checked by `bp4.py check`. Earnings and multiple are research row `R-13`
 [V]; the unverified shares are a grid [A], because no base rate for failed
-add-backs was found; the rate is illustrative (`R-40`).
+add-backs was found; the rate is illustrative (`R-40`) and the programme's
+own fee is left out. With the fee and the highest rate allowed today, the
+first row's price is 412,606 dollars and it fails as well
+([55](55-Acquisition-Financing.md), table 7).
 
 <!-- valuation:begin -->
 Asking price: $420,987, which is 2.7 times stated earnings of $155,921. Financing as in [55](55-Acquisition-Financing.md): 10% equity, 10 years, 10% (illustrative), owner paid $80,000.
@@ -197,7 +203,7 @@ independent document.
 | Maximum supportable purchase price | The highest price at which coverage holds on verified historical cash flow after the owner's pay | Verified, given the lender's terms |
 | Required equity | The injection, plus costs and reserves not financed | Estimated |
 | Estimated financing requirement | Price plus costs plus working capital, less equity | Estimated |
-| Expected acquisition expenses | Diligence, quality of earnings (`R-19`), legal (`R-42`), lender fees (`R-40`) | Assumed until quoted |
+| Expected acquisition expenses | Diligence, quality of earnings (`R-19`), legal (`R-42`), the programme's fee (`R-56`), a lender's own fees (`R-40`) | Assumed until quoted |
 | Working capital requirements | The peg: normal working capital the seller should leave, and the shortfall | Estimated |
 | Risk-adjusted economic value | The base value weighted by the chance of closing and of the first two years going to plan, less the cost of trying | Assumed; shown with its inputs |
 

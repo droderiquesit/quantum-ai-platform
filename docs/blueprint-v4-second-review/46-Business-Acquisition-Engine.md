@@ -28,7 +28,9 @@ on the way, and what the owner is shown. The plane it runs in is
 
 ## 2. What exists today
 
-Nothing of the engine exists. What it reuses:
+One stage exists: the screen in `backend/crates/services/qip-private-markets`,
+on figures typed into a file ([49](49-Business-Valuation.md)). There is no case,
+no state and no memo. What the engine reuses:
 
 | Reused | Path | For |
 |---|---|---|

@@ -8,10 +8,10 @@ pipeline is in [84](84-Autonomous-SDLC.md), evaluation sets for models are in
 
 ## 1. Verdict
 
-- **There are many tests, and their number says little.** Of 331 acceptance
-  suites, 160 call the product's code. 117 only read files, 30 run a script,
+- **There are many tests, and their number says little.** Of 332 acceptance
+  suites, 161 call the product's code. 117 only read files, 30 run a script,
   and 24 do none of these [V, by script, this review]. Class `IMPROVE`.
-- **155 of 2,429 acceptance tests (6.4%) cannot fail because the product is
+- **155 of 2,407 acceptance tests (6.4%) cannot fail because the product is
   wrong** [V]. 54 are empty and say so. 70 pass on any file that has text in
   it. 31 test types that the test file defines itself.
 - **A deployment gate rests on them.** The simulation step of `deploy.yml`
@@ -23,15 +23,15 @@ pipeline is in [84](84-Autonomous-SDLC.md), evaluation sets for models are in
   This is this document's answer to `Q-56`. Priority `P0`, Phase 0; the
   replacement of hollow tests is `P1`, Phase 13.
 - **What should not be built:** a coverage percentage as a target, load tests
-  for load that does not exist, or a rewrite of 331 suites. No test is
+  for load that does not exist, or a rewrite of 332 suites. No test is
   deleted, skipped or weakened to save time (`OD-09`).
 
 ## 2. What exists today
 
 | Thing | Path | State | Note |
 |---|---|---|---|
-| Tests beside the code and in each crate | `backend/crates/**` | TESTED | 10,845 of the 13,299 [V]. The strongest part |
-| Acceptance suites | `backend/crates/tests/qip-acceptance/tests/` | TESTED, uneven | 331 suites, 200,864 lines, 2,429 tests. No test is marked ignored anywhere in the backend [V] |
+| Tests beside the code and in each crate | `backend/crates/**` | TESTED | 10,884 of the 13,291 [V]. The strongest part |
+| Acceptance suites | `backend/crates/tests/qip-acceptance/tests/` | TESTED, uneven | 332 suites, 201,484 lines, 2,407 tests. No test is marked ignored anywhere in the backend [V] |
 | Numbered architecture suites | `arch_001` to `arch_075`, same folder | Uneven | 298 tests: 54 empty, 70 always true. Of the other 174, 48 pass silently if their file is missing [V]. `arch_026_reproducibility.rs` checks that words occur |
 | Two suites used as a gate | `arch_042_twin_simulation.rs`, `arch_056_simulation_engine.rs` | Hollow | The first reads a path that does not exist, so its checks never run [V] |
 | Property and fault tests with fixed seeds | `property_fuzz.rs`, `desk_ledger_property.rs`, `fuzz_gate.rs`, `chaos.rs`, `resilience.rs`, `stress.rs` | TESTED | In-tree. The owner declined an outside fuzzing library on 2026-10-31 [V] |
@@ -146,7 +146,7 @@ No event, route or table is declared. The contract is one file,
 
 | Kind | Today | Money | Next, and when |
 |---|---|---|---|
-| Unit testing | Strong: 10,845 tests with the crates' own | Yes | KEEP |
+| Unit testing | Strong: 10,884 tests with the crates' own | Yes | KEEP |
 | Integration testing | 160 suites call product code | Yes | IMPROVE: classed, Phase 0 |
 | API testing | `api_boundary.rs` and the API crate's own | Partly | KEEP; ADD for `qip-hq`, Phase 1 |
 | Contract testing | Typed contracts and `connector_contract.rs`. Five event suites test their own types | No | REPLACE the five, Phase 13 |
@@ -159,7 +159,7 @@ No event, route or table is declared. The contract is one file,
 | Mutation testing | By hand | Yes | IMPROVE: sampled ([81](81-Autonomous-Testing.md)), Phase 13 |
 | Data validation | In the ingestion crates | Yes | ADD: rules per source ([24](24-Data-Governance.md)), Phase 3 |
 | Financial calculation validation | `qip-financial`, `qip-numerics`, `qip-money-engine` | Yes | ADD: section 3.4, Phase 5 |
-| Acquisition model validation | None in Rust. The tables in this set | Yes | ADD: valuation in Phase 4, financing in 5 |
+| Acquisition model validation | `tests/screen.rs` in `qip-private-markets`, with golden cases; the tables in this set, which agree with it ([55](55-Acquisition-Financing.md) section 8) | Yes | IMPROVE: valuation in Phase 4, financing in 5 |
 | Accounting reconciliation | Simulated books and custody | Yes | ADD: against real statements, Phase 10 |
 | AI model evaluation | No pinned set | Partly | ADD: Phase 14 |
 | Infrastructure testing | 100 plan files; three boundary suites | No | KEEP |

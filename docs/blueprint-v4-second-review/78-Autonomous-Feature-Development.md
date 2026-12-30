@@ -32,7 +32,7 @@ afterwards that it was worth it. Needs are found and ranked in
 | Procedures for a feature and for a slice | `.claude/skills/feature/SKILL.md`, `.claude/skills/implement-slice/SKILL.md` | DOCUMENTED, started by hand | Good on code and evidence. They end when the gates pass. Neither asks who will use the result. `KEEP`, extended |
 | Stories with acceptance and a level | [108](108-Prioritized-Backlog.md) | DOCUMENTED | Each story names who wants it. None has a prediction |
 | Proposals ranked by measured lack | `backend/crates/services/qip-expansion` | TESTED, linked in the deep brain | It ranks research, not software: "Nothing here acts" |
-| Switches that start off, each with a cost ceiling | `SwitchBoard` in `backend/crates/services/qip-release-assurance` | TESTED, in no program | Four older capabilities. The pattern is right. `KEEP` as the model for the switch in [84](84-Autonomous-SDLC.md) |
+| Switches that start off, each with a cost ceiling | `SwitchBoard` in `backend/crates/services/qip-release-assurance` | TESTED; the command line links it since 2026-12-30 | Four older capabilities. The pattern is right. `KEEP` as the model for the switch in [84](84-Autonomous-SDLC.md) |
 | A prediction, a review date, a record of use | — | Absent after a search of `frontend`, `backend` and `scripts` [V] | |
 
 ## 3. Design

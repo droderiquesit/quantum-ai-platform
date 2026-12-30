@@ -11,10 +11,11 @@ is allowed to do. The pipeline that runs a single case is in
 ## 1. Verdict
 
 - **The brief calls this a primary business capability of the platform, and
-  the repository has none of it.** The phrase "private equity" appears in
-  three source files and an asset-class identifier for it in twenty-three,
-  all about holding a fund interest. Nothing models a company, a seller, a
-  lender or a deal. Class `ADD`, priority `P1`.
+  the repository has the first piece of it.** Until 2026-12-30 it had none:
+  every mention of private equity was about holding a fund interest. That day
+  brought a screen that takes a company's figures, cuts the unsupported
+  earnings and asks what debt the rest can carry. No seller, lender, listing,
+  document or case is modelled yet. Class `ADD`, priority `P1`.
 - **It is built as a research plane, not a transacting one** (`BP4-D06`). It
   reads lawful sources, computes, drafts and tracks. Every act that reaches
   another person, from a first enquiry to a signature, is the owner's at
@@ -41,7 +42,8 @@ is allowed to do. The pipeline that runs a single case is in
 | An agent that reports past-due calls and stale marks | `backend/crates/agents/qip-investment-agents/src/private_markets_brain.rs` (118 lines) | IMPLEMENTED, TESTED | Its own comment says lifecycle stage has no source |
 | Entity resolution; a bitemporal knowledge graph | `backend/crates/services/qip-entity-resolution`, `qip-world-model` | IMPLEMENTED, TESTED | Reusable for companies and people |
 | Evidence records; licence records before a source is used | `backend/crates/libs/qip-evidence`, `backend/crates/services/qip-data-finder` | IMPLEMENTED, TESTED | The discipline listings and documents need |
-| A company, a listing, a deal, a valuation, a debt schedule, a diligence finding | — | Absent | |
+| A first screen: verified earnings, cash after a paid manager, loan and fee, six bad cases, and the highest price that still passes | `backend/crates/services/qip-private-markets`, run by `qip deal screen` | IMPLEMENTED, TESTED | On figures typed into a file. It "contacts nobody and commits nothing" [V] |
+| A listing, a seller, a case with a state, a document, a diligence finding, a register of lenders | — | Absent | |
 | Buying a business as a way to earn | Blueprint v14.0 section 47, way P13, at the last gate | DOCUMENTED, one line | |
 
 ## 3. Design
@@ -78,8 +80,8 @@ flowchart TB
     OW -->|"attests what was done"| PL
 ```
 
-All seven analysis services are one crate, `qip-acquisitions`, in one
-process in Version A. `svc.acq.relationships` lives in `qip-registry` because
+All seven analysis services are one crate, `qip-private-markets`, in one
+process in Version A. The crate exists; five of the seven do not yet. `svc.acq.relationships` lives in `qip-registry` because
 it shares the counterparty and consent records with the account registry.
 
 ### 3.2 The records

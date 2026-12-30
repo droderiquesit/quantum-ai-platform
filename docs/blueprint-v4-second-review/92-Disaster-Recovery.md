@@ -34,8 +34,8 @@ releases undone in [84](84-Autonomous-SDLC.md), the machine in
 | A daily snapshot schedule for node disks, kept 90 days | `modules/backup` | IMPLEMENTED | Covers nothing until a person attaches it to each disk (`NOT-COVERED.md`) [V] |
 | Backups that cannot be read | The same page | — | When the cluster was retired, an apply removed the backup service's right to decrypt and left the backups in place [V] |
 | A locked, versioned evidence store | `modules/evidence` | IMPLEMENTED | Its key cannot be destroyed by accident |
-| The central services keep everything in memory | `infrastructure/gitops/envs/dev/` | Development, now down | Nothing durable was lost in November, because nothing durable was ever kept [V]. Pull request 370 makes the deep brain refuse this unless memory is named on purpose |
-| Backup manifests with digests; a missing store is refused | `qip-release-assurance`, `restore.rs` | TESTED | In no program, and it compares values handed to it. It has read no real backup [V] |
+| The central services keep everything in memory | `infrastructure/gitops/envs/dev/` | Development, now down | Nothing durable was lost in November, because nothing durable was ever kept [V]. Since pull request 370 the deep brain refuses this unless memory is named on purpose [V] |
+| Backup manifests with digests; a missing store is refused | `qip-release-assurance`, `restore.rs` | TESTED | The command line links the crate since 2026-12-30, but this part compares values handed to it. It has read no real backup [V] |
 | A second copy of the repository | — | Absent: no mention found in the runbooks [V] | A session's clone is shallow. This one begins on 2026-12-06 |
 
 ## 3. Design

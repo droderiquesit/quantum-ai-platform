@@ -12,8 +12,8 @@ technology is in [79](79-Technology-Intelligence.md).
   change.** The owner has decided the breadth is intentional
   (2026-12-30), so optimization here is decoupling, connecting and
   measuring, not removal. Class `IMPROVE`, priority `P0`.
-- **Three measured facts set the agenda** [V]. One binary links 61 of the
-  other 77 crates. Seven crates, 30,203 lines, are in no program. About
+- **Three measured facts set the agenda** [V]. One binary links 64 of the
+  other 78 crates. Five crates, 20,551 lines, are in no program. About
   57,000 lines are in-tree infrastructure (HTTP, TLS, storage, numerics)
   that one person maintains.
 - **Six moves, cheapest first, and the first three cost almost nothing**:
@@ -63,10 +63,10 @@ optimization and is declined.
 
 | # | Move | Changes | Measure it should move | Cost | Phase |
 |---|---|---|---|---|---|
-| 1 | Classify every crate by when its tests must run, and connect the unlinked ones | Process and pipeline only | Crates no program contains: 7, falling to zero | Hours to classify; days per crate to connect | 0 |
+| 1 | Classify every crate by when its tests must run, and connect the unlinked ones | Process and pipeline only | Crates no program contains: 5, falling to zero. It was 7 until pull request 370 | Hours to classify; days per crate to connect | 0 |
 | 2 | Shrink the session start | Standing instructions load by path; long history moves out of always-read files | Input tokens at start: 117,072 | Hours | 0 |
-| 3 | Split the gate by class | Path filters; a nightly and a weekly run; the acceptance crate's 331 suites tagged boundary or domain | Job-minutes per change: about 104 | Days | 0 |
-| 4 | A new root that does not link the kernel | `qip-hq` with an allow-list held by a test | Crates the new root links: target under 20, against 52 to 61 for the existing roots | Weeks | 1 |
+| 3 | Split the gate by class | Path filters; a nightly and a weekly run; the acceptance crate's 332 suites tagged boundary or domain | Job-minutes per change: about 104 | Days | 0 |
+| 4 | A new root that does not link the kernel | `qip-hq` with an allow-list held by a test | Crates the new root links: target under 20, against 53 to 64 for the existing roots that link the kernel | Weeks | 1 |
 | 5 | Consolidate duplicates | Three capital crates into one allocator; gates, ceilings and the survival floor behind the authority kernel; one command surface | Crates that answer the same question | Weeks, only when each is next touched | 2 and later |
 | 6 | Decide in-tree protocols | An ADR: keep `qip-transport` and `qip-tls` for the existing binaries; an audited crate for anything new | Lines of protocol code one person must keep safe: 25,741 | An ADR | 1 |
 
@@ -83,10 +83,10 @@ is set after the first measurement.
 
 | # | Function | Value today | Budget | Enforced by |
 |---|---|---|---|---|
-| 1 | Workspace crates | 78 [V] | 83: the five proposed and no more | An acceptance test |
+| 1 | Workspace crates | 79 [V] | 83: the four proposed and no more | An acceptance test |
 | 2 | Crates the new root links | Root not built | Under 20 [A] | An acceptance test on its manifest |
-| 3 | Crates the largest binary links | 61 [V] | Not rising | `bp4.py crates`, compared weekly |
-| 4 | Library crates no program contains | 7 [V] | Falling to zero, by connecting them | `bp4.py crates` |
+| 3 | Crates the largest binary links | 64 [V] | Not rising | `bp4.py crates`, compared weekly |
+| 4 | Library crates no program contains | 5 [V] | Falling to zero, by connecting them | `bp4.py crates` |
 | 5 | Job-minutes per pull request | About 104 [V] | Set after move 3 | The pipeline's own record |
 | 6 | Input tokens to open a session | 117,072 [V] | Set after move 2 | The session's first result event |
 | 7 | Libraries that open a socket | 2, both named [V] | 2 | The existing socket guard |
@@ -133,13 +133,13 @@ else.
 
 | The brief asks the review to find what is | Finding | Move |
 |---|---|---|
-| Unnecessary | Nothing is proposed for removal. Seven crates no program contains earn nothing until they are connected | 1, and `Q-54` |
+| Unnecessary | Nothing is proposed for removal. Five crates no program contains earn nothing until they are connected | 1, and `Q-54` |
 | Redundant | Three allocators of simulated capital; ceilings and gates in three places | 5 |
 | Overengineered | Cells, a mesh, a broker and 35 modules for simulated orders on no deployment | 1, and section 3.4 |
 | Underengineered | No relational store; no cost ledger; no authority kernel as one readable thing | [05](05-Target-Architecture.md) |
 | Inefficient | 117,072 tokens to start; about 104 job-minutes a change | 2, 3 |
 | Unreliable | In-tree protocol code with one maintainer | 6 |
-| Unscalable | Not the system: the person. One developer cannot review 78 crates on every change, so the checks have to choose | 1, 3 |
+| Unscalable | Not the system: the person. One developer cannot review 79 crates on every change, so the checks have to choose | 1, 3 |
 | Technically unrealistic | Operating seven cells and a mesh alone | Section 3.4 |
 
 The brief's technology radar classes apply to architecture as well as to
@@ -191,4 +191,4 @@ reverted and the reason recorded.
 | ID | Question | Who answers | Blocks |
 |---|---|---|---|
 | Q-55 | Does the new root use `qip-transport` or an audited HTTP crate? The answer sets fitness function 9's direction | An ADR under ADR 0109 | Phase 1 |
-| Q-56 | Which of the 331 acceptance suites are boundary suites that must run on every change? | Engineering, Phase 0; the owner approves the list | Phase 0 |
+| Q-56 | Which of the 332 acceptance suites are boundary suites that must run on every change? | Engineering, Phase 0; the owner approves the list | Phase 0 |

@@ -30,7 +30,7 @@ in [67](67-Holding-Company-Management.md).
 
 | Thing | Path | State | Note |
 |---|---|---|---|
-| Operating leverage, cross-selling, vendor consolidation: any measure of an owned company's growth | — | Absent | A search of every tracked file outside this folder finds none of these terms [V]; no company is owned |
+| Operating leverage, cross-selling, vendor consolidation: any measure of an owned company's growth | — | Absent | A search of the code, scripts, portal and infrastructure finds none of these terms [V]; no company is owned |
 | The rule that a change is tried with a baseline, a cost cap and an end date | Phases 8 and 19 of [107](107-Implementation-Roadmap.md) | DOCUMENTED | Reused unchanged |
 | Exact decimal money and the projected cash position | `backend/crates/libs/qip-financial`; [41](41-Capital-Management.md) | The type is TESTED; the projection is DOCUMENTED | Test 4 below is a query on that projection |
 

@@ -142,7 +142,7 @@ trials to [33](33-Scientific-Discovery.md).
 | Procedural memory | How a task is done, versioned | `Procedure` [V]; runbooks and skills as files | `KEEP`; files stay the record for people |
 | Long-term memory | Not a type: whatever is persisted under a retention class | Nothing outlives the process but the log | A property of the three stored kinds |
 | Financial memory | A view: items tagged financial that reference the ledger and the paper portfolio | The paper cycle's episodes and decline counts | A tag; the numbers stay in `svc.acct.ledger` |
-| Business acquisition memory | A view per case: why a deal was passed, what diligence found, what a lender said | Not built; `qip-acquisitions` is proposed | `ADD` in B: a tag and a case id; confidential |
+| Business acquisition memory | A view per case: why a deal was passed, what diligence found, what a lender said | Not built. `qip-private-markets` is where it goes | `ADD` in B: a tag and a case id; confidential |
 | Engineering memory | Decision records, incident lessons, handoff notes | The repository | `KEEP` the repository as the record; index it only |
 | Experiment memory | Every hypothesis, experiment and verdict, nulls included | The trial ledger [V] | `KEEP` in [33](33-Scientific-Discovery.md); memory points, never copies |
 | Institutional memory | The whole, read through one query | No single reader | The search path of section 4, not an eleventh store |

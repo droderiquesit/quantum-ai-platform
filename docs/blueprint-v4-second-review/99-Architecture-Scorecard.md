@@ -49,7 +49,7 @@ reason beside it, not a measurement [E].
 | 90 and more | Proven by use | The same, judged by someone who did not build it |
 
 The original is v14.0 with the code on `main` at `edadd58c`. Readiness now adds
-the code of pull request 370. The mean is unweighted, because any weighting
+the code of pull request 370, merged on 2026-12-30 as `b7a4db5c`. The mean is unweighted, because any weighting
 would be a second opinion hidden inside the first.
 
 ```mermaid
@@ -106,7 +106,7 @@ flowchart LR
 |---|---|---|---|---|
 | 1 | Technical feasibility | Seven regions, a mesh and thirty-five infrastructure modules for one developer; development came up on 13 of 66 attempts | The paper loop runs in tests and on one machine | One machine first; each step up waits for a measured limit ([87](87-Cloud-Infrastructure.md)) |
 | 2 | Economic feasibility | v14.0 has honest odds and stop conditions; the deployment planned beside it costs 940 to 1,290 dollars a month (`R-31`) | No income. The daily result now subtracts compute, at a planning price | Seven cost scenarios and a break-even with its assumptions named ([93](93-FinOps.md)). No route to income is proven, so not higher |
-| 3 | Architecture quality | Clear layers held by tests; one crate that links 49 others | Built and tested | A second root that cannot reach the kernel; every contract declared once ([05](05-Target-Architecture.md), [102](102-Service-Catalog.md)) |
+| 3 | Architecture quality | Clear layers held by tests; one crate that links 50 others | Built and tested | A second root that cannot reach the kernel; every contract declared once ([05](05-Target-Architecture.md), [102](102-Service-Catalog.md)) |
 | 4 | Artificial intelligence | Panel, router, gateway and calibration are designed; no evaluation set for any task, no reading of documents | One path to a hosted model, switched off. The agents that run are rules | A tier for each class of task, evaluation before routing, a budget that stops work ([30](30-Advanced-AI.md), [31](31-Model-Routing.md)) |
 | 5 | Metacognition | Forecast scoring is designed, and v14.0 says the loop is not closed | Scores exist for simulated outcomes | Every forecast becomes a scored record, and declining to answer has a price ([08](08-Metacognition.md)) |
 | 6 | Scientific discovery | Trial counting for strategies is good; there is no general method | It works for strategies | Registration before the test, and a sandbox without credentials ([33](33-Scientific-Discovery.md)) |
@@ -129,11 +129,11 @@ flowchart LR
 | 23 | Business scaling | Lines of business that double or close | Nothing | Tests before headcount, and a rule for when not to grow ([63](63-Business-Scaling.md)) |
 | 24 | Revenue diversification | v14.0 section 47 lists every lawful way to earn | No income of any kind | Routes ranked by evidence and tried one at a time ([71](71-Revenue-Generation.md)) |
 | 25 | Financial governance | One ledger with exact attribution, for simulated money | The daily result is now served and reconciled to the book | Real and simulated money are different types; every entry names its entity ([44](44-Financial-Accounting.md)) |
-| 26 | Security | Strong boundaries inside the program; nothing on the owner's own accounts | An open venue address and 28 of 29 known web-package flaws are fixed by pull request 370 | Ten threats ranked by loss ([89](89-Security-Architecture.md)) |
+| 26 | Security | Strong boundaries inside the program; nothing on the owner's own accounts | An open venue address and 28 of 29 known web-package flaws were fixed by pull request 370 | Ten threats ranked by loss ([89](89-Security-Architecture.md)) |
 | 27 | Compliance | Permission for data, venues and products; none for an activity | Permission records that fail closed | No finding, no activity ([90](90-Compliance-Governance.md)) |
 | 28 | Resilience | Failover between regions, and no copy outside the account | Nobody has restored anything | Three copies, two keys and a monthly restore ([92](92-Disaster-Recovery.md), [97](97-Failure-Scenarios.md)) |
 | 29 | Scalability | The strongest part of the original design | Nothing runs, so nothing has scaled | Kept as built and switched on later; each step up has a condition ([05](05-Target-Architecture.md)) |
-| 30 | Maintainability | 335 decision records, 1,584 register rows and 78 crates for one person | About 104 job-minutes for each change | Checks sorted by what they guard; nine fitness functions ([80](80-Architecture-Optimization.md), [109](109-Testing-Strategy.md)) |
+| 30 | Maintainability | 337 decision records, 1,584 register rows and 79 crates for one person | About 104 job-minutes for each change | Checks sorted by what they guard; nine fitness functions ([80](80-Architecture-Optimization.md), [109](109-Testing-Strategy.md)) |
 | 31 | Cost efficiency | A cost router for models; no ledger of money spent | Compute is priced at a tariff and not from an invoice | A cost for each result, a cap for each line, and work that stops at it ([93](93-FinOps.md)) |
 | 32 | Mobile management | The portal installs on a phone; it holds 75 pages and no approvals inbox | Pages exist; approval from a phone does not | One first screen, and approvals signed with a passkey ([95](95-Mobile-Command-Center.md)) |
 | 33 | Production readiness | Gates for a deployment that has not lasted | Nothing is deployed; three of thirty-five gates have their evidence | Thirty-five gates, each judged by someone who did not build the thing ([110](110-Production-Readiness.md)) |

@@ -36,7 +36,7 @@ T Add the acceptance test that every crate on disk is classified
 T Add the path filter by class, and mutation-verify both directions
 F Default path narrowed | P0
 S developer | the default pull-request path to run the core crates and the boundary suites only | a change costs minutes, not a quarter of an hour | Job-minutes a pull request fall under the budget set after measurement, with the full suite nightly | L4
-T Classify the 331 acceptance suites as boundary, text scan or other (`Q-56`)
+T Classify the 332 acceptance suites as boundary, text scan or other (`Q-56`)
 T Split the workflow into the default path and a nightly full run
 T Record job-minutes before and after
 F Session start reduced | P1

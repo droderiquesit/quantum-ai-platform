@@ -28,7 +28,7 @@ and what would make it wrong. The one-line register is the
 
 | Thing | Path | State |
 |---|---|---|
-| 335 decision records, most with a "what would make this wrong" section | `docs/adr/` | DOCUMENTED |
+| 337 decision records, most with a "what would make this wrong" section | `docs/adr/` | DOCUMENTED |
 | The rule that a number is claimed in the shared index before the body is written | `.claude/rules/architecture/00-boundaries.md` | DOCUMENTED; it exists because six parallel sessions once took the same number |
 | Owner decision records by date | `docs/blueprint/owner-decisions-*.md` | DOCUMENTED |
 | Standing product decisions reopened only by ADR | `.claude/rules/10-product-direction.md` | DOCUMENTED |
@@ -94,11 +94,12 @@ test. *Rejected*: keeping three; replacing the postures.
 mapping test cannot be made total.
 
 **`BP4-D04` Version A is one process, one database, one object store,
-five new crates at most.** *Context*: 78 crates, one developer, nothing
-deployed, no revenue. *Decision*: a new root, `qip-hq`, links five new
-crates and an allow-list of existing ones, never the kernel; the paper
-cycle runs as a nightly job. *Rejected*: extending the kernel (218,303
-lines and 49 crates behind it); microservices; a rewrite.
+four new crates at most.** *Context*: 79 crates, one developer, nothing
+deployed, no revenue. *Decision*: a new root, `qip-hq`, links three other
+new crates, `qip-private-markets` and an allow-list of existing ones, never
+the kernel; the paper cycle runs as a nightly job. *Rejected*: extending the
+kernel (219,575 lines and 50 crates behind it); microservices; a rewrite; a
+second acquisition crate beside the one that arrived on 2026-12-30.
 *Consequence*: new work is cheap to change; the kernel is not improved.
 *Wrong if*: the new root needs more than twenty existing crates, which
 would mean the boundary is not real.
@@ -282,7 +283,7 @@ unblock.
 |---|---|---|
 | A proposal is implemented before it is accepted | An accepted record is overruled by code | `BP4-D01`; the phase gates name the owner decision each waits on |
 | Section 3.2 is incomplete | A departure nobody noticed | `Q-63` |
-| Twenty-one new records add to 335 nobody rereads | More unread decisions | Each is short, and each retires or amends what it replaces |
+| Twenty-one new records add to 337 nobody rereads | More unread decisions | Each is short, and each retires or amends what it replaces |
 
 | ID | Question | Who answers | Blocks |
 |---|---|---|---|

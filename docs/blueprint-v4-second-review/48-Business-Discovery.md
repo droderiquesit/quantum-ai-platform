@@ -202,7 +202,7 @@ how early it is known.
 | Customer concentration | Sometimes stated; verified from a customer list | Diligence |
 | Owner involvement | The listing | Seen |
 | Remote operation | The listing | Seen |
-| Financing availability | Computed by the financing engine | Modelled |
+| Financing availability | Computed by the financing engine, including whether the programme waives its fee for this trade or address (`R-56`) | Modelled |
 | Seller financing | The listing | Seen |
 | Automation opportunities | An assessment against the process inventory | Diligence |
 | Technology compatibility | An assessment | Diligence |

@@ -81,7 +81,7 @@ records, so the table may be incomplete (`Q-63`).
 
 | Fact | Effect if it goes the wrong way | Reference |
 |---|---|---|
-| The rate and fees a lender would quote | Coverage fails at a lower price than the grid's middle | `R-40` |
+| The rate and fees a lender would quote, under a ceiling that is now known (`R-54` to `R-56`) | At the ceiling, with the programme's fee, the median deal fails already | `R-40` |
 | Default rates for acquisition loans by year | The base rate of failure is unknown | `R-41` |
 | Legal and closing costs | The smallest sensible deal is larger | `R-42` |
 | The developer subscription's price | The bootstrap budget's largest fixed line | `R-43` |
@@ -154,9 +154,9 @@ this index is stale.
 | Q-51 | Which nine measures does the owner want on the first screen, if not the headline of each area? | Owner | Phase 2 | [98](98-Performance-Metrics.md) |
 | Q-52 | Is the owner willing to record time, even roughly, so owner-hours can be measured at all? | Owner | Phase 1 | [98](98-Performance-Metrics.md) |
 | Q-53 | Which existing binary runs the nightly paper cycle in Version A, and what does it link once trimmed? | Engineering, Phase 0 | Phase 1 | [106](106-Repository-Structure.md) |
-| Q-54 | In what order are the seven unlinked crates connected to a program? The owner has decided that they are. The gateway and the release evidence have a use on the first day; the rest need a consumer named first | Engineering | Phase 1 | [106](106-Repository-Structure.md) |
+| Q-54 | In what order are the five crates that are still unlinked connected to a program? The owner has decided that they are. The gateway has a use on the first day; the rest need a consumer named first | Engineering | Phase 1 | [106](106-Repository-Structure.md) |
 | Q-55 | Does the new root use `qip-transport` or an audited HTTP crate? The answer sets fitness function 9's direction | An ADR under ADR 0109 | Phase 1 | [80](80-Architecture-Optimization.md) |
-| Q-56 | Which of the 331 acceptance suites are boundary suites that must run on every change? | Engineering, Phase 0; the owner approves the list | Phase 0 | [80](80-Architecture-Optimization.md) |
+| Q-56 | Which of the 332 acceptance suites are boundary suites that must run on every change? | Engineering, Phase 0; the owner approves the list | Phase 0 | [80](80-Architecture-Optimization.md) |
 | Q-57 | Is the hash-chained log written by the relay, or is the outbox itself chained inside PostgreSQL and exported? One chain, not two | An ADR | Phase 1 | [104](104-Event-Schemas.md) |
 | Q-58 | How long are delivered events kept in the database before only the sealed log holds them? | Engineering, with a measured size | Phase 2 | [104](104-Event-Schemas.md) |
 | Q-59 | Does the new root serve these paths with the in-tree server or an audited one? Tied to `Q-55` | An ADR | Phase 1 | [103](103-API-Contracts.md) |
@@ -367,7 +367,7 @@ this index is stale.
 | Q-351 | Why is there no billing account: closed by the owner, suspended by the provider, or expired? Can a new project be billed at all? | Owner | `OD-18`, `OD-11` | [87](87-Cloud-Infrastructure.md) |
 | Q-352 | Does the portal stay on the managed runtime, or move onto the host behind a tunnel, once its free allowance is known (`R-44`)? | The Phase 1 session, on a month of invoices | Phase 15 | [87](87-Cloud-Infrastructure.md) |
 | Q-354 | Can the provider's firewall match host names at this price, or only address ranges? With ranges, "port 443 anywhere" is all it can say, and the proxy is the only control by name | The Phase 1 session, from the provider's documentation | Barrier 5 | [88](88-Network-Architecture.md) |
-| Q-355 | When does the loopback gate on the order-entry adapter reach `main`? It is written and tested in pull request 370 and need not wait for `Q-77` | Owner | Phase 0 | [88](88-Network-Architecture.md) |
+| Q-355 | When does the loopback gate on the order-entry adapter reach `main`? **Answered on 2026-12-30**: it came with pull request 370 | Nobody; closed | Nothing | [88](88-Network-Architecture.md) |
 | Q-356 | On the low-cost host there is no private network between portal and machine. Does the machine dial out to a tunnel, and whose? | The owner, only if option 2 is chosen | `OD-18` | [88](88-Network-Architecture.md) |
 | Q-357 | Which outside accounts are connected to the assistant account that runs development sessions, and which of them does development need? The proposal is none | Owner | Phase 0 | [89](89-Security-Architecture.md) |
 | Q-358 | Do sessions open pull requests under a machine identity of their own, and is the agent-boundary check made required? | Owner, in the code host's settings | Phase 0 | [89](89-Security-Architecture.md) |

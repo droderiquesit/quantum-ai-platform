@@ -30,7 +30,7 @@ Traffic is in [88](88-Network-Architecture.md), security in
 
 | Thing | Path | State | Note |
 |---|---|---|---|
-| Thirty-five modules, 32,198 lines | `infrastructure/terraform/` | IMPLEMENTED, TESTED as mocked plans | The platform root uses thirty-one. No root uses `edge-cells-deployment`, `edge-mesh`, `resource-hierarchy` or `scout-zone` [V] |
+| Thirty-five modules, 32,260 lines | `infrastructure/terraform/` | IMPLEMENTED, TESTED as mocked plans | The platform root uses thirty-one. No root uses `edge-cells-deployment`, `edge-mesh`, `resource-hierarchy` or `scout-zone` [V] |
 | A tenant root: folder, projects, budgets | `infrastructure/foundation/` | IMPLEMENTED | Its own comment says a budget alerts and does not stop spending [V] |
 | A cluster that runs only controllers | `modules/gitops-control-plane`, ADR 0036 | Applied in development, now unknown | 400 to 490 of an estimated 780 to 960 dollars a month (`docs/ops/runbooks/dev-redeploy-readiness.md`) [V] |
 | One workflow that builds, suspends and tears down, and its identity | `.github/workflows/infra.yml`; `modules/cicd/main.tf` | IMPLEMENTED | 3,092 lines, eleven actions. The identity may change any grant in the project [V] |

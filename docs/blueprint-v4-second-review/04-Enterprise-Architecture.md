@@ -80,7 +80,7 @@ of the view today: strong, mis-scaled or absent.
 | Enterprise architecture | A layered workspace with enforced dependency direction; no map that includes the new mission | Mis-scaled | IMPROVE | This document, [102](102-Service-Catalog.md) |
 | Business architecture | Users stated as a research and risk desk; no model of a business that earns | Absent | ADD | [01](01-Platform-Mission.md), [06](06-Business-Capabilities.md) |
 | Product architecture | An operator console; no product anyone outside could buy | Absent | ADD | [71](71-Revenue-Generation.md) |
-| Application architecture | 78 crates, eight composition roots, a 75-page portal | Mis-scaled | IMPROVE | [106](106-Repository-Structure.md) |
+| Application architecture | 79 crates, eight composition roots, a 75-page portal | Mis-scaled | IMPROVE | [106](106-Repository-Structure.md) |
 | Solution architecture | One eight-stage cycle composed in one crate | Mis-scaled | IMPROVE | [05](05-Target-Architecture.md) |
 | Infrastructure architecture | 35 Terraform modules, validated, applied only in development | Mis-scaled | REPLACE for Version A | [87](87-Cloud-Infrastructure.md) |
 | Cloud architecture | One cloud, keyless identity, binary authorization | Strong, unused | KEEP | [87](87-Cloud-Infrastructure.md) |
@@ -101,7 +101,7 @@ of the view today: strong, mis-scaled or absent.
 | Identity architecture | Workload identity federation; operator identity for autonomy changes | Mis-scaled | CONSOLIDATE | [19](19-Identity-Architecture.md) |
 | External account architecture | Described in v14.0 section 70; no code | Absent | ADD | [17](17-Account-Management.md) |
 | Security architecture | Three layers on the paper boundary; secrets as files; guard hooks | Strong | KEEP | [89](89-Security-Architecture.md) |
-| Governance architecture | Rules files, 335 decision records, a 1,584-row register | Strong but overweight | IMPROVE | [90](90-Compliance-Governance.md) |
+| Governance architecture | Rules files, 337 decision records, a 1,584-row register | Strong but overweight | IMPROVE | [90](90-Compliance-Governance.md) |
 | Operational architecture | Twenty-two runbooks for a system that has run only in development | Mis-scaled | IMPROVE | [91](91-Observability-SRE.md), [96](96-Improvement-Scheduler.md) |
 | Software development architecture | Agent sessions, role agents, hooks, a 16-minute gate | Strong but costly | IMPROVE | [84](84-Autonomous-SDLC.md), [94](94-Development-Efficiency.md) |
 | Continuous learning architecture | Lifecycle and learning crates; nothing learns from a scored outcome | Mis-scaled | IMPROVE | [32](32-Continuous-Learning.md) |

@@ -12,8 +12,9 @@ in [107](107-Implementation-Roadmap.md).
   person can hold it in their head and pay for it out of pocket (`BP4-D04`).
 - **The existing platform is not rewritten and not deleted.** Its decision
   cycle runs as a scheduled paper job, unchanged. New work goes into at most
-  five new crates. Every existing crate stays open to work, and stays
-  switched off until something needs it (`BP4-D05`).
+  four new crates and one that arrived on 2026-12-30. Every existing crate
+  stays open to work, and stays switched off until something needs it
+  (`BP4-D05`).
 - **Logical services, not deployed ones.** The 58 services are boundaries of
   responsibility. Moving one out of the process later is a change of
   deployment, not of contract, which is what makes the migration paths cheap.
@@ -64,7 +65,7 @@ What Version A is made of:
 
 | Part | Choice | Why this and not more |
 |---|---|---|
-| Always-on process | `qip-hq`, a new composition root that links the five new crates and a small allow-list of existing ones | A root that links the full kernel inherits its build and test cost. The allow-list is held by an acceptance test |
+| Always-on process | `qip-hq`, a new composition root that links the three other new crates and a small allow-list of existing ones | A root that links the full kernel inherits its build and test cost. The allow-list is held by an acceptance test |
 | Authority | `qip-authority`, a library under 5,000 lines, owner-only changes | v14.0's lock kernel, built as one small readable thing ([86](86-Autonomy-Authorization.md)) |
 | System of record | PostgreSQL, with a vector extension for retrieval and an outbox table for events. Two accepted records refuse a PostgreSQL client today (ADR 0113, ADR 0707), so this row is a recommendation to supersede them, and the owner's to decide (`OD-19`) | One store to back up, restore and reason about (`BP4-D08`, `BP4-D19`) |
 | Files | An object store: immutable raw documents, Parquet layers, encrypted backups | The raw layer must outlive every schema |

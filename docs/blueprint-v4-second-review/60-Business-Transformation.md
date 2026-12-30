@@ -39,7 +39,7 @@ outside this folder [V]. `TESTED` means a test exists; none was run here.
 
 ```mermaid
 flowchart TB
-    subgraph ACQ["Crate qip-acquisitions"]
+    subgraph ACQ["Crate qip-private-markets"]
         DIL["Findings, process records, customer figures"]
         VAL["svc.acq.valuation: the governing price"]
         MEMO["svc.acq.pipeline: the memo"]
@@ -58,8 +58,8 @@ flowchart TB
     PLAN -->|"its total, on its own page"| OWN
 ```
 
-Neither crate exists yet. The wall has three parts. **Code**: `qip-acquisitions`
-may not depend on `qip-enterprise`, so no valuation function can name an
+The first crate exists and the second does not. The wall has three parts.
+**Code**: `qip-private-markets` may not depend on `qip-enterprise`, so no valuation function can name an
 initiative. **Data**: the database role of `svc.acq.valuation` has no grant on
 the `ops` schema. **Messages**: the event that says a plan exists carries
 counts, never an amount. The upside scenario of [49](49-Business-Valuation.md)

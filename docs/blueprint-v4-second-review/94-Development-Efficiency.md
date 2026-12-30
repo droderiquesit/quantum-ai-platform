@@ -38,7 +38,7 @@ the tree for this review [V].
 | Bootstrap: toolchain, crates, test runner, Terraform, each checked by digest | IN USE | 8 to 12 seconds in a fresh container |
 | A quick check that prints evidence lines and names what it skipped | IN USE | `scripts/validate.sh`, 333 lines |
 | Typed commands from a phone | IMPLEMENTED | "The first use from a phone is the first live run" |
-| The gate on a pull request | IN USE | 16 to 17 minutes, about 104 job-minutes. 21 of 331 suites reference no crate and 203 read source as text ([80](80-Architecture-Optimization.md)) |
+| The gate on a pull request | IN USE | 16 to 17 minutes, about 104 job-minutes. 21 of 332 suites reference no crate and 203 read source as text ([80](80-Architecture-Optimization.md)) |
 | One suite of 957 seconds in a debug build | IN USE | `manifest_wiring` walks the deployments again for every row of an allow-list |
 | Sessions stopped by the vendor's limit twice in one day | — | Commit `5ab680f8` |
 

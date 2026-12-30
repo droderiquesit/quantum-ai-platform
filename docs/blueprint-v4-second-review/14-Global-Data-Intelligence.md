@@ -176,7 +176,7 @@ is invented. "None named" means the item stays a recorded gap.
 | Real estate | official/public county records; owner-supplied lease and appraisal | [U] | B | Property inside a deal ([55](55-Acquisition-Financing.md)) |
 | Private markets | mail alert; owner-supplied | none [A] | A | Deal screening; see the next table |
 | Alternative investments | licensed vendor | [U] | C | None named (`Q-13` asks whether it is designed at all) |
-| Interest rates | official/public (two central-bank rate connectors compiled); the prime rate is `R-40`, still [U] | none [A] | A | Debt service in the deal model ([55](55-Acquisition-Financing.md)) |
+| Interest rates | official/public (two central-bank rate connectors compiled; the prime rate is published daily by the central bank, `R-54`) | none [A] | A | Debt service in the deal model ([55](55-Acquisition-Financing.md)) |
 | Yield curves | official/public (treasury daily curve) | none [A] | A | Discount rates and the rate stress in the deal model |
 | Corporate actions | licensed vendor; official/public filings | [U] | B | Correct returns in backtests |
 | Earnings reports | official/public (filings, `R-23`) | none [A] | B | Public comparables; paper research |
@@ -206,7 +206,7 @@ is invented. "None named" means the item stays a recorded gap.
 | Professional services companies | mail alert; owner-supplied | none [A] | A | Screening |
 | Private equity opportunities | owner-supplied fund documents | none [A] | C | None in Version A ([66](66-Private-Equity-Fund-Investing.md)) |
 | Venture capital opportunities | owner-supplied | none [A] | C | None named |
-| Commercial lending programs | official/public (the lending agency's rules: `R-01` to `R-08`; rates `R-40` and default rates `R-41` are [U]) | none [A] | A | Whether a structure is eligible, and at what cost |
+| Commercial lending programs | official/public (the lending agency's rules: `R-01` to `R-08`; its rate ceiling and fee: `R-55`, `R-56`; what a lender quotes, `R-40`, and default rates, `R-41`, are [U]) | none [A] | A | Whether a structure is eligible, and at what cost |
 
 ### Economic
 

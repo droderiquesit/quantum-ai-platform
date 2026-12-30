@@ -40,7 +40,7 @@ judges it, and what never changes. Finding a gap is in
 | A search over strategies that counts its own trials | `backend/crates/services/qip-evolution` | TESTED, simulated | `KEEP`. Its own words: "The central risk is multiple testing". A search whose size nobody recorded is refused, not scored low |
 | Gap finding, a promotion ladder, learning, training | `qip-expansion`, `qip-lifecycle`, `qip-learning-engine`, `qip-training` | TESTED, simulated | They improve trading parts on simulated data ([74](74-Capability-Expansion.md), [32](32-Continuous-Learning.md), [82](82-Model-Evolution.md)) |
 | A release evidence bundle and gate | `backend/crates/services/qip-release-assurance` | TESTED | Checks that a release carries its evidence. It does not judge whether a change is good |
-| A list of files only a person may change | `.github/CODEOWNERS` | DOCUMENTED | Not enforced. `main` requires 24 checks and no review. A separate check that looks for a person's approval was red on four of the last five merges [V] |
+| A list of files only a person may change | `.github/CODEOWNERS` | DOCUMENTED | Not enforced. `main` requires 24 checks and no review. A separate check that looks for a person's approval was red on five of the last six merges, pull request 370 included [V] |
 | A planted fault for every new test | `.claude/rules/architecture/01-testing-strategy.md` | Operating, by hand | The author plants the fault and reports the result |
 | The factory, private tests, canary, archive | v14.0 sections 54, 55 and 68 | DOCUMENTED | Not built |
 

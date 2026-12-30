@@ -37,7 +37,7 @@ finds the gaps between those parts and answers for the brief's controls.
 | An "independent review" of five v13.0 subsystems | `docs/security/v13-independent-review.md` | DOCUMENTED | It names a role and no person [V]. One High finding is open there |
 | Outside text cannot command a trade | `qip-acceptance`, `security.rs`, `architecture.rs` | TESTED | The deciding crates cannot link a model, and a model cannot supply a number |
 | A credential scan | `scripts/check-secrets.sh` | Ran on 2026-12-30: "secret scan: nothing found" | It looks for credentials and not for identifiers, so `OD-10` passes it |
-| An allow-list for Rust packages | `scripts/dependency-allowlist.txt` | Ran on 2026-12-30: "42 third-party package(s), all permitted" | The web workspace's lock file has 451 entries and no such list [V]. The scan of it was green while 29 known flaws matched ([79](79-Technology-Intelligence.md)) |
+| An allow-list for Rust packages | `scripts/dependency-allowlist.txt` | Ran on 2026-12-30: "42 third-party package(s), all permitted" | The web workspace's lock file names 444 third-party packages and has no such list [V]. The scan of it was green while 29 known flaws matched; one is left since pull request 370 ([79](79-Technology-Intelligence.md)) |
 | Pinned workflow actions | `.github/workflows/` | Every outside action is pinned to a commit [V] | |
 | A guard on destructive commands, and refusals to read key files | `.claude/` | TESTED | The tree's own note: it protects "against accident, not intent" |
 | A judge of agent changes to protected paths | `scripts/agent-guard.mjs`, ADR 0117 | TESTED | Its runbook: until the check is required, a merge is not stopped, only a deployment |
@@ -58,7 +58,7 @@ The order is judgement [E]. It starts from the likelihood and severity in
 | 4 | A package or build tool is compromised (`F61`) | Possible, S5 | The build, and then a validly signed image | Section 3.4. `IMPROVE`, `P0`, Phase 0 |
 | 5 | An agent weakens its own gate (`F60`, `R-49`) | Possible, S5 | The meaning of every other check | Section 3.3. `REPLACE`, `P0`, Phase 0 |
 | 6 | Private things are published (`F33`, `F46`, `OD-10`) | Has happened for identifiers, in at least three more tracked files than `OD-10` names [V]. They are reported to the owner and not listed here | A licence claim, a map for threat 1, and later a seller's documents | Extend the scan to identifiers; no deal data in the repository, ever. `IMPROVE`, `P0`, Phase 0 |
-| 7 | An order leaves the machine (`F08`) | Rare, S5 | The one promise the platform makes | The loopback gate on the adapter, written in pull request 370 and not yet on `main`; then the adapter out of default builds ([39](39-Paper-Trading.md), [88](88-Network-Architecture.md)). `IMPROVE`, `P0` |
+| 7 | An order leaves the machine (`F08`) | Rare, S5 | The one promise the platform makes | The loopback gate on the adapter holds since pull request 370 [V]. Next, the adapter out of default builds ([39](39-Paper-Trading.md), [88](88-Network-Architecture.md)). `IMPROVE`, `P1` |
 | 8 | False facts lead to a bad decision (`F36`) | Likely, S3 | A price, or wasted diligence money | Eight layers in [24](24-Data-Governance.md). `IMPROVE`, `P1`, Phase 3 |
 | 9 | A model key is stolen or a loop runs away (`F51`) | Likely, S2 | The prepaid balance | Prepaid only, and a budget that stops work ([93](93-FinOps.md)). `KEEP` |
 | 10 | The approval device is lost (`F47`) | Possible, S3 | Time. The thief also needs the owner's finger or code | A second key offline ([92](92-Disaster-Recovery.md)). `ADD`, `P1`, Phase 2 |
@@ -101,7 +101,7 @@ courtesy and are never counted as a control.
 |---|---|---|---|
 | Checks before a merge | 7 named in `.github/rulesets` | 24, for administrators too [V] | Keep the live list and commit it |
 | A review before a merge | One code owner's approval | None [V] | Sessions open pull requests under a machine identity, so that the owner can approve them. Ask for that approval on protected paths only |
-| A person on protected paths | The agent-boundary check | It runs on each pull request and is not among the 24 required checks. Four of the last five merged pull requests were merged while it was red [V] | Make it required (`Q-358`) |
+| A person on protected paths | The agent-boundary check | It runs on each pull request and is not among the 24 required checks. Five of the last six merged pull requests were merged while it was red [V] | Make it required (`Q-358`) |
 | The file equals the setting | A daily check | It failed on all 61 runs [V] | Apply the file, or delete the check |
 | The author cannot edit the judge | Path list in `scripts/agent-policy.json` | As above | Private tests outside the repository, in Phase 13 ([81](81-Autonomous-Testing.md)) |
 

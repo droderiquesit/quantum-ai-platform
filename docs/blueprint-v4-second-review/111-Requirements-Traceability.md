@@ -25,7 +25,7 @@ were followed.
 | Thing | Path | State | Note |
 |---|---|---|---|
 | The requirement register of the governing blueprint | `docs/blueprint/requirements/`, `docs/blueprint/traceability-matrix.md` | IMPLEMENTED, TESTED | 1,584 rows with evidence, kept true by acceptance tests [V]. No row cites v14.0 yet, which its own README says |
-| A component register with delivery phases | `docs/blueprint/components/` | IMPLEMENTED, in pull request 370 | Made from manifests and code by a command, and refused when stale |
+| A component register with delivery phases | `docs/blueprint/components/` | IMPLEMENTED, on `main` since pull request 370 | Made from manifests and code by a command, and refused when stale |
 | The matrix of this set | [requirements-matrix.md](requirements-matrix.md) | IMPLEMENTED | Made from the preserved brief by `bp4.py matrix` |
 
 ## 3. Design
@@ -97,11 +97,11 @@ is written here.
 | 14 | Digital twins and simulation | 4, 31 | [34](34-Digital-Twins.md) | A twin of the trading loop is tested | 5, 23 | D8, D15 |
 | 15 | Mathematical and quantum intelligence | 7, 48 | [35](35-Mathematical-Intelligence.md), [36](36-Quantum-Architecture.md) | A simulated quantum path with a classical baseline is tested; no quantum computer ever ran a job | 9, 24 | D11 |
 | 16 | Financial strategy factory | 5, 55 | [37](37-Strategy-Factory.md), [38](38-Backtesting.md), [39](39-Paper-Trading.md), [40](40-Portfolio-Management.md), [43](43-Financial-Execution.md) | A seven-step ladder, a backtester and paper execution are tested; no strategy has passed | 12 | D8, D9 |
-| 17 | Private equity and business acquisition engine | 6, 39 | [45](45-Private-Equity-Architecture.md), [46](46-Business-Acquisition-Engine.md) | None, except the deal screen of pull request 370 | 3, 4, 6 | D13 |
+| 17 | Private equity and business acquisition engine | 6, 39 | [45](45-Private-Equity-Architecture.md), [46](46-Business-Acquisition-Engine.md) | None, except the deal screen in `qip-private-markets` | 3, 4, 6 | D13 |
 | 18 | Autonomous business discovery | 10, 56 | [47](47-Deal-Origination.md), [48](48-Business-Discovery.md) | None | 3 | D13 |
-| 19 | Business valuation engine | 7, 48 | [49](49-Business-Valuation.md) | A valuation with stated lending rules and stress cases, in pull request 370; its figures are typed in | 4 | D13 |
+| 19 | Business valuation engine | 7, 48 | [49](49-Business-Valuation.md) | A valuation with stated lending rules and stress cases, in `qip-private-markets`; its figures are typed in | 4 | D13 |
 | 20 | Acquisition due diligence | 10, 59 | [50](50-Financial-Due-Diligence.md), [51](51-Commercial-Due-Diligence.md), [52](52-Operational-Due-Diligence.md), [53](53-Technology-Due-Diligence.md), [54](54-Legal-Due-Diligence.md) | None | 4, 6 | D13 |
-| 21 | Acquisition financing engine | 11, 61 | [55](55-Acquisition-Financing.md) | Debt cover and stress cases, in pull request 370 | 5 | D14 |
+| 21 | Acquisition financing engine | 11, 61 | [55](55-Acquisition-Financing.md) | Debt cover, a dated fee schedule and stress cases, in `qip-private-markets` | 5 | D14 |
 | 22 | Investor and lender discovery engine | 6, 36 | [56](56-Lender-Discovery.md), [57](57-Investor-Discovery.md) | None | 7 | D14 |
 | 23 | Transaction structuring and negotiation | 5, 29 | [58](58-Transaction-Structuring.md), [59](59-Negotiation-Intelligence.md) | None | 5, 7 | D14 |
 | 24 | Business transformation engine | 6, 46 | [60](60-Business-Transformation.md) | None | 19 | D15 |
@@ -116,7 +116,7 @@ is written here.
 | 33 | Independent financial risk engine | 6, 32 | [42](42-Financial-Risk.md), [44](44-Financial-Accounting.md) | 24 kinds of market limit are tested; none reads an obligation | 10 | D5, D6 |
 | 34 | Autonomous software evolution | 7, 24 | [74](74-Capability-Expansion.md), [75](75-Autonomous-Evolution.md), [76](76-Autonomous-Engineering.md), [77](77-Autonomous-Bug-Repair.md), [78](78-Autonomous-Feature-Development.md) | Sessions open and merge pull requests today; a gap engine is tested | 13 | D12 |
 | 35 | Continuous technology discovery | 3, 32 | [79](79-Technology-Intelligence.md), [80](80-Architecture-Optimization.md) | The 163 verdicts of this review | 13 | D12 |
-| 36 | Autonomous testing and quality engine | 3, 19 | [81](81-Autonomous-Testing.md), [109](109-Testing-Strategy.md) | 13,299 tests; 155 of 2,429 acceptance tests cannot fail | 0, 13 | D1, D12 |
+| 36 | Autonomous testing and quality engine | 3, 19 | [81](81-Autonomous-Testing.md), [109](109-Testing-Strategy.md) | 13,291 tests; 155 of 2,407 acceptance tests cannot fail | 0, 13 | D1, D12 |
 | 37 | Autonomous SDLC and self-healing | 5, 38 | [83](83-Self-Healing.md), [84](84-Autonomous-SDLC.md), [91](91-Observability-SRE.md) | 24 required checks; fixed repairs drilled on one machine | 13 | D12 |
 | 38 | Independent challenge and governance | 4, 13 | [85](85-Independent-Challenge.md) | A veto path inside the trading loop | 2, 6 | D6 |
 | 39 | Autonomy and authorization | 6, 26 | [86](86-Autonomy-Authorization.md) | An autonomy ladder, and a stop that a restart lifts | 2 | D1 |

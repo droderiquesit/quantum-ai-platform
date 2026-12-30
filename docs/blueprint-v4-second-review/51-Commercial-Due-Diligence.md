@@ -88,7 +88,7 @@ a grid [A], because fixed costs stay when a customer goes. All results [E].
 | 20% | 0.66x; 20,248 short | 0.26x; 44,304 short | below zero; 68,361 short |
 
 Every cell is under the lender's floor of 1.25x (`R-02`), whose margin here is
-816 dollars a year. So the question is not whether a large customer is a
+816 dollars a year before the programme's own fee and nothing after it. So the question is not whether a large customer is a
 risk, but who carries it: a lower price, or a part of the price that is paid
 only while the customer stays ([58](58-Transaction-Structuring.md)). The
 largest share is also the input of limit `EL-09`

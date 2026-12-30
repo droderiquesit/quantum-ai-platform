@@ -17,9 +17,9 @@ v14.0 (ADR 0769). This set is advice to it.
 - **It grows on evidence, never on ambition.** Version B begins when income
   covers Version A for three months, or a business is owned. Neither has
   happened.
-- **Sixteen planes, 58 services, five new crates.** 32 of the services exist in
-  some form today. The two planes that would own and run a business, thirteen
-  services, are new.
+- **Sixteen planes, 58 services, four new crates.** 34 of the services exist in
+  some form today. In the two planes that would buy and run a business, two of
+  thirteen services have begun.
 - **Its weakest part is not technical.** Nobody outside has paid for anything
   it makes, and no delivery phase has income as its result (`Q-92`).
 - **What should not be built:** a part whose only reason is that this page has a
@@ -32,7 +32,7 @@ v14.0 (ADR 0769). This set is advice to it.
 | An eight-stage cycle that senses, reasons, sizes, simulates and scores | TESTED on simulated prices. Down since 2026-11-14 | [02](02-Existing-Architecture-Audit.md) |
 | Three layers that keep it on paper, and a hash-chained record | TESTED | [39](39-Paper-Trading.md), [91](91-Observability-SRE.md) |
 | A portal that installs on a phone | IMPLEMENTED. It cannot sign an approval | [95](95-Mobile-Command-Center.md) |
-| A way to value a business and test the debt it can carry | IMPLEMENTED in pull request 370. It works on figures typed in, and reads no papers | [49](49-Business-Valuation.md) |
+| A way to value a business and test the debt it can carry | IMPLEMENTED and tested since 2026-12-30. It works on figures typed in, and reads no papers | [49](49-Business-Valuation.md) |
 | Finding, checking, financing, closing on and running a business | DOCUMENTED | [46](46-Business-Acquisition-Engine.md) |
 | Anything a customer uses | Nothing | [71](71-Revenue-Generation.md) |
 
@@ -109,7 +109,7 @@ services with some code today.
 
 | Rule | What holds it in this design | Today |
 |---|---|---|
-| No real order leaves this software | Terraform, the start-up check, the type system; then no venue adapter in the default build ([39](39-Paper-Trading.md)) | Built and tested. The adapter's address check came with pull request 370 |
+| No real order leaves this software | Terraform, the start-up check, the type system; then no venue adapter in the default build ([39](39-Paper-Trading.md)) | Built and tested. The adapter's own address check is there since 2026-12-30 |
 | Nineteen acts need the owner, each time | One signature from the owner's device, for one request ([86](86-Autonomy-Authorization.md)) | Designed |
 | Nothing happens by silence | Every request lapses into no | Designed. v14.0 section 54.3 says "Silence means go" for some changes (`Q-298`) |
 | A stop stays until a person lifts it | A stored state every job reads ([95](95-Mobile-Command-Center.md)) | Not true: a restart lifts it |

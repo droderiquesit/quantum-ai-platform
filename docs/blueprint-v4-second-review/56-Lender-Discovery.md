@@ -27,7 +27,7 @@ record and the contact log are in [47](47-Deal-Origination.md).
 
 | Thing | Path | State | Note |
 |---|---|---|---|
-| A register of business lenders, a lending criterion, a loan application | — | Absent | A search of every tracked file outside this folder finds none of these terms [V]. "Lender" in the code is a party to a loan of securities |
+| A register of business lenders, a lending criterion, a loan application | — | Absent | A search of the code, scripts, portal and infrastructure finds none of these terms [V]. "Lender" in the code is a party to a loan of securities or, in the deal screen, the source of a rate |
 | A drafting adapter whose one effect is to add a draft to an internal outbox on the hash-chained log | `backend/crates/services/qip-agency/src/outbox.rs` | IMPLEMENTED, TESTED | "It calls no outside system and holds no credential" [V]. The pattern to copy; the crate itself is `DEFER` and not linked in Version A ([106](106-Repository-Structure.md)) |
 | Checks on a draft before a person sees it: factual support, provenance, audience, jurisdiction, deceptive method | `backend/crates/services/qip-agency/src/conduct_brain.rs` | IMPLEMENTED, TESTED, shadow form only | Section 3.3 starts from this list |
 | The rule that no adapter publishes, sends or deploys on an agent's initiative | ADR 0114, decision D8, accepted 2026-10-11; the owner's ruling on outreach of 2026-10-31 | DOCUMENTED | "A person sends what an agent drafts" [V]. This document allows nothing beyond it |
@@ -98,13 +98,15 @@ lender would see it. It is a median, not a real business.
 |---|---|---|
 | Sources: senior loan 378,888 and buyer's cash 42,099 | **420,987** | 55, table 1 [E] |
 | Use: purchase price | 420,987 | 55, table 1 [E] |
+| Use: the programme's fee on that loan | 8,525 | `R-56` [E] |
 | Use: quality-of-earnings report | 8,000 to 30,000 | `R-19`, the commonest range |
-| Use: lender fees; legal and closing costs; cash needed on day one | unknown, three times | `R-40`, `R-42` [U]; diligence |
-| **Total uses** | **428,987 to 450,987, and more** | [E] |
+| Use: the lender's own fees; legal and closing costs; cash needed on day one | unknown, three times | `R-40`, `R-42` [U]; diligence |
+| **Total uses** | **437,512 to 459,512, and more** | [E] |
 
-Sources equal the price, so the schedule looks finished. The report alone
-adds 19% to 71% to the cash asked of the buyer [E]. The programme does not
-require it at this price (`R-04`). The platform still wants it, because
+Sources equal the price, so the schedule looks finished. The fee and the
+report together add 39% to 92% to the cash asked of the buyer [E]. Borrowing
+the fee instead takes the deal under the lender's floor (55, table 7). The
+programme does not require the report at this price (`R-04`). The platform still wants it, because
 unverified earnings move the value most ([49](49-Business-Valuation.md)).
 
 **Versions.** A: at most twenty profiles, matching in code and the drafts of

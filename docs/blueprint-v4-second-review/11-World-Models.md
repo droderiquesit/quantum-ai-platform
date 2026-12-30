@@ -137,8 +137,9 @@ them; which series come first is `Q-122`. The platform does not forecast the
 economy. Rates, credit conditions
 and demand enter a deal model as named scenarios, and the financing stress in
 [55](55-Acquisition-Financing.md) says which scenarios a deal must survive.
-The lending rates that drive coverage have not been found (`R-40`); until a
-term sheet supplies them every coverage figure carries that gap.
+The most a lender may charge today is known (`R-54`, `R-55`). What one would
+quote this owner is not (`R-40`), and until a term sheet supplies it every
+coverage figure carries that gap.
 
 ### 3.4 Learned latent world models
 

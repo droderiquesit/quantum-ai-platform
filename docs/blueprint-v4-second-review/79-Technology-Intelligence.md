@@ -10,12 +10,12 @@ found in [74](74-Capability-Expansion.md); scientific claims are tested in
 ## 1. Verdict
 
 - **Watch what is already inside first. The check for that is green and
-  wrong.** On 2026-12-30 the pipeline's scan reported no flaw in either web
-  lock file. The public advisory service matched 29 known flaws to the same
+  wrong.** On the morning of 2026-12-30 the pipeline's scan reported no flaw in
+  either web lock file. The public advisory service matched 29 known flaws to the same
   two files: one critical and seven high in development packages, and fourteen
   moderate ones in the web framework that serves the pages [V]. The scan is
   set to skip development packages and everything below high. Pull request
-  #370 removes all but one. The setting is still there.
+  #370 merged that evening and removed all but one. The setting is still there.
 - **A weekly page, not a stream.** The brief lists fourteen things to monitor.
   An owner with one business and no spare hour needs at most five lines a week.
 - **Need pulls. Novelty does not push.** An item is examined only if it touches
@@ -217,8 +217,8 @@ about the owner or the platform.
 
 The count of 29 was made on 2026-12-30 by sending the names and versions in the
 two lock files on `main` to the public advisory service, then comparing its
-version ranges. On the branch of pull request #370 the same check matched one
-moderate flaw, in a development package.
+version ranges. After pull request #370 merged, the package manager's own audit
+of the two files printed one moderate flaw, in a development package, and none.
 
 ## 9. Risks and open questions
 

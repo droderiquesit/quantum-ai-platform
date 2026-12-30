@@ -62,10 +62,14 @@ of 49 and 55, not quotes. All [E].
 | A tenth does not verify, 10% rate | 378,888 | 338,160 | 338,160 |
 | Everything verifies, 12% rate | 420,987 | 391,980 | 391,980 |
 | Everything verifies, 8% rate | 420,987 | 463,520 | 420,987 |
+| Everything verifies, the highest rate allowed today and the programme's fee | 420,987 | 412,606 | 412,606 |
 | A rival offers more | unchanged | unchanged | unchanged |
 
 The fourth row matters. Cheaper money raises what the business can carry
-and not what it is worth, so it is no reason to pay more.
+and not what it is worth, so it is no reason to pay more. The fifth is the
+one that holds today (`R-54` to `R-56`): the terms of the loan alone take
+8,381 dollars off the price, before anything is found wrong with the
+business.
 
 Raising the ceiling needs new evidence, a new memo, a new challenge
 ([85](85-Independent-Challenge.md)), the owner's signature a day after the

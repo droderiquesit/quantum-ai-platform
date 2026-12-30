@@ -12,44 +12,45 @@ be connected, not retired. Every crate below is open to work.
 
 ## 1. Verdict
 
-- **Seventy-eight crates, 1,407,586 lines, and the breadth is structurally
-  coupled.** The kernel links 49 other crates. The command-line binary
-  links 61 of the 77 others [V]. The cost of a change cannot be cut by
+- **Seventy-nine crates, 1,413,248 lines, and the breadth is structurally
+  coupled.** The kernel links 50 other crates. The command-line binary
+  links 64 of the 78 others [V]. The cost of a change cannot be cut by
   leaving crates out of the build; it can be cut by choosing which tests
   run on which change.
-- **Seven crates are named in no other crate's manifest** [V]:
-  `qip-frontier-ai`, `qip-money-engine`, `qip-release-assurance`,
-  `qip-daily-mandate`, `qip-ingest-fabric`, `qip-quantum-profit` and
-  `qip-web-trust`. They build, their own tests pass, and no program
-  contains them. That includes the model gateway and the simulated books.
-  "Implemented and tested" has been true of them without "used". Pull
-  request 370 connects the first of them, `qip-daily-mandate` [V].
-- **Three classes, by test schedule.** `CORE`: 17 crates that the new work
-  touches. `SUPPORT`: 44 that the nightly paper cycle needs. `DORMANT`: 17
+- **Five crates are named in no other crate's manifest** [V]:
+  `qip-frontier-ai`, `qip-money-engine`, `qip-ingest-fabric`,
+  `qip-quantum-profit` and `qip-web-trust`. They build, their own tests
+  pass, and no program contains them. That includes the model gateway and
+  the simulated books. "Implemented and tested" has been true of them
+  without "used". There were seven until pull request 370 connected
+  `qip-daily-mandate` and `qip-release-assurance` on 2026-12-30 [V].
+- **Three classes, by test schedule.** `CORE`: 18 crates that the new work
+  touches. `SUPPORT`: 45 that the nightly paper cycle needs. `DORMANT`: 16
   that Version A does not run. Class `IMPROVE` for the structure, priority
   `P0`: this is the cheapest change in the set.
 - **Nothing is deleted and nothing is closed.** Dormant means its tests run
   when it is touched and on a schedule, not on every pull request.
-- **Five new crates, and a test that holds the number.** The whole new
+- **Four new crates, and a test that holds the number.** Acquisition work
+  goes into `qip-private-markets`, which merged on 2026-12-30. The whole new
   mission is planned at under 5% of the lines already present.
 
 ## 2. What exists today
 
 | Area | Path | Measured |
 |---|---|---|
-| Rust workspace | `backend/crates/{libs,services,runtime,apps,edge,agents,quant,tests}` | 78 crates; 1,407,586 lines; 13,299 tests |
-| Acceptance suites | `backend/crates/tests/qip-acceptance/tests/` | 331 suites |
+| Rust workspace | `backend/crates/{libs,services,runtime,apps,edge,agents,quant,tests}` | 79 crates; 1,413,248 lines; 13,291 tests |
+| Acceptance suites | `backend/crates/tests/qip-acceptance/tests/` | 332 suites |
 | Interface | `frontend/portal`, `frontend/landing`, `frontend/packages`; `frontend/mobile` is a README | 75 portal pages |
 | Infrastructure | `infrastructure/terraform/modules/` | 35 modules; applied only in development, last healthy on 2026-11-14 |
 | Pipelines | `.github/workflows/` | 13 workflows |
 | Scripts | `scripts/` | 146 tracked |
-| Decisions | `docs/adr/` | 335 records |
+| Decisions | `docs/adr/` | 337 records |
 | Earlier blueprint and plans | `docs/blueprint/`, `docs/plan/`, `docs/implementation/` | Preserved unchanged |
 | This review | `docs/blueprint-v4-second-review/` | 117 documents, four tracking files, `tools/`, `source/` |
 | Ownership file | `.github/CODEOWNERS` | Present |
 
-Counts are from the commands in
-[audit-progress](audit-progress.md), read on 2026-12-30.
+Counts are printed by `tools/measure.py` for the tree after pull request 370,
+read on 2026-12-30.
 
 ## 3. Design
 
@@ -85,11 +86,11 @@ flowchart LR
     subgraph NEW["Proposed, each behind its own decision record"]
         AUTH["libs/qip-authority"]
         REG["services/qip-registry"]
-        ACQ["services/qip-acquisitions"]
         ENT["services/qip-enterprise"]
         HQ["apps/qip-hq"]
     end
-    subgraph COREX["Existing CORE libraries"]
+    subgraph COREX["Existing CORE crates"]
+        ACQ["services/qip-private-markets"]
         CORELIB["qip-core, qip-events, qip-financial, qip-storage, qip-evidence, qip-contracts, qip-observability"]
         AI["qip-ai, qip-agents, qip-frontier-ai, qip-cost-router, qip-language-providers"]
     end
@@ -102,7 +103,7 @@ flowchart LR
     ENT --> CORELIB
     AUTH --> CORELIB
     HQ --> AI
-    HQ -.->|"never"| KERNEL["runtime/qip-kernel and its 49 crates"]
+    HQ -.->|"never"| KERNEL["runtime/qip-kernel and its 50 crates"]
     JOB["Nightly job: an existing binary runs the paper cycle"] --> KERNEL
 ```
 
@@ -121,7 +122,7 @@ Other additions to the tree, all proposed:
 | Path filters on the gate | A pull request runs `CORE` tests and boundary suites; the rest by class | `.github/workflows/ci.yml` |
 | A nightly run | `SUPPORT` and `DORMANT` tests, with failures opened as work | A scheduled workflow |
 | An acceptance test on the new root's dependencies | Fails if `qip-hq` links a crate off its allow-list | `qip-acceptance` |
-| A cap on crate count | Fails if the workspace gains a sixth new crate without a decision record | `qip-acceptance` |
+| A cap on crate count | Fails if the workspace passes 83 crates, today's 79 and the four proposed, without a decision record | `qip-acceptance` |
 | Ownership | Only the owner approves changes to `qip-authority` | `.github/CODEOWNERS` |
 | The local gate | Already runs only what a diff touches | `scripts/validate.sh` |
 
@@ -151,19 +152,19 @@ library means no program contains it.
 <!-- crates:begin -->
 | Class | Crates | Lines | Share of lines | Tests |
 |---|---|---|---|---|
-| CORE | 17 | 396,241 | 28.2% | 4,565 |
-| SUPPORT | 44 | 760,236 | 54.0% | 6,807 |
-| DORMANT | 17 | 251,109 | 17.8% | 1,927 |
-| All | 78 | 1,407,586 | 100.0% | 13,299 |
+| CORE | 18 | 398,052 | 28.2% | 4,533 |
+| SUPPORT | 45 | 769,711 | 54.5% | 6,859 |
+| DORMANT | 16 | 245,485 | 17.4% | 1,899 |
+| All | 79 | 1,413,248 | 100.0% | 13,291 |
 
 | Binary | Workspace crates it links |
 |---|---|
-| `qip-api` | 53 |
-| `qip-cli` | 61 |
-| `qip-deepbrain` | 55 |
+| `qip-api` | 54 |
+| `qip-cli` | 64 |
+| `qip-deepbrain` | 56 |
 | `qip-edge-node` | 26 |
 | `qip-fabricd` | 13 |
-| `qip-fastbrain` | 52 |
+| `qip-fastbrain` | 53 |
 | `qip-ledgerd` | 10 |
 | `qip-web` | 0 |
 
@@ -174,30 +175,31 @@ library means no program contains it.
 | `qip-agents` | libs | 9,342 | 112 | yes | 9 | ADD | svc.know.memory, svc.ai.agents | — |
 | `qip-ai` | libs | 11,845 | 126 | yes | 11 | KEEP | svc.ai.gateway | — |
 | `qip-compliance` | libs | 7,452 | 96 | yes | 4 | IMPROVE | svc.id.principals, svc.sec.authority, svc.sec.policy, svc.sec.guard | Ceilings move behind the authority kernel |
-| `qip-contracts` | libs | 43,081 | 478 | yes | 48 | KEEP | — | Shared vocabulary; 48 crates depend on it, so it changes rarely and carefully |
-| `qip-core` | libs | 5,573 | 118 | yes | 75 | KEEP | — | Errors, secrets, hashing; 75 crates depend on it |
-| `qip-events` | libs | 14,256 | 141 | yes | 26 | KEEP | svc.obs.audit | — |
-| `qip-evidence` | libs | 2,938 | 28 | yes | 3 | KEEP | svc.res.lab | — |
-| `qip-financial` | libs | 26,722 | 322 | yes | 26 | KEEP | svc.acct.ledger | Gains distinct types for real and simulated money (`BP4-D14`) |
+| `qip-contracts` | libs | 43,081 | 477 | yes | 48 | KEEP | — | Shared vocabulary; 48 crates depend on it, so it changes rarely and carefully |
+| `qip-core` | libs | 5,573 | 118 | yes | 76 | KEEP | — | Errors, secrets, hashing; 76 crates depend on it |
+| `qip-events` | libs | 14,267 | 141 | yes | 26 | KEEP | svc.obs.audit | — |
+| `qip-evidence` | libs | 2,945 | 28 | yes | 3 | KEEP | svc.res.lab | — |
+| `qip-financial` | libs | 26,722 | 321 | yes | 26 | KEEP | svc.acct.ledger | Gains distinct types for real and simulated money (`BP4-D14`) |
 | `qip-observability` | libs | 8,414 | 82 | yes | 13 | KEEP | svc.obs.telemetry, svc.obs.slo | — |
 | `qip-storage` | libs | 20,807 | 220 | yes | 12 | IMPROVE | svc.data.store | Gains a PostgreSQL client only if `OD-19` supersedes ADR 0113 and ADR 0707 (`BP4-D08`); the embedded engine stays for the cycle |
 | `qip-cost-router` | services | 4,510 | 32 | yes | 1 | KEEP | svc.ai.gateway, svc.acct.finops | — |
-| `qip-data-finder` | services | 25,568 | 251 | yes | 5 | KEEP | svc.data.catalog | — |
+| `qip-data-finder` | services | 25,746 | 253 | yes | 5 | KEEP | svc.data.catalog | — |
 | `qip-entity-resolution` | services | 1,582 | 22 | yes | 1 | IMPROVE | svc.know.graph | — |
 | `qip-frontier-ai` | services | 4,635 | 32 | no | 0 | KEEP | svc.ai.gateway | The model gateway; named in no other manifest today, so wiring it into the new root is the first use it gets |
 | `qip-language-providers` | services | 1,113 | 9 | no | 1 | KEEP | svc.ai.gateway | Provider adapters behind the gateway |
-| `qip-release-assurance` | services | 3,816 | 42 | no | 0 | IMPROVE | svc.eng.factory | Evidence bundles and restore verification; named in no other manifest today |
-| `qip-acceptance` | tests | 204,587 | 2,454 | no | 0 | IMPROVE | — | Split into boundary suites, which always run, and domain suites, which run nightly and when their crate is touched |
+| `qip-private-markets` | services | 995 | 11 | no | 1 | IMPROVE | svc.acq.valuation, svc.acq.financing | Arrived on 2026-12-30: a valuation screen that starts from the debt a business can carry. It takes the other five acquisition services as they are built |
+| `qip-release-assurance` | services | 3,816 | 42 | no | 1 | IMPROVE | svc.eng.factory | Evidence bundles and restore verification; the command line links it since 2026-12-30 (`qip release check`) |
+| `qip-acceptance` | tests | 205,207 | 2,411 | no | 0 | IMPROVE | — | Split into boundary suites, which always run, and domain suites, which run nightly and when their crate is touched |
 
 **SUPPORT**
 
 | Crate | Group | Lines | Tests | Kernel links it | Crates that depend on it | Disposition | Service | Note |
 |---|---|---|---|---|---|---|---|---|
 | `qip-investment-agents` | agents | 16,654 | 122 | yes | 3 | IMPROVE | svc.ai.agents | — |
-| `qip-api` | apps | 44,044 | 331 | no | 1 | CONSOLIDATE | svc.ctl.command, svc.id.principals | — |
-| `qip-cli` | apps | 20,823 | 138 | no | 0 | KEEP | — | The operator command line; a candidate runner for the nightly paper cycle |
-| `qip-deepbrain` | apps | 73,808 | 591 | no | 0 | DEFER | — | The central node; its parts stay available to the nightly cycle |
-| `qip-fastbrain` | apps | 11,942 | 125 | no | 0 | DEFER | — | The low-latency node; no latency need exists on simulated orders |
+| `qip-api` | apps | 44,166 | 331 | no | 1 | CONSOLIDATE | svc.ctl.command, svc.id.principals | — |
+| `qip-cli` | apps | 22,602 | 145 | no | 0 | KEEP | — | The operator command line; a candidate runner for the nightly paper cycle |
+| `qip-deepbrain` | apps | 73,999 | 593 | no | 0 | DEFER | — | The central node; its parts stay available to the nightly cycle |
+| `qip-fastbrain` | apps | 11,995 | 125 | no | 0 | DEFER | — | The low-latency node; no latency need exists on simulated orders |
 | `qip-web` | apps | 4,244 | 37 | no | 1 | CONSOLIDATE | svc.ctl.command | — |
 | `qip-orderbook` | edge | 4,354 | 54 | yes | 4 | KEEP | svc.fin.paper | — |
 | `qip-sequencing` | edge | 4,310 | 55 | yes | 6 | KEEP | — | Sequence and gap discipline, used by the cycle |
@@ -213,10 +215,11 @@ library means no program contains it.
 | `qip-transport` | libs | 23,939 | 182 | yes | 20 | RESEARCH | — | In-tree HTTP; decide by ADR whether the new root uses it or an audited crate |
 | `qip-quant` | quant | 1,971 | 26 | yes | 4 | KEEP | svc.sim.backtest, svc.fin.strategies | — |
 | `qip-desk-ship` | runtime | 2,196 | 16 | no | 3 | KEEP | svc.acct.ledger | — |
-| `qip-kernel` | runtime | 218,303 | 1,595 | no | 5 | ADD | svc.ctl.scheduler | The eight-stage cycle; runs as a nightly job; 218,303 lines that Version A does not change |
+| `qip-kernel` | runtime | 219,575 | 1,606 | no | 5 | ADD | svc.ctl.scheduler | The eight-stage cycle; runs as a nightly job; 219,575 lines that Version A does not change |
 | `qip-capital` | services | 19,346 | 183 | yes | 3 | IMPROVE | svc.acct.capital | — |
 | `qip-capital-fabric` | services | 20,772 | 175 | yes | 3 | IMPROVE | svc.acct.capital | — |
 | `qip-chain` | services | 7,769 | 70 | yes | 1 | KEEP | svc.data.ingest | — |
+| `qip-daily-mandate` | services | 5,926 | 32 | yes | 1 | CONSOLIDATE | svc.acct.capital | The kernel links it since 2026-12-30 for the daily result (`GET /pnl`). That report is kept; the quota it was first built for retires (documents 41 and 44) |
 | `qip-evolution` | services | 5,320 | 55 | yes | 2 | KEEP | svc.fin.strategies | — |
 | `qip-execution-engine` | services | 16,704 | 179 | yes | 6 | KEEP | svc.fin.paper | — |
 | `qip-learning-engine` | services | 9,326 | 101 | yes | 3 | KEEP | — | The LEARN stage of the cycle |
@@ -236,13 +239,13 @@ library means no program contains it.
 | `qip-training` | services | 13,820 | 140 | yes | 3 | DEFER | svc.ai.training | — |
 | `qip-treasury` | services | 1,177 | 11 | yes | 1 | KEEP | svc.acct.ledger | — |
 | `qip-twin` | services | 7,549 | 59 | yes | 3 | KEEP | svc.sim.twin | — |
-| `qip-world-model` | services | 32,196 | 334 | yes | 4 | IMPROVE | svc.know.graph | — |
+| `qip-world-model` | services | 32,328 | 334 | yes | 4 | IMPROVE | svc.know.graph | — |
 
 **DORMANT**
 
 | Crate | Group | Lines | Tests | Kernel links it | Crates that depend on it | Disposition | Service | Note |
 |---|---|---|---|---|---|---|---|---|
-| `qip-edge-node` | apps | 60,431 | 424 | no | 0 | DEFER | — | The cell binary |
+| `qip-edge-node` | apps | 60,523 | 425 | no | 0 | DEFER | — | The cell binary |
 | `qip-fabricd` | apps | 12,577 | 78 | no | 0 | KEEP | svc.obs.audit | — |
 | `qip-ledgerd` | apps | 13,276 | 96 | no | 0 | KEEP | svc.acct.ledger | — |
 | `qip-arbitrage` | edge | 6,824 | 49 | no | 3 | DEFER | — | Cross-venue payoff paths for the regional cell |
@@ -252,8 +255,7 @@ library means no program contains it.
 | `qip-protocols` | edge | 5,134 | 54 | no | 2 | DEFER | — | Venue protocol decoders |
 | `qip-routing` | edge | 11,747 | 131 | no | 3 | KEEP | svc.fin.paper | Order routing for the cell |
 | `qip-agency` | services | 19,486 | 180 | no | 2 | DEFER | — | Contracts for a causal action engine; nothing in Version A acts |
-| `qip-brokers` | services | 12,619 | 101 | no | 2 | KEEP | svc.fin.paper | The simulated broker, and an order-entry adapter that opens a socket (document 39); linked only by the cell binary and the command line |
-| `qip-daily-mandate` | services | 5,836 | 31 | no | 0 | REMOVE | svc.acct.capital | Named in no other manifest today; v14.0 already calls the daily number a report, not a quota. The report's arithmetic is kept; the quota and its second ledger retire (documents 41 and 44) |
+| `qip-brokers` | services | 12,739 | 103 | no | 2 | KEEP | svc.fin.paper | The simulated broker, and an order-entry adapter that opens a socket (document 39); linked only by the cell binary and the command line |
 | `qip-expansion` | services | 9,410 | 86 | no | 1 | KEEP | svc.res.lab | — |
 | `qip-ingest-fabric` | services | 5,670 | 31 | no | 0 | KEEP | svc.data.ingest | Named in no other manifest today |
 | `qip-money-engine` | services | 4,718 | 18 | no | 0 | CONSOLIDATE | svc.acct.ledger | Named in no other manifest today. Not wired in: its close and tax rules move onto the one posting model and the rest retires (document 44) |
@@ -307,4 +309,4 @@ less and breaks less.
 | ID | Question | Who answers | Blocks |
 |---|---|---|---|
 | Q-53 | Which existing binary runs the nightly paper cycle in Version A, and what does it link once trimmed? | Engineering, Phase 0 | Phase 1 |
-| Q-54 | In what order are the seven unlinked crates connected to a program? The owner has decided that they are. The gateway and the release evidence have a use on the first day; the rest need a consumer named first | Engineering | Phase 1 |
+| Q-54 | In what order are the five crates that are still unlinked connected to a program? The owner has decided that they are. The gateway has a use on the first day; the rest need a consumer named first | Engineering | Phase 1 |

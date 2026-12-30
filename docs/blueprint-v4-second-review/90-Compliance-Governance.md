@@ -21,7 +21,7 @@ Challenge is in [85](85-Independent-Challenge.md), authorization in
   templates are public. Removing `vendor/templates` would not end it, because
   the landing site is itself one of the three packages (section 3.3). `P0`.
 - **Buy advice late, in one batch, with the questions written first.**
-- **The rulebook is too long for the one person it binds**: 335 decision
+- **The rulebook is too long for the one person it binds**: 337 decision
   records, 76 of them never accepted, and 1,584 register rows
   ([02](02-Existing-Architecture-Audit.md)). The scope stays; what is missing is
   one page that says which rule is in force. `CONSOLIDATE`, `P1`.
@@ -142,7 +142,7 @@ existing Terraform can create an archive locked for seven years
 | Instrument | Today | Change |
 |---|---|---|
 | Direction | Settled on 2026-12-30: v14.0 governs, with its whole scope ([register](decision-register.md)) | Two older texts still say otherwise (`Q-04`). Amend them |
-| Decision records | 335, of which 76 proposed | A proposal not accepted in 90 days lapses. It can be proposed again |
+| Decision records | 337, of which 76 proposed | A proposal not accepted in 90 days lapses. It can be proposed again |
 | The register | 1,584 rows, none deployed | Every row stays. A row's state comes from evidence, and nobody types one in |
 | The owner as a board | Nothing regular | Once a quarter, one page: decisions made, exceptions granted, findings about to end, controls that failed, money |
 

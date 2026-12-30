@@ -873,6 +873,39 @@ def deal_block() -> str:
         ds = cap * _payment_factor(lr, lt) * 12
         out.append(f"| {pct(mg)} | {usd(e)} | {usd(pr)} | {usd(cap)} | {usd(pr * eq)} | "
                    f"{usd(need if need > 0 else Decimal(0))} | {usd(ds)} | {ratio(e / ds)} |")
+    out.append("")
+    # The grid above leaves out the programme's own fee. Counting it, at the
+    # highest rate a lender may charge today, moves the median deal from a
+    # pass to a fail, which no reader of the grid alone would have seen.
+    now = d["programme_today"]
+
+    def tier(loan_size: Decimal, tiers: list) -> Decimal:
+        for limit, value in tiers:
+            if loan_size <= Decimal(str(limit)):
+                return Decimal(str(value))
+        raise SystemExit(f"deal: no tier covers a loan of {loan_size}")
+
+    def fee_rate(loan_size: Decimal) -> Decimal:
+        return tier(loan_size, now["fee_tiers"]["value"]) * Decimal(str(now["guaranteed_share"]["value"]))
+
+    top = Decimal(str(now["base_rate"]["value"])) + tier(loan, now["spread_tiers"]["value"])
+    cash = sde - base_pay
+    out.append(f"| The base deal, owner paid {usd(base_pay)} | Rate | Fee added to the loan | Loan | "
+               f"Annual debt service | Coverage | Dollars a year above the {cov}x floor | "
+               f"Highest price that passes |")
+    out.append("|---|---|---|---|---|---|---|---|")
+    for label, r, charged in (("As in the tables above", base_rate, False),
+                              ("At the highest rate allowed today, fee waived", top, False),
+                              ("At the highest rate allowed today, fee borrowed", top, True)):
+        f = fee_rate(loan) if charged else Decimal(0)
+        # The loan pays 90% of a total that includes the fee on that same loan.
+        owed = loan / (1 - (1 - eq) * f)
+        due = owed * _payment_factor(r, term) * 12
+        most = cash / cov / 12 / _payment_factor(r, term)
+        g = fee_rate(most) if charged else Decimal(0)
+        out.append(f"| {label} | {(r * 100).normalize():f}% | {usd(owed * f)} | {usd(owed)} | {usd(due)} | "
+                   f"{ratio(cash / due)}{'' if cash / due >= cov else ' fails'} | {usd(cash - cov * due)} | "
+                   f"{usd(most / (1 - eq) - most * g)} |")
     return "\n".join(out)
 
 
@@ -1098,7 +1131,9 @@ def crate_facts() -> dict[str, dict]:
                 continue
             body = f.read_text(encoding="utf-8", errors="replace")
             lines += body.count("\n")
-            tests += sum(1 for line in body.split("\n") if "#[test]" in line)
+            # Only a line that is the attribute. The same words in a comment
+            # or a string made this count 50 too high until 2026-12-30.
+            tests += sum(1 for line in body.split("\n") if line.lstrip().startswith("#[test]"))
         deps, section = set(), ""
         for l in manifest.read_text(encoding="utf-8").split("\n"):
             s = l.strip()

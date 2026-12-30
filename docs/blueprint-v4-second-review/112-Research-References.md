@@ -58,6 +58,9 @@ All rows read on 2026-12-30.
 | R-08 | [V] primary | The largest 7(a) loan is 5,000,000 dollars. The guaranty is 85% up to 150,000 dollars and 75% above | [SBA 7(a) loans](https://www.sba.gov/funding-programs/loans/7a-loans) |
 | R-09 | [A] | A personal guarantee is required from each owner of 20% or more. This is long-standing programme practice known to the reviewer and was not re-read in this session; it is the reason decision `OD-02` exists and the first thing to confirm with a lender | SBA 7(a) loans (as above) |
 | R-10 | [A] | Approvals under 7(a) were reported to be falling after the tighter rules. Read in trade coverage during the research; the link was not retained, so nothing is built on it | None retained |
+| R-54 | [V] primary | The bank prime loan rate was 7.25% on 2026-12-28, in the release of 2026-12-29 | [Federal Reserve H.15](https://www.federalreserve.gov/releases/h15/) |
+| R-55 | [V] primary | The most a lender may charge under 7(a) is the base rate plus 6.5 points on a loan up to 50,000 dollars, 6.0 up to 250,000, 4.5 up to 350,000 and 3.0 above. The base is the prime rate or an optional peg rate. Read through a summary of the page, so confirm the wording before use | [SBA terms, conditions and eligibility](https://www.sba.gov/partners/lenders/7a-loan-program/terms-conditions-eligibility) |
+| R-56 | [V] primary, read in full | Fees for loans approved from 2026-10-01 to 2027-09-30, for a loan longer than a year, as a share of the guaranteed part: 2% on a loan up to 150,000 dollars, 3% up to 700,000, and above that 3.5% of the first 1,000,000 guaranteed and 3.75% of the rest. Nothing is charged on a loan up to 700,000 dollars to a manufacturer, to listed food trades or to a business in a rural area. Loans to one buyer and its affiliates within 90 days count as one. The lender also pays 0.55% a year and may not pass it on | [SBA Information Notice 5000-881797](https://www.sba.gov/document/information-notice-5000-881797-fy-2027-7a-program-fees/) |
 
 ## 4. The market for small businesses
 
@@ -90,6 +93,7 @@ All rows read on 2026-12-30.
 | R-31 | [V] repository | The deployment planned in November 2026 was estimated at 940 to 1,290 dollars a month, and blueprint v14.0 sets a ceiling of 50 dollars a month until the first 1,000 dollars is earned | `docs/blueprint/source/algorik-master-blueprint-v14.0.md` section 58.3 |
 | R-32 | [V] repository, not re-read at source | Blueprint v14.0's evidence appendix cites: public experiments in which language-model traders lost 16% to 30.8%, a study finding no significant excess return in 91 runs, and a study in which 97% of persistent day traders lost money | The same file, Appendix A, which carries the original links |
 | R-33 | [V] repository, not re-read at source | Blueprint v14.0 cites a three-month Treasury bill yield of 4.46% on 2026-12-29 as the hurdle idle money can earn. This review uses it as the risk-free rate in [93](93-FinOps.md) and [73](73-Opportunity-Cost.md); it moves daily | The same file, section 47, which carries the original link |
+| R-57 | [V] primary | The three-month Treasury yield at constant maturity was 4.46% on 2026-12-24 and 4.50% on 2026-12-28. This confirms `R-33` within one day's movement | [Federal Reserve H.15](https://www.federalreserve.gov/releases/h15/) |
 
 ### 5.1 Earning, publishing, structure and repository terms
 
@@ -127,7 +131,7 @@ a guess anywhere in this set.
 
 | ID | What was sought | Why it matters | Where it would be answered |
 |---|---|---|---|
-| R-40 | [U] The current prime rate and the 7(a) maximum spreads by loan size | The interest rate drives every coverage calculation. Only one tier was found | The lender's term sheet; the agency's published rate notice |
+| R-40 | [U] The rate, fees and term a lender would quote this owner. The ceiling, the base rate and the programme's fee were found later the same day (`R-54` to `R-56`), so this row is narrower than it was | The interest rate drives every coverage calculation, and lenders may quote below the ceiling | The lender's term sheet |
 | R-41 | [U] Default and charge-off rates for 7(a) acquisition loans by vintage | The base rate of failure for the financing structure the brief centres on | The agency's loan-level data release |
 | R-42 | [U] Legal and closing costs for a small acquisition | A fixed cost that decides the smallest sensible deal | Quotes from counsel |
 | R-43 | [U] The price of the developer subscription that the cloud sessions run on | The largest fixed cost of the bootstrap budget | The owner's invoice |

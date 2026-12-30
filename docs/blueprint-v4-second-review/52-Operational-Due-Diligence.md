@@ -85,7 +85,7 @@ rate [E]:
 | Yearly cost of replacing the seller's work | Coverage | Against the 1.25x floor (`R-02`) |
 |---|---|---|
 | 60,000 dollars | 1.60x | Passes |
-| 80,000 dollars | 1.26x | Passes with 816 dollars a year to spare, about half a week of that pay |
+| 80,000 dollars | 1.26x | Passes with 816 dollars a year to spare, about half a week of that pay, and fails once the programme's own fee is counted (55, table 7) |
 | 90,000 dollars | 1.10x | Fails |
 | 100,000 dollars | 0.93x | Fails; what is left does not cover the debt |
 

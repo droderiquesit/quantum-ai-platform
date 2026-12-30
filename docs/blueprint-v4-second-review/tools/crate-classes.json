@@ -102,7 +102,7 @@
   "class": "CORE",
   "disposition": "KEEP",
   "service": "\u2014",
-  "note": "Errors, secrets, hashing; 75 crates depend on it"
+  "note": "Errors, secrets, hashing; 76 crates depend on it"
  },
  "qip-cost-router": {
   "group": "services",
@@ -113,10 +113,10 @@
  },
  "qip-daily-mandate": {
   "group": "services",
-  "class": "DORMANT",
-  "disposition": "REMOVE",
+  "class": "SUPPORT",
+  "disposition": "CONSOLIDATE",
   "service": "svc.acct.capital",
-  "note": "Named in no other manifest today; v14.0 already calls the daily number a report, not a quota. The report's arithmetic is kept; the quota and its second ledger retire (documents 41 and 44)"
+  "note": "The kernel links it since 2026-12-30 for the daily result (`GET /pnl`). That report is kept; the quota it was first built for retires (documents 41 and 44)"
  },
  "qip-data-finder": {
   "group": "services",
@@ -249,7 +249,7 @@
   "class": "SUPPORT",
   "disposition": "ADD",
   "service": "svc.ctl.scheduler",
-  "note": "The eight-stage cycle; runs as a nightly job; 218,303 lines that Version A does not change"
+  "note": "The eight-stage cycle; runs as a nightly job; 219,575 lines that Version A does not change"
  },
  "qip-language-providers": {
   "group": "services",
@@ -377,6 +377,13 @@
   "service": "svc.ai.evals, svc.fin.strategies",
   "note": ""
  },
+ "qip-private-markets": {
+  "group": "services",
+  "class": "CORE",
+  "disposition": "IMPROVE",
+  "service": "svc.acq.valuation, svc.acq.financing",
+  "note": "Arrived on 2026-12-30: a valuation screen that starts from the debt a business can carry. It takes the other five acquisition services as they are built"
+ },
  "qip-protocols": {
   "group": "edge",
   "class": "DORMANT",
@@ -417,7 +424,7 @@
   "class": "CORE",
   "disposition": "IMPROVE",
   "service": "svc.eng.factory",
-  "note": "Evidence bundles and restore verification; named in no other manifest today"
+  "note": "Evidence bundles and restore verification; the command line links it since 2026-12-30 (`qip release check`)"
  },
  "qip-risk": {
   "group": "libs",

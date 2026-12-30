@@ -10,10 +10,12 @@ one, and how a month is closed. What the cash is for is in
 ## 1. Verdict
 
 - **Three double-entry ledgers exist and none has recorded a real dollar.**
-  One is linked by programs: the posting model in `qip-contracts`, its logic
-  in `qip-portfolio`, its single writer `qip-ledgerd`. The other two,
-  `qip-money-engine` and `qip-daily-mandate`, are linked by nothing [V].
-  Class `CONSOLIDATE` to one, priority `P1`.
+  The first is the posting model in `qip-contracts`, its logic in
+  `qip-portfolio` and its single writer `qip-ledgerd`. The second,
+  `qip-daily-mandate`, is linked since 2026-12-30: the kernel uses it to serve
+  the day's simulated result, and refuses if it disagrees with the book. The
+  third, `qip-money-engine`, is linked by nothing [V]. Class `CONSOLIDATE` to
+  one, priority `P1`.
 - **The money engine is not wired in.** A second general ledger beside the
   first is how two sets of books disagree. Its two good rules move onto the
   one posting model: a close that refuses any unexplained difference, and a
@@ -39,7 +41,7 @@ one, and how a month is closed. What the cash is for is in
 | Single writer, with a local store and a distributed one behind one port | `backend/crates/apps/qip-ledgerd` (ADR 0100) | TESTED | `KEEP` the store and the port; the lean process hosts them |
 | Custody compared with what is booked | `qip-contracts/src/ledger/custody.rs` | TESTED | `KEEP`; the shape of statement matching |
 | Money engine: profit centres, cost to edge, close, tax rules | `backend/crates/services/qip-money-engine`, 3,300 lines of source | TESTED, linked by nothing | `CONSOLIDATE`: `close.rs` and `tax.rs` move; the rest retires |
-| Daily mandate's own ledger | `backend/crates/services/qip-daily-mandate/src/ledger.rs` | TESTED, linked by nothing | Retire with the quota ([41](41-Capital-Management.md)) |
+| Daily mandate's own ledger | `backend/crates/services/qip-daily-mandate/src/ledger.rs` | TESTED; read by the kernel for `GET /pnl` since 2026-12-30 | `KEEP` as a second count that must agree with the book. Never a second record. The quota retires ([41](41-Capital-Management.md)) |
 | Exact attribution (ADR 0007) | `qip-learning-engine` | TESTED | `KEEP` |
 | A marker that a fill is simulated | A flag on the fill, set from what the venue adapter says of itself | TESTED | Replaced as a source of truth ([39](39-Paper-Trading.md)) |
 | A real account, statement, period, receipt or tax set-aside | — | Absent | Section 3 |

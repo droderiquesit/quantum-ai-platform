@@ -3,14 +3,17 @@
 What exists, measured on 2026-12-30, and a verdict for each component. The
 gaps this audit exposes are argued in [03](03-Gap-Analysis.md); the
 thirty-four architecture views the brief lists are assessed in
-[04](04-Enterprise-Architecture.md); the verdict for each of the 78 crates is
-in [106](106-Repository-Structure.md).
+[04](04-Enterprise-Architecture.md); the verdict for each of the 79 crates is
+in [106](106-Repository-Structure.md). The audit was made on the tree as it
+stood in the morning. Pull request 370 merged the same evening and moved some
+figures; every number here is of the tree after it, and section 2.2 shows what
+changed.
 
 ## 1. Verdict
 
 - **This is one of the most carefully governed codebases a single owner could
-  have, and nobody uses it.** 1,407,586 lines of Rust in 78 crates, 13,299
-  test functions, 335 decision records, a 1,584-row requirement register, and
+  have, and nobody uses it.** 1,413,248 lines of Rust in 79 crates, 13,291
+  test functions, 337 decision records, a 1,584-row requirement register, and
   **nothing running today, no income, no real loss** [V]. It ran in a
   development environment, last recorded healthy on 2026-11-14. Every
   capability is at most TESTED. None is verified in production.
@@ -25,11 +28,15 @@ in [106](106-Repository-Structure.md).
 - **The platform wrote its own machinery where it could have rented it**: an
   HTTP stack, a storage engine, a message broker, a numerics library, a
   quantum simulator, seven regional cells. These are well made. They are also
-  why there is no relational database and no acquisition code.
-- **The brief's primary new capability does not exist.** A scan of every Rust
-  file finds zero mentions of debt service coverage or due diligence, and one
-  of the lending programme the financing design rests on [V]. The portal has
-  75 pages and none for a deal, a valuation, a lender or an owned company.
+  why there is no relational database and why the first line of acquisition
+  code arrived only on the day of this audit.
+- **The brief's primary new capability has one small beginning.** On the
+  morning of the audit no Rust file mentioned debt service, due diligence or
+  the lending programme the financing design rests on. That evening one crate
+  of 995 lines merged: a valuation screen that starts from the debt a business
+  can carry, with a command to run it [V]. Nothing finds a business, reads a
+  document or knows a lender. The portal has 75 pages and none for a deal, a
+  valuation, a lender or an owned company.
 - **The current blueprint is better than the code it sits on.** Blueprint
   v14.0 already says to start lean, to earn before trading, and to stop if
   the evidence says stop. The review's main disagreement with v14.0 is not its
@@ -41,23 +48,25 @@ in [106](106-Repository-Structure.md).
 
 ## 2. What exists today, measured
 
-Every row was produced by a command run in this review. The commands are
-recorded in [audit-progress.md](audit-progress.md).
+The rows about the tree are printed by one script, which reads tracked files
+at a named commit and writes nothing:
+`python3 docs/blueprint-v4-second-review/tools/measure.py b7a4db5c`. The other
+commands are recorded in [audit-progress.md](audit-progress.md).
 
 | Measure | Value | Class |
 |---|---|---|
-| Rust source and test lines under `backend/` | 1,407,586 in 2,377 files | [V] |
-| Crates | 78: 37 services, 19 libraries, 9 edge, 8 apps, 2 runtime, 1 each of agents, quant, tests | [V] |
-| Largest crate | `qip-kernel`: 130,699 source and 87,604 test lines | [V] |
-| Test functions | 13,299 | [V] |
-| Cross-cutting acceptance suites | 331 files, 203,476 lines | [V] |
-| Decision records | 335 files; a status scan finds 262 accepted, 76 proposed and 2 superseded markers (a file can carry more than one) | [V] |
-| Markdown under `docs/` | 550 files and 115,392 lines, six of the files being this review's | [V] |
+| Rust source and test lines under `backend/` | 1,413,248 in 2,389 files | [V] |
+| Crates | 79: 38 services, 19 libraries, 9 edge, 8 apps, 2 runtime, 1 each of agents, quant, tests | [V] |
+| Largest crate | `qip-kernel`: 131,628 source and 87,947 test lines | [V] |
+| Test functions | 13,291 | [V] |
+| Cross-cutting acceptance suites | 332 files, 201,484 lines | [V] |
+| Decision records | 337 files; a status scan finds 261 accepted, 76 proposed and 2 superseded markers (a file can carry more than one) | [V] |
+| Markdown under `docs/` | 682 files and 126,631 lines, without this set; 123 of the files are the first review's | [V] |
 | Requirement register | 1,584 rows: 680 COMPLETE, 85 DEPLOY-READY, 727 PARTIAL, 57 MISSING, 34 BLOCKED, 1 NEEDS-VALIDATION | [V] |
 | Register flags | implemented 1,459; tested 1,404; deployable 210 | [V] |
-| Terraform | 35 modules, 32,198 lines | [V] |
+| Terraform | 35 modules, 32,260 lines | [V] |
 | Workflows | 13 files, 8,403 lines | [V] |
-| Frontend | 45,531 lines of TypeScript; 75 portal pages; `frontend/mobile` is a README | [V] |
+| Frontend | 45,705 lines of TypeScript; 75 portal pages; `frontend/mobile` is a README | [V] |
 | Scripts | 146 tracked files under `scripts/` | [V] |
 | Commit rate | 1,084 commits on `main` visible between 2026-12-06 and 2026-12-30 (a shallow clone) | [V] |
 | Pull-request CI | 16 to 17 minutes, about 104 job-minutes | [V] `docs/claude/CLOUD_SESSIONS.md` |
@@ -90,21 +99,41 @@ check, because it teaches everyone to ignore red. Third, the reviewer role the
 rules describe exists in documents and agent prompts and has left no trace on
 the changes themselves ([85](85-Independent-Challenge.md)).
 
-### Terms that appear in the Rust source
+### 2.2 What pull request 370 changed
 
-A count of files that mention a term, case-insensitive. It is a crude probe,
-and it is enough to show where the code is and is not.
+Merged on 2026-12-30 at 20:54 UTC, after this audit was written. Measured by
+the same script on the commit before it (`edadd58c`) and on the merge.
+
+| Measure | Before | After |
+|---|---|---|
+| Rust lines | 1,407,586 | 1,413,248 |
+| Crates | 78 | 79: `qip-private-markets`, the valuation screen |
+| Test functions | 13,249 | 13,291 |
+| Decision records | 335 | 337: ADR 0769 and ADR 0770, the second still proposed |
+| Crates that no program contains | 7, with 30,203 lines | 5, with 20,551 lines |
+| Files that mention debt service | 0 | 3 |
+| An order-entry adapter that would dial any address it was given | Yes | No: it accepts only the egress proxy on its own machine ([39](39-Paper-Trading.md)) |
+
+One figure in the first draft of this audit was wrong and not merely old. It
+said 13,299 tests, because it also counted the test marker where a comment or
+a string quotes it. The script counts only a line that is the marker.
+
+### 2.3 Terms that appear in the Rust source
+
+A count of files that mention a term, case-insensitive, however the code joins
+the words. It is a crude probe, and it is enough to show where the code is and
+is not.
 
 | Present | Files | Absent or nearly so | Files |
 |---|---|---|---|
-| valuation (of instruments) | 322 | debt service coverage ratio | 0 |
-| Spanner | 69 | due diligence | 0 |
-| acquisition (mostly data acquisition) | 48 | vector store | 0 |
-| Redis | 40 | the small-business lending programme | 1 |
-| BigQuery | 38 | private equity, as a phrase (23 files name it as an asset class) | 3 |
-| knowledge graph | 28 | OpenTelemetry | 3 |
-| capital call | 25 | PostgreSQL | 5 |
-| double entry | 23 | lender | 8 |
+| valuation (almost always of instruments) | 326 | due diligence | 0 |
+| Spanner | 69 | vector store | 0 |
+| acquisition (mostly data acquisition) | 48 | the small-business lending programme, by its initials | 0 |
+| knowledge graph | 45 | debt service | 3 |
+| capital call | 41 | OpenTelemetry | 3 |
+| Redis | 40 | PostgreSQL | 5 |
+| BigQuery | 38 | lender | 11 |
+| private equity (a class of asset; the phrase itself is in 3) | 26 | double entry | 24 |
 
 ## 3. How the audit was done
 
@@ -145,7 +174,7 @@ purpose, because the rules forbid discarding work without a decision record.
 
 | # | Component | Purpose | Current status | Strengths | Weaknesses | Missing capabilities |
 |---|---|---|---|---|---|---|
-| C01 | Decision cycle (`qip-kernel`) | Compose eight stages into one reproducible cycle | Implemented, tested; 218,303 lines in one crate | Reproducible from the log; exact attribution | Size: one crate is 15% of the workspace | A second, lean composition root |
+| C01 | Decision cycle (`qip-kernel`) | Compose eight stages into one reproducible cycle | Implemented, tested; 219,575 lines in one crate | Reproducible from the log; exact attribution | Size: one crate is 16% of the workspace | A second, lean composition root |
 | C02 | Regional edge cells and mesh | Decide near a venue when the centre is unreachable | Implemented, tested; nine crates, 115,188 lines | The cell type cannot be constructed above paper | Built for a latency problem that does not exist while every order is simulated | A venue, by design |
 | C03 | Data ingestion and catalogue | Bring the world in under a licence record | Implemented, tested | Licence checked before use (ADR 0157); bitemporal records | No connected live feed in a deployment | Documents, private-company data, mail |
 | C04 | Knowledge and world model | Entities, relations, causes, features in two times | Implemented, tested | Bitemporal; point-in-time discipline | In-memory and file-backed; no query language | Companies, people, lenders; retrieval over text |
@@ -162,8 +191,8 @@ purpose, because the rules forbid discarding work without a decision record.
 | C15 | Cloud infrastructure and deployment | Run it | Written and validated; applied only in development, last healthy on 2026-11-14 | Binary authorization; no keys; production refused by workflow | Designed for a cost the platform cannot carry | A lean footprint |
 | C16 | Observability | See it run | Implemented; a drain to an external store | Service objectives are typed | Nothing runs, so nothing is observed | Cost by cause |
 | C17 | Delivery system | Change it safely | Operating daily | Evidence rule; mutation verification; guard hooks | Cost per change; reliance on one vendor's agent sessions | A judge the author cannot edit |
-| C18 | Blueprint, ADRs, register | Say what is intended and what is done | Operating daily | Hash-pinned sources; generated views | 1,584 rows and 335 records to keep true; v14.0 itself is not in the register | Pruning |
-| C19 | Acquisition research | Find, value, finance and diligence a business | **Absent** | — | — | All of it |
+| C18 | Blueprint, ADRs, register | Say what is intended and what is done | Operating daily | Hash-pinned sources; generated views | 1,584 rows and 337 records to keep true; v14.0 itself is not in the register | Pruning |
+| C19 | Acquisition research | Find, value, finance and diligence a business | A first valuation screen, 995 lines, implemented and tested | Starts from the debt a business can carry; refuses lending rules past their last valid day; tries six bad cases; commits nothing | One deal at a time, from a file a person fills in | Finding, documents, diligence, lenders, structures, a pipeline |
 | C20 | Portfolio operations and holding company | Run what is owned | **Absent** | — | — | All of it |
 | C21 | Account registry and procurement | Know every outside account and what it costs | **Absent** (described in v14.0 section 70) | — | — | All of it |
 | C22 | Mobile command center | Decide from a phone | A README | The portal is responsive web | No approval flow | Approvals inbox, stop switch, digests |
@@ -225,10 +254,13 @@ No figure is given where none was measured.
 | C21 | Stops waste and lockout | — | The registry is a map for an attacker: classify it | A spreadsheet | Build small, early | ADD | P1 |
 | C22 | The owner's minutes | — | Approval must be unforgeable | A native application (not needed) | Extend the portal | ADD | P1 |
 
-Daily profit quota: one component is classed `REMOVE`. `qip-daily-mandate`
-implements v13.0's daily profit mandate, and v14.0 section 45.1 removed the
-daily quota. It stays in the tree and leaves the default build path
-([106](106-Repository-Structure.md)).
+Daily profit quota: `REMOVE` for the quota, not for its crate.
+`qip-daily-mandate` implements v13.0's daily profit mandate, and v14.0
+section 45.1 removed the daily quota. Since pull request 370 the kernel uses
+the crate for something worth keeping: the day's realised result, after fees
+and compute, checked against the books or refused, and served as `GET /pnl`
+[V]. The report stays and the quota retires ([41](41-Capital-Management.md),
+[106](106-Repository-Structure.md)).
 
 ## 5. The four truths, by component
 
@@ -237,7 +269,8 @@ daily quota. It stays in the tree and leaves the default build path
 | C01 to C11, C13, C14, C16, C17, C18 | Yes | Yes | Yes | **No** |
 | C12 | Yes | Partly | Partly | **No** |
 | C15 | Yes | Written, validated, applied in development | Contract suites; a healthy development environment on 2026-11-14 | **No**: never in production, and development is down (`OD-11`) |
-| C19, C20 | Only in the brief and, as one line, in v14.0 (way P13) | No | No | No |
+| C19 | The brief; v14.0; the first review; this set | One valuation screen | Yes, for that screen | No |
+| C20 | Only in the brief and, as one line, in v14.0 (way P13) | No | No | No |
 | C21 | v14.0 section 70 | No | No | No |
 | C22 | The brief; a README | No | No | No |
 
@@ -246,15 +279,15 @@ deployable, with nothing deployed [V]. A reader who sees "680 COMPLETE" should
 read it as "680 rows whose code and tests exist", not as 680 things that work
 in the world.
 
-There is a fifth truth the register does not track: **composed**. Seven
-crates, 30,203 lines together, are named in no other crate's manifest:
+There is a fifth truth the register does not track: **composed**. Five
+crates, 20,551 lines together, are named in no other crate's manifest:
 `qip-frontier-ai` (the model gateway), `qip-money-engine` (the simulated
-books and close), `qip-release-assurance`, `qip-daily-mandate`,
-`qip-ingest-fabric`, `qip-quantum-profit` and `qip-web-trust` [V]. They build
-and their own tests pass, and no binary contains them. The other direction
-is as telling: the kernel links 49 other crates and the command-line binary
-61 of the other 77, so almost nothing can be built without almost
-everything. Both facts are measured in
+books and close), `qip-ingest-fabric`, `qip-quantum-profit` and
+`qip-web-trust` [V]. They build and their own tests pass, and no binary
+contains them. In the morning there were seven; pull request 370 connected
+`qip-release-assurance` and `qip-daily-mandate`. The other direction is as
+telling: the kernel links 50 other crates and the command-line binary 64 of
+the other 78, so almost nothing can be built without almost everything. Both facts are measured in
 [106](106-Repository-Structure.md) by `bp4.py crates`.
 
 ## 6. Controls and authorization
@@ -284,8 +317,9 @@ arithmetic is in
 
 - Every [V] figure in section 2 can be reproduced with the commands in
   [audit-progress.md](audit-progress.md).
-- The term scan is reproducible: a case-insensitive count of files under
-  `backend/` that match each term.
+- The term scan is reproducible: the script prints it. An earlier version
+  counted one mention of the lending programme, which was a stock ticker that
+  contains its initials. The script matches them only as a word.
 - The component verdicts are judgement. They are open to challenge through
   [85](85-Independent-Challenge.md), and the register of what the owner must
   decide is [decision-register.md](decision-register.md).

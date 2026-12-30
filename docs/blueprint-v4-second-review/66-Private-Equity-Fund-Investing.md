@@ -28,7 +28,7 @@ the money available today. Raising money for the owner's own deal is in
 | Sizing that subtracts the whole unfunded balance and refuses when nothing is left | `deployable_capital` in `backend/crates/runtime/qip-kernel/src/platform.rs` | IMPLEMENTED, TESTED | The rule of section 3.3 |
 | A commitment read back from the ledger | `backend/crates/tests/qip-acceptance/tests/private_commitment_ledger.rs` | TESTED | Draws are recorded by hand: nothing observes a real call (ADR 0153, accepted) |
 | Total value and distributions over paid-in capital, as functions; management and performance fee fields | `PrivateAssetDetails` and `FundDetails` in `backend/crates/libs/qip-financial/src/extensions.rs` | IMPLEMENTED; the functions TESTED | Only tests call the functions. Nothing reads the fees, so no figure computed today is net of them [V] |
-| Internal rate of return, public market equivalent, a fund's waterfall or carried interest, any fund data source | — | Absent | A search of every tracked file outside this folder finds no code for any [V] |
+| Internal rate of return, public market equivalent, a fund's waterfall or carried interest, any fund data source | — | Absent | A search of the code finds nothing that computes any [V] |
 
 ## 3. Design
 

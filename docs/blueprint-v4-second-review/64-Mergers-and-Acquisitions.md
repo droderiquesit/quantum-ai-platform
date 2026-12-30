@@ -56,7 +56,7 @@ paying before.
 ### 3.2 Two median businesses, joined
 
 Two copies of the median deal of [55](55-Acquisition-Financing.md) at a 10%
-rate. The owner runs the first for 80,000 dollars; a manager runs the second
+rate, before the programme's own fee. The owner runs the first for 80,000 dollars; a manager runs the second
 for the same pay [A]. All [E].
 
 | The second company's earnings after joining | Cash left from both | Coverage of both loans |
@@ -67,7 +67,10 @@ for the same pay [A]. All [E].
 | 30% lower | -15,102 | 0.87x |
 
 No integration cost is in the table, because no figure for companies of this
-size was found (`Q-279`). The truth is therefore worse than the table. The
+size was found (`Q-279`). The fee is left out too, and it is higher for two:
+loans approved within ninety days of each other count as one, so the pair
+pays 19,892 dollars and not 17,050 (`R-56`) [E]. The truth is therefore worse
+than the table. The
 first business did nothing wrong in any row.
 
 ### 3.3 Scenarios for joining

@@ -34,7 +34,7 @@ Model routing is [31](31-Model-Routing.md); the learning loop is
   reports about itself.
 - **Do not build**: a cognitive-architecture crate, an agent per capability,
   a learned latent world model, a swarm, an autonomous negotiator, or more
-  forecasters before the existing ones have a scored record. The five crates
+  forecasters before the existing ones have a scored record. The four crates
   proposed in [102](102-Service-Catalog.md) are the ceiling.
 
 ## 2. What exists today
@@ -206,7 +206,7 @@ column per attribute. The third is the table in section 5 of
 | Causal intelligence | Unit-level outcomes with the assignment recorded; a company's pricing, staffing and marketing records | An owned company; `svc.res.lab`; `svc.res.sandbox` (`OD-17`) | Stops crediting an action with what would have happened anyway | Observational market data rarely identifies an effect [A]. Samples in a small business are small |
 | Counterfactual intelligence | Decision records with their versions; the state as of the decision; the realized path | `svc.sim.twin`, `svc.obs.audit`; the decision record in 29 | Tells a calibrated gate from one that is merely shut | A counterfactual is a model output, never an observation. The fill model has met no real fill |
 | World models | Entities, relations and series, each with two times and a source | `svc.know.graph`, `svc.data.store`, `svc.data.quality` | Point-in-time answers from one place | Held in memory and not rebuilt after a restart [V]; no deal, lender or statement kind. A model of the world is not the world |
-| Economic intelligence | Official series with their vintages; lending rates, which were not found (`R-40`) | `svc.data.ingest`, `svc.know.graph` | Inputs to financing stress and to base rates | Macro forecasts are weak [A]; they are used as scenarios, not predictions |
+| Economic intelligence | Official series with their vintages; the lending programme's rate ceiling and fee (`R-54` to `R-56`), with a lender's own quote still unknown (`R-40`) | `svc.data.ingest`, `svc.know.graph` | Inputs to financing stress and to base rates | Macro forecasts are weak [A]; they are used as scenarios, not predictions |
 | Strategic intelligence | Deal facts, comparable terms, a counterpart's public business facts | `svc.acq.structuring`, `svc.acq.financing`, `svc.risk.challenge` | Reservation price, walk-away and concessions thought through beforehand | Payoffs are estimates and the answer is sensitive to them [A] |
 | Temporal intelligence | Two timestamps on every record; a knowable date for every document | `svc.know.graph`, `svc.data.store` | No look-ahead; calibration by horizon | Restatements and undated documents need a rule for the knowable instant |
 | Epistemic intelligence | Provenance on every claim: source, document, span, origin | `svc.sec.guard`, `svc.know.graph`, `svc.data.catalog` | Copies of one report count once; missing evidence becomes visible | Independence between sources is hard to establish; provenance can be forged upstream |

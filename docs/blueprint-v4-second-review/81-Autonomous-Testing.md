@@ -9,7 +9,7 @@ who wrote it. Which tests exist and when they run is in
 ## 1. Verdict
 
 - **Every test here can be read and edited by the author it judges.** There
-  are 13,299 test functions [V, [02](02-Existing-Architecture-Audit.md) 2.1]
+  are 13,291 test functions [V, [02](02-Existing-Architecture-Audit.md) 2.1]
   and none is private. A judge under its own identity, with tests the author
   cannot see, is class `ADD`, priority `P1`, Phase 13.
 - **An author's own tests guard less than they claim.** When 256 were checked

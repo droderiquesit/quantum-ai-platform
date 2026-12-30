@@ -9,12 +9,14 @@ Valuation is in [49](49-Business-Valuation.md); lenders are in
 
 ## 1. Verdict
 
-- **At the median business for sale, the arithmetic leaves no margin.** At
-  the market's average multiple, with the smallest permitted equity, the
-  loan is covered 1.26 times at a 10% rate if the owner takes 80,000 dollars
-  a year, against a floor of 1.25. It fails at 12%. It fails at any rate if
-  the owner needs 100,000 dollars. A 10% fall in earnings leaves 245 dollars
-  a year [E, computed in section 3.2].
+- **At the median business for sale, the arithmetic just fails.** At the
+  market's average multiple, with the smallest permitted equity and 80,000
+  dollars a year for the owner, the loan is covered 1.26 times at a 10%
+  rate, against a floor of 1.25. That leaves out the programme's own fee.
+  With the fee borrowed, at the highest rate a lender may charge today, it is
+  1.23. The price would have to be 412,606 dollars and not 420,987, or the
+  owner would have to live on 78,458. At 12% it fails without the fee, and at
+  100,000 dollars of pay it fails at every rate tested [E, section 3.2].
 - **Low cash in is not low risk.** The structure with the least buyer cash,
   21,049 dollars, carries the largest personal guarantee, 378,888 dollars.
   The platform reports both numbers side by side, always.
@@ -27,7 +29,8 @@ Valuation is in [49](49-Business-Valuation.md); lenders are in
   the reported multiple the price is 5.8 to 11.6 million dollars, the
   programme loan stops at 5 million (`R-08`), and up to 5.4 million more must
   be found beyond the minimum equity [E].
-- **Nothing is built until `OD-02` is decided.** v14.0's Lock 2 forbids debt
+- **Nothing that borrows is built until `OD-02` is decided.** A calculator is
+  not a loan, and the first one arrived on 2026-12-30. v14.0's Lock 2 forbids debt
   the owner is personally liable for, and its rule of zero forbids loans at
   the start. Programme lending requires a guarantee (`R-09`). Class `ADD`,
   priority `P1` for the model, `P2` for anything that touches a lender.
@@ -40,8 +43,9 @@ Valuation is in [49](49-Business-Valuation.md); lenders are in
 | Capital envelopes for strategies | `backend/crates/services/qip-capital` | IMPLEMENTED, TESTED | Not about debt |
 | Commitments, capital calls and dated marks for fund interests | `backend/crates/libs/qip-financial/src/asset_class.rs`, the kernel's asset-class registry | IMPLEMENTED, TESTED | Holding a fund interest, not buying a company |
 | A covenant type: a ceiling or a floor, contractual or assumed, with its headroom and state | `backend/crates/libs/qip-financial/src/credit.rs` | IMPLEMENTED, TESTED | Written for credit the platform holds, not for a loan the owner owes. Reuse the type |
-| A debt schedule, a debt service coverage ratio, a personal guarantee as an obligation | — | Absent | A search of `backend/crates` finds no file that mentions debt service |
-| The deal model behind section 3.2 | `tools/bp4.py`, `tools/deal-inputs.json` | A review artefact in Python | The specification by example for the Rust implementation in `qip-acquisitions` |
+| Yearly debt service, its cover, a guaranty fee by band, a seller's note paid or on standby, and six bad cases | `backend/crates/services/qip-private-markets/src/valuation.rs`, `loan.rs` | IMPLEMENTED, TESTED | The start of `svc.acq.financing`. The lending terms are data with a source and a last valid day. The committed ones came from a second-hand account, and its own backlog (`BL-019`) waits for the agency's text. That text was read later the same day and agrees with them (`R-56`). Two things in it are not in the committed terms: the cases where the fee is waived, and the higher guaranteed share of a loan up to 150,000 dollars (`R-08`) |
+| A month-by-month schedule, a covenant on what the owner owes, a personal guarantee as an obligation | — | Absent | A search of the code finds a guarantee only among the words a draft may not contain [V] |
+| The deal model behind section 3.2 | `tools/bp4.py`, `tools/deal-inputs.json` | A review artefact in Python | The specification by example for what `qip-private-markets` still lacks. The two were written apart and agree to the cent on 27 deals (section 8) |
 
 ## 3. Design
 
@@ -92,10 +96,12 @@ Rules of the engine:
 
 The tables are arithmetic over `tools/deal-inputs.json`, written by
 `bp4.py deal` and checked by `bp4.py check`. Earnings, multiple, coverage
-floor, equity share and loan cap are research rows [V]. **The rates are a
-grid for sensitivity, not quotes**: the current rate was not found (`R-40`).
-The owner's pay, the term and the scenario shares are assumptions [A]. No
-figure describes a real business.
+floor, equity share and loan cap are research rows [V]. **The rates in the
+first six tables are a grid for sensitivity, not quotes.** The last table
+uses the highest rate the programme allows today and its fee (`R-54` to
+`R-56`). What a lender would quote this owner is not known (`R-40`). The
+owner's pay, the term and the scenario shares are assumptions [A]. No figure
+describes a real business.
 
 <!-- dealmodel:begin -->
 | Item | Value | Basis |
@@ -144,6 +150,12 @@ figure describes a real business.
 | 10% | $1,000,000 | $5,800,000 | $5,000,000 | $580,000 | $220,000 | $792,904 | 1.26x |
 | 15% | $1,500,000 | $8,700,000 | $5,000,000 | $870,000 | $2,830,000 | $792,904 | 1.89x |
 | 20% | $2,000,000 | $11,600,000 | $5,000,000 | $1,160,000 | $5,440,000 | $792,904 | 2.52x |
+
+| The base deal, owner paid $80,000 | Rate | Fee added to the loan | Loan | Annual debt service | Coverage | Dollars a year above the 1.25x floor | Highest price that passes |
+|---|---|---|---|---|---|---|---|
+| As in the tables above | 10% | $0 | $378,888 | $60,084 | 1.26x | $816 | $425,558 |
+| At the highest rate allowed today, fee waived | 10.25% | $0 | $378,888 | $60,716 | 1.25x | $27 | $421,134 |
+| At the highest rate allowed today, fee borrowed | 10.25% | $8,701 | $386,719 | $61,970 | 1.23x fails | -$1,542 | $412,606 |
 <!-- dealmodel:end -->
 
 What the tables say:
@@ -163,6 +175,15 @@ What the tables say:
 - **Table 6.** A company with ten million dollars of revenue is a different
   kind of transaction: investors, a sponsor structure and professional
   advisers, not a small loan.
+- **Table 7.** Two facts the other tables leave out. The most a lender may
+  charge on this loan today is 10.25%: a prime rate of 7.25% plus 3 points
+  (`R-54`, `R-55`). And the programme takes 3% of the part it guarantees,
+  which a buyer usually borrows [A] (`R-56`). Together they turn 816 dollars
+  a year above the floor into 1,542 below it. The fee is waived on a loan of
+  up to 700,000 dollars to a manufacturer, to the food trades the notice
+  lists and to a business in a rural area. The same deal then passes, by 27
+  dollars. An address can be worth 8,528 dollars of price, so the platform
+  asks for it before it rejects a case.
 
 ## 4. Contracts
 
@@ -233,7 +254,7 @@ eight such combinations.
 | Subordinated debt | Debt that ranks behind the senior loan | The seller note is the only one |
 | Seller financing | The amount the seller is owed | Yes |
 | Earnout obligations | Contingent payments, at their expected and maximum value | Specified, not in the example |
-| Financing fees | Lender and guaranty fees | Not known (`R-40`) |
+| Financing fees | Lender and guaranty fees | The programme's fee: table 7 (`R-56`). A lender's own fees: not known (`R-40`) |
 | Closing expenses | Legal, diligence, quality of earnings (`R-19`) | Not known (`R-42`) |
 | Working capital | Cash the business needs on day one | An input; zero in the example |
 | Cash reserves | Months of debt service held back | Rule 5; a stated number |
@@ -312,6 +333,11 @@ the market is, and the platform says so and recommends no action.
 - `bp4.py check` proves the tables equal the arithmetic of the inputs and
   that every scenario's shares sum to one.
 - The Rust implementation is tested against these same tables to the dollar.
+  A first comparison ran on 2026-12-30: 27 deals through this model and
+  through the screen in `qip-private-markets`, which another session wrote
+  apart from it. Yearly debt service, coverage, fee and highest price agreed
+  to the cent [V]. The program that ran it was not kept, so a
+  committed test is the first piece of work here.
 - Named tests: `a_structure_that_passes_only_at_zero_owner_pay_is_rejected`,
   `projected_cash_flow_never_satisfies_the_coverage_floor`,
   `a_rule_older_than_ninety_days_blocks_a_viable_verdict`,
@@ -324,7 +350,7 @@ the market is, and the platform says so and recommends no action.
 
 | Risk | Effect | Control |
 |---|---|---|
-| A rule changed since it was read | A structure is shown as viable when it is not | Rule 3; sources disagree already on two points (`R-02`, `R-07`) |
+| A rule changed since it was read | A structure is shown as viable when it is not | Rule 3; sources disagree already on two points (`R-02`, `R-07`), and the fee schedule lasts one fiscal year, to 2027-09-30 (`R-56`) |
 | The owner's pay is understated to make a deal pass | Personal hardship in year one | The pay is the owner's stated figure, recorded with the request |
 | Add-backs inflate earnings | Coverage is fiction | Only verified earnings enter the engine ([49](49-Business-Valuation.md), [50](50-Financial-Due-Diligence.md)) |
 | A guarantee is signed without its worst case understood | The loss Lock 2 exists to prevent | `OD-02`; the worst case in dollars is the first line of the request |

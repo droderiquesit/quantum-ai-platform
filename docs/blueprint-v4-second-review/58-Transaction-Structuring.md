@@ -30,7 +30,8 @@ in [59](59-Negotiation-Intelligence.md); the legal review is in
 
 | Thing | Path | State | Note |
 |---|---|---|---|
-| Escrow, indemnity, a working capital target, an earn-out, an asset purchase | — | Absent | A whole-word search of every tracked file outside this folder finds none of them [V] |
+| Escrow, indemnity, an earn-out, an asset purchase | — | Absent | A whole-word search of the code, scripts, portal and infrastructure finds none of them [V] |
+| How the price is paid: bank, seller's note, note on standby, buyer's cash, investors, adding up to one | `Structure` in `backend/crates/services/qip-private-markets/src/valuation.rs` | IMPLEMENTED, TESTED | Working capital is one figure in the price, not a target with an adjustment |
 | Mergers of listed companies, as an event on a holding | `backend/crates/libs/qip-market/src/corporate_action.rs` | IMPLEMENTED, TESTED | Cash or shares received per share held. Nothing about negotiating a private deal |
 | An obligation with a due date and a stated consequence for missing it | `backend/crates/libs/qip-financial/src/cashflow.rs` | IMPLEMENTED, TESTED | Written for capital calls. The pattern for a seller note or an earn-out; the dates themselves go to the calendar of [41](41-Capital-Management.md) |
 
@@ -79,7 +80,8 @@ can still pay when it is called. The model counts it at zero.
 
 An example on the same median deal, at the 10% rate of 55, with 90% of the
 fixed part borrowed and the owner paid 80,000 dollars. The contingent part
-is due only if earnings match the verified figure. All [E].
+is due only if earnings match the verified figure. The programme's own fee is
+left out; it makes both offers worse (55, table 7). All [E].
 
 | | Offer A | Offer B |
 |---|---|---|
@@ -97,8 +99,9 @@ in three, which makes it look the better offer. The business cannot pay it.
 Over three years the contingent part leaves 796 dollars of each good year,
 and coverage is far under the floor of 1.25x (`R-02`). Inside the floor the
 business has 6,661 dollars a year beyond its loan, so a contingent part paid
-over three years can be about 19,980 dollars and not 63,148. B is refused as
-written and offered again at that size.
+over three years can be about 19,980 dollars and not 63,148. With the fee
+borrowed at the highest rate allowed today it is 4,963 a year and about
+14,890 in all. B is refused as written and offered again at that size.
 
 ### 3.4 Versions
 

@@ -76,10 +76,11 @@ payroll, with no supplier credit, no card processing and no insurance in force.
 Each can take weeks [A] (`Q-248`), and none can be hurried on the day.
 
 The day-100 gate also says something about price. The example of 55 covers its
-debt 1.26 times. If the loan's covenant is 1.25 [A], that is 1% of headroom,
-and `EL-11` warns at 15%. The deal would be red from its first month, and stay
-red until earnings rose by 10,450 dollars a year, or 6.7% [E]. No plan repairs
-a price with no room in it.
+debt 1.26 times before the programme's own fee and 1.23 with it. If the loan's
+covenant is 1.25 [A], the first is 1% of headroom and the second is a breach
+on the first morning; `EL-11` warns at 15%. Even in the first case the deal
+would be red from its first month, and stay red until earnings rose by 10,450
+dollars a year, or 6.7% [E]. No plan repairs a price with no room in it.
 
 ### 3.3 What a first-time owner can really do in a hundred days
 

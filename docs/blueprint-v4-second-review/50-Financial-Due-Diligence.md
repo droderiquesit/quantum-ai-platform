@@ -24,9 +24,12 @@ itself. The others are [51](51-Commercial-Due-Diligence.md) to
 
 ## 2. What exists today
 
-None of the engine: a case-insensitive search of the whole repository outside
-this folder found no "due diligence", "data room", "quality of earnings" or
-"working capital" [V]. `TESTED` means a test exists; none was run here.
+None of the engine: a case-insensitive search of the code, the scripts, the
+portal and the infrastructure on 2026-12-30 found no "due diligence", "data
+room" or "quality of earnings" [V]. "Working capital" is there once, as a
+figure a person types into the deal screen of
+[49](49-Business-Valuation.md). `TESTED` means a test exists; none was run
+here.
 
 | Thing | Path | State | Use here |
 |---|---|---|---|

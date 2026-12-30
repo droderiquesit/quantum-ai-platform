@@ -352,7 +352,7 @@
    "delivery": "D8, D9"
   },
   "17": {
-   "implementation": "None, except the deal screen of pull request 370",
+   "implementation": "None, except the deal screen in `qip-private-markets`",
    "depends": "`OD-02`, `OD-03`, `OD-05`",
    "outstanding": "Case records, criteria and the pipeline",
    "phases": "3, 4, 6",
@@ -366,7 +366,7 @@
    "delivery": "D13"
   },
   "19": {
-   "implementation": "A valuation with stated lending rules and stress cases, in pull request 370; its figures are typed in",
+   "implementation": "A valuation with stated lending rules and stress cases, in `qip-private-markets`; its figures are typed in",
    "depends": "`OD-12`, for documents",
    "outstanding": "Reading papers, normalizing earnings, twelve methods",
    "phases": "4",
@@ -380,7 +380,7 @@
    "delivery": "D13"
   },
   "21": {
-   "implementation": "Debt cover and stress cases, in pull request 370",
+   "implementation": "Debt cover, a dated fee schedule and stress cases, in `qip-private-markets`",
    "depends": "`OD-02`, `OD-03`",
    "outstanding": "Capital stacks, exposure under a guarantee, covenants",
    "phases": "5",
@@ -485,7 +485,7 @@
    "delivery": "D12"
   },
   "36": {
-   "implementation": "13,299 tests; 155 of 2,429 acceptance tests cannot fail",
+   "implementation": "13,291 tests; 155 of 2,407 acceptance tests cannot fail",
    "depends": "`OD-09`",
    "outstanding": "Classes of suite, planted faults, private tests",
    "phases": "0, 13",

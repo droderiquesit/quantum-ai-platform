@@ -14,7 +14,7 @@ owner may do by hand with the research is in
   venue credential, adapter or path. Class `KEEP`, priority `P0`.
 - **The three layers the rules name guard the autonomy ceiling. A fourth
   fact sits beside them and the rules do not name it.** The tree holds an
-  order-entry adapter that opens a socket (`qip-brokers`, `rest.rs`, 2,350
+  order-entry adapter that opens a socket (`qip-brokers`, `rest.rs`, 2,380
   lines) and the regional cell's binary builds it when two settings agree
   [V]. Its own documentation says that nothing in the code can tell a
   venue's sandbox host from its production host, and that pointed at
@@ -24,12 +24,16 @@ owner may do by hand with the research is in
   it.** Outbound traffic is denied by default, no venue rule exists in
   shadow mode, the root passes shadow mode as a literal rather than a
   setting, and the venue credential is not bound [V].
-- **Anywhere else, only configuration stops it.** Silence selects the
-  simulator, the endpoint must be typed twice, and a suite holds the
-  committed manifests to setting neither [V]. That firewall protects a
-  machine and not a program, and `OD-18` may put Version A on a host that
-  does not have it. So the guarantee moves into what is built. Class
-  `IMPROVE`, priority `P0` (`Q-77`).
+- **Anywhere else, the program itself now refuses.** Until the evening of
+  2026-12-30 only configuration stopped it: silence selects the simulator, the
+  endpoint must be typed twice, and a suite holds the committed manifests to
+  setting neither. Pull request 370 added the missing check. The adapter
+  accepts one kind of address, the egress proxy on its own machine, and
+  refuses any other before the credential is read [V]. What is left to
+  configuration is where that proxy forwards, and its committed file names no
+  venue. `OD-18` may put Version A on a host whose network does not help, so
+  the adapter should still leave default builds. Class `IMPROVE`, priority
+  `P1` (`Q-77`).
 - **The venue credential on that path is read from an environment
   variable** [V], against the repository's own rule that a secret reaches a
   process as a file.
@@ -53,12 +57,12 @@ owner may do by hand with the research is in
 | A simulated exchange with price-time matching | `qip-brokers`, `exchange.rs`, `matching.rs` | TESTED | Orders rest and match; partial fills, rejects and fees are modelled |
 | Fills stamped simulated by the order manager | `qip-execution-engine` | TESTED | From the broker's flag, which is the weakness below |
 | Two fill channels built separately | `qip-edge-node`, `gateway.rs` | IMPLEMENTED | Order-entry reports and a drop copy from the clearing ledger, so reconciliation compares independent records |
-| An order-entry adapter that opens a socket | `qip-brokers`, `rest.rs` | TESTED | Reports the class sandbox; there is no live class to report. A fill is never inferred; an unknown order is held |
+| An order-entry adapter that opens a socket | `qip-brokers`, `rest.rs` | TESTED | Since pull request 370 it cannot be built for an address off its own machine. Reports the class sandbox; there is no live class to report. A fill is never inferred; an unknown order is held |
 | The choice between the two venues | `qip-edge-node`, `venue.rs` | TESTED | Default simulator. The socket adapter needs the adapter setting, the endpoint, a credential, an account, and an acknowledgement equal to the endpoint |
 | Committed manifests set none of those | `manifest_wiring` suite, `every_read_but_not_set_entry_is_still_read_and_still_unset` | TESTED | The three order-entry settings are listed as deliberately unset, and the test fails if one is set. Result in section 8 |
 | No route from the deployed node to a venue | `infrastructure/terraform/modules/execution-node/main.tf` | IMPLEMENTED | Egress denied by default; the venue rule is created only when shadow mode is off, and the root passes `true` as a literal. Held by the `infrastructure` suite (section 8). ADR 0035 records it as accepted and not applied; what a later development deployment contained is not known (`OD-11`) |
 | A second module that takes shadow mode as a setting | `infrastructure/terraform/modules/edge-cells-deployment/` | IMPLEMENTED | Instantiated by no root [V]. If one ever used it, a settings file could open the route the first module keeps shut |
-| Eight-stage cycle producing simulated orders | `qip-kernel` | TESTED | |
+| Eight-stage cycle producing simulated orders | `qip-kernel` | TESTED | The `paper_workflow` suite follows one simulated position from incoming data to a profit a person can read, and shows that a repeated event, a stale price, a replayed order and a restart change nothing [V] |
 | Paper results scored against a baseline chosen in advance | — | Absent | `FE-12.1.3` |
 
 ## 3. Design
@@ -74,19 +78,20 @@ flowchart TB
     ROOT -->|"no"| CELL["Cell: no constructor above paper"]
     CELL --> VEN{"Which venue?"}
     VEN -->|"nothing set"| SIM["In-process simulated exchange"]
-    VEN -->|"adapter, endpoint, credential and a matching acknowledgement"| REST["Socket adapter: class sandbox"]
-    REST --> NET{"Which machine?"}
-    NET -->|"the Terraform node, in shadow mode"| SHUT["No route: egress is denied"]
-    NET -->|"any other machine"| HOST{"What is the endpoint?"}
-    HOST -->|"a sandbox"| SBX["Simulated at the venue"]
-    HOST -->|"a production host"| REAL["A real order, stamped simulated"]
+    VEN -->|"adapter, endpoint, credential and a matching acknowledgement"| GATE{"Is the endpoint the proxy on this machine?"}
+    GATE -->|"no"| STOP3["Refused before the credential is read"]
+    GATE -->|"yes"| PX{"What does the proxy's file say?"}
+    PX -->|"the committed file"| SHUT["No venue is listed, so no route"]
+    PX -->|"a file someone changed"| NET{"Which machine?"}
+    NET -->|"the Terraform node, in shadow mode"| DENY["No route: egress is denied"]
+    NET -->|"any other machine"| REAL["Whatever the file names, stamped simulated"]
     HQ["Version A lean process"] -.->|"links no venue adapter"| SIM
 ```
 
 The last branch is the one the code cannot close for itself, and it says so.
-Reaching it takes a person who sets five things by hand on a machine this
-repository did not provision. Three changes close it in the program, where
-it holds on every machine:
+Reaching it takes a person who sets five things by hand, on a machine this
+repository did not provision, and who also rewrites the proxy's file. Three
+changes close it in the program, where it holds on every machine:
 
 1. **The lean process links no order-entry adapter.** Version A's root
    depends on the simulated exchange only. A capability test proves that
@@ -221,6 +226,10 @@ qip-brokers`, each with `--no-fail-fast`:
 | `infrastructure` | `test result: ok. 207 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.04s` |
 | `qip-brokers`, its own tests | Nine result lines, every one `ok`, 0 failed |
 
+These runs were made on the tree before pull request 370. The suites that came
+with it were not run here; the pull request's 24 required checks, which run
+them, passed on the merged code [V].
+
 Not run: the suites of `qip-edge-node`, and any Terraform plan. The
 `infrastructure` suite reads the Terraform text; it does not prove what a
 plan or an applied node would do. What the socket adapter does when aimed at
@@ -239,7 +248,7 @@ Mutation: link the adapter into the lean root, and the first must fail.
 
 | Risk | Consequence | Mitigation |
 |---|---|---|
-| The socket adapter is aimed at a production host from a machine without the node's network rules (`F08`) | A real order, recorded as simulated by every control downstream | The three changes of section 3.1; until then, the typed acknowledgement and the manifests held unset |
+| The proxy beside the socket adapter is pointed at a production host, on a machine without the node's network rules (`F08`) | A real order, recorded as simulated by every control downstream | The three changes of section 3.1; until then, the loopback check, a committed proxy file that names no venue, the typed acknowledgement and the manifests held unset |
 | Simulator optimism (`F04`) | A pass that would not hold | Shadow evaluation and forward error |
 | Simulated and real money confused (`F79`) | A report that misleads the owner | Different types; the kind on every figure |
 | The owner trades on a paper result (`F09`) | A real loss | Tickets only from the advisory stage ([43](43-Financial-Execution.md)) |

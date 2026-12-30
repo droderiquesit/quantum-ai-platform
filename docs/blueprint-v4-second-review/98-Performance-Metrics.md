@@ -125,7 +125,7 @@ follows. The first row of each is the headline.
 | Pipeline minutes per change | Job-minutes for the gate | Weekly | Under the measured 104 [V] | Which suites to split or prune | `F70` |
 | Session start cost | Input tokens to open a fresh agent session | Monthly | Under the measured 117,072 [V] | What leaves the standing instructions | `F56`, `F69` |
 | Share of new tests that are mutation-verified | From the change record | Per change | 100% | Whether a change is done | `F59` |
-| Crates no program contains | `bp4.py crates` | Monthly | Falling from 7 | What to connect next | `F69` |
+| Crates no program contains | `bp4.py crates` | Monthly | Falling from 5 | What to connect next | `F69` |
 | Cost per successful software change | [93](93-FinOps.md) | Monthly | Falling | Build budget | `F74` |
 
 ### 5.4 Acquisitions

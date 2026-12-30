@@ -12,11 +12,13 @@ in [107](107-Implementation-Roadmap.md).
   answers. Until the owner settles which governs what, every build decision
   is a guess (section 3).
 - **The second gap is evidence.** Nothing has run, earned or lost. The
-  platform has 13,299 tests and no outcome.
-- **The third gap is the brief's own centre.** Finding, valuing, financing
-  and operating a business has no code, no data model and no data source.
+  platform has 13,291 tests and no outcome.
+- **The third gap is the brief's own centre.** Finding, checking, buying and
+  operating a business has no code, no data model and no data source. One
+  piece arrived on 2026-12-30: a screen that prices a business by the debt it
+  can carry ([49](49-Business-Valuation.md)).
 - **The excess is as important as the gaps.** Regional cells, an in-tree
-  infrastructure stack, a 218,303-line composition crate and a quantum path
+  infrastructure stack, a 219,575-line composition crate and a quantum path
   are all carried by one person and none of them is on the path to the first
   dollar. They are deferred, not deleted.
 - **What should not be done**: start building the acquisition plane on top of
@@ -86,9 +88,9 @@ has its principal findings here; the full ranked list is section 6.
 | Redundant | Two operator interfaces. Several crates that each hold part of capital or approval. Three documents that each claim to be the direction | [80](80-Architecture-Optimization.md), section 3 |
 | Overengineered | Seven regional cells and a peer mesh for simulated orders. An in-tree transport, storage engine and broker. A quantum path. Thirty-five Terraform modules for nothing deployed | [05](05-Target-Architecture.md), [36](36-Quantum-Architecture.md), [87](87-Cloud-Infrastructure.md) |
 | Underengineered | Cost by cause. Document handling. Anything that touches a private company. The owner's side of approval: no hardware-backed step exists | [93](93-FinOps.md), [50](50-Financial-Due-Diligence.md), [19](19-Identity-Architecture.md) |
-| Inefficient | 16 to 17 minutes of CI per change. 117,072 tokens to open a session. Every change rebuilds a 218,303-line crate's dependents | [94](94-Development-Efficiency.md), [80](80-Architecture-Optimization.md) |
+| Inefficient | 16 to 17 minutes of CI per change. 117,072 tokens to open a session. Every change rebuilds a 219,575-line crate's dependents | [94](94-Development-Efficiency.md), [80](80-Architecture-Optimization.md) |
 | Unreliable | Unknown: nothing has run long enough to fail. Delivery depends on one vendor's sessions, whose limit stopped work twice in one day | [92](92-Disaster-Recovery.md), [94](94-Development-Efficiency.md) |
-| Unscalable | The owner's attention: 1,584 register rows, 335 decision records and 1,084 commits in 25 days are more than one person can verify | [96](96-Improvement-Scheduler.md), [80](80-Architecture-Optimization.md) |
+| Unscalable | The owner's attention: 1,584 register rows, 337 decision records and 1,084 commits in 25 days are more than one person can verify | [96](96-Improvement-Scheduler.md), [80](80-Architecture-Optimization.md) |
 | Financially unsustainable | A running cost planned at 940 to 1,290 dollars a month against no income. Trading as the first income route, against the evidence v14.0 itself cites | [93](93-FinOps.md), [71](71-Revenue-Generation.md) |
 | Technically unrealistic | Self-directed evolution without a judge the author cannot edit. Demonstrable benefit from quantum hardware at this scale. Full autonomy over acts that law requires a person to make | [75](75-Autonomous-Evolution.md), [36](36-Quantum-Architecture.md), [86](86-Autonomy-Authorization.md) |
 | Insufficiently intelligent | No scored record of any forecast. Agents not ranked by track record. Confidence that is not checked against outcomes | [08](08-Metacognition.md), [13](13-Collective-Intelligence.md) |
@@ -152,10 +154,10 @@ Ranked by consequence, not by effort to fix.
 |---|---|---|---|
 | 1 | Nothing has run, earned or lost; every capability is unproven in the world | Deployment paused; no income | [107](107-Implementation-Roadmap.md) phase 1 |
 | 2 | Three statements of direction disagree | Section 3 | `OD-01`, `OD-07`, `OD-16` |
-| 3 | The acquisition and operating mission has no code, data model or source | Term scan in [02](02-Existing-Architecture-Audit.md) | [45](45-Private-Equity-Architecture.md) to [69](69-Capital-Recycling.md) |
+| 3 | The acquisition and operating mission has one screen for a price, fed by hand, and no source, document reader, case record or operating model | Term scan in [02](02-Existing-Architecture-Audit.md); `qip-private-markets` | [45](45-Private-Equity-Architecture.md) to [69](69-Capital-Recycling.md) |
 | 4 | Authority is spread across crates; v14.0's small kernel is not built; the approval model is contested | [102](102-Service-Catalog.md) | [86](86-Autonomy-Authorization.md) |
 | 5 | Lock 2 contradicts the standard financing route | `R-09` | `OD-02`, [55](55-Acquisition-Financing.md) |
-| 6 | The carrying cost of breadth taxes every change | 78 crates, 16 to 17 minutes of CI | [80](80-Architecture-Optimization.md) |
+| 6 | The carrying cost of breadth taxes every change | 79 crates, 16 to 17 minutes of CI | [80](80-Architecture-Optimization.md) |
 | 7 | Forecasts are not scored against outcomes, so learning has nothing true to learn from | v14.0 section 58.2 | [08](08-Metacognition.md), [32](32-Continuous-Learning.md) |
 | 8 | No relational database; the workspace declined the protocol, and two accepted records hold that refusal | `qip-storage` head comment; ADR 0113; ADR 0707 | `BP4-D08`, `OD-19`, [23](23-Data-Architecture.md) |
 | 9 | No document intake: the platform cannot read a tax return, a statement or a lease | No document lane in ingestion | [50](50-Financial-Due-Diligence.md), [21](21-Custom-Data-Feeds.md) |
@@ -165,12 +167,12 @@ Ranked by consequence, not by effort to fix.
 | 13 | Infrastructure is designed for a cost the platform cannot carry; the development environment was abandoned, not closed | `R-31`, `R-45` | [87](87-Cloud-Infrastructure.md), `OD-11` |
 | 14 | Regional cells and a mesh solve a latency problem that simulated orders do not have | 115,188 lines under `edge/` | [106](106-Repository-Structure.md) |
 | 15 | An in-tree protocol, storage and numerics stack rests on one maintainer | About 60,000 lines | [80](80-Architecture-Optimization.md) |
-| 16 | The composition crate is 15% of the workspace | 218,303 lines | [05](05-Target-Architecture.md) |
+| 16 | The composition crate is 16% of the workspace | 219,575 lines | [05](05-Target-Architecture.md) |
 | 17 | Real books do not exist | Ledger holds simulated money only | [44](44-Financial-Accounting.md) |
 | 18 | Agent contribution is scored only for investment theses, on simulated outcomes; the roster has no cap | `manifests::roster()` builds 31 manifests where the crate text says eighteen; weights are adjusted in `qip-learning-engine/src/feedback.rs` | [27](27-Agent-Organization.md) |
 | 19 | One model provider and no evaluation set per task | `qip-language-providers` | [31](31-Model-Routing.md) |
 | 20 | Two web interfaces, no approvals inbox, no mobile flow | `qip-web`, portal, a README | [95](95-Mobile-Command-Center.md) |
-| 21 | Governance documents exceed the capacity to keep them true | 1,584 rows, 335 records, 76 proposed | [80](80-Architecture-Optimization.md), `Q-03` |
+| 21 | Governance documents exceed the capacity to keep them true | 1,584 rows, 337 records, 76 proposed | [80](80-Architecture-Optimization.md), `Q-03` |
 | 22 | Delivery depends on one vendor's agent sessions | A session limit stopped work twice in one day (commit `5ab680f8`) | [94](94-Development-Efficiency.md) |
 | 23 | Quantum work has no demonstrated benefit at this scale | `R-28` | [36](36-Quantum-Architecture.md) |
 | 24 | No strategy has passed the proof ladder, and the cited evidence says the odds are poor | `R-32` | [37](37-Strategy-Factory.md), [71](71-Revenue-Generation.md) |
