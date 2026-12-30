@@ -111,7 +111,7 @@ They differ by what evidence they admit, not by optimism:
 |---|---|---|---|
 | Conservative | Independently verified only | The lower of the market figure and the supportable multiple | None |
 | Base | Verified and estimated | The market figure for the segment, with its read date | None |
-| Upside | The base, plus seller-reported items with a plausible document trail | The same | Only initiatives with a measured baseline and a costed plan ([60](60-Business-Transformation.md)) |
+| Upside | The base, plus seller-reported items with a plausible document trail | The same | None. Initiatives are kept out of every scenario by construction ([60](60-Business-Transformation.md) section 3.1) |
 
 The purchase decision is made on the conservative scenario. The upside is
 shown to explain what the seller believes.

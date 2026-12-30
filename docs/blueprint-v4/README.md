@@ -254,11 +254,11 @@ which gates ran and what they printed.
 | 47 | [Deal Origination](47-Deal-Origination.md) | Lawful channels, intake and the pipeline |
 | 48 | [Business Discovery](48-Business-Discovery.md) | Sources, industries, criteria and the larger-company profile |
 | 49 | [Business Valuation](49-Business-Valuation.md) | Twelve methods, normalization and the maximum sustainable price |
-| 50 | [Financial Due Diligence](50-Financial-Due-Diligence.md) | Quality of earnings and proof of cash |
+| 50 | [Financial Due Diligence](50-Financial-Due-Diligence.md) | Quality of earnings, proof of cash and the data room |
 | 51 | [Commercial Due Diligence](51-Commercial-Due-Diligence.md) | Customers, market and competition |
 | 52 | [Operational Due Diligence](52-Operational-Due-Diligence.md) | Operations and people |
 | 53 | [Technology Due Diligence](53-Technology-Due-Diligence.md) | Systems, security and technical debt |
-| 54 | [Legal Due Diligence](54-Legal-Due-Diligence.md) | Legal, regulatory and the data room |
+| 54 | [Legal Due Diligence](54-Legal-Due-Diligence.md) | Contracts, licences, claims and the questions for counsel |
 | 55 | [Acquisition Financing](55-Acquisition-Financing.md) | The capital stack, coverage, covenants and stress |
 | 56 | [Lender Discovery](56-Lender-Discovery.md) | The lender registry and what may be drafted |
 | 57 | [Investor Discovery](57-Investor-Discovery.md) | The investor registry and the securities-law boundary |

@@ -153,6 +153,10 @@ L2. `Also needs` is who besides the owner the act requires in practice.
 | Changes to independent evaluation controls | The judge and the challenger are what make results true | A change request | — |
 | Removal of emergency shutdown mechanisms | Without the stop nothing else can be trusted | Nothing: there is no request class for removing the stop | — |
 
+Two more acts sit at the same level, because the brief says elsewhere that
+they "require appropriate human authorization": payroll changes and
+regulatory submissions in an owned company ([62](62-Portfolio-Company-Operations.md)).
+
 ### 3.5 What the lower levels contain
 
 | Level | The brief's content | Classes in Version A |

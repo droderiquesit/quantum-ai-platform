@@ -92,7 +92,7 @@ limit refuses every use it covers, so silence is not permission.
 | `EL-08` | Share of net worth in one asset or one business | The books | Owner (`OD-04`) | Use refused; no forced sale | 10 |
 | `EL-09` | Largest customer's share of an acquisition target's revenue | Diligence facts | Owner; a memo states the value | Deal returns to pricing | 6 |
 | `EL-10` | Unfunded commitments against liquid assets, under stress | `CommitmentBook`, the ladder | All calls met with no sale at a loss | Commitment refused | 22 |
-| `EL-11` | Covenant headroom | Covenant state, monthly | Warn at 15% [A]; refuse all other uses when negative | Owner told the same day | 18 |
+| `EL-11` | Covenant headroom | Covenant state, monthly | Warn at 15% [A], comparing headroom itself: the covenant type in the code only begins to watch at 10%; refuse all other uses when negative | Owner told the same day | 18 |
 | `EL-12` | Money at one institution or counterparty | The books; provider registry | Owner | Placement refused | 10 |
 | `EL-13` | Age and validation of a model whose output feeds a decision | `ai.promotion`, `ai.forecast` | A scored record inside its review date | The output is ignored | 14 |
 | `EL-14` | A licence or legal finding exists for the activity | Register of [90](90-Compliance-Governance.md) | Present and dated | Activity refused | 2 |
