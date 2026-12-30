@@ -100,6 +100,7 @@ follows. The first row of each is the headline.
 | Platform cost against budget | [93](93-FinOps.md) | Daily | At or under the ceiling | Which scenario to run | `F74` |
 | Months of runway | Protected reserves and Operating capital over monthly fixed outgoings | Monthly | At or above the floor of `Q-42` | Whether anything new may be funded | `F75` |
 | Owner-hours a week | From `acct.owner_time` | Weekly | At or under the owner's cap | What to cut | `F85` |
+| Weeks in which the owner used the product | Weeks with at least one act by the owner | Weekly | 45 of 52, once a product exists [A] | What to cut: a product nobody opens is finished | `F88` |
 | Share of proposals declined at the hurdle | Declined over proposed | Monthly | High; near zero is an alert | Whether the hurdle is being applied | `F88` |
 | Reconciliation breaks older than three days | Count | Daily | Zero | Whether allocation may proceed | `F73` |
 

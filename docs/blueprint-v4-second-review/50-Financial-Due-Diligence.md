@@ -217,8 +217,10 @@ tool (`F37`). If the service stops, cases wait. Tables are designs (`OD-19`).
 
 ## 7. Cost and value
 
-- **Unit**: dollars per case: model spend of tens to hundreds [E], advisers at
-  5,000 to 50,000 (`R-19`), counsel unknown (`R-42`).
+- **Unit**: dollars per case. Reading 2,000 pages twice costs about 9 dollars
+  on the balanced tier [E]: 600 tokens in and 100 out for each page [A], at
+  list price (`R-25`). The memo and the challenge add a few more. Advisers cost
+  5,000 to 50,000 (`R-19`), and counsel is unknown (`R-42`).
 - **Value**: with a 10% injection, each tenth of earnings that proves unreal
   costs the buyer the whole injection, 42,099 dollars in the example [E].
 - **Stop a case** at a critical finding the seller cannot explain with a

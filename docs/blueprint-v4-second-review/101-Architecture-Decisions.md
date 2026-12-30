@@ -9,15 +9,16 @@ and what would make it wrong. The one-line register is the
 ## 1. Verdict
 
 - **None of these is a decision record yet, and this document allocates
-  no number.** Each becomes an ADR in `docs/adr/` only after the owner
-  accepts it (`OD-07`), with its number claimed in the shared index
-  first, as the repository's own rule requires.
+  no number.** The owner answered that this set is advice (`OD-07`). A
+  decision here becomes an ADR in `docs/adr/` only after the owner accepts
+  that decision, with its number claimed in the shared index first, as the
+  repository's own rule requires.
 - **Four of the twenty-five restate rules that already bind**
   (`BP4-D01`, `D02`, `D13`, `D14`). Twenty-one are proposals.
 - **Three proposals depart from accepted records** (`D08` from three of
-  them, `D09`, `D19`), and two more from a blueprint of record and a
-  proposed record (`D03`, `D04`). They are listed in section 3.2 and none takes
-  effect without a superseding record.
+  them, `D09`, `D19`), and three more from blueprints of record and a
+  proposed record (`D03`, `D04`, `D25`). They are listed in section 3.2 and none
+  takes effect without a superseding record.
 - **The decisions that matter most are subtractions**: one process
   (`D04`), tiered checks (`D05`), research before action (`D06`),
   deterministic first (`D07`), and a budget that stops work (`D11`).
@@ -39,7 +40,7 @@ and what would make it wrong. The one-line register is the
 
 ```mermaid
 flowchart TB
-    R["Review decision, PROPOSED here"] --> O{"Owner accepts the set or the part (OD-07)?"}
+    R["Review decision, PROPOSED here"] --> O{"Owner accepts this decision?"}
     O -->|"no"| F["Stays a filed review; binds nothing"]
     O -->|"yes"| C{"Departs from an accepted record?"}
     C -->|"no"| N["Claim a number in the index; write the ADR"]
@@ -220,10 +221,10 @@ cannot carry.
 and its stop condition before it is built. *Wrong if*: never; the cost
 is a page.
 
-**`BP4-D21` No register rows until `OD-07`.** The generated matrix here
-tracks the brief only. *Rejected*: adding 393 rows to a register of
-1,584. *Wrong if*: the owner promotes the set; then rows are written
-for what was accepted.
+**`BP4-D21` No register rows for this set.** The generated matrix here
+tracks the brief only, and the set is advice (`OD-07`). *Rejected*: adding
+393 rows to a register of 1,584. *Wrong if*: the owner accepts a finding;
+then a row is written for that finding.
 
 **`BP4-D22` A confidential document is classified at intake** and read
 only by a model tier whose retention terms the owner accepted.

@@ -99,6 +99,9 @@ control, a legal duty, and a record that must not be lost.
 - One slice is one work packet and one session
   ([76](76-Autonomous-Engineering.md)). More than five slices means the page
   describes two features.
+- A slice stays under 400 changed lines, tests included [A]. That is what one
+  person can read on a phone in one sitting. A larger one is cut by what a
+  person can open, never by layer.
 - Everything lands switched off. A capability may be built before it is used,
   and is switched on by a separate act: the owner's rule of 2026-12-30
   ([decision register](decision-register.md)).

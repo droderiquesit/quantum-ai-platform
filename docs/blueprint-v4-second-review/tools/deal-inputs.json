@@ -16,6 +16,11 @@
       "class": "V",
       "source": "R-02"
     },
+    "owner_margin": {
+      "value": 1.5,
+      "class": "A",
+      "source": "the owner's own margin above the lender's floor: the first review's rule, and the value in the example of the screen on main (Q-380)"
+    },
     "minimum_equity_share": {
       "value": 0.1,
       "class": "V",

@@ -28,7 +28,7 @@ in [107](107-Implementation-Roadmap.md).
 
 | Thing | Path | State | Use in the target |
 |---|---|---|---|
-| Composition roots for an API, two brains, an edge node, a ledger daemon | `backend/crates/apps/` | IMPLEMENTED, TESTED, never deployed | The API and command line stay; the rest are not run in Version A |
+| Composition roots for an API, two brains, an edge node, a ledger daemon | `backend/crates/apps/` | IMPLEMENTED, TESTED. Some ran in development until 2026-11-14 ([02](02-Existing-Architecture-Audit.md) section 2.1); none runs today | The API and command line stay; the rest are not run in Version A |
 | The decision cycle | `backend/crates/runtime/qip-kernel` | IMPLEMENTED, TESTED | Runs as a daily paper job through the existing command line |
 | Embedded storage engine, file and memory stores | `backend/crates/libs/qip-storage` | IMPLEMENTED, TESTED | Kept for the existing cycle; new domains use PostgreSQL |
 | Portal | `frontend/portal` | IMPLEMENTED | Becomes the one operator interface and the command center |

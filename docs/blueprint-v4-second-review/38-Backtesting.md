@@ -172,6 +172,11 @@ object outside the simulator; the paper boundary is not involved.
   `every_run_charges_its_family_one_trial_even_when_it_fails`,
   `two_runs_with_the_same_input_digests_return_the_same_bytes`,
   `a_result_is_reported_net_of_the_familys_research_cost`.
+- **A second, small program checks the first.** It is written apart, runs the
+  same strategy on the same data, and produces no evidence of its own. A
+  difference is a defect in one of them.
+- **Every run that passes is repeated with its costs doubled.** A result that
+  lives only on cheap trading is not a result.
 - Measure: forward error, the difference between a strategy's simulated
   result and its shadow result over the same days. A persistent bias in one
   direction is a cost-model defect, and the model is corrected at `L4`.

@@ -15,8 +15,7 @@ adds. Other documents cite a row here; they do not re-decide. Vocabulary
   measured need that the simpler thing in the last column does not already
   meet.
 - **The repository's instinct runs the other way from the brief's.** The brief
-  lists platforms to evaluate; the workspace has spent two years writing its
-  own HTTP stack, storage engine, broker, numerics and quantum simulator
+  lists platforms to evaluate; the workspace wrote its own HTTP stack, storage engine, broker, numerics and quantum simulator
   ([02](02-Existing-Architecture-Audit.md)). Both are ways of acquiring
   machinery ahead of need. The selection rule below is meant to stop both.
 - **Three additions matter more than any item on the brief's list**: a

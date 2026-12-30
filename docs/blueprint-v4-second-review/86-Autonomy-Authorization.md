@@ -99,6 +99,12 @@ is not retried by the platform. `Attested` exists because in Version A the
 platform has no hands for protected acts: the owner signs the letter, sends
 the message or moves the money, and then records that it was done.
 
+**A night in between.** A purchase, a guarantee, a letter of intent, a binding
+agreement or a transfer above the owner's limit cannot be signed on the day it
+is first shown. The request holds the first moment it may be signed. No good
+purchase is lost in twelve hours, and most regret is made in the evening on a
+phone, as the first review puts it. Stopping, revoking and refusing never wait.
+
 ### 3.3 The authority kernel
 
 `svc.sec.authority` is the library `qip-authority`. It is small on purpose.
@@ -164,7 +170,7 @@ regulatory submissions in an owned company ([62](62-Portfolio-Company-Operations
 | L1 | Autonomous monitoring, discovery, research and analysis | Reading licensed sources, screening, scoring forecasts, writing digests |
 | L2 | Isolated development, simulations, prototypes and model evaluation within approved resource budgets | Sandbox runs, deal models, valuations, drafts, simulated orders |
 | L3 | Documentation; Additional tests; Approved software maintenance; Nonfinancial bug fixes; Preapproved data feed repairs; Routine infrastructure recovery; Approved account maintenance | Each is a named class with a validator and a way back ([83](83-Self-Healing.md)) |
-| L4 | Material production changes, significant functionality and external integrations | A release through the judge; a new outbound integration; a schema migration |
+| L4 | Material production changes, significant functionality and external integrations | A release through the judge, and by the owner's own tap until that judge exists ([84](84-Autonomous-SDLC.md) section 3.5); a new outbound integration; a schema migration |
 
 ## 4. Contracts
 
@@ -190,7 +196,7 @@ regulatory submissions in an owned company ([62](62-Portfolio-Company-Operations
 
 | Table | Key columns | Owner | Classification |
 |---|---|---|---|
-| `gov.action_request` | id, class, level, author, parameters_hash, state, deadline | `svc.sec.authority` | internal |
+| `gov.action_request` | id, class, level, author, parameters_hash, state, not_before, deadline | `svc.sec.authority` | internal |
 | `gov.approval` | id, request_id, signer, signature, signed_hash, used_at | `svc.sec.authority` | internal |
 | `gov.grant` | id, principal, class, scope, budget, expires_at, approval_id | `svc.sec.authority` | internal |
 | `gov.stop_state` | scope, engaged_by, engaged_at, released_by | `svc.sec.authority` | internal |
@@ -243,6 +249,7 @@ Tests, named for the property, each mutation-verified as the rules require:
 - `an_agent_cannot_change_its_own_grant_at_any_rung`
 - `an_approval_signature_over_a_different_amount_is_refused`
 - `an_approval_cannot_be_used_twice`
+- `an_act_that_cannot_be_undone_is_not_signable_on_the_day_it_is_first_shown`
 - `author_challenger_and_authorizer_are_three_principals`
 - `everything_above_observation_stops_when_the_kernel_is_unreachable`
 - `any_principal_can_engage_the_stop_and_only_the_owner_can_release_it`

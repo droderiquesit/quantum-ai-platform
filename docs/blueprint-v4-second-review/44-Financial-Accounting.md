@@ -19,7 +19,8 @@ one, and how a month is closed. What the cash is for is in
 - **The money engine is not wired in.** A second general ledger beside the
   first is how two sets of books disagree. Its two good rules move onto the
   one posting model: a close that refuses any unexplained difference, and a
-  tax rule that is an error when missing and never a zero. The rest retires.
+  tax rule that is an error when missing and never a zero. The rest is
+  connected as the plan of record says (`BL-023`), and never its ledger.
 - **Real and simulated money become different types**, so that adding them
   does not compile. Half of this exists. The ledger can book only a fill it
   has proven to be simulated, and there is no type for a real one [V].
@@ -40,8 +41,8 @@ one, and how a month is closed. What the cash is for is in
 | Posting logic for a simulated fill, exact or refused | `backend/crates/libs/qip-portfolio/src/ledger.rs` | TESTED | `KEEP`; the pattern for a real entry |
 | Single writer, with a local store and a distributed one behind one port | `backend/crates/apps/qip-ledgerd` (ADR 0100) | TESTED | `KEEP` the store and the port; the lean process hosts them |
 | Custody compared with what is booked | `qip-contracts/src/ledger/custody.rs` | TESTED | `KEEP`; the shape of statement matching |
-| Money engine: profit centres, cost to edge, close, tax rules | `backend/crates/services/qip-money-engine`, 3,300 lines of source | TESTED, linked by nothing | `CONSOLIDATE`: `close.rs` and `tax.rs` move; the rest retires |
-| Daily mandate's own ledger | `backend/crates/services/qip-daily-mandate/src/ledger.rs` | TESTED; read by the kernel for `GET /pnl` since 2026-12-30 | `KEEP` as a second count that must agree with the book. Never a second record. The quota retires ([41](41-Capital-Management.md)) |
+| Money engine: profit centres, cost to edge, close, tax rules | `backend/crates/services/qip-money-engine`, 3,300 lines of source | TESTED, linked by nothing | `CONSOLIDATE`: `close.rs`, `tax.rs` and `cost.rs` post through the one model; its own ledger is not connected |
+| Daily mandate's own ledger | `backend/crates/services/qip-daily-mandate/src/ledger.rs` | TESTED; read by the kernel for `GET /pnl` since 2026-12-30 | `KEEP` as a second count that must agree with the book. Never a second record. The quota ends with `OD-20` ([41](41-Capital-Management.md)) |
 | Exact attribution (ADR 0007) | `qip-learning-engine` | TESTED | `KEEP` |
 | A marker that a fill is simulated | A flag on the fill, set from what the venue adapter says of itself | TESTED | Replaced as a source of truth ([39](39-Paper-Trading.md)) |
 | A real account, statement, period, receipt or tax set-aside | — | Absent | Section 3 |

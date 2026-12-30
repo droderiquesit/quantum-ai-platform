@@ -116,7 +116,7 @@ phase and every release. `Today` is one of: `EVIDENCE TODAY`, `PARTIAL`,
 | RG-23 | Operation | The process reports healthy only after it has bound its ports and proven storage writable | A start-up test with storage made read-only | Test role | `P1` | 1 | NOT BUILT: the new root does not exist |
 | RG-24 | Operation | A release is undone in one step | The rollback drill and its time | Release role | `P1` | 13 | NOT BUILT |
 | RG-25 | Operation | Service objectives are measured for a month | The measures of [98](98-Performance-Metrics.md) | Release role | `P1` | 16 | NEEDS OPERATION |
-| RG-26 | Operation | Each failure scenario that applies to Version A has a detection that runs and a runbook | The inventory of feature `FE-1.3.4` in [108](108-Prioritized-Backlog.md) | Release role | `P1` | 16 | NOT BUILT: twenty-two runbooks are on file and none is tied to a detection that runs |
+| RG-26 | Operation | Each failure scenario that applies to Version A has a detection that runs and a runbook | The inventory of feature `FE-1.3.5` in [108](108-Prioritized-Backlog.md) | Release role | `P1` | 16 | NOT BUILT: twenty-two runbooks are on file and none is tied to a detection that runs |
 | RG-27 | Operation | A deputy is named, with what they may do | The owner's answer to `Q-49` | Owner | `P1` | 17 | OWNER |
 | RG-28 | Cost | Every model call and every bill is a cost entry | A week's ledger total against the vendor's figure | Owner | `P0` | 1 | NOT BUILT |
 | RG-29 | Cost | Cost is inside the budget two months running | The ledger | Owner | `P1` | 16 | NEEDS OPERATION |

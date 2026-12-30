@@ -9,7 +9,7 @@ these are in [98](98-Performance-Metrics.md); recovery procedures are in
 ## 1. Verdict
 
 - **The existing design is strongest where failure costs least.** The
-  repository has 23 runbooks and deep tests for market, limit and
+  repository has 22 runbooks and deep tests for market, limit and
   reconciliation failures on simulated money. It has nothing for the
   failures that could reach the owner's own assets: a guarantee, an
   overpayment, a licence breach, a leaked seller document.

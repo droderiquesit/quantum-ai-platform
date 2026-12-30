@@ -46,7 +46,7 @@ Paths are under `backend/crates/` unless they start elsewhere.
 | A budget that refuses a step worth less than it costs | `services/qip-ingest-fabric/src/budget.rs` | IMPLEMENTED, TESTED | Pure logic; nothing fetches |
 | One reviewed change per new source | ADR 0157 decision 4 | DOCUMENTED | Connector, manifest, known-source entry, topic, egress route and licence record together |
 | Approval record for a cost above zero | ADR 0157 decision 3 | DOCUMENTED | No `spend_approval` in the crate [V] |
-| Outbound route for a source | `infrastructure/terraform/modules/egress-proxy` | IMPLEMENTED as configuration | Nothing is applied, so no deployed process has an outbound HTTPS path |
+| Outbound route for a source | `infrastructure/terraform/modules/egress-proxy` | IMPLEMENTED as configuration | Development's manifests carry it [V]. Nothing runs today, so no process has an outbound HTTPS path |
 | A procurement case, a purchase request, a renewal | — | Absent | In the crates the word appears only as a source category, government procurement notices [V] |
 | A webhook receiver; a file-transfer client | — | Absent | Searches of the crates find the two words only in a comment and in tests [V] |
 

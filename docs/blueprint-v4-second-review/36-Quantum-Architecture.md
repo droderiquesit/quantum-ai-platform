@@ -248,6 +248,6 @@ Existing tests are in section 2. The design adds:
 | Id | Question | Who answers | Blocks |
 |---|---|---|---|
 | Q-192 | Does a posed problem exist whose size lies above the exact-enumeration limit and inside a provider's qubit ceiling, as the note of ADR 0706 requires? | The engineer, by a committed note | Any hardware run; Phase 24 |
-| Q-193 | Is `qip-quantum-profit` frozen, folded into the linked path or removed? | An ADR, with [106](106-Repository-Structure.md)'s owner | The crate count; Phase 24 |
+| Q-193 | How is `qip-quantum-profit` connected: folded into the linked path, or kept as a research library? The owner ruled out freezing or removing it | An ADR, with [106](106-Repository-Structure.md)'s owner | The crate count; Phase 24 |
 | Q-194 | What does a hardware minute cost today and what free allowance exists? The figures in v14.0 section 56.4 have no reference row | The owner, from the provider's published terms | The monthly ceiling; Phase 24 |
 | Q-195 | Is the simulated arm removed from the cycle in Version A, as recommended here? | The owner, on the engineer's recommendation | The Version A composition; Phase 1 |

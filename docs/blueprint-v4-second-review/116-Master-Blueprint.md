@@ -96,11 +96,11 @@ services with some code today.
 | `res` | Hypotheses, trials, a sandbox without keys, the technology radar | 1, 2 | Yes | [33](33-Scientific-Discovery.md), [79](79-Technology-Intelligence.md) |
 | `ai` | One door to every model; roles; scores; routing | 4, 0 | Rented models only | [27](27-Agent-Organization.md) to [32](32-Continuous-Learning.md) |
 | `sim` | Twins and backtests | 2, 0 | Trading; deals as arithmetic | [34](34-Digital-Twins.md), [38](38-Backtesting.md) |
-| `qnt` | Quantum experiments, each with its classical answer | 1, 0 | A quarterly entry test | [36](36-Quantum-Architecture.md) |
+| `qnt` | Quantum experiments, each with its classical answer | 1, 0 | Simulator runs started by hand; the quarterly entry test begins in Version B | [36](36-Quantum-Architecture.md) |
 | `fin` | Strategies, portfolios, simulated fills, a ticket for the owner | 3, 1 | On paper; no ticket before `OD-08` | [37](37-Strategy-Factory.md) to [43](43-Financial-Execution.md) |
 | `risk` | Limits across everything owned; the argument against | 1, 2 | Yes | [42](42-Financial-Risk.md), [85](85-Independent-Challenge.md) |
 | `acct` | The books, the pools, the cost of each result | 3, 0 | Three pools hold money | [41](41-Capital-Management.md), [44](44-Financial-Accounting.md), [72](72-Enterprise-Capital-Allocation.md), [93](93-FinOps.md) |
-| `acq` | From a listing to a signed case | 0, 8 | Up to a case for the owner | [46](46-Business-Acquisition-Engine.md) to [59](59-Negotiation-Intelligence.md) |
+| `acq` | From a listing to a signed case | 2, 6 | Up to a case for the owner | [46](46-Business-Acquisition-Engine.md) to [59](59-Negotiation-Intelligence.md) |
 | `ops` | Owned companies, ventures, funds, the holding company | 0, 5 | Ventures; the rest when something is owned | [60](60-Business-Transformation.md) to [71](71-Revenue-Generation.md) |
 | `eng` | Changes, their judge, repair | 3, 0 | Yes | [74](74-Capability-Expansion.md) to [84](84-Autonomous-SDLC.md) |
 | `obs` | Telemetry, the record, ten alerts | 3, 0 | Yes | [91](91-Observability-SRE.md), [92](92-Disaster-Recovery.md) |

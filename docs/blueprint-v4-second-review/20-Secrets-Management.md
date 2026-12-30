@@ -75,6 +75,7 @@ sequenceDiagram
 | Values exist in four places: the provider, the store, the broker's memory during a call, the owner's own keeping | Copies in code, documents, memory, vectors, prompts, events, tables or backups |
 | A value found anywhere else is treated as leaked: redacted at intake, reported, rotated | A quiet exposure (`F46`) |
 | A use is recorded by reference, caller, destination and hour | An account used by something the registry does not list |
+| One decoy key exists that nothing uses | An intruder who stays quiet: any use of it means that someone is inside |
 | The store unreachable means the use is refused | A stale or cached value outliving its rotation |
 
 ### 3.2 Scoped and short-lived first
@@ -206,7 +207,7 @@ To add: `no_call_of_the_broker_returns_a_credential_value`,
 | Measure | Threshold |
 |---|---|
 | Credentials found in the repository, a prompt, a memory row or a vector | 0 |
-| Time from an exposure finding to the old version disabled | One hour, the done-test of v14.0 section 70 |
+| Time from an exposure finding to the old version disabled | One hour at most, the done-test of v14.0 section 70. The aim is fifteen minutes: revoke first, ask later |
 | References past expiry that were used | 0 |
 | Share of references that are minted tokens, not standing keys | Reported each quarter; it should rise |
 

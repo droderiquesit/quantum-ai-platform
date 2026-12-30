@@ -12,7 +12,7 @@ page is the evidence behind them.
 | Numbered documents 00 to 116 | All 117 written |
 | Requirements taken from the brief | 393, each with a row in [requirements-matrix.md](requirements-matrix.md) |
 | Decisions put to the owner | 21. Two answered, 19 open ([decision register](decision-register.md)) |
-| Open questions | 285, each with a name and what it blocks ([113](113-Open-Questions.md)) |
+| Open questions | 286, each with a name and what it blocks ([113](113-Open-Questions.md)) |
 | Product code, infrastructure and pipeline | Unchanged by this review. It wrote this folder and one row in [`docs/README.md`](../README.md) |
 | Read by a person | Not yet. That is `Q-91` |
 
@@ -81,7 +81,8 @@ checks, and the gate passed again on `main` after the merge (run of 20:54 UTC).
 - **A lender's own offer** (`R-40`).
 - **The draft of a v15.0 blueprint** that another session holds. It is not in
   the repository and was not read.
-- **A running system.** Nothing was started, so nothing here was seen working.
+- **A running system.** No service was started. One command was: the deal screen,
+  on the repository's own example. It refused the deal and said why.
 
 ## What this review got wrong, and corrected
 
@@ -103,6 +104,10 @@ An error found is worth more than a clean page.
 | The older editions had been read as far as they mattered | They had not. The four rows above came out of reading them | Doing it |
 | 42.7, 21.7, 72.5 and 23.5 as scores | 42.0, 20.3, 72.6 and 22.1, on a written scale | Comparing with the first review ([99](99-Architecture-Scorecard.md) section 3.4) |
 | Drawings that a checker passed | One could not be drawn at all, and several were too small for a phone | Rendering every one with the real parser |
+| On a machine nobody manages, a real order could go out | None can. The loop that places orders takes only the simulated exchange, by its type. A session could open, and nothing would follow it ([39](39-Paper-Trading.md)) | The comparison with the first review. Then the code, and the test that holds it: 1 passed |
+| Reading a seller's papers costs tens to hundreds of dollars of model time | About 9 dollars for 2,000 pages read twice, at list price [E] ([50](50-Financial-Due-Diligence.md) section 7) | Doing the sum |
+| Thirteen smaller things: a table that did not add up, a wrong feature number, "frozen" after the owner had refused a freeze, and others | Each is listed and mended in [reconciliation](reconciliation.md) section 6 | The same comparison |
+| A finished table that showed bare braces in place of a link | The link, and a check that now refuses the braces. It was seen to fail first | Reading the table |
 
 ## How the work was done
 
@@ -143,4 +148,5 @@ Times are UTC on 2026-12-30.
 | 21:14 | Every figure brought to the merged tree. The lending fee found and priced in |
 | 21:26 | The summary on one page, and this log |
 | 21:33 | The three older editions read in full, and this set corrected by them |
-| After 21:33 | The handoff, the comparison with the first review, the matrix and the final checks |
+| 21:40 | The comparison with the first review finished |
+| After 21:40 | Its fourteen corrections checked and made, twenty of the first review's ideas taken, then the handoff, the matrix and the final checks |

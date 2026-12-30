@@ -93,6 +93,11 @@ Rules of the engine:
    cash, the guaranteed amount, and the cash left in the worst stress.
 5. **A structure that needs growth to work is rejected.** So is one that
    leaves less than the stated months of debt service in reserve.
+6. **The lender's floor is not the owner's.** 1.25 decides whether a structure
+   may be shown. The owner's own margin, 1.50 to start [A], decides whether a
+   memo may say pursue ([42](42-Financial-Risk.md), `EL-04`). The first review
+   proposed it, and the example for the screen on `main` already uses it [V].
+   The owner may change it between cases and never during one (`Q-380`).
 
 ### 3.2 The model, on a median business
 
@@ -153,11 +158,11 @@ describes a real business.
 | 15% | $1,500,000 | $8,700,000 | $5,000,000 | $870,000 | $2,830,000 | $792,904 | 1.89x |
 | 20% | $2,000,000 | $11,600,000 | $5,000,000 | $1,160,000 | $5,440,000 | $792,904 | 2.52x |
 
-| The base deal, owner paid $80,000 | Rate | Fee added to the loan | Loan | Annual debt service | Coverage | Dollars a year above the 1.25x floor | Highest price that passes |
-|---|---|---|---|---|---|---|---|
-| As in the tables above | 10% | $0 | $378,888 | $60,084 | 1.26x | $816 | $425,558 |
-| At the highest rate allowed today, fee waived | 10.25% | $0 | $378,888 | $60,716 | 1.25x | $27 | $421,134 |
-| At the highest rate allowed today, fee borrowed | 10.25% | $8,701 | $386,719 | $61,970 | 1.23x fails | -$1,542 | $412,606 |
+| The base deal, owner paid $80,000 | Rate | Fee added to the loan | Loan | Annual debt service | Coverage | Dollars a year above the 1.25x floor | Highest price that passes | Highest price at the owner's own margin, 1.50x |
+|---|---|---|---|---|---|---|---|---|
+| As in the tables above | 10% | $0 | $378,888 | $60,084 | 1.26x | $816 | $425,558 | $354,632 |
+| At the highest rate allowed today, fee waived | 10.25% | $0 | $378,888 | $60,716 | 1.25x | $27 | $421,134 | $350,945 |
+| At the highest rate allowed today, fee borrowed | 10.25% | $8,701 | $386,719 | $61,970 | 1.23x fails | -$1,542 | $412,606 | $343,838 |
 <!-- dealmodel:end -->
 
 What the tables say:
@@ -186,6 +191,10 @@ What the tables say:
   lists and to a business in a rural area. The same deal then passes, by 27
   dollars. An address can be worth 8,528 dollars of price, so the platform
   asks for it before it rejects a case.
+- **The last column of table 7.** At the owner's own margin of 1.50 the most to
+  pay is 343,838 dollars. That is 2.2 times earnings, and 18% under the price of
+  the median deal [E]. A deal at the market's average multiple fails it, and
+  that is what a margin is for.
 
 ## 4. Contracts
 
@@ -363,3 +372,4 @@ the market is, and the platform says so and recommends no action.
 | Q-29 | What yearly pay does the owner need from an acquired business, and for how long could it be lower? | Owner (`OD-05`) | Phase 3 |
 | Q-30 | What is the largest amount the owner will personally guarantee, if any? | Owner (`OD-02`) | Phase 5 |
 | Q-31 | Does the two-year seller guarantee (`R-06`) make equity rollover unattractive to sellers in practice? | A lender or broker, asked by the owner | Phase 5 |
+| Q-380 | Is 1.50 the owner's own margin above the lender's 1.25, and is twelve months the right reserve for a bad year? | Owner | Phase 5 |

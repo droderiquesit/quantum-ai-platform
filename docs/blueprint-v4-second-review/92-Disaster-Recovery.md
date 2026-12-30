@@ -81,7 +81,8 @@ The point is how much may be lost. The time is how long until the owner can work
 | Simulated positions | Recomputed from the chain, never restored | The same | Real holdings: from the institution's statement |
 
 Figures are proposals [A]. A drill sets the real ones, and a figure no drill has
-met is not shown as met.
+met is not shown as met. The first review asks for one hour on the event log.
+Take it if the hourly copy costs no more than two dollars a month.
 
 ### 3.3 What may be lost
 
@@ -109,6 +110,7 @@ because last night's copy does not know of a stop engaged today.
 |---|---|---|
 | Every night, by the machine | Load the dump into a scratch database | A known record reads back, the chain verifies, the books' totals agree |
 | Every month, by the owner | Copy 3, with the offline key, on a machine that has never run the platform | One deal case and one of its documents open. The time is recorded (`RG-15`) |
+| Every quarter | The main model vendor is switched off for 72 hours ([31](31-Model-Routing.md) section 8) | At least 80% of the work goes on, and the queue empties afterwards |
 | Every year | The account drill: nothing from the old cloud account may be used. The second approval key is used | The platform works, and every secret was issued again |
 | After each schema change | The nightly test, before the next release | As above |
 
@@ -130,7 +132,9 @@ one that counts for [97](97-Failure-Scenarios.md) and
 
 One sealed page, kept with the offline key and never in the repository. It says
 what the platform is, that nothing needs to be done for it, how to stop it by
-ending two payments, where the books are, and whom to call. If a company is
+ending two payments, what must be paid this month, where the books are, and whom
+to call. It carries the date it was last checked, which is the day of the
+monthly restore. If a company is
 owned it also names the bank, the payroll provider, the insurer, the landlord
 and the deputy ([62](62-Portfolio-Company-Operations.md)). It holds no password.
 

@@ -296,7 +296,7 @@ if this index is stale.
 | `fin.strategy_family` | name, admitted_at, data_licence_ref, active, trials_lifetime | `svc.fin.strategies` | internal | [37](37-Strategy-Factory.md) |
 | `fin.ticket` | id, strategy_id, instrument, side, quantity, price_limit, expires_at, label, state | `svc.fin.advisory` | confidential | [43](43-Financial-Execution.md) |
 | `fin.ticket_outcome` | ticket_id, outcome, quantity, price, approval_id, statement_line_ref | `svc.fin.advisory` | confidential | [43](43-Financial-Execution.md) |
-| `gov.action_request` | id, class, level, author, parameters_hash, state, deadline | `svc.sec.authority` | internal | [86](86-Autonomy-Authorization.md) |
+| `gov.action_request` | id, class, level, author, parameters_hash, state, not_before, deadline | `svc.sec.authority` | internal | [86](86-Autonomy-Authorization.md) |
 | `gov.activity_finding` | id, activity, place, verdict, conditions, given_by_role, counsel_review_id, basis_ref, granted_at, expires_at, withdrawn_at | `svc.sec.policy` | confidential | [90](90-Compliance-Governance.md) |
 | `gov.approval` | id, request_id, signer, signature, signed_hash, used_at | `svc.sec.authority` | internal | [86](86-Autonomy-Authorization.md) |
 | `gov.control_check` | control_id, statement, expected, observed, source, checked_at, evidence_ref, state | `svc.sec.policy` | confidential | [89](89-Security-Architecture.md) |

@@ -24,7 +24,8 @@ generated from `tools/backlog.txt`; change the source, then run
   start one.
 - **This is not the implementation register and does not replace it.** The
   register's 1,584 rows track requirements of earlier blueprints. No row is
-  added to it for this set until the owner decides `OD-07` (`BP4-D21`).
+  added to it for this set, which is advice (`OD-07`, `BP4-D21`). A finding the
+  owner accepts gets its row when it moves into v14.0.
 
 ## 2. What exists today
 
@@ -414,7 +415,7 @@ Backlog items that other documents hand to this one:
 
 | From | Item | Where it is |
 |---|---|---|
-| [97](97-Failure-Scenarios.md) section 8 | A failure whose detection does not exist yet is a backlog item | `FE-1.3.4`, which inventories detection and opens a story for each gap |
+| [97](97-Failure-Scenarios.md) section 8 | A failure whose detection does not exist yet is a backlog item | `FE-1.3.5`, which inventories detection and opens a story for each gap |
 | [80](80-Architecture-Optimization.md) | The six optimization moves | `EP-0.2`, `EP-0.3` and `EP-1.1` |
 | [02](02-Existing-Architecture-Audit.md) | A reproducibility test that checks for a word | `FE-12.1.1` |
 | [08](08-Metacognition.md) | A scorer that exists and is never called | `FE-9.1.1` |

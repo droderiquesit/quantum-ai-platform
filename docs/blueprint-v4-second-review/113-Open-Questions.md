@@ -210,7 +210,7 @@ this index is stale.
 | Q-109 | Is a deal counterfactual shown to the owner during a negotiation, or only afterwards? Shown live, a model's implication becomes an anchor | Owner | The preparation brief in [12](12-Strategic-Intelligence.md) | [10](10-Counterfactual-Intelligence.md) |
 | Q-110 | Is a strategy whose claimed mechanism is refuted demoted even while its simulated returns persist? The proposal is yes | Owner | The promotion rule in [37](37-Strategy-Factory.md) | [09](09-Causal-Intelligence.md) |
 | Q-111 | In an owned company, may any class of change be tested on customers without approving each test? The proposal is none at first | Owner, with counsel (`OD-13`) | Experiments in Version B | [09](09-Causal-Intelligence.md) |
-| Q-112 | What is the roster cap, and are the present 31 manifests reduced to it or frozen and retired by contribution? The proposal is to freeze and retire | Owner, on the recommendation in [27](27-Agent-Organization.md) | The roster rule | [13](13-Collective-Intelligence.md) |
+| Q-112 | What is the roster cap, and are the present 31 manifests reduced to it, or held and retired one by one by measured contribution? The proposal is to hold and retire | Owner, on the recommendation in [27](27-Agent-Organization.md) | The roster rule | [13](13-Collective-Intelligence.md) |
 | Q-113 | Past the disagreement bar on an L4 or L5 question, does the owner see the split itself or only the challenge record that contains it? | Owner | The approvals inbox in [95](95-Mobile-Command-Center.md) | [13](13-Collective-Intelligence.md) |
 | Q-114 | Does the owner want the game form at all, or only ranges, walk-away and the checks until a first deal reaches a letter of intent? The proposal is the latter | Owner | The scope of Version A here | [12](12-Strategic-Intelligence.md) |
 | Q-115 | May the owner's notes of conversations with a seller or broker be stored and read by a model? They are the main evidence about the counterpart | Owner, with counsel (`OD-12`) | The "their side" part of a brief | [12](12-Strategic-Intelligence.md) |
@@ -255,7 +255,7 @@ this index is stale.
 | Q-158 | Episodes are modelled in `qip-agents` and again in `qip-ai`, and a six-kind vocabulary sits in `qip-contracts`. Which becomes the persisted one? The proposal is the first, whose rules are the tested ones, with the second kept as its reader | Engineering, in the ADR that persists memory | Phase 11 | [26](26-Institutional-Memory.md) |
 | Q-159 | Is a learned embedding bought in Version A? The proposal is no: full text and the in-tree embedder first, and a learned one only if a fixed question set shows a gain, on a tier approved for the class | Owner, on engineering's measurement | Phase 11; Phase 14 for the route | [26](26-Institutional-Memory.md) |
 | Q-160 | How long does a lesson live before it must be re-confirmed, and by whom where no outcome can score it? The proposal is 90 days [A], by `svc.ai.evals` where an outcome exists and by the owner otherwise | Owner | Phase 11 | [26](26-Institutional-Memory.md) |
-| Q-161 | Are the 21 manifests that hold no language-model capability kept as manifests, for their audit trail and capability checks, or re-registered as plain services so that the roster counts only roles that use a model? The proposal is to keep them frozen and count them apart | Owner, with `Q-112` | Phase 2 for the cap; Phase 14 for retirement | [27](27-Agent-Organization.md) |
+| Q-161 | Are the 21 manifests that hold no language-model capability kept as manifests, for their audit trail and capability checks, or re-registered as plain services so that the roster counts only roles that use a model? The proposal is to keep them and count them apart | Owner, with `Q-112` | Phase 2 for the cap; Phase 14 for retirement | [27](27-Agent-Organization.md) |
 | Q-162 | Which manifest type survives: the one in `qip-agents`, or the one in `qip-frontier-ai`? The proposal is the first, extended with the six missing attributes, with the second folded into the gateway's tool policy | The ADR that wires the gateway (`Q-54`) | Phase 14 | [27](27-Agent-Organization.md) |
 | Q-163 | Is the development fleet of ADR 0102 accepted, declined or left proposed? It is development tooling with its own ceiling, and is not on this roster either way | Owner | Phase 13 | [27](27-Agent-Organization.md) |
 | Q-164 | What are the Version A limits: three handoffs per run, four concurrent runs and the existing presets as they stand? All three are assumptions until a task set is measured | Owner, on engineering's measurement | Phase 2 for the class; Phase 14 for the values | [28](28-Agent-Orchestration.md) |
@@ -284,7 +284,7 @@ this index is stale.
 | Q-190 | Where are the closed-form Bayesian updates written, and against which published examples are they tested? | The engineer | Small-sample estimates for deals; Phase 4 | [35](35-Mathematical-Intelligence.md) |
 | Q-191 | If `OD-17` is refused, which functions of the five TRIAL libraries are written in-tree and which are dropped? | The owner, on the engineer's list | The library trials; Phase 9 | [35](35-Mathematical-Intelligence.md) |
 | Q-192 | Does a posed problem exist whose size lies above the exact-enumeration limit and inside a provider's qubit ceiling, as the note of ADR 0706 requires? | The engineer, by a committed note | Any hardware run; Phase 24 | [36](36-Quantum-Architecture.md) |
-| Q-193 | Is `qip-quantum-profit` frozen, folded into the linked path or removed? | An ADR, with [106](106-Repository-Structure.md)'s owner | The crate count; Phase 24 | [36](36-Quantum-Architecture.md) |
+| Q-193 | How is `qip-quantum-profit` connected: folded into the linked path, or kept as a research library? The owner ruled out freezing or removing it | An ADR, with [106](106-Repository-Structure.md)'s owner | The crate count; Phase 24 | [36](36-Quantum-Architecture.md) |
 | Q-194 | What does a hardware minute cost today and what free allowance exists? The figures in v14.0 section 56.4 have no reference row | The owner, from the provider's published terms | The monthly ceiling; Phase 24 | [36](36-Quantum-Architecture.md) |
 | Q-195 | Is the simulated arm removed from the cycle in Version A, as recommended here? | The owner, on the engineer's recommendation | The Version A composition; Phase 1 | [36](36-Quantum-Architecture.md) |
 | Q-196 | Is admission for hosted models folded into the `qip-ai` card registry, or kept as a second record keyed by provider version? | An ADR, on an engineering recommendation | The one registry; Phase 14 | [82](82-Model-Evolution.md) |
@@ -391,8 +391,9 @@ this index is stale.
 | Q-377 | Do a wider grant, limit or ceiling wait until the next morning before they take effect? The proposal is yes | Owner | Phase 2 | [95](95-Mobile-Command-Center.md) |
 | Q-378 | May a question that names a deal go to a model vendor? | Owner, with `OD-12` | Phase 15 | [95](95-Mobile-Command-Center.md) |
 | Q-379 | Does the first revenue experiment need a public page, and is it the existing site or one page of its own? Until then the eleven public pages stay off | Owner | Phase 8 | [95](95-Mobile-Command-Center.md) |
+| Q-380 | Is 1.50 the owner's own margin above the lender's 1.25, and is twelve months the right reserve for a bad year? | Owner | Phase 5 | [55](55-Acquisition-Financing.md) |
 
-286 rows, harvested from 112 documents. 1 answered, 285 open.
+287 rows, harvested from 112 documents. 1 answered, 286 open.
 <!-- questions:end -->
 
 ## 5. Brief coverage

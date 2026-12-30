@@ -104,12 +104,26 @@ A hard screen kills. A soft screen scores, and its weight is learned from
 which cases the owner pursued and which later verified. Thresholds are
 configuration the owner sets, never constants in code.
 
+**Values to start from** [A], until the owner sets others (`OD-04`, `OD-05`).
+They come from the first review, and the funnel's own evidence corrects them.
+At these values a screen refuses, whatever the others score:
+
+- nothing is left after a paid manager;
+- one customer brings more than 35% of revenue without a long contract. The
+  example for the screen on `main` is stricter, at 25% [V];
+- revenue fell more than 15% in each of the last two years;
+- the seller will not show tax returns or bank statements when they are due;
+- the work depends on a skill or a licence that only the seller holds.
+
 ### 3.3 The decision memo
 
 One page first, evidence behind it. The order is fixed so that enthusiasm
 cannot reorder it:
 
-1. **Recommendation**: pursue, watch or decline, and what would change it.
+1. **Recommendation**: pursue, watch or decline, and what would change it, in
+   numbers: the highest price that still passes, the owner's pay, the rate and
+   the fall in earnings at which the answer turns. For the median deal the
+   first two are 412,606 dollars and 78,458 ([55](55-Acquisition-Financing.md)).
 2. **Exposure**: buyer cash, guaranteed amount, cash left in the worst
    stress.
 3. **Reasons not to do this deal.** At least three, from the challenger.
@@ -182,7 +196,7 @@ from the platform's operating budget ([93](93-FinOps.md)).
 |---|---|---|
 | Seen to Modelled | Near zero | Arithmetic; small-tier reading of a listing where needed |
 | Owner review | The owner's minutes | The number of memos; target a handful a month [A] |
-| Diligence | Tens to hundreds of dollars of model spend per case [E], plus advisers at 5,000 to 50,000 dollars (`R-19`) | Document volume |
+| Diligence | About 9 dollars of model spend to read 2,000 pages twice [E] ([50](50-Financial-Due-Diligence.md) section 7), plus advisers at 5,000 to 50,000 dollars (`R-19`) | Document volume |
 
 The funnel's conversion rates are unknown until it runs. They are reported
 from the first month, and the number of memos the owner is asked to read is
@@ -195,6 +209,10 @@ capped so that the funnel cannot buy activity with the owner's attention.
   `a_dead_case_keeps_its_reason_and_reopens_only_when_it_changes`,
   `the_memo_always_lists_reasons_not_to_proceed_before_the_answers`,
   `a_case_cannot_enter_engaged_without_an_owner_attestation`.
+- Before the screens decide anything: thirty companies whose later history is
+  public, with the outcome hidden, such as loans that failed and loans that
+  were repaid. Rules that cannot tell them apart are not rules. It is weak
+  evidence, because most listings leave no trace, and better than none.
 - Calibration: each quarter, the cases the owner pursued are compared with
   the engine's ranking; a ranking no better than chance stops the scoring
   screens until they are refit.

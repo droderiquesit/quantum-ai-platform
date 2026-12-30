@@ -78,6 +78,13 @@ An initiative is **achievable** only when all five hold. The rest is
 | It needs neither a change of habit by customers nor a second company | Most of what is called synergy; between two companies it has its own ledger ([64](64-Mergers-and-Acquisitions.md)) |
 | It can be undone, or its worst case is under a stated cap | Bets on the business |
 
+**What passes is still discounted in the plan**, until the platform has its own
+record. The first review's values to start from [A]: 90% of a saving already
+signed, 60% of a cost cut inside the company's control, 50% of a price rise,
+and 20% of new sales. The evidence behind them is second-hand
+([its row S8](../blueprint-v4/112-Research-References.md)). The price still
+counts none of it.
+
 ### 3.3 Which levers first
 
 The example of [55](55-Acquisition-Financing.md) leaves 15,837 dollars a year

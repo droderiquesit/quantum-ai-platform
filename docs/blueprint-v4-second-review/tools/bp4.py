@@ -363,6 +363,11 @@ def check_links() -> tuple[bool, str, list[str]]:
             rel = target.split("#")[0]
             if not (p.parent / rel).exists():
                 bad.append(f"{p.relative_to(ROOT)}: {target}")
+        # A data file writes a document as a number in braces. One that was
+        # never turned into a link reached a reader once, as bare braces.
+        prose = re.sub(r"```.*?```|`[^`\n]*`", "", text, flags=re.S)
+        for m in re.finditer(r"\{\d{2,3}\}", prose):
+            bad.append(f"{p.relative_to(ROOT)}: {m.group(0)} was never turned into a link")
     return (not bad, f"{seen} internal links resolve", bad)
 
 
@@ -970,10 +975,11 @@ def deal_block() -> str:
 
     top = Decimal(str(now["base_rate"]["value"])) + tier(loan, now["spread_tiers"]["value"])
     cash = sde - base_pay
+    own = Decimal(str(s["owner_margin"]["value"]))
     out.append(f"| The base deal, owner paid {usd(base_pay)} | Rate | Fee added to the loan | Loan | "
                f"Annual debt service | Coverage | Dollars a year above the {cov}x floor | "
-               f"Highest price that passes |")
-    out.append("|---|---|---|---|---|---|---|---|")
+               f"Highest price that passes | Highest price at the owner's own margin, {ratio(own)} |")
+    out.append("|---|---|---|---|---|---|---|---|---|")
     for label, r, charged in (("As in the tables above", base_rate, False),
                               ("At the highest rate allowed today, fee waived", top, False),
                               ("At the highest rate allowed today, fee borrowed", top, True)):
@@ -981,11 +987,13 @@ def deal_block() -> str:
         # The loan pays 90% of a total that includes the fee on that same loan.
         owed = loan / (1 - (1 - eq) * f)
         due = owed * _payment_factor(r, term) * 12
-        most = cash / cov / 12 / _payment_factor(r, term)
-        g = fee_rate(most) if charged else Decimal(0)
+        def top_price(floor: Decimal) -> Decimal:
+            most = cash / floor / 12 / _payment_factor(r, term)
+            return most / (1 - eq) - most * (fee_rate(most) if charged else Decimal(0))
+
         out.append(f"| {label} | {(r * 100).normalize():f}% | {usd(owed * f)} | {usd(owed)} | {usd(due)} | "
                    f"{ratio(cash / due)}{'' if cash / due >= cov else ' fails'} | {usd(cash - cov * due)} | "
-                   f"{usd(most / (1 - eq) - most * g)} |")
+                   f"{usd(top_price(cov))} | {usd(top_price(own))} |")
     return "\n".join(out)
 
 
@@ -1433,7 +1441,7 @@ def roadmap_block() -> str:
         keep = [n for n in d["sequence"] if n not in v["remove"]]
         vlo = sum(phases[n]["weeks"][0] for n in keep)
         vhi = sum(phases[n]["weeks"][1] for n in keep)
-        out.append(f"| `{v['decision']}` | {v['answer']} | {vlo} to {vhi} | {v['effect']} |")
+        out.append(f"| `{v['decision']}` | {v['answer']} | {vlo} to {vhi} | {_doc_link(v['effect'])} |")
     out.append("")
 
     for n in sorted(phases):

@@ -16,10 +16,10 @@ Traffic is in [88](88-Network-Architecture.md), security in
   what Version A runs on, `KEEP` for the modules, priority `P0`.
 - **Run Version A on one small virtual machine, database included, in the
   same cloud but in a new, empty project.** Class `ADD`, `P0`, Phase 1.
-- **This review disagrees with one word of `OD-18`: "existing".** That
-  project has unreadable state, unlisted contents (`R-45`) and, by its own
-  code, an identity with sixteen administrator roles [V]. The same cloud
-  keeps keyless identity. Emptiness alone is not the cure: the October
+- **A new project, not the existing one** (`OD-18`). The existing one has
+  unreadable state, unlisted contents (`R-45`) and, by its own code, an
+  identity with sixteen administrator roles [V]. The same cloud keeps keyless
+  identity. Emptiness alone is not the cure: the October
   project was new and empty too (ADR 0118) [V]. The small root is.
 - **The low-cost host is a real fallback**, at about six euros a month
   (`R-30`). Its price is a standing credential and a weaker fence.

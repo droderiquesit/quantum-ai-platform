@@ -180,6 +180,12 @@ compelling: the profile is a set of weights, not a wall, and a case from
 outside it reaches the owner if it passes every hard screen and ranks in
 the top of the soft ones.
 
+**One question more for every company, from the first review:** would its
+customers still pay if a capable AI agent cost them 200 dollars a month?
+Several of the sixteen are what such an agent shrinks first, such as staffing,
+basic software work and outsourced paperwork. A trade with physical work,
+permits or routes answers it better.
+
 ### 5.4 Configurable acquisition criteria
 
 Each criterion is a field on a criteria profile. `Source of the value` says
@@ -218,6 +224,12 @@ The second profile does not exclude smaller companies that could provide
 strategic acquisition or consolidation opportunities: a small company in the
 same sector as a pursued larger one is flagged as a possible add-on
 ([65](65-Roll-Up-Strategies.md)).
+
+**The size to start with** [A], from the first review, until the owner answers
+`OD-04`: revenue of 0.5 to 3 million dollars, and verified earnings of 150,000
+to 750,000 after a manager is paid. The median business is too small for it on
+purpose. It earns 155,921 dollars before anyone is paid, and it cannot carry
+its own loan ([55](55-Acquisition-Financing.md)).
 
 ## 6. Controls and authorization
 

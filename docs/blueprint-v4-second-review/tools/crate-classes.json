@@ -116,7 +116,7 @@
   "class": "SUPPORT",
   "disposition": "CONSOLIDATE",
   "service": "svc.acct.capital",
-  "note": "The kernel links it since 2026-12-30 for the daily result (`GET /pnl`). That report is kept; the quota it was first built for retires (documents 41 and 44)"
+  "note": "The kernel links it since 2026-12-30 for the daily result (`GET /pnl`). That report is kept; the quota it was first built for ends with `OD-20` (documents 41 and 44)"
  },
  "qip-data-finder": {
   "group": "services",
@@ -305,7 +305,7 @@
   "class": "DORMANT",
   "disposition": "CONSOLIDATE",
   "service": "svc.acct.ledger",
-  "note": "Named in no other manifest today. Not wired in: its close and tax rules move onto the one posting model and the rest retires (document 44)"
+  "note": "Named in no other manifest today. To be connected, not retired: its close, tax and cost rules post through the one model, and its own ledger is not connected (document 44, `BL-023`)"
  },
  "qip-numerics": {
   "group": "libs",

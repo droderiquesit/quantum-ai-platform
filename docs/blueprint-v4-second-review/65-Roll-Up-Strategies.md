@@ -94,6 +94,14 @@ The claimed gain at six is 2,900,131 dollars. It assumes no central manager,
 no integration cost, no lost customer and a buyer on the day. It is a price
 the group has not been offered.
 
+**Each seller was also doing a job, and somebody must be paid to do it.** At
+83,337 dollars a year for each business the whole claimed gain is gone [E]:
+that pay times 5.8 is the difference between the two prices of one business.
+The first review found the same with other numbers. Four companies showed a
+gain of 1,144,000 dollars, and a loss of 348,000 once managers were paid
+([its page](../blueprint-v4/65-Roll-Up-Strategies.md)). So the question to
+settle first is a practical one: can one manager run two of these?
+
 ### 3.4 Versions
 
 | Version | What is added |

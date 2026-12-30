@@ -219,7 +219,7 @@ library means no program contains it.
 | `qip-capital` | services | 19,346 | 183 | yes | 3 | IMPROVE | svc.acct.capital | — |
 | `qip-capital-fabric` | services | 20,772 | 175 | yes | 3 | IMPROVE | svc.acct.capital | — |
 | `qip-chain` | services | 7,769 | 70 | yes | 1 | KEEP | svc.data.ingest | — |
-| `qip-daily-mandate` | services | 5,926 | 32 | yes | 1 | CONSOLIDATE | svc.acct.capital | The kernel links it since 2026-12-30 for the daily result (`GET /pnl`). That report is kept; the quota it was first built for retires (documents 41 and 44) |
+| `qip-daily-mandate` | services | 5,926 | 32 | yes | 1 | CONSOLIDATE | svc.acct.capital | The kernel links it since 2026-12-30 for the daily result (`GET /pnl`). That report is kept; the quota it was first built for ends with `OD-20` (documents 41 and 44) |
 | `qip-evolution` | services | 5,320 | 55 | yes | 2 | KEEP | svc.fin.strategies | — |
 | `qip-execution-engine` | services | 16,704 | 179 | yes | 6 | KEEP | svc.fin.paper | — |
 | `qip-learning-engine` | services | 9,326 | 101 | yes | 3 | KEEP | — | The LEARN stage of the cycle |
@@ -258,7 +258,7 @@ library means no program contains it.
 | `qip-brokers` | services | 12,739 | 103 | no | 2 | KEEP | svc.fin.paper | The simulated broker, and an order-entry adapter that opens a socket (document 39); linked only by the cell binary and the command line |
 | `qip-expansion` | services | 9,410 | 86 | no | 1 | KEEP | svc.res.lab | — |
 | `qip-ingest-fabric` | services | 5,670 | 31 | no | 0 | KEEP | svc.data.ingest | Named in no other manifest today |
-| `qip-money-engine` | services | 4,718 | 18 | no | 0 | CONSOLIDATE | svc.acct.ledger | Named in no other manifest today. Not wired in: its close and tax rules move onto the one posting model and the rest retires (document 44) |
+| `qip-money-engine` | services | 4,718 | 18 | no | 0 | CONSOLIDATE | svc.acct.ledger | Named in no other manifest today. To be connected, not retired: its close, tax and cost rules post through the one model, and its own ledger is not connected (document 44, `BL-023`) |
 | `qip-quantum-profit` | services | 2,821 | 19 | no | 0 | DEFER | svc.qnt.lab | Named in no other manifest today; research-only (`BP4-D13`) |
 | `qip-web-trust` | services | 2,707 | 13 | no | 0 | IMPROVE | svc.sec.guard | Named in no other manifest today; its checks belong in the guard |
 <!-- crates:end -->

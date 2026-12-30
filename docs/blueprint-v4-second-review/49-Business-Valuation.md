@@ -223,9 +223,9 @@ terms of the agreement.
 
 ## 7. Cost and value
 
-The methods are arithmetic. The cost is reading documents: a few dollars of
-model spend per case at the screening stage, tens to hundreds in diligence
-[E]. Value: section 3.3. An error of one tenth in earnings is worth more
+The methods are arithmetic. The cost is reading documents: less than a cent for
+a listing, and about 9 dollars to read 2,000 pages twice in diligence [E]
+([50](50-Financial-Due-Diligence.md) section 7). Value: section 3.3. An error of one tenth in earnings is worth more
 than the platform costs in a year at any scenario in
 [93](93-FinOps.md).
 

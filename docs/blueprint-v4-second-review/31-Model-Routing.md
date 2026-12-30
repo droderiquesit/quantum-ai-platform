@@ -31,8 +31,8 @@ the money is in [93](93-FinOps.md), data classes in [24](24-Data-Governance.md).
 
 ## 2. What exists today
 
-Nothing below is verified in production. No deployed process has an outbound
-path to a model provider, because the egress proxy has not been applied.
+Nothing below is verified in production. Nothing runs today, so no process has
+an outbound path to a model provider.
 
 | Thing | Path | State | Note |
 |---|---|---|---|
@@ -240,6 +240,7 @@ Existing tests are in section 2. The design adds these; the data-class refusal t
 | Reconciliation of call records to the provider's invoice | Within 2% per month [A] | The difference is a row, per [93](93-FinOps.md) |
 | Routing regret: 50 sampled calls per class re-run one tier down | The cheaper tier passes on fewer than 20% [A]; above that the route moves down | Detects a class that is over-served |
 | Cached input share on classes with a stable prefix | Baseline first, then a floor | The cheapest lever is the easiest to lose |
+| The main model vendor switched off for 72 hours, every quarter | At least 80% of the work goes on, and the queue empties afterwards | v14.0 section 55.4 sets the pace and the first review the measure. What depends on one vendor is unknown until it is gone |
 
 ## 9. Risks and open questions
 

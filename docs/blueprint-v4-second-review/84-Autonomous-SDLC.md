@@ -124,6 +124,9 @@ Losing any of 2 to 5 returns the class to the owner the same day. Two escaped
 defects from one class in 30 days, or one that reached money, a record or a
 control, move it one step towards the owner [A]. Only the owner gives it back.
 
+**Until all six hold, every release is the owner's**: one tap on one digest,
+after the checks have run. Today none holds, so today that is every release.
+
 ## 4. Contracts
 
 | Event | Emitted by | Payload | Consumers |

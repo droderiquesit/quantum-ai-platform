@@ -35,7 +35,7 @@ word.
 |---|---|---|
 | `OD-06` The monthly budget | 250 dollars, until the first income | Phase 1 cannot start |
 | `OD-09` Which checks a small change runs | Only the ones it can break. All of them every night | 16 to 17 minutes for every change, a one-word change too |
-| `OD-10` The public repository | Make it private today | Anyone can read identifiers and purchased source files |
+| `OD-10` The public repository | Make it private today. Its checks then cost about 46 dollars a month, or 11 once `OD-09` is done. Double both to be safe | Anyone can read identifiers and purchased source files |
 | `OD-11` The abandoned cloud projects | Look at what they hold, save it, close them | The provider may delete the contents. Two checks fail every day |
 
 The reasons are in the [decision register](decision-register.md), and the
@@ -227,6 +227,8 @@ The median deal, computed in [55](55-Acquisition-Financing.md) [E]:
 - With the programme's own fee and today's highest allowed rate it is 1.23. It
   fails.
 - It passes at 412,606 dollars, or if the owner lives on 78,458 a year.
+- That is the bank's margin. With one for the owner, 1.50, the most to pay is
+  343,838 dollars.
 - The least cash found is 21,049 dollars, under the same guarantee.
 
 Nothing here applies for a loan. `OD-02` decides whether a guarantee is allowed
@@ -325,6 +327,9 @@ the end of Phase 4 in [107](107-Implementation-Roadmap.md).
 - Planted errors in the test papers must all be caught.
 - It takes 21 to 34 weeks and 1,213 to 1,961 dollars [E], with the first income
   test included.
+- **You can begin this week by hand.** Ten listings, one command that already
+  works, one written reason each. It needs no budget and no decision
+  ([107](107-Implementation-Roadmap.md) section 3.6).
 
 ### 24. Implementation roadmap
 
@@ -358,7 +363,7 @@ date. The owner's phases D0 to D18 stay the plan of record.
 - **Later**: confidential papers (`OD-12`), advisers (`OD-13`), outside money
   (`OD-14`), a Python sandbox (`OD-17`), real trading (`OD-08`).
 - ADR 0768 and ADR 0770 also wait for the owner.
-- 285 smaller questions are open, each with a name beside it
+- 286 smaller questions are open, each with a name beside it
   ([113](113-Open-Questions.md)).
 
 ### 26. Exact next recommended development prompt
@@ -369,6 +374,8 @@ the [decision register](decision-register.md).
 
 ```text
 Start Phase 0 of docs/blueprint-v4-second-review/107-Implementation-Roadmap.md.
+If that folder is not on main, read it from the branch
+claude/friendly-einstein-cuz49c. It is advice; blueprint v14.0 governs.
 
 My answers:
 - OD-06 budget: 250 dollars a month until the first income.
@@ -377,9 +384,11 @@ My answers:
 - OD-10 repository: private. I change that setting myself.
 - OD-11 old cloud projects: I look at them and close them myself. Write me the
   list of what to look for in each.
+- OD-20 small start: yes. One machine and a daily report, not three regions and
+  a daily profit quota. Write that as a short record of its own.
 
 Do this on one new branch from main, one commit for each item:
-1. FE-0.1.1: record my four answers as decision records. Claim each number in
+1. FE-0.1.1: record my five answers as decision records. Claim each number in
    the index first. Link my answers of 2026-12-30 and do not ask them again.
 2. FE-0.1.2: replace the identifiers in tracked files with placeholders. Add
    their patterns to scripts/check-secrets.sh and show the scan failing on a

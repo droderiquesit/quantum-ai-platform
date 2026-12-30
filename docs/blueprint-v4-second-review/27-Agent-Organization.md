@@ -76,12 +76,12 @@ flowchart TB
 | Reader | Turn a document, a listing or a message into a typed record with a citation per field. An amount comes back as a place, and code reads it there ([50](50-Financial-Due-Diligence.md) section 3.3) | Small; balanced after a failed check | A schema instance or a refusal | The service that asked; `svc.data.documents` reconciles |
 | Author | Draft a memo, a digest, a request or a change, with its evidence | Balanced; large for a memo [A] | A draft with evidence links | The challenger, then the owner |
 | Challenger | Argue against a request ([85](85-Independent-Challenge.md)) | A tier, and where admitted a vendor, different from the author's (`Q-18`) | Findings with severity | Scored against outcomes |
-| Investment roster, frozen | The 31 manifests of the paper cycle | Narrative only | Hypotheses and findings | The existing desk and veto path |
+| Investment roster, held at 31 | The 31 manifests of the paper cycle | Narrative only | Hypotheses and findings | The existing desk and veto path |
 
 The judge is not a role: it is the tests of `svc.eng.factory`. The
 thirteen development roles change the repository from a development tool
 and are not on this roster. Tiers are ceilings; routing under a ceiling
-belongs to [31](31-Model-Routing.md). Version A: 31 frozen and three
+belongs to [31](31-Model-Routing.md). Version A: 31 held and three new
 roles, the cap a constant asserted by a test. Versions B and C: the same
 rule; a reader per document family only if measured, at L5.
 
@@ -109,7 +109,7 @@ Tables are declared as designed and depend on `OD-19`. Panels belong to
 
 | The brief says | Decision |
 |---|---|
-| "Design specialized agent capabilities." | Three roles beside the frozen roster, each defined by a typed output and the service that checks it |
+| "Design specialized agent capabilities." | Three roles beside the existing roster, each defined by a typed output and the service that checks it |
 | "Determine which responsibilities require autonomous agents and which are better implemented as deterministic services." | The table below: every responsibility, with its kind and where it runs |
 | "Prevent recursive delegation, resource exhaustion and unlimited agent creation." | The roster is compiled in and capped (here); depth one, budgets and stop rules are in [28](28-Agent-Orchestration.md) |
 
@@ -143,7 +143,7 @@ has a reader or author step inside a service that checks the result.
 | Quantum research | AI AND MACHINE LEARNING | service | `svc.qnt.lab` | A classical baseline every time |
 | Experiment management | AI AND MACHINE LEARNING | service | `svc.res.lab` | The trial ledger |
 | Quantitative research; Technical research | INVESTMENT MANAGEMENT | service | `svc.fin.strategies`, `svc.sim.backtest` | Arithmetic and backtests |
-| Fundamental research | INVESTMENT MANAGEMENT | roster role | `svc.ai.agents` | The frozen roster's analysts |
+| Fundamental research | INVESTMENT MANAGEMENT | roster role | `svc.ai.agents` | The existing roster's analysts |
 | Portfolio management | INVESTMENT MANAGEMENT | service | `svc.fin.portfolio` | — |
 | Capital allocation; Treasury management | INVESTMENT MANAGEMENT | service | `svc.acct.capital`, `svc.risk.enterprise` | The hurdle and the pools |
 | Strategy validation | INVESTMENT MANAGEMENT | service | `svc.sim.backtest`, `svc.ai.evals` | Then challenged |
@@ -235,6 +235,6 @@ Mutations: add a thirty-fifth manifest (the cap test must fail); grant the reade
 
 | ID | Question | Who answers | Blocks |
 |---|---|---|---|
-| Q-161 | Are the 21 manifests that hold no language-model capability kept as manifests, for their audit trail and capability checks, or re-registered as plain services so that the roster counts only roles that use a model? The proposal is to keep them frozen and count them apart | Owner, with `Q-112` | Phase 2 for the cap; Phase 14 for retirement |
+| Q-161 | Are the 21 manifests that hold no language-model capability kept as manifests, for their audit trail and capability checks, or re-registered as plain services so that the roster counts only roles that use a model? The proposal is to keep them and count them apart | Owner, with `Q-112` | Phase 2 for the cap; Phase 14 for retirement |
 | Q-162 | Which manifest type survives: the one in `qip-agents`, or the one in `qip-frontier-ai`? The proposal is the first, extended with the six missing attributes, with the second folded into the gateway's tool policy | The ADR that wires the gateway (`Q-54`) | Phase 14 |
 | Q-163 | Is the development fleet of ADR 0102 accepted, declined or left proposed? It is development tooling with its own ceiling, and is not on this roster either way | Owner | Phase 13 |

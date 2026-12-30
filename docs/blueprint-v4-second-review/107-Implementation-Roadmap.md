@@ -276,7 +276,7 @@ flowchart TB
 | `OD-17` | No language but Rust, anywhere | 60 to 97 | Phase 9 builds the sandbox in Rust or not at all. Statistical work that needs a mature library waits for an audited crate |
 | `OD-19` | The storage refusals stand | 60 to 97 | Phase 1 keeps every new record on the journal. Queries across cases cost more to write, and Phase 11 has no vector index |
 | `OD-20` | The small start waits with the rest of ADR 0768 | 60 to 97 | The written start stays three execution regions, which the budget cannot pay for. Phase 1 is built and tested, and nothing is deployed until the record changes |
-| `OD-21` | No income from outside yet | 56 to 89 | Phase 8 is struck. Every month is then paid from savings, and the checkpoints of {97} that count customers cannot be met |
+| `OD-21` | No income from outside yet | 56 to 89 | Phase 8 is struck. Every month is then paid from savings, and the checkpoints of [97](97-Failure-Scenarios.md) that count customers cannot be met |
 
 ### Phase 0: Decide, connect, measure
 
@@ -921,6 +921,24 @@ intelligence after the ledger and the data plane. This review would start
 sourcing and valuation beside them, because they need only mail, documents
 and arithmetic, and the first screen is already built. That is a difference
 of order, and the owner's order stands unless the owner changes it.
+
+### 3.6 Four weeks by hand, before any of it is built
+
+The first review asked what one person could have in four weeks. The answer
+needs no machine, no budget and no new software, because the owner does the
+reading. `qip deal screen` is on `main` and works: on the repository's example
+it refused the deal, gave the price at which it would not, and said why [V].
+
+| Week | What the owner does | What it shows |
+|---|---|---|
+| 1 | Sets saved searches on two marketplaces and writes the profile in one line: trade, place, price | Whether enough companies are for sale at all |
+| 2 | Picks ten listings. A session types each into a deal file and runs the screen | How many carry their loan at 1.25, and how many at 1.50 |
+| 3 | Reads the best three again and writes one reason beside each | Whether the reasons could be known from a listing |
+| 4 | Shows one reasoned no to a person who has bought a company | Whether it is worth anything to a stranger |
+
+If none of the ten passes, that is the finding, and it cost some evenings. The
+ten files become the first test cases of Phases 3 and 4. They stay out of the
+repository while it is public. Nobody contacts a seller or a broker for this.
 
 ## 4. Contracts
 

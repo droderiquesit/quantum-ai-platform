@@ -69,7 +69,12 @@ flowchart TB
 
 - **Every figure carries its record, its age and its kind of money.** Simulated
   figures stand under the words PAPER TRADING, never in one panel or one sum
-  with real ones (`F79`, `BP4-D14`).
+  with real ones (`F79`, `BP4-D14`). While prices come from the built-in
+  generator, "generated prices" stands there too.
+- **One page need not wait for the books.** Once a month the owner types four
+  numbers: what is owned, what is owed, what can be reached in a week, and what
+  is guaranteed. Money shows them with their date from Phase 2. An owner about
+  to sign a guarantee needs that page more than any chart.
 - **The trading pages stay in the code.** Those whose program Version A runs
   become views, such as positions, strategies, limits, audit, models and agents.
   Regions, mesh, venues, corridors and wallet leave the phone's menu until their

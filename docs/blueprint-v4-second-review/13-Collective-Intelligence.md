@@ -101,7 +101,7 @@ flowchart TB
 
 | Version | Panel |
 |---|---|
-| A | The investment roster frozen at its present size and ranked by record. New planes use author, challenger and at most one reader |
+| A | The investment roster held at its present size and ranked by record. New planes use author, challenger and at most one reader |
 | B | Leave-one-out contribution and retirement; a second model vendor for the challenger if one is admitted (`Q-18`) |
 | C | Rosters per company, each under the same cap and rules |
 
@@ -211,5 +211,5 @@ Scenarios are developed in [97](97-Failure-Scenarios.md).
 
 | ID | Question | Who answers | Blocks |
 |---|---|---|---|
-| Q-112 | What is the roster cap, and are the present 31 manifests reduced to it or frozen and retired by contribution? The proposal is to freeze and retire | Owner, on the recommendation in [27](27-Agent-Organization.md) | The roster rule |
+| Q-112 | What is the roster cap, and are the present 31 manifests reduced to it, or held and retired one by one by measured contribution? The proposal is to hold and retire | Owner, on the recommendation in [27](27-Agent-Organization.md) | The roster rule |
 | Q-113 | Past the disagreement bar on an L4 or L5 question, does the owner see the split itself or only the challenge record that contains it? | Owner | The approvals inbox in [95](95-Mobile-Command-Center.md) |

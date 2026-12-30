@@ -118,6 +118,10 @@ log".
 | A listing rejected at screening | It had been pursued | Only what later became public: sold, relisted, repriced | Observed, and partial | Mostly unobservable; the record says so |
 | A feature was built | It had not been | Not estimated | None | No model of it exists |
 
+Rejected companies are looked up again after 12 and after 24 months: still for
+sale, sold, and at what price. The sample is drawn at random from all of them. A
+search that remembers only the winners it missed teaches greed.
+
 ### 3.4 Limits that are stated on every result
 
 1. The alternative was never tried, so the world's response to it is

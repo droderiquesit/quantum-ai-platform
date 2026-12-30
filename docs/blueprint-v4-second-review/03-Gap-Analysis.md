@@ -7,10 +7,11 @@ in [107](107-Implementation-Roadmap.md).
 
 ## 1. Verdict
 
-- **The widest gap is not technical.** Direction is written in three places
+- **The widest gap is not technical.** Direction was written in three places
   that disagree: the rules files, blueprint v14.0, and the brief this review
-  answers. Until the owner settles which governs what, every build decision
-  is a guess (section 3).
+  answers. On 2026-12-30 the owner settled which governs: v14.0. What is left
+  is narrower and still decides the order of work. Two of its rules wait for a
+  record, and no route to income is open (section 3, `OD-20`, `OD-21`).
 - **The second gap is evidence.** Nothing has run, earned or lost. The
   platform has 13,291 tests and no outcome.
 - **The third gap is the brief's own centre.** Finding, checking, buying and
