@@ -139,11 +139,11 @@ preserved brief into requirements, checks every document, and writes the
 generated views.
 
 ```
-python3 docs/blueprint-v4/tools/bp4.py check      # one evidence line per gate
-python3 docs/blueprint-v4/tools/bp4.py items 21   # the brief's items for a section, found or missing
-python3 docs/blueprint-v4/tools/bp4.py brief 21   # the brief's own words for a section
-python3 docs/blueprint-v4/tools/bp4.py matrix     # regenerate requirements-matrix.md
-python3 docs/blueprint-v4/tools/bp4.py finops     # the scenario tables in 93; also deal, failures, crates,
+python3 docs/blueprint-v4-second-review/tools/bp4.py check      # one evidence line per gate
+python3 docs/blueprint-v4-second-review/tools/bp4.py items 21   # the brief's items for a section, found or missing
+python3 docs/blueprint-v4-second-review/tools/bp4.py brief 21   # the brief's own words for a section
+python3 docs/blueprint-v4-second-review/tools/bp4.py matrix     # regenerate requirements-matrix.md
+python3 docs/blueprint-v4-second-review/tools/bp4.py finops     # the scenario tables in 93; also deal, failures, crates,
                                                   # roadmap, backlog, contracts and diagrams
 ```
 

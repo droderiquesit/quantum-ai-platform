@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic checks and generated views for docs/blueprint-v4.
+"""Deterministic checks and generated views for docs/blueprint-v4-second-review.
 
 Why this exists. The review brief names 2,300 list items across 52 sections and
 ends with "do not claim completion while material requirements remain
@@ -19,14 +19,14 @@ the review's, and each document carries its own evidence classes.
 Standard library only, by design: a checker that needs an install is a checker
 that does not run on a phone-driven cloud session.
 
-    python3 docs/blueprint-v4/tools/bp4.py check            # every gate
-    python3 docs/blueprint-v4/tools/bp4.py items 17          # brief items for a section
-    python3 docs/blueprint-v4/tools/bp4.py items --doc 46    # ...or for a document
-    python3 docs/blueprint-v4/tools/bp4.py brief 17          # print a brief section
-    python3 docs/blueprint-v4/tools/bp4.py matrix            # rewrite requirements-matrix.md
-    python3 docs/blueprint-v4/tools/bp4.py finops            # rewrite the computed block in 93
-    python3 docs/blueprint-v4/tools/bp4.py contracts         # rebuild the indexes in 103, 104, 105 and 113
-    python3 docs/blueprint-v4/tools/bp4.py deal              # rewrite the computed block in 55
+    python3 docs/blueprint-v4-second-review/tools/bp4.py check            # every gate
+    python3 docs/blueprint-v4-second-review/tools/bp4.py items 17          # brief items for a section
+    python3 docs/blueprint-v4-second-review/tools/bp4.py items --doc 46    # ...or for a document
+    python3 docs/blueprint-v4-second-review/tools/bp4.py brief 17          # print a brief section
+    python3 docs/blueprint-v4-second-review/tools/bp4.py matrix            # rewrite requirements-matrix.md
+    python3 docs/blueprint-v4-second-review/tools/bp4.py finops            # rewrite the computed block in 93
+    python3 docs/blueprint-v4-second-review/tools/bp4.py contracts         # rebuild the indexes in 103, 104, 105 and 113
+    python3 docs/blueprint-v4-second-review/tools/bp4.py deal              # rewrite the computed block in 55
 """
 
 from __future__ import annotations

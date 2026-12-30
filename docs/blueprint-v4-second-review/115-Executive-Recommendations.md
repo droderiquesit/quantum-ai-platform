@@ -216,7 +216,7 @@ or enter financial commitments.
 
 ## 8. Validation
 
-- `python3 docs/blueprint-v4/tools/bp4.py check --only answers` proves that
+- `python3 docs/blueprint-v4-second-review/tools/bp4.py check --only answers` proves that
   each question stands here once in the brief's words, that `Today` starts
   with one of the four words, that every correction has a measure, and that
   the counts in the verdict are the counts in the tables.

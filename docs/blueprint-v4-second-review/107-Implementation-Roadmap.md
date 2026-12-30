@@ -990,7 +990,7 @@ platform is spent only by the owner.
 
 ## 8. Validation
 
-- `python3 docs/blueprint-v4/tools/bp4.py check --only roadmap` proves that
+- `python3 docs/blueprint-v4-second-review/tools/bp4.py check --only roadmap` proves that
   the twenty-seven phases of the brief are each placed once in the brief's
   words, that every phase has its thirteen attributes, that the dependencies
   contain no cycle, that the stated order respects them, and that the tables

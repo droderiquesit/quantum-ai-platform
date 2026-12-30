@@ -312,7 +312,7 @@ decay toward zero and are never frozen high.
 
 ## 8. Validation
 
-- `python3 docs/blueprint-v4/tools/bp4.py items 3` names every capability,
+- `python3 docs/blueprint-v4-second-review/tools/bp4.py items 3` names every capability,
   attribute and understanding as found.
 - Tests to write, named for the property: `a_forecast_used_by_a_decision_has_a_ledger_row_older_than_the_decision`,
   `a_model_output_that_fails_its_typed_check_reaches_no_table`,

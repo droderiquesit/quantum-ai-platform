@@ -178,7 +178,7 @@ score rows 17 to 23 better than either.
 ## 4. Contracts
 
 This document owns no event, path or table. The scores are computed from the
-table in 3.2 by `python3 docs/blueprint-v4/tools/bp4.py check --only scorecard`,
+table in 3.2 by `python3 docs/blueprint-v4-second-review/tools/bp4.py check --only scorecard`,
 which fails if there are not 33 rows or if a mean in the text is not the mean of
 the table. A quarterly score is a fitness value and is stored as one
 ([80](80-Architecture-Optimization.md)).

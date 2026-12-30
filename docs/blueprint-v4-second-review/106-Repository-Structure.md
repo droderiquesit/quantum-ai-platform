@@ -45,7 +45,7 @@ be connected, not retired. Every crate below is open to work.
 | Scripts | `scripts/` | 146 tracked |
 | Decisions | `docs/adr/` | 335 records |
 | Earlier blueprint and plans | `docs/blueprint/`, `docs/plan/`, `docs/implementation/` | Preserved unchanged |
-| This review | `docs/blueprint-v4/` | 117 documents, four tracking files, `tools/`, `source/` |
+| This review | `docs/blueprint-v4-second-review/` | 117 documents, four tracking files, `tools/`, `source/` |
 | Ownership file | `.github/CODEOWNERS` | Present |
 
 Counts are from the commands in

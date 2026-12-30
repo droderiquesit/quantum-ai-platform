@@ -449,7 +449,7 @@ all of them together.
 
 ## 8. Validation
 
-- `python3 docs/blueprint-v4/tools/bp4.py check --only backlog` proves that
+- `python3 docs/blueprint-v4-second-review/tools/bp4.py check --only backlog` proves that
   every phase of the roadmap has at least one epic, every epic a feature,
   every feature a story with a valid priority, every story an acceptance
   criterion, a valid level and at least one task, and that the tables above

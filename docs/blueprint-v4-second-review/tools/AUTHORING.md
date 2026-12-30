@@ -1,6 +1,6 @@
 # Writing or changing a document in this set
 
-For anyone, person or agent, who adds to `docs/blueprint-v4/`. The
+For anyone, person or agent, who adds to `docs/blueprint-v4-second-review/`. The
 [README](../README.md) defines the vocabulary; this page is the procedure.
 
 ## Before writing
@@ -11,7 +11,7 @@ For anyone, person or agent, who adds to `docs/blueprint-v4/`. The
    [102 service catalogue](../102-Service-Catalog.md),
    [112 research references](../112-Research-References.md).
 2. See what the brief asks of the document:
-   `python3 docs/blueprint-v4/tools/bp4.py items --doc NN` lists every
+   `python3 docs/blueprint-v4-second-review/tools/bp4.py items --doc NN` lists every
    requirement and list item mapped to document `NN`, each marked found or
    `MISSING`. `bp4.py brief N` prints section `N` of the brief in full.
 3. Look at the repository before describing it. Name the crate, file or test.
@@ -111,8 +111,8 @@ Documents 103, 104, 105 and 113 are indexes built from these rows by
 ## Before finishing
 
 ```
-python3 docs/blueprint-v4/tools/bp4.py items --doc NN
-python3 docs/blueprint-v4/tools/bp4.py check --only substance mermaid names phrases privacy
+python3 docs/blueprint-v4-second-review/tools/bp4.py items --doc NN
+python3 docs/blueprint-v4-second-review/tools/bp4.py check --only substance mermaid names phrases privacy
 ```
 
 No `MISSING` item should remain for a requirement whose mapped documents are

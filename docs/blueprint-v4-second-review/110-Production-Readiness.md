@@ -189,7 +189,7 @@ passed is an incident.
 
 ## 8. Validation
 
-- `python3 docs/blueprint-v4/tools/bp4.py check --only readiness` proves
+- `python3 docs/blueprint-v4-second-review/tools/bp4.py check --only readiness` proves
   that the table has its eight columns, that the gates are numbered without
   a gap, that each `Today` cell is one of the six states, and that the
   counts in the verdict equal the table.

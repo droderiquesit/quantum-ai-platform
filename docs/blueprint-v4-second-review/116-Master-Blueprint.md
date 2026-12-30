@@ -244,7 +244,7 @@ Version A. **Stop condition:** the checkpoints at months 3, 6, 9 and 12 of
 
 ## 8. Validation
 
-`python3 docs/blueprint-v4/tools/bp4.py check` proves that every item of the
+`python3 docs/blueprint-v4-second-review/tools/bp4.py check` proves that every item of the
 brief is named, that numbers add up and that each contract is declared once. It
 cannot prove that a design is right. Three things would: a stranger's payment, a
 memo that a real buyer's accountant agrees with, and a year in which the record
