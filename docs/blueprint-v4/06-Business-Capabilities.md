@@ -124,20 +124,20 @@ Version A can put real money there at all.
 
 | Destination | Pool | What the platform can produce as evidence | Real money in A |
 |---|---|---|---|
-| Public market investments | Public markets | Simulated record, scored forecasts, costs | No. Simulated; the owner may place trades himself (`OD-08`) |
-| Private company acquisitions | Acquisition equity | Screen, valuation, coverage, diligence findings | By the owner only, after `OD-02` |
-| Private equity funds | Funds, ventures and alternatives | Manager and terms analysis from documents the owner receives | No. Needs accreditation and counsel |
-| Venture capital opportunities | Funds, ventures and alternatives | Research only | No |
-| Existing portfolio companies | Portfolio companies | Initiative cases with a baseline | Only once a company is owned |
-| New business creation | Research and development | A demand test with a spending cap | Small, capped experiments |
-| Commercial software development | Research and development | Cost per change; a customer | Yes, as build cost |
-| Artificial intelligence development | Research and development | Evaluation results per dollar | Yes, as model cost |
-| Technology commercialization | Research and development | A licence check and a buyer | Small experiments |
-| Real estate | Funds, ventures and alternatives | Not designed. Owner-occupied property inside a business purchase is modelled as part of that deal | No |
-| Alternative investments | Funds, ventures and alternatives | Not designed | No |
-| Research and development | Research and development | Hypotheses, experiments, results | Yes, inside the budget |
-| Cash preservation | Reserve and treasury | The bill rate as hurdle; months of reserve | Yes. The default |
-| Debt reduction | Reserve and treasury | The after-tax interest saved, compared as a certain return | Yes, once debt exists |
+| Public market investments | Long-term investment capital; Short-term investment capital | Simulated record, scored forecasts, costs | No. Simulated; the owner may place trades himself (`OD-08`) |
+| Private company acquisitions | Business acquisition capital | Screen, valuation, coverage, diligence findings | By the owner only, after `OD-02` |
+| Private equity funds | Long-term investment capital | Manager and terms analysis from documents the owner receives | No. Needs accreditation and counsel |
+| Venture capital opportunities | Long-term investment capital | Research only | No |
+| Existing portfolio companies | Portfolio development capital | Initiative cases with a baseline | Only once a company is owned |
+| New business creation | Experimental capital | A demand test with a spending cap | Small, capped experiments |
+| Commercial software development | Research capital | Cost per change; a customer | Yes, as build cost |
+| Artificial intelligence development | Research capital | Evaluation results per dollar | Yes, as model cost |
+| Technology commercialization | Experimental capital | A licence check and a buyer | Small experiments |
+| Real estate | Long-term investment capital | Not designed. Owner-occupied property inside a business purchase is modelled as part of that deal | No |
+| Alternative investments | Long-term investment capital | Not designed | No |
+| Research and development | Research capital | Hypotheses, experiments, results | Yes, inside the budget |
+| Cash preservation | Protected reserves | The bill rate as hurdle; months of reserve | Yes. The default |
+| Debt reduction | Protected reserves | The after-tax interest saved, compared as a certain return | Yes, once debt exists |
 
 Cash preservation is the default row, not the last resort. A proposal that
 does not beat it after cost, tax and risk is declined, and the decline is

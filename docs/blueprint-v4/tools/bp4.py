@@ -761,33 +761,121 @@ def deal_block() -> str:
     return "\n".join(out)
 
 
+def valuation_block() -> str:
+    """What stated earnings are worth once part of them fails to verify.
+
+    Computed because the sentence "add-backs matter" persuades nobody, and a
+    table showing that a tenth of the earnings failing to verify turns a deal
+    that passed the lender's test into one that fails it does."""
+    d = json.loads(DEAL_INPUTS.read_text(encoding="utf-8"))
+    s = d["small_deal"]
+    sde = Decimal(str(s["seller_discretionary_earnings"]["value"]))
+    mult = Decimal(str(s["cash_flow_multiple"]["value"]))
+    cov = Decimal(str(s["minimum_coverage"]["value"]))
+    eq = Decimal(str(s["minimum_equity_share"]["value"]))
+    term = int(s["term_years"]["value"])
+    rate = Decimal(str(s["base_rate"]))
+    pay = Decimal(str(s["base_owner_pay"]))
+    asking = sde * mult
+    ads_asking = asking * (1 - eq) * _payment_factor(rate, term) * 12
+    q2, q0 = Decimal("0.01"), Decimal("1")
+
+    def usd(x: Decimal) -> str:
+        x = x.quantize(q0, rounding=ROUND_HALF_UP)
+        return f"-{money(-x)}" if x < 0 else money(x)
+
+    out = [f"Asking price: {usd(asking)}, which is {mult} times stated earnings of {usd(sde)}. "
+           f"Financing as in [55](55-Acquisition-Financing.md): {int(eq * 100)}% equity, {term} years, "
+           f"{int(rate * 100)}% (illustrative), owner paid {usd(pay)}.",
+           "",
+           "| Stated earnings that do not verify | Verified earnings | Value at the market multiple | "
+           "Maximum supportable purchase price | Overpayment at the asking price | "
+           "Coverage if bought at the asking price |",
+           "|---|---|---|---|---|---|"]
+    for sh in d["valuation"]["unverified_shares"]["value"]:
+        sh = Decimal(str(sh))
+        ver = sde * (1 - sh)
+        val = ver * mult
+        max_price = ((ver - pay) / cov) / 12 / _payment_factor(rate, term) / (1 - eq)
+        c = (ver - pay) / ads_asking
+        out.append(f"| {int(sh * 100)}% | {usd(ver)} | {usd(val)} | {usd(max_price)} | {usd(asking - val)} | "
+                   f"{c.quantize(q2, rounding=ROUND_HALF_UP)}x{'' if c >= cov else ' fails'} |")
+    return "\n".join(out)
+
+
+def hurdle_block() -> str:
+    """What a risky use of capital must return to match cash.
+
+    A proposal is always compared with doing nothing, and "doing nothing"
+    has a price: the bill rate. Without the table the comparison is made in
+    adjectives, and adjectives always favour the exciting option."""
+    d = json.loads(DEAL_INPUTS.read_text(encoding="utf-8"))
+    fin = json.loads(FINOPS_INPUTS.read_text(encoding="utf-8"))
+    h = Decimal(str(fin["risk_free_rate"]))
+    probs = [Decimal(str(x)) for x in d["hurdle"]["probabilities"]["value"]]
+    years = [int(x) for x in d["hurdle"]["years"]["value"]]
+    q1, q0 = Decimal("0.1"), Decimal("1")
+    out = [f"Hurdle: {(h * 100).quantize(Decimal('0.01'))}% a year (`R-33`). The use of capital either "
+           "pays once, after the stated years, or returns nothing. The cell is the multiple of the money "
+           "put in that the payoff must reach for the expected result to equal holding bills. A buyer who "
+           "dislikes losses needs more.",
+           "",
+           "| Chance it pays | " + " | ".join(f"After {y} year{'s' if y > 1 else ''}" for y in years) + " |",
+           "|---|" + "---|" * len(years)]
+    for p in probs:
+        cells = []
+        for y in years:
+            need = (1 + h) ** y / p
+            cells.append(f"{need.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)} times")
+        out.append(f"| {(p * 100).quantize(q0)}% | " + " | ".join(cells) + " |")
+    out.append("")
+    out.append("| Platform budget a month | Cost a year | Capital that earns the same at the hurdle |")
+    out.append("|---|---|---|")
+    for name in d["hurdle"]["platform_scenarios"]["value"]:
+        m = Decimal(name)
+        out.append(f"| {money(m)} | {money(m * 12)} | {money((m * 12 / h).quantize(q0, rounding=ROUND_HALF_UP))} |")
+    return "\n".join(out)
+
+
+COMPUTED_BLOCKS = (("55", "dealmodel", deal_block), ("49", "valuation", valuation_block),
+                   ("73", "hurdle", hurdle_block))
+
+
 def check_dealmodel() -> tuple[bool, str, list[str]]:
-    p = doc_files().get("55")
-    if not p or not DEAL_INPUTS.exists():
-        return (False, "financing document 55 or its inputs missing", ["55-Acquisition-Financing.md"])
-    text = p.read_text(encoding="utf-8")
-    m = re.search(r"<!-- dealmodel:begin -->\n(.*?)\n<!-- dealmodel:end -->", text, flags=re.S)
-    if not m:
-        return (False, "55-Acquisition-Financing.md has no computed block", ["markers missing"])
-    ok = m.group(1).strip() == deal_block().strip()
-    return (ok, "financing tables equal the arithmetic of deal-inputs.json",
-            [] if ok else ["run: bp4.py deal"])
+    if not DEAL_INPUTS.exists():
+        return (False, "deal-inputs.json missing", ["tools/deal-inputs.json"])
+    bad = []
+    for key, marker, fn in COMPUTED_BLOCKS:
+        p = doc_files().get(key)
+        if not p:
+            bad.append(f"document {key} missing")
+            continue
+        m = re.search(rf"<!-- {marker}:begin -->\n(.*?)\n<!-- {marker}:end -->",
+                      p.read_text(encoding="utf-8"), flags=re.S)
+        if not m:
+            bad.append(f"{p.name}: no {marker} block")
+        elif m.group(1).strip() != fn().strip():
+            bad.append(f"{p.name}: {marker} block differs from the arithmetic; run: bp4.py deal")
+    return (not bad, "financing, valuation and hurdle tables equal the arithmetic of their inputs", bad)
 
 
 def cmd_deal(_args) -> int:
-    p = doc_files().get("55")
-    if not p:
-        print(deal_block())
-        return 0
-    text = p.read_text(encoding="utf-8")
-    new, n = re.subn(r"(<!-- dealmodel:begin -->\n)(?:.*?\n)??(<!-- dealmodel:end -->)",
-                     lambda m: m.group(1) + deal_block() + "\n" + m.group(2), text, flags=re.S)
-    if not n:
-        print(f"{p.name}: no dealmodel markers; nothing written")
-        return 1
-    p.write_text(new, encoding="utf-8")
-    print(f"wrote the computed block in {p.name}")
-    return 0
+    rc = 0
+    for key, marker, fn in COMPUTED_BLOCKS:
+        p = doc_files().get(key)
+        if not p:
+            print(f"document {key} not written yet; skipped")
+            continue
+        text = p.read_text(encoding="utf-8")
+        new, n = re.subn(rf"(<!-- {marker}:begin -->\n)(?:.*?\n)??(<!-- {marker}:end -->)",
+                         lambda m, fn=fn: m.group(1) + fn() + "\n" + m.group(2), text, flags=re.S)
+        if not n:
+            print(f"{p.name}: no {marker} markers; nothing written")
+            rc = 1
+            continue
+        p.write_text(new, encoding="utf-8")
+        print(f"wrote the {marker} block in {p.name}")
+    return rc
 
 
 # ---------------------------------------------------------------- matrix
