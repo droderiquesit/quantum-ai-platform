@@ -178,9 +178,11 @@ export interface ProfitAndLoss {
   readonly fills: number;
   readonly day_fills: number;
   readonly day_net_profit: string;
-  readonly day_fees: string;
+  /** Fees and compute together: everything the day paid. */
+  readonly day_costs: string;
   readonly total_realised: string;
   readonly total_fees: string;
+  readonly total_compute: string;
   readonly total_net_profit: string;
   readonly windows: readonly ProfitWindow[];
   readonly unmeasured_centres: readonly string[];

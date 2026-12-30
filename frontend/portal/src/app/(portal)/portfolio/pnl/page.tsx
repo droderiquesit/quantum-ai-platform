@@ -83,12 +83,12 @@ export default function PnlPage() {
                   <Kpi
                     label="Net profit, all time"
                     value={formatDecimal(data.total_net_profit)}
-                    note={`${formatDecimal(data.total_realised)} realised, less ${formatDecimal(data.total_fees)} in fees`}
+                    note={`${formatDecimal(data.total_realised)} realised, less ${formatDecimal(data.total_fees)} in fees and ${formatDecimal(data.total_compute)} in compute`}
                   />
                   <Kpi
                     label={`Net profit, ${data.day}`}
                     value={formatDecimal(data.day_net_profit)}
-                    note={`UTC day; ${formatCount(data.day_fills)} fill(s), ${formatDecimal(data.day_fees)} in fees`}
+                    note={`UTC day; ${formatCount(data.day_fills)} fill(s), ${formatDecimal(data.day_costs)} in costs`}
                   />
                   <Kpi label="Fills booked" value={formatCount(data.fills)} note="every one simulated" />
                 </KpiRow>

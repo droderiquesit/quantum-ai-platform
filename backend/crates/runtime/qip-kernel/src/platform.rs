@@ -6244,6 +6244,11 @@ pub struct LotAdjusted {
 /// is shared with the cells' deltas and the retirement dispositions.
 const BOOK_ORIGIN: &str = "kernel/book";
 
+/// The producer of [`CycleJournalEntry`]. Named once, so the report that reads
+/// a cycle's bill back cannot spell it differently from the writer and charge
+/// nothing.
+const CYCLE_ORIGIN: &str = "kernel/journal";
+
 /// The journalled watermark of the desk's ledger records: the fabric has
 /// acknowledged every record through this chain position, so `qip-ledgerd`
 /// holds them.
@@ -14478,7 +14483,8 @@ impl Platform {
 
     /// What each record that moved the book realised, folded in log order
     /// through [`TrackedCapital`], the arithmetic the live book uses, so there
-    /// is no second average-cost rule to drift from the first.
+    /// is no second average-cost rule to drift from the first; and what each
+    /// cycle's own sealed record says it cost to run.
     fn booked_results(&self) -> Result<Vec<crate::daily_profit::BookedResult>> {
         use crate::daily_profit::{BookedResult, ResultKind};
         let mut book = TrackedCapital::new(self.config.initial_equity, Timestamp::EPOCH);
@@ -14536,6 +14542,23 @@ impl Platform {
                     adjusted.quantity_factor,
                 )?;
                 continue;
+            } else if producer == CYCLE_ORIGIN && topic == CycleJournalEntry::TOPIC {
+                let cycle = StreamEnvelope::from_frame(&record.event)?
+                    .decode::<CycleJournalEntry>()?
+                    .body;
+                results.push(BookedResult {
+                    kind: ResultKind::CycleBill,
+                    // Cycle numbers restart with the process; with the instant
+                    // it started, one names one cycle.
+                    reference: format!("cycle {}@{}", cycle.cycle, cycle.started_at),
+                    realised: Decimal::ZERO,
+                    fees: Decimal::ZERO,
+                    compute: cycle.compute_cost,
+                    gross_at_cost: Decimal::ZERO,
+                    at: cycle.finished_at,
+                    simulated: true,
+                });
+                continue;
             } else {
                 continue;
             };
@@ -14554,6 +14577,7 @@ impl Platform {
                 reference,
                 realised: book.realised_pnl - before,
                 fees: fill.costs,
+                compute: Decimal::ZERO,
                 gross_at_cost: book
                     .positions
                     .values()
@@ -18129,7 +18153,7 @@ impl Platform {
         );
         let envelope = StreamEnvelope::seal(
             self.context.ids().generate::<EventKind>(now),
-            Lineage::root(report.correlation_id.clone(), "kernel/journal"),
+            Lineage::root(report.correlation_id.clone(), CYCLE_ORIGIN),
             entry,
             now,
             now,

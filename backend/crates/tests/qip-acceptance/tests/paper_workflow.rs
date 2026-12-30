@@ -405,23 +405,32 @@ fn data_in_becomes_a_decision_a_fill_a_ledger_entry_a_lesson_and_a_profit_a_pers
     platform.outcomes().verify()?;
 
     // WHAT A PERSON READS.
+    let thinking = platform.compute_spend();
     let (body, _) = pnl(platform, next_day());
     assert_eq!(body["available"], true, "{body}");
     assert_eq!(body["posture"], "PAPER TRADING");
     assert_eq!(body["settlement"], "simulated");
     assert_eq!(body["fills"], 2);
-    assert_eq!(money(&body["total_net_profit"]), expected);
+    // The platform's own running bill, kept in memory, against the one the
+    // report read back out of the log.
+    assert!(
+        thinking.is_positive(),
+        "premise: the cycle that decided the trade was charged for"
+    );
+    assert_eq!(money(&body["total_compute"]), thinking);
     assert_eq!(
         money(&body["total_realised"]) - money(&body["total_fees"]),
         expected
     );
+    let net = expected - thinking;
+    assert_eq!(money(&body["total_net_profit"]), net);
     // The entry's fee belongs to the day it was paid.
     assert_eq!(body["day_fills"], 1);
-    assert_ne!(money(&body["day_net_profit"]), expected);
+    assert_ne!(money(&body["day_net_profit"]), net);
     let week = &body["windows"][1];
     assert_eq!(week["days"], 7);
     assert_eq!(week["rows"][0]["centre"], "firm");
-    assert_eq!(money(&week["rows"][0]["net_profit"]), expected);
+    assert_eq!(money(&week["rows"][0]["net_profit"]), net);
     // Six centres have no book here, and unmeasured is not zero.
     assert_eq!(body["unmeasured_centres"].as_array().unwrap().len(), 6);
     assert_eq!(body["attribution"]["available"], false);

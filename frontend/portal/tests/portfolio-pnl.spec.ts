@@ -18,7 +18,7 @@ import { expect, test } from "@playwright/test";
 import { healthy, servePlatform } from "./support/platform";
 
 const BASIS =
-  "simulated fills, realised only, net of venue fees; open positions are not marked, and data, compute and model costs are not charged";
+  "simulated fills, realised only, net of venue fees and of compute and model use at the cost router's tariff; open positions are not marked, and data licences are not charged";
 
 const row = (centre: string, net: string) => ({
   centre,
@@ -38,13 +38,14 @@ const PNL = {
   fills: 2,
   day_fills: 1,
   day_net_profit: "-41.5",
-  day_fees: "12.25",
+  day_costs: "12.25",
   total_realised: "2400",
   total_fees: "33.75",
-  total_net_profit: "2366.25",
+  total_compute: "0.25",
+  total_net_profit: "2366.00",
   windows: [
     { days: 1, rows: [row("firm", "-41.5"), row("systematic_alpha", "-41.5")] },
-    { days: 7, rows: [row("firm", "2366.25"), row("systematic_alpha", "2366.25")] },
+    { days: 7, rows: [row("firm", "2366.00"), row("systematic_alpha", "2366.00")] },
   ],
   unmeasured_centres: ["market_making", "commerce"],
   reconciled_with_book: true,
@@ -61,7 +62,8 @@ test("the simulated result is shown as served, labelled paper, with its basis an
   const result = page.getByTestId("pnl-result");
   await expect(result).toContainText("PAPER TRADING");
   await expect(result).toContainText(BASIS);
-  await expect(result).toContainText("2,366.25");
+  await expect(result).toContainText("2,366.00");
+  await expect(result).toContainText("33.75 in fees and 0.25 in compute");
   await expect(result).toContainText("-41.5");
   await expect(result.locator("tbody tr")).toHaveCount(4);
   await expect(result.locator("tbody tr").nth(2)).toContainText("7 days");

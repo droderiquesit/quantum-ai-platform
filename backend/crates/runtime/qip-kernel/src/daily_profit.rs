@@ -20,10 +20,16 @@
 //! # What the figure is and is not
 //!
 //! Realised only: an open position is not marked, so a book carrying a loss
-//! shows nothing until it closes. Net of venue fees, and of nothing else:
-//! data, compute and model spend are not charged to a centre yet
-//! (`qip-money-engine` has no caller). Every entry is simulated, and a record
-//! that says otherwise is refused.
+//! shows nothing until it closes. Net of venue fees and of what the cycles cost
+//! to think: each sealed cycle record carries its bill, priced at the cost
+//! router's tariff, and that bill is charged to the day the cycle finished.
+//! The tariff is a planning price and not an invoice, so the page says so. Data
+//! licences are not charged. Every entry is simulated, and a record that says
+//! otherwise is refused.
+//!
+//! The log is the source for the bill, not `Platform::compute_spend`: that
+//! counter starts at zero in every process, so a restart would have made the
+//! same day look more profitable.
 //!
 //! The desk's fills carry no profit centre, so the whole trading book reports
 //! as systematic alpha, and repo interest as treasury yield. The other six
@@ -40,8 +46,9 @@ pub use qip_daily_mandate::scoreboard::{ScoreboardRow, ScoreboardWindow};
 pub use qip_daily_mandate::{DailyReport, ProfitCentre, TradingDay};
 
 /// What every figure is stated on, for a reader who sees only the figures.
-pub const BASIS: &str = "simulated fills, realised only, net of venue fees; open \
-    positions are not marked, and data, compute and model costs are not charged";
+pub const BASIS: &str = "simulated fills, realised only, net of venue fees and of \
+    compute and model use at the cost router's tariff; open positions are not marked, and data \
+    licences are not charged";
 
 /// The strategy the desk's book is held under in the daily ledger.
 const DESK: &str = "central-desk";
@@ -54,6 +61,8 @@ const MEASURED: [ProfitCentre; 2] = [ProfitCentre::SystematicAlpha, ProfitCentre
 pub enum ResultKind {
     Fill,
     RepoMaturity,
+    /// One cycle's compute and model bill. It moves no position.
+    CycleBill,
 }
 
 /// What one logged record did to the book.
@@ -65,6 +74,9 @@ pub struct BookedResult {
     /// Profit or loss this record realised, before its own fees.
     pub realised: Decimal,
     pub fees: Decimal,
+    /// What the desk paid to think, on a [`ResultKind::CycleBill`]. Kept apart
+    /// from `fees` because the book holds the fees and never sees this.
+    pub compute: Decimal,
     /// The whole book's gross notional at cost once the record is applied.
     pub gross_at_cost: Decimal,
     pub at: Timestamp,
@@ -81,6 +93,7 @@ pub struct DailyProfit {
     pub day_fills: usize,
     pub total_realised: Decimal,
     pub total_fees: Decimal,
+    pub total_compute: Decimal,
     pub total_net: Decimal,
     pub measured_centres: Vec<ProfitCentre>,
 }
@@ -111,6 +124,7 @@ pub fn compute(
     let mut ledger = Ledger::new();
     let mut seen: BTreeSet<(ResultKind, &str)> = BTreeSet::new();
     let (mut total_realised, mut total_fees) = (Decimal::ZERO, Decimal::ZERO);
+    let mut total_compute = Decimal::ZERO;
     let (mut fills, mut day_fills) = (0_usize, 0_usize);
     for result in results {
         if !result.simulated {
@@ -143,6 +157,7 @@ pub fn compute(
                 (ProfitCentre::SystematicAlpha, "fill")
             }
             ResultKind::RepoMaturity => (ProfitCentre::TreasuryYield, "repo maturity"),
+            ResultKind::CycleBill => (ProfitCentre::SystematicAlpha, "cycle bill"),
         };
         ledger.record_fill(
             booked_on,
@@ -150,7 +165,7 @@ pub fn compute(
             DESK,
             result.realised,
             result.fees,
-            Decimal::ZERO,
+            result.compute,
             result.gross_at_cost,
             &format!("{what} {}", result.reference),
         )?;
@@ -158,6 +173,9 @@ pub fn compute(
             .checked_add(result.realised)
             .ok_or_else(overflow)?;
         total_fees = total_fees.checked_add(result.fees).ok_or_else(overflow)?;
+        total_compute = total_compute
+            .checked_add(result.compute)
+            .ok_or_else(overflow)?;
     }
     if total_realised != book_realised || total_fees != book_fees {
         return Err(Error::guard(format!(
@@ -175,8 +193,10 @@ pub fn compute(
         day_fills,
         total_realised,
         total_fees,
+        total_compute,
         total_net: total_realised
             .checked_sub(total_fees)
+            .and_then(|net| net.checked_sub(total_compute))
             .ok_or_else(overflow)?,
         measured_centres: MEASURED.to_vec(),
     })
@@ -201,6 +221,7 @@ mod tests {
             reference: reference.to_string(),
             realised,
             fees,
+            compute: Decimal::ZERO,
             gross_at_cost: dec!("1000"),
             at,
             simulated: true,
@@ -236,6 +257,24 @@ mod tests {
         );
         assert_eq!(profit.total_net, dec!("32"));
         assert_eq!((profit.fills, profit.day_fills), (3, 1));
+    }
+
+    #[test]
+    fn what_the_desk_paid_to_think_lowers_the_net_and_is_never_a_fill_or_a_fee() {
+        let mut bill = result("cycle-1", Decimal::ZERO, Decimal::ZERO, noon());
+        bill.kind = ResultKind::CycleBill;
+        bill.compute = dec!("1.5");
+        let trade = result("ord-1/fill-1", dec!("5"), dec!("1"), noon());
+        let profit = compute(&[bill, trade], dec!("5"), dec!("1"), noon()).unwrap();
+        assert_eq!(profit.total_compute, dec!("1.5"));
+        assert_eq!(profit.total_net, dec!("2.5"));
+        assert_eq!(profit.report.firm_net_profit, dec!("2.5"));
+        assert_eq!(
+            profit.total_fees,
+            dec!("1"),
+            "the book has no compute line, so mixing it into the fees would break the comparison"
+        );
+        assert_eq!(profit.fills, 1);
     }
 
     #[test]

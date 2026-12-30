@@ -4046,7 +4046,7 @@ fn profit_and_loss(platform: &Platform, now: Timestamp) -> String {
         .map(|centre| json::string(centre.label()))
         .collect();
     format!(
-        r#"{{"available":true,"settlement":"simulated","posture":"PAPER TRADING","basis":{},"day":{},"fills":{},"day_fills":{},"day_net_profit":{},"day_fees":{},"total_realised":{},"total_fees":{},"total_net_profit":{},"windows":[{},{},{}],"unmeasured_centres":[{}],"reconciled_with_book":true,"ledger_digest":{},"attribution":{}}}"#,
+        r#"{{"available":true,"settlement":"simulated","posture":"PAPER TRADING","basis":{},"day":{},"fills":{},"day_fills":{},"day_net_profit":{},"day_costs":{},"total_realised":{},"total_fees":{},"total_compute":{},"total_net_profit":{},"windows":[{},{},{}],"unmeasured_centres":[{}],"reconciled_with_book":true,"ledger_digest":{},"attribution":{}}}"#,
         json::string(qip_kernel::daily_profit::BASIS),
         json::string(&profit.report.day.to_date_string()),
         profit.fills,
@@ -4055,6 +4055,7 @@ fn profit_and_loss(platform: &Platform, now: Timestamp) -> String {
         money(profit.report.firm_costs),
         money(profit.total_realised),
         money(profit.total_fees),
+        money(profit.total_compute),
         money(profit.total_net),
         window(&profit.scoreboard.daily),
         window(&profit.scoreboard.rolling_seven_day),
