@@ -1,6 +1,6 @@
 # Blueprint v4: independent review, redesign and expansion
 
-**Status: a proposal, dated 2026-12-30.** Nothing here is in force. The architecture of record remains the accepted
+**Status: advice, dated 2026-12-30. The owner rejected its change of purpose on the same day** ([owner decisions](../blueprint/owner-decisions-2026-12-30.md)). What was taken from it is listed in v14.0 §75; the rest is kept as a record. Nothing here is in force. The architecture of record remains the accepted
 decision records and [the existing blueprints](../blueprint/README.md), which this review did not change. The name
 follows the request; the newest earlier blueprint is v14.0, and this set builds on it.
 

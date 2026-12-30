@@ -300,12 +300,22 @@ fn blueprint_command(arguments: &[String]) -> Result<u8> {
         .ok_or_else(|| Error::invalid("usage: qip blueprint render|check [--root <path>]"))?;
     let sources = qip_cli::blueprint::load(&root)?;
     let views = qip_cli::blueprint::render_views(&sources);
+    let pages = qip_cli::components::render(&root)?;
     if action == "check" {
-        let stale = qip_cli::blueprint::stale(&root, &views);
+        let mut stale: Vec<String> = qip_cli::blueprint::stale(&root, &views)
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        stale.extend(qip_cli::components::stale(&root, &pages));
         if stale.is_empty() {
             println!(
-                "up to date: {}",
-                views.iter().map(|v| v.path).collect::<Vec<_>>().join(", ")
+                "up to date: {}, {}",
+                views.iter().map(|v| v.path).collect::<Vec<_>>().join(", "),
+                pages
+                    .iter()
+                    .map(|page| page.path.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
             );
             return Ok(OK);
         }
@@ -315,7 +325,11 @@ fn blueprint_command(arguments: &[String]) -> Result<u8> {
         );
         return Ok(qip_cli::blueprint::STALE);
     }
-    let written = qip_cli::blueprint::write(&root, &views)?;
+    let mut written: Vec<String> = qip_cli::blueprint::write(&root, &views)?
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    written.extend(qip_cli::components::write(&root, &pages)?);
     println!(
         "rendered {} requirements; wrote: {}",
         sources.requirements.len(),

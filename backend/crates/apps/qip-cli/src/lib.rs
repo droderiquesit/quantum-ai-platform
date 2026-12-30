@@ -21,6 +21,7 @@ pub mod adapter_proposals;
 pub mod agency;
 pub mod blueprint;
 pub mod change_window;
+pub mod components;
 pub mod control_pack;
 pub mod cost_anomalies;
 pub mod demo;
