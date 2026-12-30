@@ -1,3 +1,19 @@
+---
+paths:
+  - "backend/crates/libs/qip-observability/**"
+  - "backend/crates/apps/**"
+  - "backend/crates/edge/qip-edge/src/telemetry.rs"
+  - "backend/crates/edge/qip-edge/src/cell.rs"
+  - "backend/crates/edge/qip-edge/tests/telemetry.rs"
+  - "backend/crates/runtime/qip-kernel/src/platform.rs"
+  - "backend/crates/runtime/qip-kernel/src/central/**"
+  - "backend/crates/services/qip-market-ingestion/**"
+  - "infrastructure/terraform/modules/observability/**"
+  - "infrastructure/terraform/modules/cloudrun/**"
+  - "infrastructure/terraform/modules/execution-node/**"
+  - "docs/ops/observability/**"
+---
+
 # Domain: observability and SRE
 
 **Scope** — `backend/crates/libs/qip-observability/**`, `docs/ops/observability/**`, and the

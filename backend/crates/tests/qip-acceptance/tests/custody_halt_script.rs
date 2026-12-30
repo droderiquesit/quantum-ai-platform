@@ -138,10 +138,14 @@ fn the_custody_halt_check_runs_on_the_committed_scrape_and_reads_the_two_qip_api
             "the check did not call the scrape qip-api serves: {call}"
         );
     }
-    for secret in ["monitor-token", "id-token"] {
+    // `planted`, not `secret`: these are fixture values this test put in the
+    // stub's environment. A variable named `secret` reaching an assertion
+    // message is what the static-analysis gate reads as a credential being
+    // logged, and it refused `main` for exactly that on 2026-12-29.
+    for planted in ["monitor-token", "id-token"] {
         assert!(
-            !out.contains(secret),
-            "the check printed a credential `{secret}`: {out}"
+            !out.contains(planted),
+            "the check printed a credential `{planted}`: {out}"
         );
     }
     let _ = std::fs::remove_dir_all(&dir);

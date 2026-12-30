@@ -1,3 +1,10 @@
+> **Read this first (added 2026-12-30).** This page describes one workstation's
+> local setup: Ollama models, a Groq config and files under `~/`. None of it
+> is in this repository and none of it exists in a Claude Code cloud session,
+> so "Setup Complete" below is true of that machine only. What a cloud session
+> actually gets, and how models are chosen for delegated work, is in
+> `docs/claude/CLOUD_SESSIONS.md`.
+
 # 🤖 Claude Multi-Model Integration Setup
 
 ## ✅ **Setup Complete**

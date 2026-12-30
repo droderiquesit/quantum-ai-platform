@@ -6,10 +6,17 @@ How a stated outcome becomes verified change. Driven by
 ## Starting it
 
 ```
-Use the chief-orchestrator agent to deliver: <the outcome, in one sentence>.
-Follow the vision-to-plan skill, then implement, and stop only on a genuine
-blocker.
+Act as the chief orchestrator (.claude/agents/chief-orchestrator.md) and
+deliver: <the outcome, in one sentence>. Follow the vision-to-plan skill, then
+implement, and stop only on a genuine blocker.
 ```
+
+The orchestrator is the main conversation, not a subagent. Until 2026-12-30
+this said "use the chief-orchestrator agent", which starts it as a subagent;
+`.claude/settings.json` now turns nested delegation off
+(`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1`), and an orchestrator that cannot
+delegate does every specialist's job itself. `claude --agent
+chief-orchestrator` starts a terminal session in the role directly.
 
 ## The loop
 
@@ -32,6 +39,10 @@ blocker.
 ```
 
 ## Parallelism
+
+At most two specialists run beside the orchestrator at a time
+(`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=2`). Wider work is split across
+sessions, each on its own branch, not across more subagents in one.
 
 Independent work runs concurrently; dependent work does not. The rule that
 matters: **two agents must never hold the same file.** Each brief names its own
