@@ -39,7 +39,8 @@ Valuation is in [49](49-Business-Valuation.md); lenders are in
 | Decimal money, exact arithmetic | `backend/crates/libs/qip-financial` | IMPLEMENTED, TESTED | The type every figure below uses when built |
 | Capital envelopes for strategies | `backend/crates/services/qip-capital` | IMPLEMENTED, TESTED | Not about debt |
 | Commitments, capital calls and dated marks for fund interests | `backend/crates/libs/qip-financial/src/asset_class.rs`, the kernel's asset-class registry | IMPLEMENTED, TESTED | Holding a fund interest, not buying a company |
-| A debt schedule, a coverage ratio, a covenant, a guarantee | — | Absent | A scan finds no file mentioning debt service coverage |
+| A covenant type: a ceiling or a floor, contractual or assumed, with its headroom and state | `backend/crates/libs/qip-financial/src/credit.rs` | IMPLEMENTED, TESTED | Written for credit the platform holds, not for a loan the owner owes. Reuse the type |
+| A debt schedule, a debt service coverage ratio, a personal guarantee as an obligation | — | Absent | A search of `backend/crates` finds no file that mentions debt service |
 | The deal model behind section 3.2 | `tools/bp4.py`, `tools/deal-inputs.json` | A review artefact in Python | The specification by example for the Rust implementation in `qip-acquisitions` |
 
 ## 3. Design

@@ -151,8 +151,12 @@ if this index is stale.
 | `acct.cost_entry` | id, period, category, cause_kind, cause_id, amount, currency, source_hash | `svc.acct.finops` | internal | [93](93-FinOps.md) |
 | `acct.declined_review` | proposal_id, reviewed_at, counterfactual_return, method, class | `svc.acct.capital` | confidential | [73](73-Opportunity-Cost.md) |
 | `acct.hurdle` | effective_from, rate, after_tax_rate, source, read_at | `svc.acct.capital` | internal | [73](73-Opportunity-Cost.md) |
+| `acct.obligation` | id, entity, kind, due_on, amount_low, amount_high, currency, certainty, consequence, source_ref, met_at | `svc.acct.capital` | confidential | [41](41-Capital-Management.md) |
 | `acct.owner_time` | week, activity, hours, source | `svc.acct.finops` | confidential | [73](73-Opportunity-Cost.md) |
+| `acct.placement_draft` | id, pool, amount, matures_on, covers_obligation, status | `svc.acct.capital` | confidential | [41](41-Capital-Management.md) |
 | `acct.pool` | name, kind, floor_formula, limit_ref, reconciled_at | `svc.acct.capital` | confidential | [72](72-Enterprise-Capital-Allocation.md) |
+| `acct.pool_state` | pool, state, since, cause, released_by | `svc.acct.capital` | confidential | [41](41-Capital-Management.md) |
+| `acct.projection` | entity, as_of, date, balance, inputs_digest | `svc.acct.capital` | confidential | [41](41-Capital-Management.md) |
 | `acct.transfer` | id, proposal_id, approval_id, debit_entry_id, credit_entry_id, at | `svc.acct.capital` | confidential | [72](72-Enterprise-Capital-Allocation.md) |
 | `acct.unit_cost` | measure, period, numerator, denominator, value | `svc.acct.finops` | internal | [93](93-FinOps.md) |
 | `acq.adjustment` | id, deal_id, kind, amount, status, document_ref, reason | `svc.acq.valuation` | confidential | [49](49-Business-Valuation.md) |
@@ -175,13 +179,27 @@ if this index is stale.
 | `acq.structure` | id, deal_id, shares, terms, computed quantities, verdict, reason | `svc.acq.financing` | confidential | [55](55-Acquisition-Financing.md) |
 | `acq.thesis` | id, version, fields, falsifiers, review_at, status | `svc.acq.sourcing` | internal | [47](47-Deal-Origination.md) |
 | `acq.valuation` | id, deal_id, scenario, method, low, high, governing_price, weakest_provenance | `svc.acq.valuation` | confidential | [49](49-Business-Valuation.md) |
+| `ai.agent_manifest` | role_id, version, digest, the fifteen attributes, approval_id, effective_from | `svc.ai.agents` | internal | [27](27-Agent-Organization.md) |
+| `ai.agent_role` | id, group, kind, purpose, tier_ceiling, state, owner, reviewed_at, review_interval, manifest_digest | `svc.ai.agents` | internal | [27](27-Agent-Organization.md) |
+| `ai.agent_run` | id, role_id, manifest_digest, parent_run_id, depth, case_id, brief_digest, status, stop_rule, started_at, finished_at, wall_ms, tool_calls, model_calls, tokens, finding_ref | `svc.ai.agents` | internal; confidential when the brief is | [28](28-Agent-Orchestration.md) |
 | `ai.calibration` | category, horizon, component, window_end, resolved_count, coverage, score, baseline_score, skill_se, weight, drifting | `svc.ai.evals` | internal | [08](08-Metacognition.md) |
 | `ai.counterfactual_score` | id, decision_id, alternative, kind, fixed_at, settled_at, simulated_outcome, regret, sample_size, trial_id | `svc.ai.evals` | internal; confidential for a deal | [10](10-Counterfactual-Intelligence.md) |
 | `ai.decision` | id, class, state, question, evidence_refs, options, chosen, forecast_ids, challenge_id, request_id, size, money_kind, versions, recorded_at | `svc.ai.evals` | internal; confidential when the subject is a deal | [29](29-Decision-Intelligence.md) |
 | `ai.decision_replay` | id, decision_id, build, result, diverged_stage, diverged_field, reread_parts, replayed_at | `svc.ai.evals` | internal | [10](10-Counterfactual-Intelligence.md) |
+| `ai.drift_signal` | id, component, signal, measure, threshold, detected_at, response | `svc.ai.evals` | internal | [32](32-Continuous-Learning.md) |
+| `ai.evaluation_run` | id, set_id, set_digest, model_version_id, configuration, pass_rate, interval_low, interval_high, cost_per_item, baseline_pass_rate, ran_at | `svc.ai.evals` | internal | [82](82-Model-Evolution.md) |
+| `ai.evaluation_set` | id, task_class, version, digest, item_count, marker, created_at | `svc.ai.evals` | confidential | [82](82-Model-Evolution.md) |
 | `ai.forecast` | id, category, subject, issued_at, inputs_as_of, input_digest, point, lower, upper, level, baseline_kind, baseline_value, forecaster, money_kind | `svc.ai.evals` | internal; confidential when the subject is a deal | [11](11-World-Models.md) |
 | `ai.forecast_outcome` | forecast_id, outcome, resolver, source_ref, resolved_at, score, baseline_score, inside_interval | `svc.ai.evals` | the same as its forecast | [11](11-World-Models.md) |
+| `ai.frozen_copy` | component, quarter, digest, frozen_at, forward_score, live_score, interval_low, interval_high | `svc.ai.evals` | internal | [32](32-Continuous-Learning.md) |
+| `ai.handoff` | id, from_run_id, to_role_id, question_digest, capability_subset, budget, deadline, outcome, result_ref | `svc.ai.agents` | internal; confidential when the brief is | [28](28-Agent-Orchestration.md) |
+| `ai.learning_change` | id, kind, component, hypothesis_id, experiment_id, evaluation_run_id, verification_id, authorization_id, state, proposed_at, closed_at, outcome | `svc.ai.evals` | internal | [32](32-Continuous-Learning.md) |
+| `ai.model_call` | call_id, at, task_class, tier, model_version_id, effort, input_tokens, cached_tokens, output_tokens, cost, latency_ms, data_class, run_id, decision_id, prompt_digest, outcome | `svc.ai.gateway` | internal | [31](31-Model-Routing.md) |
+| `ai.model_version` | id, kind, provider, pinned_version, artifact_digest, state, owner, admitted_at, expires_at, rollback_to, terms_review_ref | `svc.ai.evals` | internal | [82](82-Model-Evolution.md) |
 | `ai.panel_session` | id, question, members, weights, spread, aggregate_forecast_id, member_forecast_ids, cost, convened_at | `svc.ai.agents` | internal; confidential when the question is a deal | [13](13-Collective-Intelligence.md) |
+| `ai.promotion` | id, model_version_id, task_class, displaced_version_id, evaluation_run_id, shadow_from, shadow_to, authorization_id, at | `svc.ai.evals` | internal | [82](82-Model-Evolution.md) |
+| `ai.routing_policy` | task_class, tier, effort, output_ceiling, cache_rule, batch_allowed, class_ceiling, evidence_run_id, valid_from | `svc.ai.gateway` | internal | [31](31-Model-Routing.md) |
+| `ai.run_access` | run_id, at, capability, resource, allowed | `svc.ai.agents` | internal | [28](28-Agent-Orchestration.md) |
 | `data.coverage_item` | item, family, decision_ref, source_class, version, state, reviewed_at | `svc.data.catalog` | internal | [14](14-Global-Data-Intelligence.md) |
 | `data.dataset` | id, layer, schema_version, key_columns, time_columns, freshness_bound, classification, owner | `svc.data.store` | internal | [23](23-Data-Architecture.md) |
 | `data.feed` | id, source_id, manifest_hash, connector_version, state, freshness_bound, credential_ref | `svc.data.ingest` | internal | [21](21-Custom-Data-Feeds.md) |
@@ -202,23 +220,74 @@ if this index is stale.
 | `data.voi_touch` | decision_ref, source_id, changed, method, at | `svc.data.voi` | internal | [22](22-Value-of-Information.md) |
 | `eng.fitness_function` | id, name, command, budget, enforced_by | `svc.eng.factory` | internal | [80](80-Architecture-Optimization.md) |
 | `eng.fitness_value` | function_id, commit, at, value | `svc.eng.factory` | internal | [80](80-Architecture-Optimization.md) |
+| `fin.attribution` | book, period, component, amount, residual | `svc.fin.portfolio` | internal | [40](40-Portfolio-Management.md) |
+| `fin.book` | id, name, money_kind, mandate_digest, opened_at | `svc.fin.portfolio` | internal; confidential when it holds the owner's tickets | [40](40-Portfolio-Management.md) |
+| `fin.gate_outcome` | id, strategy_id, stage, checks, passed, evidence_digest, decided_at, approvers | `svc.fin.strategies` | internal | [37](37-Strategy-Factory.md) |
+| `fin.kill_condition` | strategy_id, kind, threshold, declared_at | `svc.fin.strategies` | internal | [37](37-Strategy-Factory.md) |
+| `fin.paper_fill` | id, order_id, quantity, price, commission, spread_cost, impact_cost, filled_at, channel | `svc.fin.paper` | internal | [39](39-Paper-Trading.md) |
+| `fin.paper_order` | id, strategy_id, instrument, side, quantity, type, limit, placed_at, state | `svc.fin.paper` | internal | [39](39-Paper-Trading.md) |
+| `fin.proposal` | id, book, as_of, target_gross, turnover, cost_bps, compromises, state | `svc.fin.portfolio` | internal | [40](40-Portfolio-Management.md) |
+| `fin.proposal_leg` | proposal_id, instrument, current_weight, target_weight, quantity, reference_price, strategy_ids | `svc.fin.portfolio` | internal | [40](40-Portfolio-Management.md) |
+| `fin.shadow_signal` | id, strategy_id, instrument, direction, size, issued_at, reference_price, scored_at, outcome | `svc.fin.paper` | internal | [39](39-Paper-Trading.md) |
+| `fin.sizing_comparison` | proposal_id, rule, weights_digest, horizon_end, realised_result | `svc.fin.portfolio` | internal | [40](40-Portfolio-Management.md) |
+| `fin.strategy` | id, family, style, horizon, hypothesis_id, baseline, stage, stage_since, money_kind | `svc.fin.strategies` | internal | [37](37-Strategy-Factory.md) |
+| `fin.strategy_family` | name, admitted_at, data_licence_ref, active, trials_lifetime | `svc.fin.strategies` | internal | [37](37-Strategy-Factory.md) |
 | `gov.action_request` | id, class, level, author, parameters_hash, state, deadline | `svc.sec.authority` | internal | [86](86-Autonomy-Authorization.md) |
 | `gov.approval` | id, request_id, signer, signature, signed_hash, used_at | `svc.sec.authority` | internal | [86](86-Autonomy-Authorization.md) |
 | `gov.grant` | id, principal, class, scope, budget, expires_at, approval_id | `svc.sec.authority` | internal | [86](86-Autonomy-Authorization.md) |
 | `gov.stop_state` | scope, engaged_by, engaged_at, released_by | `svc.sec.authority` | internal | [86](86-Autonomy-Authorization.md) |
+| `id.access_review` | account_id, reviewed_at, reviewer, findings, next_review_at | `svc.id.accounts` | confidential | [17](17-Account-Management.md) |
+| `id.account` | id, kind, provider, purpose, owner_principal, state, permissions, renewal_date, expense_ref, quota, recovery_ref, last_activity_at, retirement_criteria | `svc.id.accounts` | confidential | [17](17-Account-Management.md) |
+| `id.account_link` | account_id, linked_kind, linked_id, permission | `svc.id.accounts` | confidential | [17](17-Account-Management.md) |
+| `id.account_transition` | account_id, from_state, to_state, actor, request_id, attestation_ref, at, reason | `svc.id.accounts` | confidential | [17](17-Account-Management.md) |
+| `id.auth_record` | principal_id, method, at, outcome, reason, origin_class | `svc.id.principals` | internal; personal for a person's rows | [19](19-Identity-Architecture.md) |
+| `id.credential_ref` | id, account_id, store_name, kind, scope, destination, purpose, expires_at, rotation_class, rotated_at, state | `svc.id.secrets` | confidential | [20](20-Secrets-Management.md) |
+| `id.credential_use` | credential_ref_id, caller, purpose, hour, uses, refusals, last_used_at | `svc.id.secrets` | internal | [20](20-Secrets-Management.md) |
+| `id.mail_alias` | id, mailbox_id, local_part, purpose, account_id, state, recorded_attestation_ref, retired_at | `svc.id.mail` | confidential | [18](18-Email-Management.md) |
+| `id.mail_route` | message_hash, alias_id, received_at, sender_domain, sender_checks, route, raw_object_hash | `svc.id.mail` | confidential; personal where the sender is a person | [18](18-Email-Management.md) |
+| `id.mailbox` | id, account_id, domain, purpose, access_scope, credential_ref_id, state, last_polled_at | `svc.id.mail` | confidential | [18](18-Email-Management.md) |
+| `id.principal` | id, kind, name, role, state, registered_approval_id, retired_at | `svc.id.principals` | internal | [19](19-Identity-Architecture.md) |
+| `id.principal_key` | principal_id, method, public_key, fingerprint, ceiling, enrolled_approval_id, enrolled_at, revoked_at | `svc.id.principals` | internal | [19](19-Identity-Architecture.md) |
+| `id.rotation` | id, credential_ref_id, reason, requested_by, approval_id, completed_at, verified_by | `svc.id.secrets` | internal | [20](20-Secrets-Management.md) |
+| `id.spent_challenge` | nonce, request_id, issued_at, spent_at | `svc.id.principals` | internal | [19](19-Identity-Architecture.md) |
 | `know.causal_claim` | id, cause, effect, mechanism, unit, horizon, standing, strategy, assumptions, estimate, standard_error, sample_size, valid_from, known_at, retired_at | `svc.know.graph` | internal; confidential for an owned company | [09](09-Causal-Intelligence.md) |
+| `know.contradiction` | id, relation_a, relation_b, gap, found_at, resolved_by | `svc.know.graph` | internal | [25](25-Knowledge-Graph.md) |
+| `know.embedding` | item_id, model_version_id, dimensions, vector, created_at | `svc.know.memory` | internal; confidential when its item is | [26](26-Institutional-Memory.md) |
+| `know.entity` | id, kind, canonical_name, country, coherence, state, valid_from, valid_to, known_at | `svc.know.graph` | internal; personal for a natural person | [25](25-Knowledge-Graph.md) |
+| `know.entity_identifier` | entity_id, scheme, value, source_id, known_at | `svc.know.graph` | internal | [25](25-Knowledge-Graph.md) |
+| `know.lesson` | id, statement, falsifier, support_count, independent_sources, state, review_at, valid_from, superseded_by, authorizer | `svc.know.memory` | internal; confidential when a source is | [26](26-Institutional-Memory.md) |
+| `know.memory_item` | id, kind, domain, case_id, summary, standing, outcome_ref, occurred_at, known_at, retention_class, expires_at, superseded_by, withdrawn_at | `svc.know.memory` | internal; confidential when scoped to a case | [26](26-Institutional-Memory.md) |
+| `know.memory_source` | item_id, source_kind, ref, span | `svc.know.memory` | internal | [26](26-Institutional-Memory.md) |
+| `know.ontology_kind` | name, family, version, evaluation_ref, added_at, retired_at | `svc.know.graph` | internal | [25](25-Knowledge-Graph.md) |
+| `know.procedure` | id, name, version, steps_ref, support_count, recorded_at | `svc.know.memory` | internal | [26](26-Institutional-Memory.md) |
+| `know.relation` | id, from_entity, to_entity, kind, attributes, valid_from, valid_to, known_at, retracted_at, review_at, standing, confidence | `svc.know.graph` | internal; confidential for a deal or an owned company; personal when an end is a natural person | [25](25-Knowledge-Graph.md) |
+| `know.relation_source` | relation_id, source_id, document_id, span, excerpt of 280 characters at most, recorded_at | `svc.know.graph` | internal; confidential when its source is | [25](25-Knowledge-Graph.md) |
+| `know.resolution` | id, record_source, record_digest, candidate_entity_id, score, decision, decided_by, decided_at, reversed_at | `svc.know.graph` | internal | [25](25-Knowledge-Graph.md) |
 | `obs.kpi_definition` | id, area, version, query, threshold, decision, detects | `svc.obs.telemetry` | internal | [98](98-Performance-Metrics.md) |
 | `obs.kpi_value` | kpi_id, version, at, value, class | `svc.obs.telemetry` | internal; confidential for financial measures | [98](98-Performance-Metrics.md) |
 | `ops.drill` | id, scenario_id, at, result, gaps | `svc.obs.telemetry` | internal | [97](97-Failure-Scenarios.md) |
 | `ops.incident` | id, scenario_id, opened_at, closed_at, response, recovery, lesson_id | `svc.obs.telemetry` | internal | [97](97-Failure-Scenarios.md) |
 | `ops.scenario` | id, name, probability, severity, detection_measure, last_drill_at | `svc.obs.telemetry` | internal | [97](97-Failure-Scenarios.md) |
+| `res.experiment` | id, hypothesis_id, primary_measure, baseline, sample_rule, stopping_rule, data_cutoff, registered_at, verdict, effect, interval_low, interval_high, replication_of | `svc.res.lab` | internal | [33](33-Scientific-Discovery.md) |
 | `res.game_model` | id, subject, players, stages, inputs, guesses, first_move_shares, pivotal_guess, prediction_ids, created_at | `svc.res.lab` | confidential | [12](12-Strategic-Intelligence.md) |
+| `res.hypothesis` | id, family, statement, mechanism, falsifier, source, formed_at, verdict, verdict_version | `svc.res.lab` | internal | [33](33-Scientific-Discovery.md) |
+| `res.quantum_entry_test` | id, quarter, workload, beats_baseline, ablation_passed, net_gain, replicated, decision, decided_by | `svc.qnt.lab` | internal | [36](36-Quantum-Architecture.md) |
+| `res.quantum_run` | id, experiment_id, workload, instance_digest, variables, solver_kind, provider_kind, baseline_value, candidate_value, margin, verdict, cost, wall_ms, ran_at | `svc.qnt.lab` | internal | [36](36-Quantum-Architecture.md) |
 | `res.refutation_run` | id, claim_id, test, seed, result, estimate_before, estimate_after, trial_id, run_at | `svc.res.lab` | internal | [09](09-Causal-Intelligence.md) |
+| `res.sandbox_run` | id, experiment_id, code_commit, lockfile_digest, dataset_digests, seed, processor_seconds, exit_status, manifest_digest | `svc.res.sandbox` | internal | [33](33-Scientific-Discovery.md) |
 | `res.scenario_plan` | id, subject, scenarios, signposts, responses, review_date, state | `svc.res.lab` | confidential | [12](12-Strategic-Intelligence.md) |
+| `res.trial` | family, sequence, experiment_id, charged_at, lifetime_after, quarter, quarter_count, previous_hash, hash | `svc.res.lab` | internal | [33](33-Scientific-Discovery.md) |
 | `risk.challenge` | id, request_id, challenger, claim_restated, alternatives, change_of_mind | `svc.risk.challenge` | internal | [85](85-Independent-Challenge.md) |
 | `risk.finding` | id, challenge_id, kind, severity, evidence_ref, response, later_verdict | `svc.risk.challenge` | internal | [85](85-Independent-Challenge.md) |
+| `sim.assumption` | twin_id, version, name, value, low, high, distribution, source_ref, evidence_class, set_by, set_at | `svc.sim.twin` | confidential | [34](34-Digital-Twins.md) |
+| `sim.backtest_result` | run_id, result_digest, gross_return, cost_commission, cost_spread, cost_impact, cost_borrow, cost_tax, research_cost, net_return, baseline_return, rejected_orders, guarded_reads | `svc.sim.backtest` | internal | [38](38-Backtesting.md) |
+| `sim.backtest_run` | id, strategy_id, family, data_cutoff, universe_rule, cost_model_digest, config_digest, started_at, finished_at | `svc.sim.backtest` | internal | [38](38-Backtesting.md) |
+| `sim.bias_check` | run_id, check, passed, detail | `svc.sim.backtest` | internal | [38](38-Backtesting.md) |
+| `sim.run` | id, twin_id, twin_version, scenario_ids, method, seed, paths, measure, interval_low, interval_high, standard_error, sensitivity_rank, ran_at | `svc.sim.twin` | confidential | [34](34-Digital-Twins.md) |
+| `sim.scenario` | id, kind, drivers, magnitudes, duration, source_ref, version | `svc.sim.twin` | internal | [34](34-Digital-Twins.md) |
+| `sim.twin` | id, target_kind, subject_ref, model_form, version, calibrated_at, reconciliation_error, state | `svc.sim.twin` | confidential | [34](34-Digital-Twins.md) |
 
-71 rows, harvested from 28 documents.
+140 rows, harvested from 47 documents.
 <!-- tables:end -->
 
 ## 5. Brief coverage

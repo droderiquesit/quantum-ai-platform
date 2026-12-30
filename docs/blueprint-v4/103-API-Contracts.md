@@ -129,9 +129,14 @@ if this index is stale.
 | `GET /v1/acct/costs` | Cost entries, filtered by period, category and cause | L1 | filters in; entries and totals out | [93](93-FinOps.md) |
 | `GET /v1/acct/declined` | Declined proposals with their later review | L1 | period | [73](73-Opportunity-Cost.md) |
 | `GET /v1/acct/hurdle` | The current hurdle with source and date | L1 | — | [73](73-Opportunity-Cost.md) |
+| `GET /v1/acct/obligations` | What is owed, by date | L1 | entity, from, to | [41](41-Capital-Management.md) |
+| `POST /v1/acct/obligations` | Record an obligation and its source | L2 | kind, due_on, amount_or_range, certainty, consequence, source_ref | [41](41-Capital-Management.md) |
 | `PUT /v1/acct/owner-hour-value` | Set the value of an owner-hour | The owner | value, reason | [73](73-Opportunity-Cost.md) |
+| `POST /v1/acct/placements` | Draft an instruction to move idle cash into a bill | L2 | pool, amount, matures_before; returns a draft for the owner | [41](41-Capital-Management.md) |
 | `GET /v1/acct/pools` | Balances, floors, limits, last reconciliation | L1 | — | [72](72-Enterprise-Capital-Allocation.md) |
 | `PUT /v1/acct/pools/{pool}/floor` | Set a floor | L3 to raise; the owner to lower | floor formula, reason | [72](72-Enterprise-Capital-Allocation.md) |
+| `POST /v1/acct/pools/{pool}/release` | Release a frozen pool | L5 | approval_id, reason | [41](41-Capital-Management.md) |
+| `GET /v1/acct/position` | The projected position of one entity | L1 | entity, horizon_days; returns the four numbers and the daily series | [41](41-Capital-Management.md) |
 | `POST /v1/acct/transfers` | Record an approved transfer | L5 | approval id, pools, amount | [72](72-Enterprise-Capital-Allocation.md) |
 | `GET /v1/acct/unit-costs` | The sixteen measures for a period | L1 | period in; measure, numerator, denominator, value out | [93](93-FinOps.md) |
 | `GET /v1/acq/candidates` | Speculative candidates, labelled | L1 | signal filters | [48](48-Business-Discovery.md) |
@@ -158,14 +163,35 @@ if this index is stale.
 | `GET /v1/acq/theses` | The active thesis and its history | L1 | — | [47](47-Deal-Origination.md) |
 | `PUT /v1/acq/theses/{id}` | Revise the thesis | The owner; the platform proposes at L2 | fields, reason | [47](47-Deal-Origination.md) |
 | `GET /v1/ai/calibration` | The four measures | L1 | category, horizon and component filters; one row per combination | [08](08-Metacognition.md) |
+| `GET /v1/ai/calls` | List call records | L1 | task class, tier, period; call rows with cost and outcome | [31](31-Model-Routing.md) |
 | `POST /v1/ai/decisions` | Record a decision with all its parts | L2 | the payload of the first event; returns the id, or the part that is missing | [29](29-Decision-Intelligence.md) |
 | `GET /v1/ai/decisions/{id}` | One decision with its forecasts, challenge, authorization and score | L1 | the record and its links | [29](29-Decision-Intelligence.md) |
 | `GET /v1/ai/decisions/{id}/counterfactuals` | The alternatives and what each is estimated to have produced | L1 | one row per alternative, with its kind and its limit | [10](10-Counterfactual-Intelligence.md) |
 | `POST /v1/ai/decisions/{id}/replay` | Replay one decision | L2 | returns match, divergence or the refusal and its reason | [10](10-Counterfactual-Intelligence.md) |
+| `POST /v1/ai/evaluation-runs` | Run a version on a set | L2 | set id, model version id, configuration; run id | [82](82-Model-Evolution.md) |
+| `GET /v1/ai/evaluation-sets` | List sets with versions and digests | L1 | task class; rows without items | [82](82-Model-Evolution.md) |
 | `GET /v1/ai/forecasts` | Read the ledger | L1 | category, forecaster, state and date filters | [11](11-World-Models.md) |
 | `POST /v1/ai/forecasts` | Issue a forecast | L2 | the fields of section 3.1; returns the id, or the refusal and its reason | [11](11-World-Models.md) |
 | `POST /v1/ai/forecasts/{id}/outcome` | Record an outcome | L2 for a feed; the owner where no feed resolves it | outcome, source document or feed, resolved at | [11](11-World-Models.md) |
+| `GET /v1/ai/handoffs` | Handoffs with subset, budget and outcome | L1 | run filter | [28](28-Agent-Orchestration.md) |
+| `GET /v1/ai/learning/changes` | List learning changes with their state | L1 | kind, state, period; rows | [32](32-Continuous-Learning.md) |
+| `POST /v1/ai/learning/changes` | Propose a change with its evidence | L2 | kind, component, hypothesis id, evidence refs; change id | [32](32-Continuous-Learning.md) |
+| `GET /v1/ai/learning/drift` | Read drift signals by component | L1 | component, period; signals and responses | [32](32-Continuous-Learning.md) |
+| `GET /v1/ai/learning/frozen-copies` | Read frozen copies and forward comparisons | L1 | component, quarter; scores with intervals | [32](32-Continuous-Learning.md) |
+| `GET /v1/ai/models` | List model versions and their states | L1 | kind, state, task class; rows | [82](82-Model-Evolution.md) |
+| `POST /v1/ai/models` | Propose a version for admission | L2 | kind, provider, pinned version or digest, owner, expiry; id | [82](82-Model-Evolution.md) |
+| `POST /v1/ai/models/{id}/promotion` | Promote a challenger for a task class | L4 | task class, evaluation run id, shadow period; the promotion row | [82](82-Model-Evolution.md) |
+| `POST /v1/ai/models/{id}/retirement` | Retire a version with its reason | L3 | reason, successor; the row | [82](82-Model-Evolution.md) |
 | `GET /v1/ai/panels` | Sessions with each member's answer, weight and later score | L1 | question, member and date filters | [13](13-Collective-Intelligence.md) |
+| `GET /v1/ai/roster` | Roles with kind, state, review date and record | L1 | group and state filters | [27](27-Agent-Organization.md) |
+| `GET /v1/ai/roster/{role}` | One role's manifest, digest and history | L1 | — | [27](27-Agent-Organization.md) |
+| `PUT /v1/ai/roster/{role}` | Request that a role be added, changed or retired | L5; a suspension is L3 | the manifest; returns 202 and the request id | [27](27-Agent-Organization.md) |
+| `GET /v1/ai/routing-policy` | Read the routing table | L1 | none; one row per task class with its evidence run | [31](31-Model-Routing.md) |
+| `PUT /v1/ai/routing-policy/{task_class}` | Change a class's tier, effort, ceiling or batch rule | L3 | tier, effort, output ceiling, evidence run id; the new row | [31](31-Model-Routing.md) |
+| `GET /v1/ai/runs` | Runs with role, status, counters, parent and stop rule | L1 | role, status, case and date filters | [28](28-Agent-Orchestration.md) |
+| `POST /v1/ai/runs` | Start a run of a role on a brief | The level of the calling act; L2 at most for a role | role, brief, case or schedule id, preset; the run id or the refusal out | [28](28-Agent-Orchestration.md) |
+| `GET /v1/ai/runs/{id}` | One run with its accesses, handoffs and lineage | L1 | — | [28](28-Agent-Orchestration.md) |
+| `POST /v1/ai/runs/{id}/stop` | Stop one run | L3; any principal | reason | [28](28-Agent-Orchestration.md) |
 | `GET /v1/ai/self-model` | What has a record, what has none, what is drifting | L1 | categories in each state, each with its resolved count | [08](08-Metacognition.md) |
 | `GET /v1/data/candidates` | Candidates with verdicts and reasons | L1 | requirement and verdict filters | [15](15-Data-Discovery.md) |
 | `GET /v1/data/coverage` | The coverage record: every item, its decision, class, Version and state | L1 | family and state filters in; rows and counts by state out | [14](14-Global-Data-Intelligence.md) |
@@ -187,6 +213,19 @@ if this index is stale.
 | `POST /v1/data/voi/estimates` | Record an estimate before acquisition | L2 | decision id, prior, payoffs, signal quality, evidence classes | [22](22-Value-of-Information.md) |
 | `GET /v1/eng/fitness` | Every function's value, budget and trend | L1 | — | [80](80-Architecture-Optimization.md) |
 | `PUT /v1/eng/fitness/{id}/budget` | Set a budget | L3 to tighten; the owner to loosen | budget, reason | [80](80-Architecture-Optimization.md) |
+| `GET /v1/fin/books/{book}` | Positions, cash and equity of one book | L1 | returns positions, each with its money kind | [40](40-Portfolio-Management.md) |
+| `GET /v1/fin/books/{book}/attribution` | Where the result came from | L1 | from, to | [40](40-Portfolio-Management.md) |
+| `GET /v1/fin/paper/accounts/{strategy_id}` | The simulated book of one strategy | L1 | returns positions, cash, equity, each marked simulated | [39](39-Paper-Trading.md) |
+| `GET /v1/fin/paper/boundary` | The boundary's evidence: suites, dates, the venue each program would use | L1 | returns the latest result line of each guarding suite | [39](39-Paper-Trading.md) |
+| `GET /v1/fin/paper/orders` | Simulated orders and fills | L1 | strategy_id, from, to | [39](39-Paper-Trading.md) |
+| `POST /v1/fin/proposals` | Build a proposal for a simulated book | L2 | book, as_of; returns proposal_id or a refusal naming the limit | [40](40-Portfolio-Management.md) |
+| `GET /v1/fin/proposals/{id}` | A proposal with its alternatives and its checks | L1 | returns legs, compromises, dull alternatives, limits checked | [40](40-Portfolio-Management.md) |
+| `GET /v1/fin/shadow/signals` | Shadow signals and their later scores | L1 | strategy_id, from, to | [39](39-Paper-Trading.md) |
+| `GET /v1/fin/strategies` | Strategies by family and stage | L1 | family, stage; returns id, stage, stage_since, baseline, record | [37](37-Strategy-Factory.md) |
+| `POST /v1/fin/strategies` | Register a candidate | L2 | hypothesis_id, family, style, features, baseline, kill_conditions | [37](37-Strategy-Factory.md) |
+| `GET /v1/fin/strategies/{id}` | One strategy with its evidence at each rung | L1 | returns hypothesis, gate outcomes, trials, demotions | [37](37-Strategy-Factory.md) |
+| `POST /v1/fin/strategies/{id}/promotions` | Ask the next gate | L2 up to shadow; L5 beyond | evidence reference; returns the gate outcome | [37](37-Strategy-Factory.md) |
+| `POST /v1/fin/strategies/{id}/retirement` | Retire, with the lesson | L3 | reason, lesson | [37](37-Strategy-Factory.md) |
 | `GET /v1/gov/grants` | Who may do what | L1 | principal or class filter | [86](86-Autonomy-Authorization.md) |
 | `PUT /v1/gov/grants/{id}` | Change a grant | L5 | grant, signature | [86](86-Autonomy-Authorization.md) |
 | `GET /v1/gov/requests` | The approvals inbox | L1 | filters; requests with their challenge records | [86](86-Autonomy-Authorization.md) |
@@ -195,18 +234,65 @@ if this index is stale.
 | `POST /v1/gov/requests/{id}/decision` | Approve or reject | L5: the owner's signature | outcome, signature over the request hash | [86](86-Autonomy-Authorization.md) |
 | `DELETE /v1/gov/stop` | Release the stop | L5 | signature | [86](86-Autonomy-Authorization.md) |
 | `POST /v1/gov/stop` | Engage the stop | Any principal | scope, reason | [86](86-Autonomy-Authorization.md) |
+| `GET /v1/id/accounts` | The registry with every field and state | L1 | state, kind and provider filters | [17](17-Account-Management.md) |
+| `POST /v1/id/accounts` | Record a need, or an account the owner already holds | L2 for a need; the owner for an existing account | provider, purpose, kind, evidence links | [17](17-Account-Management.md) |
+| `GET /v1/id/accounts/{id}` | One account with its history, links and reviews | L1 | — | [17](17-Account-Management.md) |
+| `POST /v1/id/accounts/{id}/reviews` | Record an access review | L3 | findings, next review date | [17](17-Account-Management.md) |
+| `POST /v1/id/accounts/{id}/transitions` | Move one state | L3 where section 5 says so; otherwise it drafts the L5 request | target state, evidence links | [17](17-Account-Management.md) |
+| `POST /v1/id/aliases` | Record an alias the owner created | The owner, attested; L3 inside a pre-approved class | mailbox id, purpose, account id | [18](18-Email-Management.md) |
+| `PUT /v1/id/aliases/{id}` | Pause or retire an alias | L3 to pause; retiring at the provider is the owner's, attested | state, reason | [18](18-Email-Management.md) |
+| `POST /v1/id/challenges` | Issue a one-time challenge bound to one request, for the owner's key | The owner's session | request id in; nonce, issue instant and digest out | [19](19-Identity-Architecture.md) |
+| `GET /v1/id/credentials` | References with account, scope, destination, expiry, last rotation and last use | L1 | account and state filters | [20](20-Secrets-Management.md) |
+| `POST /v1/id/credentials` | Record a reference to a value the owner placed in the store | The owner, attested | account id, store name, scope, destination, expiry | [20](20-Secrets-Management.md) |
+| `POST /v1/id/credentials/{id}/revocations` | Disable a reference at once | L3 | reason | [20](20-Secrets-Management.md) |
+| `POST /v1/id/credentials/{id}/rotations` | Rotate | L3 inside a pre-approved class; otherwise it drafts the L5 request | reason | [20](20-Secrets-Management.md) |
+| `GET /v1/id/mail-notices` | Verification and security notices waiting for the owner | The owner | alias and date filters; sender, arrival time and kind out, no body | [18](18-Email-Management.md) |
+| `GET /v1/id/mailboxes` | Mailboxes and aliases with purpose, account, state, last poll and last message | L1 | state filter | [18](18-Email-Management.md) |
+| `GET /v1/id/principals` | Every principal with kind, role, state and key fingerprints | L1 | kind and state filters | [19](19-Identity-Architecture.md) |
+| `PUT /v1/id/principals/{id}` | Request a registration, a key change, a suspension or a retirement | L5; a suspension is L3 | the change; returns 202 and the request id | [19](19-Identity-Architecture.md) |
+| `GET /v1/id/principals/{id}/activity` | What a principal did and when it last proved itself | L1 | period | [19](19-Identity-Architecture.md) |
 | `GET /v1/know/causal-claims` | Claims with their standing and their refutation runs | L1 | subject, standing and date filters | [09](09-Causal-Intelligence.md) |
+| `GET /v1/know/entities` | Find entities by name, identifier or kind, as of a date | L1 | filters; rows no higher than the reader's class | [25](25-Knowledge-Graph.md) |
+| `GET /v1/know/entities/{id}` | One entity with its identifiers, links and their evidence | L1 | — | [25](25-Knowledge-Graph.md) |
+| `GET /v1/know/entities/{id}/neighbours` | Relations as of a valid date and a known date, to a bounded depth | L1 | kind, standing, depth of 3 at most | [25](25-Knowledge-Graph.md) |
+| `POST /v1/know/lessons` | Propose a lesson candidate | L2 | statement, supporting episodes, falsifier | [26](26-Institutional-Memory.md) |
+| `PUT /v1/know/lessons/{id}` | Promote, re-confirm, supersede or retract | L3 | state, review date, evidence | [26](26-Institutional-Memory.md) |
+| `GET /v1/know/memories` | Search memory as of a date | L1 | text, kind, domain, case, standing, outcome; rows no higher than the reader's class | [26](26-Institutional-Memory.md) |
+| `POST /v1/know/memories` | Record an episode or an index item | L2 | kind, domain, class, retention class, source refs; refused without any one | [26](26-Institutional-Memory.md) |
+| `POST /v1/know/memories/{id}/withdrawal` | Withdraw an item, keeping the row | L3 | reason | [26](26-Institutional-Memory.md) |
+| `GET /v1/know/ontology` | Kinds and relation kinds with their versions | L1 | — | [25](25-Knowledge-Graph.md) |
+| `PUT /v1/know/ontology/{kind}` | Add or retire a kind | L3 | family, the decision it serves, evaluation reference | [25](25-Knowledge-Graph.md) |
+| `GET /v1/know/procedures` | Procedures with their versions and support | L1 | — | [26](26-Institutional-Memory.md) |
+| `POST /v1/know/relations/{id}/retraction` | Retract a relation, keeping the row | L3 | reason, source | [25](25-Knowledge-Graph.md) |
+| `PUT /v1/know/resolutions/{id}` | Decide a held match: link, keep apart, or reverse a merge | L3 | decision, reason | [25](25-Knowledge-Graph.md) |
 | `GET /v1/obs/kpis` | Current values of every measure, by area | L1 | area | [98](98-Performance-Metrics.md) |
 | `PUT /v1/obs/kpis/{id}` | Define or redefine a measure | L3; a threshold that would loosen a control needs the owner | query, threshold, decision it informs | [98](98-Performance-Metrics.md) |
 | `GET /v1/obs/kpis/{id}/history` | One measure over time, with definition versions | L1 | period | [98](98-Performance-Metrics.md) |
 | `POST /v1/ops/drills` | Record a drill of one scenario | L3 | scenario id, result, gaps found | [97](97-Failure-Scenarios.md) |
 | `GET /v1/ops/incidents` | Open and past incidents | L1 | scenario, severity, period | [97](97-Failure-Scenarios.md) |
 | `GET /v1/ops/scenarios` | This register as data, with last drill date | L1 | — | [97](97-Failure-Scenarios.md) |
+| `POST /v1/res/experiments` | Register an experiment and charge its trial | L2 | hypothesis id, measure, baseline, sample rule, stopping rule, cut-off; id, trial sequence | [33](33-Scientific-Discovery.md) |
+| `POST /v1/res/experiments/{id}/conclusion` | Append the conclusion with its evidence | L2 | verdict, effect, interval, evidence digests, replication of; the row | [33](33-Scientific-Discovery.md) |
+| `GET /v1/res/hypotheses` | List hypotheses with current verdicts, nulls included | L1 | family, verdict; rows with verdict versions | [33](33-Scientific-Discovery.md) |
+| `POST /v1/res/hypotheses` | Register a hypothesis and return its screening | L2 | statement, mechanism, falsifier, family; id, screening result | [33](33-Scientific-Discovery.md) |
+| `GET /v1/res/quantum-runs` | List runs with their baselines | L1 | workload, period, provider kind; rows | [36](36-Quantum-Architecture.md) |
+| `POST /v1/res/quantum-runs` | Start a simulated run for a registered experiment | L2 | experiment id, workload, instance digest, solver kind; run id | [36](36-Quantum-Architecture.md) |
+| `POST /v1/res/sandbox-runs` | Start a sandbox run for a registered experiment | L2 | experiment id, code commit, dataset digests, seed, ceiling; run id | [33](33-Scientific-Discovery.md) |
 | `GET /v1/res/scenario-plans` | Plans with their signposts, responses and review dates | L1 | subject and state filters | [12](12-Strategic-Intelligence.md) |
+| `GET /v1/res/trials` | Read the trial ledger | L1 | family, quarter; lifetime and quarter counts, budget, chain status | [33](33-Scientific-Discovery.md) |
 | `GET /v1/risk/challenges/{request_id}` | The challenge record for a request | L1 | findings, responses | [85](85-Independent-Challenge.md) |
 | `POST /v1/risk/challenges/{request_id}/responses` | The author answers a finding | L2 | finding id, response, new evidence | [85](85-Independent-Challenge.md) |
+| `GET /v1/sim/backtests` | Runs by strategy or family | L1 | strategy_id, family, from, to | [38](38-Backtesting.md) |
+| `POST /v1/sim/backtests` | Run a backtest and its baseline | L2 | strategy_id, data_cutoff, universe_rule, configuration; returns run_id | [38](38-Backtesting.md) |
+| `GET /v1/sim/backtests/{id}` | One run with its checks and costs | L1 | returns inputs, result, checks, costs by kind | [38](38-Backtesting.md) |
+| `POST /v1/sim/runs` | Run scenarios on a twin version | L2 | twin id, scenario ids, method, seed, paths; run id | [34](34-Digital-Twins.md) |
+| `GET /v1/sim/runs/{id}` | Read a run | L1 | none; range, standard error, sensitivity ranking, assumptions used | [34](34-Digital-Twins.md) |
+| `GET /v1/sim/scenarios` | List scenario definitions | L1 | kind; rows | [34](34-Digital-Twins.md) |
+| `GET /v1/sim/twins` | List twins and their calibration state | L1 | target kind, subject; rows | [34](34-Digital-Twins.md) |
+| `POST /v1/sim/twins` | Create a twin for a subject | L2 | target kind, subject ref, model form; id | [34](34-Digital-Twins.md) |
+| `PUT /v1/sim/twins/{id}/assumptions` | Set or change assumptions; a change makes a new version | L2 | name, value, range, source ref, evidence class; the version | [34](34-Digital-Twins.md) |
 
-83 rows, harvested from 28 documents.
+169 rows, harvested from 47 documents.
 <!-- apis:end -->
 
 ## 5. Brief coverage

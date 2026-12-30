@@ -155,7 +155,7 @@ Ranked by consequence, not by effort to fix.
 | 7 | Forecasts are not scored against outcomes, so learning has nothing true to learn from | v14.0 section 58.2 | [08](08-Metacognition.md), [32](32-Continuous-Learning.md) |
 | 8 | No relational database; the workspace declined the protocol, and two accepted records hold that refusal | `qip-storage` head comment; ADR 0113; ADR 0707 | `BP4-D08`, `OD-19`, [23](23-Data-Architecture.md) |
 | 9 | No document intake: the platform cannot read a tax return, a statement or a lease | No document lane in ingestion | [50](50-Financial-Due-Diligence.md), [21](21-Custom-Data-Feeds.md) |
-| 10 | Risk is market risk only; liquidity, leverage, covenant, concentration and fraud risk are absent | `qip-risk` scope | [42](42-Financial-Risk.md) |
+| 10 | Risk covers the simulated market book only. Its limits include leverage, liquidity and concentration, and `qip-financial` holds a covenant type for credit the platform holds; nothing measures what the owner owes: runway, debt service, covenants, guarantees, fraud | `LimitKind`; `qip-financial/src/credit.rs` | [42](42-Financial-Risk.md) |
 | 11 | No registry of accounts and subscriptions; data spend cannot be justified | v14.0 section 70 is unbuilt | [17](17-Account-Management.md), [22](22-Value-of-Information.md) |
 | 12 | A public repository carries personal and account identifiers, and a file that asserts a waiver of approval | Two files at the repository root | `OD-10` |
 | 13 | Infrastructure is designed for a cost the platform cannot carry; one slice may be running | `R-31`, `R-45` | [87](87-Cloud-Infrastructure.md), `OD-11` |

@@ -46,7 +46,7 @@
   "class": "DORMANT",
   "disposition": "KEEP",
   "service": "svc.fin.paper",
-  "note": "The simulated broker; linked only by the cell binary and the command line"
+  "note": "The simulated broker, and an order-entry adapter that opens a socket (document 39); linked only by the cell binary and the command line"
  },
  "qip-capital": {
   "group": "services",

@@ -247,7 +247,7 @@ library means no program contains it.
 | `qip-protocols` | edge | 5,134 | 54 | no | 2 | DEFER | — | Venue protocol decoders |
 | `qip-routing` | edge | 11,747 | 131 | no | 3 | KEEP | svc.fin.paper | Order routing for the cell |
 | `qip-agency` | services | 19,486 | 180 | no | 2 | DEFER | — | Contracts for a causal action engine; nothing in Version A acts |
-| `qip-brokers` | services | 12,619 | 101 | no | 2 | KEEP | svc.fin.paper | The simulated broker; linked only by the cell binary and the command line |
+| `qip-brokers` | services | 12,619 | 101 | no | 2 | KEEP | svc.fin.paper | The simulated broker, and an order-entry adapter that opens a socket (document 39); linked only by the cell binary and the command line |
 | `qip-daily-mandate` | services | 5,836 | 31 | no | 0 | IMPROVE | svc.acct.capital | Named in no other manifest today; v14.0 already calls the daily number a report, not a quota |
 | `qip-expansion` | services | 9,410 | 86 | no | 1 | KEEP | svc.res.lab | — |
 | `qip-ingest-fabric` | services | 5,670 | 31 | no | 0 | KEEP | svc.data.ingest | Named in no other manifest today |
