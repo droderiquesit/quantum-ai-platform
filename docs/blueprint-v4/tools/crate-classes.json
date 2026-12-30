@@ -114,9 +114,9 @@
  "qip-daily-mandate": {
   "group": "services",
   "class": "DORMANT",
-  "disposition": "IMPROVE",
+  "disposition": "REMOVE",
   "service": "svc.acct.capital",
-  "note": "Named in no other manifest today; v14.0 already calls the daily number a report, not a quota"
+  "note": "Named in no other manifest today; v14.0 already calls the daily number a report, not a quota. The report's arithmetic is kept; the quota and its second ledger retire (documents 41 and 44)"
  },
  "qip-data-finder": {
   "group": "services",
@@ -303,9 +303,9 @@
  "qip-money-engine": {
   "group": "services",
   "class": "DORMANT",
-  "disposition": "KEEP",
+  "disposition": "CONSOLIDATE",
   "service": "svc.acct.ledger",
-  "note": "The simulated books and close; named in no other manifest today. Wire it or retire it: decided in document 44"
+  "note": "Named in no other manifest today. Not wired in: its close and tax rules move onto the one posting model and the rest retires (document 44)"
  },
  "qip-numerics": {
   "group": "libs",

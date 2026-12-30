@@ -211,17 +211,20 @@ Run for this review on 2026-12-30, with
 | `terraform_contract` | `test result: ok. 23 passed; 0 failed; 0 ignored` |
 | `compliance_proof` | `test result: ok. 8 passed; 0 failed; 0 ignored` |
 
-Run separately on the same day, with
-`cargo test -p qip-acceptance --test manifest_wiring --no-fail-fast`:
+Run separately on the same day, with `cargo test -p qip-acceptance --test
+manifest_wiring`, the same for `infrastructure`, and `cargo test -p
+qip-brokers`, each with `--no-fail-fast`:
 
 | Suite | Result line |
 |---|---|
 | `manifest_wiring` | `test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 957.23s` |
+| `infrastructure` | `test result: ok. 207 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.04s` |
+| `qip-brokers`, its own tests | Nine result lines, every one `ok`, 0 failed |
 
-Not run: the `infrastructure` suite, the suites of `qip-brokers` and
-`qip-edge-node`, and any Terraform plan. The statements about the socket
-adapter and the node's network rules come from reading their source, not
-from running them.
+Not run: the suites of `qip-edge-node`, and any Terraform plan. The
+`infrastructure` suite reads the Terraform text; it does not prove what a
+plan or an applied node would do. What the socket adapter does when aimed at
+a real host comes from its source and its own documentation.
 
 New tests:
 

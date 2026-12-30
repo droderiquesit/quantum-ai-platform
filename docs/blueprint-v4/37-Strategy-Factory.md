@@ -148,6 +148,12 @@ The trial count itself is `res.trial` in
 
 ## 5. Brief coverage
 
+"Design a continuously operating financial research engine." It is the loop of
+section 3, run nightly and not by the second: hypotheses enter, the ladder
+advances or retires them, and every forecast is scored. It operates
+continuously in the sense that matters, which is that no night's evidence is
+thrown away.
+
 ### 5.1 Styles to support
 
 `Mentions` counts source files in the strategy, prediction, evolution,

@@ -110,7 +110,7 @@ phase and every release. `Today` is one of: `EVIDENCE TODAY`, `PARTIAL`,
 | RG-17 | Records | No source is used before its licensing posture is recorded | The scheduling refusal's test | Any role | `P1` | 3 | PARTIAL: the existing data finder evaluates posture; the source register is not built |
 | RG-18 | Money | Real and simulated amounts cannot be added together | A test that such code does not compile | Test role | `P0` | 10 | NOT BUILT |
 | RG-19 | Money | The books close and reconcile to statements | Two monthly closes | The owner's accountant | `P0` | 10 | NEEDS OPERATION |
-| RG-20 | Money | Every limit can fire | For each limit, a test that fires it and a mutation that proves the test | Test role | `P0` | 10 | PARTIAL: one limit has such a test; the enterprise limits are not built |
+| RG-20 | Money | Every limit can fire | For each limit, a test that fires it and a mutation that proves the test | Test role | `P0` | 10 | PARTIAL: all 24 market limit kinds have a case each admits and a case each refuses, run on 2026-12-30 ([42](42-Financial-Risk.md)); the enterprise limits are not built |
 | RG-21 | Money | A budget stops work | The refusal record of a job over budget | Owner | `P0` | 1 | NOT BUILT |
 | RG-22 | Operation | The stop switch halts every job within a minute | The stop drill | Owner | `P0` | 2 | NEEDS OPERATION: a runbook exists, a drill does not |
 | RG-23 | Operation | The process reports healthy only after it has bound its ports and proven storage writable | A start-up test with storage made read-only | Test role | `P1` | 1 | NOT BUILT: the new root does not exist |

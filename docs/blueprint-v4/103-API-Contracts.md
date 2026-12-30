@@ -124,19 +124,24 @@ if this index is stale.
 |---|---|---|---|---|
 | `GET /v1/acct/allocations` | Proposals and their outcomes | L1 | status, period | [72](72-Enterprise-Capital-Allocation.md) |
 | `POST /v1/acct/allocations` | Propose a use of capital | L2 | candidate with measures and evidence | [72](72-Enterprise-Capital-Allocation.md) |
+| `GET /v1/acct/breaks` | Open differences, oldest first | L1 | entity, minimum age | [44](44-Financial-Accounting.md) |
 | `GET /v1/acct/budgets` | Envelopes and what is spent | L1 | period in; category, ceiling, spent out | [93](93-FinOps.md) |
 | `PUT /v1/acct/budgets/{category}` | Set a ceiling | L5 to raise, L3 to lower | ceiling, period, reason; an approval token when raising | [93](93-FinOps.md) |
 | `GET /v1/acct/costs` | Cost entries, filtered by period, category and cause | L1 | filters in; entries and totals out | [93](93-FinOps.md) |
 | `GET /v1/acct/declined` | Declined proposals with their later review | L1 | period | [73](73-Opportunity-Cost.md) |
+| `GET /v1/acct/entries` | Entries by account, period or cause | L1 | entity, account, from, to; the kind is in every row | [44](44-Financial-Accounting.md) |
+| `POST /v1/acct/entries` | Post an entry with evidence | L3 for a statement match; L5 for a protected act | postings, evidence_hash, external_ref, cause | [44](44-Financial-Accounting.md) |
 | `GET /v1/acct/hurdle` | The current hurdle with source and date | L1 | — | [73](73-Opportunity-Cost.md) |
 | `GET /v1/acct/obligations` | What is owed, by date | L1 | entity, from, to | [41](41-Capital-Management.md) |
 | `POST /v1/acct/obligations` | Record an obligation and its source | L2 | kind, due_on, amount_or_range, certainty, consequence, source_ref | [41](41-Capital-Management.md) |
 | `PUT /v1/acct/owner-hour-value` | Set the value of an owner-hour | The owner | value, reason | [73](73-Opportunity-Cost.md) |
+| `POST /v1/acct/periods/{period}/close` | Close a period | L5: the owner signs | entity, closing_digest | [44](44-Financial-Accounting.md) |
 | `POST /v1/acct/placements` | Draft an instruction to move idle cash into a bill | L2 | pool, amount, matures_before; returns a draft for the owner | [41](41-Capital-Management.md) |
 | `GET /v1/acct/pools` | Balances, floors, limits, last reconciliation | L1 | — | [72](72-Enterprise-Capital-Allocation.md) |
 | `PUT /v1/acct/pools/{pool}/floor` | Set a floor | L3 to raise; the owner to lower | floor formula, reason | [72](72-Enterprise-Capital-Allocation.md) |
 | `POST /v1/acct/pools/{pool}/release` | Release a frozen pool | L5 | approval_id, reason | [41](41-Capital-Management.md) |
 | `GET /v1/acct/position` | The projected position of one entity | L1 | entity, horizon_days; returns the four numbers and the daily series | [41](41-Capital-Management.md) |
+| `POST /v1/acct/statements` | Import a statement file | L2 | institution, account, period, file hash | [44](44-Financial-Accounting.md) |
 | `POST /v1/acct/transfers` | Record an approved transfer | L5 | approval id, pools, amount | [72](72-Enterprise-Capital-Allocation.md) |
 | `GET /v1/acct/unit-costs` | The sixteen measures for a period | L1 | period in; measure, numerator, denominator, value out | [93](93-FinOps.md) |
 | `GET /v1/acq/candidates` | Speculative candidates, labelled | L1 | signal filters | [48](48-Business-Discovery.md) |
@@ -150,6 +155,8 @@ if this index is stale.
 | `POST /v1/acq/deals/{id}/adjustments` | Propose or decide an add-back | L2 to propose and to exclude; accepting needs a document reference | adjustment, document | [49](49-Business-Valuation.md) |
 | `GET /v1/acq/deals/{id}/facts` | Financial facts with provenance | L1 | period, line item | [49](49-Business-Valuation.md) |
 | `GET /v1/acq/deals/{id}/memo` | The decision memo | L1 | — | [45](45-Private-Equity-Architecture.md) |
+| `POST /v1/acq/deals/{id}/packages` | Draft a package from stored records | L2 | structure id, drafts wanted; drafts and unknowns out | [56](56-Lender-Discovery.md) |
+| `GET /v1/acq/deals/{id}/provider-matches` | The match list for one deal | L1 | role filter; verdicts, unknowns and sources out | [56](56-Lender-Discovery.md) |
 | `POST /v1/acq/deals/{id}/screen` | Run the screens | L2 | profile; results out | [46](46-Business-Acquisition-Engine.md) |
 | `POST /v1/acq/deals/{id}/stage` | Move a case | L2 for research stages; L5 for any stage that follows an outside act | stage, reason; an attestation for owner-acted stages | [45](45-Private-Equity-Architecture.md) |
 | `GET /v1/acq/deals/{id}/structures` | The evaluated structures | L1 | — | [55](55-Acquisition-Financing.md) |
@@ -160,6 +167,8 @@ if this index is stale.
 | `GET /v1/acq/funnel` | Counts and conversion by stage and by dead reason | L1 | period | [46](46-Business-Acquisition-Engine.md) |
 | `GET /v1/acq/listings` | Confirmed listings | L1 | channel, criteria and date filters | [48](48-Business-Discovery.md) |
 | `POST /v1/acq/outreach-drafts` | Prepare one draft for one counterparty | L2, on the owner's request | counterparty, kind, deal | [47](47-Deal-Origination.md) |
+| `GET /v1/acq/providers` | Profiles with their age and state | L1 | role and state filters | [56](56-Lender-Discovery.md) |
+| `POST /v1/acq/providers/{id}/verifications` | Record that criteria were checked at source | L2; the owner confirms a conversation | criteria, source references, date | [56](56-Lender-Discovery.md) |
 | `GET /v1/acq/theses` | The active thesis and its history | L1 | — | [47](47-Deal-Origination.md) |
 | `PUT /v1/acq/theses/{id}` | Revise the thesis | The owner; the platform proposes at L2 | fields, reason | [47](47-Deal-Origination.md) |
 | `GET /v1/ai/calibration` | The four measures | L1 | category, horizon and component filters; one row per combination | [08](08-Metacognition.md) |
@@ -215,6 +224,8 @@ if this index is stale.
 | `PUT /v1/eng/fitness/{id}/budget` | Set a budget | L3 to tighten; the owner to loosen | budget, reason | [80](80-Architecture-Optimization.md) |
 | `GET /v1/fin/books/{book}` | Positions, cash and equity of one book | L1 | returns positions, each with its money kind | [40](40-Portfolio-Management.md) |
 | `GET /v1/fin/books/{book}/attribution` | Where the result came from | L1 | from, to | [40](40-Portfolio-Management.md) |
+| `POST /v1/fin/packets` | Assemble a packet for a protected act | L2 | request_id, the ten parts; refused if one is blank | [43](43-Financial-Execution.md) |
+| `GET /v1/fin/packets/{request_id}` | Read a packet with its challenge | L1 | returns the ten parts in order | [43](43-Financial-Execution.md) |
 | `GET /v1/fin/paper/accounts/{strategy_id}` | The simulated book of one strategy | L1 | returns positions, cash, equity, each marked simulated | [39](39-Paper-Trading.md) |
 | `GET /v1/fin/paper/boundary` | The boundary's evidence: suites, dates, the venue each program would use | L1 | returns the latest result line of each guarding suite | [39](39-Paper-Trading.md) |
 | `GET /v1/fin/paper/orders` | Simulated orders and fills | L1 | strategy_id, from, to | [39](39-Paper-Trading.md) |
@@ -226,6 +237,9 @@ if this index is stale.
 | `GET /v1/fin/strategies/{id}` | One strategy with its evidence at each rung | L1 | returns hypothesis, gate outcomes, trials, demotions | [37](37-Strategy-Factory.md) |
 | `POST /v1/fin/strategies/{id}/promotions` | Ask the next gate | L2 up to shadow; L5 beyond | evidence reference; returns the gate outcome | [37](37-Strategy-Factory.md) |
 | `POST /v1/fin/strategies/{id}/retirement` | Retire, with the lesson | L3 | reason, lesson | [37](37-Strategy-Factory.md) |
+| `GET /v1/fin/tickets` | Open and closed tickets | L1 | status, strategy_id | [43](43-Financial-Execution.md) |
+| `POST /v1/fin/tickets` | Draft a ticket | L2 | strategy_id, instrument, side, quantity, price_limit | [43](43-Financial-Execution.md) |
+| `POST /v1/fin/tickets/{id}/outcome` | Record what the owner did | L5: the owner | outcome, quantity, price, statement_ref | [43](43-Financial-Execution.md) |
 | `GET /v1/gov/grants` | Who may do what | L1 | principal or class filter | [86](86-Autonomy-Authorization.md) |
 | `PUT /v1/gov/grants/{id}` | Change a grant | L5 | grant, signature | [86](86-Autonomy-Authorization.md) |
 | `GET /v1/gov/requests` | The approvals inbox | L1 | filters; requests with their challenge records | [86](86-Autonomy-Authorization.md) |
@@ -282,6 +296,11 @@ if this index is stale.
 | `GET /v1/res/trials` | Read the trial ledger | L1 | family, quarter; lifetime and quarter counts, budget, chain status | [33](33-Scientific-Discovery.md) |
 | `GET /v1/risk/challenges/{request_id}` | The challenge record for a request | L1 | findings, responses | [85](85-Independent-Challenge.md) |
 | `POST /v1/risk/challenges/{request_id}/responses` | The author answers a finding | L2 | finding id, response, new evidence | [85](85-Independent-Challenge.md) |
+| `POST /v1/risk/checks` | Check a proposed use before a proposal exists | L2 | use, amount, pool, entity; returns pass or the refusing limits | [42](42-Financial-Risk.md) |
+| `GET /v1/risk/limits` | Every limit, its threshold and when it was last proven | L1 | plane, entity | [42](42-Financial-Risk.md) |
+| `PUT /v1/risk/limits/{id}` | Tighten, or with a signature loosen | L3 to tighten; L5 to loosen | threshold, reason, approval_id | [42](42-Financial-Risk.md) |
+| `POST /v1/risk/stress-runs` | Run the joint stresses on the present books or on a what-if | L2 | scenario ids, what_if | [42](42-Financial-Risk.md) |
+| `GET /v1/risk/stress-runs/{id}` | Results | L1 | returns the value of every limit in every scenario | [42](42-Financial-Risk.md) |
 | `GET /v1/sim/backtests` | Runs by strategy or family | L1 | strategy_id, family, from, to | [38](38-Backtesting.md) |
 | `POST /v1/sim/backtests` | Run a backtest and its baseline | L2 | strategy_id, data_cutoff, universe_rule, configuration; returns run_id | [38](38-Backtesting.md) |
 | `GET /v1/sim/backtests/{id}` | One run with its checks and costs | L1 | returns inputs, result, checks, costs by kind | [38](38-Backtesting.md) |
@@ -292,7 +311,7 @@ if this index is stale.
 | `POST /v1/sim/twins` | Create a twin for a subject | L2 | target kind, subject ref, model form; id | [34](34-Digital-Twins.md) |
 | `PUT /v1/sim/twins/{id}/assumptions` | Set or change assumptions; a change makes a new version | L2 | name, value, range, source ref, evidence class; the version | [34](34-Digital-Twins.md) |
 
-169 rows, harvested from 47 documents.
+188 rows, harvested from 51 documents.
 <!-- apis:end -->
 
 ## 5. Brief coverage

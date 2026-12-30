@@ -127,13 +127,17 @@ this index is stale.
 | `evt.acct.budget-threshold.v1` | `svc.acct.finops` | category, period, spent, ceiling, threshold reached (80 or 100) | `svc.ai.gateway`, `svc.ctl.scheduler`, the approvals inbox | [93](93-FinOps.md) |
 | `evt.acct.cost-recorded.v1` | `svc.acct.finops` | entry id, amount, currency, period, category, cause kind, cause id, source document hash | `svc.obs.slo`, the digest | [93](93-FinOps.md) |
 | `evt.acct.declined-reviewed.v1` | `svc.acct.capital` | proposal id, what it would have returned, method, evidence class | `svc.res.lab`, the command center | [73](73-Opportunity-Cost.md) |
+| `evt.acct.entry-posted.v1` | `svc.acct.ledger` | entry_id, entity, kind, effective_on, cause, evidence_hash, confirmed | `svc.acct.capital`, `svc.risk.enterprise`, `svc.obs.audit` | [44](44-Financial-Accounting.md) |
 | `evt.acct.hurdle-updated.v1` | `svc.acct.capital` | rate, source, read date, after-tax rate | Every engine that proposes a use of capital | [73](73-Opportunity-Cost.md) |
 | `evt.acct.obligation-missed.v1` | `svc.acct.capital` | obligation_id, due_on, consequence | `svc.risk.enterprise`, `svc.ctl.command` | [41](41-Capital-Management.md) |
 | `evt.acct.obligation-recorded.v1` | `svc.acct.capital` | obligation_id, entity, kind, due_on, amount_or_range, certainty | `svc.risk.enterprise` | [41](41-Capital-Management.md) |
+| `evt.acct.period-closed.v1` | `svc.acct.ledger` | entity, period, closing_digest, signed_by | `svc.ctl.command`, `svc.obs.audit` | [44](44-Financial-Accounting.md) |
 | `evt.acct.pool-floor-breached.v1` | `svc.acct.capital` | pool, balance, floor, cause | `svc.risk.enterprise`, the approvals inbox | [72](72-Enterprise-Capital-Allocation.md) |
 | `evt.acct.pool-state-changed.v1` | `svc.acct.capital` | pool, from_state, to_state, cause | `svc.sec.authority`, `svc.ctl.command` | [41](41-Capital-Management.md) |
 | `evt.acct.position-projected.v1` | `svc.acct.capital` | entity, as_of, verified_cash, owed_90d, lowest_balance, lowest_date, unreconciled_accounts | `svc.risk.enterprise`, `svc.ctl.command` | [41](41-Capital-Management.md) |
+| `evt.acct.reconciliation-break.v1` | `svc.acct.ledger` | break_id, entity, account, amount, age_days | `svc.risk.enterprise`, `svc.ctl.command` | [44](44-Financial-Accounting.md) |
 | `evt.acct.renewal-due.v1` | `svc.acct.finops` | account id, amount, renewal date, decisions the source changed in the period | `svc.data.voi`, the approvals inbox | [93](93-FinOps.md) |
+| `evt.acct.statement-imported.v1` | `svc.acct.ledger` | statement_id, institution, period, lines, opening, closing, hash | `svc.acct.capital` | [44](44-Financial-Accounting.md) |
 | `evt.acct.transfer-recorded.v1` | `svc.acct.capital` | transfer id, pools, amount, approval id, ledger entry ids | `svc.risk.enterprise`, the command center | [72](72-Enterprise-Capital-Allocation.md) |
 | `evt.acq.adjustment-decided.v1` | `svc.acq.valuation` | deal id, adjustment id, accepted or excluded, document reference, amount | `svc.acq.pipeline` | [49](49-Business-Valuation.md) |
 | `evt.acq.candidate-identified.v1` | `svc.acq.sourcing` | candidate id, company id, signals with sources, label | `svc.acq.screening` | [48](48-Business-Discovery.md) |
@@ -145,6 +149,9 @@ this index is stale.
 | `evt.acq.listing-received.v1` | `svc.acq.sourcing` | listing id, channel, raw object reference, parsed fields with confidence, company id if resolved | `svc.acq.screening` | [48](48-Business-Discovery.md) |
 | `evt.acq.memo-issued.v1` | `svc.acq.pipeline` | deal id, memo id, recommendation, the seventeen answers with evidence classes | `svc.risk.challenge`, the approvals inbox | [45](45-Private-Equity-Architecture.md) |
 | `evt.acq.outreach-drafted.v1` | `svc.acq.relationships` | draft id, counterparty id, kind, facts relied on | The approvals inbox | [47](47-Deal-Origination.md) |
+| `evt.acq.package-drafted.v1` | `svc.acq.financing` | package id, deal id, structure id, drafts included, unknowns remaining, review state | `svc.risk.challenge`, the approvals inbox | [56](56-Lender-Discovery.md) |
+| `evt.acq.provider-matched.v1` | `svc.acq.relationships` | deal id, provider id, verdict, criteria met, failed and unknown, profile version | `svc.acq.pipeline`, the memo | [56](56-Lender-Discovery.md) |
+| `evt.acq.provider-verified.v1` | `svc.acq.relationships` | provider id, criteria checked, criteria changed, source references, checked at, checked by | `svc.acq.financing`, the digest | [56](56-Lender-Discovery.md) |
 | `evt.acq.rule-reread.v1` | `svc.acq.financing` | rule id, source, read date, changed or unchanged | `svc.acq.pipeline` | [55](55-Acquisition-Financing.md) |
 | `evt.acq.structure-evaluated.v1` | `svc.acq.financing` | deal id, structure id, the computed quantities, pass or reject with reason, rule versions used | `svc.acq.pipeline`, `svc.risk.challenge` | [55](55-Acquisition-Financing.md) |
 | `evt.acq.thesis-updated.v1` | `svc.acq.sourcing` | thesis id, version, change, reason, next review | `svc.acq.screening`, the command center | [47](47-Deal-Origination.md) |
@@ -191,6 +198,7 @@ this index is stale.
 | `evt.eng.fitness-breached.v1` | `svc.eng.factory` | function id, value, budget, the change that crossed it | The approvals inbox | [80](80-Architecture-Optimization.md) |
 | `evt.eng.fitness-measured.v1` | `svc.eng.factory` | function id, value, budget, commit | `svc.obs.telemetry` | [80](80-Architecture-Optimization.md) |
 | `evt.fin.attribution-computed.v1` | `svc.fin.portfolio` | book, period, total, components, residual | `svc.ai.evals`, `svc.fin.strategies` | [40](40-Portfolio-Management.md) |
+| `evt.fin.execution-variance.v1` | `svc.fin.advisory` | request_id, expected, obtained, difference, statement_ref | `svc.sim.backtest`, `svc.ai.evals` | [43](43-Financial-Execution.md) |
 | `evt.fin.paper-fill-recorded.v1` | `svc.fin.paper` | order_id, strategy_id, instrument, quantity, price, costs, money_kind | `svc.acct.ledger`, `svc.fin.portfolio` | [39](39-Paper-Trading.md) |
 | `evt.fin.paper-reconciliation-break.v1` | `svc.fin.paper` | strategy_id, order_id, entry_record, drop_copy_record, difference | `svc.risk.market`, `svc.ctl.command` | [39](39-Paper-Trading.md) |
 | `evt.fin.portfolio-proposed.v1` | `svc.fin.portfolio` | proposal_id, book, as_of, legs, cash_weight, turnover, cost, compromises, dull_alternatives | `svc.risk.market`, `svc.fin.paper` | [40](40-Portfolio-Management.md) |
@@ -200,6 +208,9 @@ this index is stale.
 | `evt.fin.strategy-registered.v1` | `svc.fin.strategies` | strategy_id, family, style, hypothesis_id, baseline, kill_conditions | `svc.ai.evals`, `svc.res.lab` | [37](37-Strategy-Factory.md) |
 | `evt.fin.strategy-retired.v1` | `svc.fin.strategies` | strategy_id, reason, lifetime_trials, lesson_id | `svc.know.memory` | [37](37-Strategy-Factory.md) |
 | `evt.fin.strategy-stage-changed.v1` | `svc.fin.strategies` | strategy_id, from, to, gate_outcome_digest, trials_lifetime, approvers | `svc.fin.portfolio`, `svc.risk.challenge`, `svc.ctl.command` | [37](37-Strategy-Factory.md) |
+| `evt.fin.ticket-closed.v1` | `svc.fin.advisory` | ticket_id, outcome, reason | `svc.fin.strategies`, `svc.ctl.command` | [43](43-Financial-Execution.md) |
+| `evt.fin.ticket-drafted.v1` | `svc.fin.advisory` | ticket_id, strategy_id, instrument, side, quantity, price_limit, expires_at, expected_cost, label | `svc.risk.challenge`, `svc.ctl.command` | [43](43-Financial-Execution.md) |
+| `evt.fin.unplanned-act-found.v1` | `svc.fin.advisory` | statement_line_ref, amount, pool | `svc.risk.enterprise`, `svc.ctl.command` | [43](43-Financial-Execution.md) |
 | `evt.gov.action-attested.v1` | `svc.sec.authority` | request id, what the owner did, when, evidence document hash | `svc.acct.ledger`, `svc.obs.audit` | [86](86-Autonomy-Authorization.md) |
 | `evt.gov.action-decided.v1` | `svc.sec.authority` | request id, outcome, authorizer, approval id, reason | The author, `svc.obs.audit` | [86](86-Autonomy-Authorization.md) |
 | `evt.gov.action-requested.v1` | `svc.sec.authority` | request id, class, level, author, parameters hash, amount, deadline | `svc.risk.challenge`, the approvals inbox | [86](86-Autonomy-Authorization.md) |
@@ -239,12 +250,16 @@ this index is stale.
 | `evt.res.scenario-signpost-crossed.v1` | `svc.res.lab` | plan id, signpost, observed value, source, scenario indicated | `svc.ctl.command`, `svc.ops.company` | [12](12-Strategic-Intelligence.md) |
 | `evt.risk.challenge-recorded.v1` | `svc.risk.challenge` | request id, findings with severity and evidence links, alternatives considered | `svc.sec.authority`, the approvals inbox | [85](85-Independent-Challenge.md) |
 | `evt.risk.challenge-scored.v1` | `svc.risk.challenge` | finding id, verdict against the outcome | `svc.ai.evals` | [85](85-Independent-Challenge.md) |
+| `evt.risk.covenant-headroom.v1` | `svc.risk.enterprise` | entity, covenant_ref, headroom, trend, next_test_date | `svc.acct.capital`, `svc.ctl.command` | [42](42-Financial-Risk.md) |
+| `evt.risk.limit-changed.v1` | `svc.risk.enterprise` | limit_id, old, new, direction, approval_id | `svc.obs.audit`, `svc.ctl.command` | [42](42-Financial-Risk.md) |
+| `evt.risk.limit-refused.v1` | `svc.risk.enterprise`, `svc.risk.market` | request_ref, limit_id, value, threshold, missing_input | `svc.acct.capital`, `svc.ctl.command`, `svc.know.memory` | [42](42-Financial-Risk.md) |
+| `evt.risk.stress-completed.v1` | `svc.risk.enterprise` | run_id, scenarios, worst_scenario, limits_breached | `svc.risk.challenge`, `svc.ctl.command` | [42](42-Financial-Risk.md) |
 | `evt.sim.backtest-completed.v1` | `svc.sim.backtest` | run_id, strategy_id, family, input_digests, result_digest, net_return, baseline_return, trials_lifetime | `svc.fin.strategies`, `svc.ai.evals` | [38](38-Backtesting.md) |
 | `evt.sim.bias-check-failed.v1` | `svc.sim.backtest` | run_id, check, detail | `svc.fin.strategies`, `svc.risk.challenge` | [38](38-Backtesting.md) |
 | `evt.sim.run-completed.v1` | `svc.sim.twin` | run id, twin id and version, scenario ids, method, seed, paths, measure with interval and standard error, top assumptions by sensitivity | `svc.acq.valuation`, `svc.acq.financing`, `svc.risk.enterprise`, `svc.ai.evals` | [34](34-Digital-Twins.md) |
 | `evt.sim.twin-calibrated.v1` | `svc.sim.twin` | twin id, target kind, subject ref, data digests, reconciliation error, assumptions version, checked by | `svc.acq.valuation`, `svc.obs.audit` | [34](34-Digital-Twins.md) |
 
-120 rows, harvested from 46 documents.
+135 rows, harvested from 50 documents.
 <!-- events:end -->
 
 ## 5. Brief coverage

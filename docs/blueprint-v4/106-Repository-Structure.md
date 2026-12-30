@@ -248,10 +248,10 @@ library means no program contains it.
 | `qip-routing` | edge | 11,747 | 131 | no | 3 | KEEP | svc.fin.paper | Order routing for the cell |
 | `qip-agency` | services | 19,486 | 180 | no | 2 | DEFER | — | Contracts for a causal action engine; nothing in Version A acts |
 | `qip-brokers` | services | 12,619 | 101 | no | 2 | KEEP | svc.fin.paper | The simulated broker, and an order-entry adapter that opens a socket (document 39); linked only by the cell binary and the command line |
-| `qip-daily-mandate` | services | 5,836 | 31 | no | 0 | IMPROVE | svc.acct.capital | Named in no other manifest today; v14.0 already calls the daily number a report, not a quota |
+| `qip-daily-mandate` | services | 5,836 | 31 | no | 0 | REMOVE | svc.acct.capital | Named in no other manifest today; v14.0 already calls the daily number a report, not a quota. The report's arithmetic is kept; the quota and its second ledger retire (documents 41 and 44) |
 | `qip-expansion` | services | 9,410 | 86 | no | 1 | KEEP | svc.res.lab | — |
 | `qip-ingest-fabric` | services | 5,670 | 31 | no | 0 | KEEP | svc.data.ingest | Named in no other manifest today |
-| `qip-money-engine` | services | 4,718 | 18 | no | 0 | KEEP | svc.acct.ledger | The simulated books and close; named in no other manifest today. Wire it or retire it: decided in document 44 |
+| `qip-money-engine` | services | 4,718 | 18 | no | 0 | CONSOLIDATE | svc.acct.ledger | Named in no other manifest today. Not wired in: its close and tax rules move onto the one posting model and the rest retires (document 44) |
 | `qip-quantum-profit` | services | 2,821 | 19 | no | 0 | DEFER | svc.qnt.lab | Named in no other manifest today; research-only (`BP4-D13`) |
 | `qip-web-trust` | services | 2,707 | 13 | no | 0 | IMPROVE | svc.sec.guard | Named in no other manifest today; its checks belong in the guard |
 <!-- crates:end -->

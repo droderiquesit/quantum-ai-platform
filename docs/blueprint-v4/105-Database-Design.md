@@ -146,17 +146,26 @@ if this index is stale.
 <!-- tables:begin -->
 | Table | Key columns | Owner | Classification | Owning document |
 |---|---|---|---|---|
+| `acct.account` | id, entity, class, institution, pool, currency | `svc.acct.ledger` | confidential | [44](44-Financial-Accounting.md) |
 | `acct.allocation_proposal` | id, from_pool, to_pool, amount, measures, hurdle_result, status | `svc.acct.capital` | confidential | [72](72-Enterprise-Capital-Allocation.md) |
 | `acct.budget` | category, period, ceiling, set_by, approval_id | `svc.acct.finops` | internal | [93](93-FinOps.md) |
 | `acct.cost_entry` | id, period, category, cause_kind, cause_id, amount, currency, source_hash | `svc.acct.finops` | internal | [93](93-FinOps.md) |
 | `acct.declined_review` | proposal_id, reviewed_at, counterfactual_return, method, class | `svc.acct.capital` | confidential | [73](73-Opportunity-Cost.md) |
+| `acct.entity` | id, name, kind, base_currency, opened_at | `svc.acct.ledger` | confidential | [44](44-Financial-Accounting.md) |
+| `acct.entry` | id, entity, money_kind, effective_on, recorded_at, cause, evidence_hash, external_ref, confirmed, reverses | `svc.acct.ledger` | confidential | [44](44-Financial-Accounting.md) |
 | `acct.hurdle` | effective_from, rate, after_tax_rate, source, read_at | `svc.acct.capital` | internal | [73](73-Opportunity-Cost.md) |
 | `acct.obligation` | id, entity, kind, due_on, amount_low, amount_high, currency, certainty, consequence, source_ref, met_at | `svc.acct.capital` | confidential | [41](41-Capital-Management.md) |
 | `acct.owner_time` | week, activity, hours, source | `svc.acct.finops` | confidential | [73](73-Opportunity-Cost.md) |
+| `acct.period_close` | entity, period, closing_digest, signed_at, signature_ref | `svc.acct.ledger` | confidential | [44](44-Financial-Accounting.md) |
 | `acct.placement_draft` | id, pool, amount, matures_on, covers_obligation, status | `svc.acct.capital` | confidential | [41](41-Capital-Management.md) |
 | `acct.pool` | name, kind, floor_formula, limit_ref, reconciled_at | `svc.acct.capital` | confidential | [72](72-Enterprise-Capital-Allocation.md) |
 | `acct.pool_state` | pool, state, since, cause, released_by | `svc.acct.capital` | confidential | [41](41-Capital-Management.md) |
+| `acct.posting` | entry_id, account_id, side, amount, currency | `svc.acct.ledger` | confidential | [44](44-Financial-Accounting.md) |
 | `acct.projection` | entity, as_of, date, balance, inputs_digest | `svc.acct.capital` | confidential | [41](41-Capital-Management.md) |
+| `acct.reconciliation_break` | id, account_id, amount, opened_at, resolved_at, resolution | `svc.acct.ledger` | confidential | [44](44-Financial-Accounting.md) |
+| `acct.statement` | id, institution, account_id, period, opening, closing, file_hash | `svc.acct.ledger` | confidential | [44](44-Financial-Accounting.md) |
+| `acct.statement_line` | statement_id, line_no, booked_on, amount, external_ref, matched_entry_id | `svc.acct.ledger` | confidential | [44](44-Financial-Accounting.md) |
+| `acct.tax_rule` | income_kind, rate, basis, source, supplied_by, effective_from | `svc.acct.ledger` | confidential | [44](44-Financial-Accounting.md) |
 | `acct.transfer` | id, proposal_id, approval_id, debit_entry_id, credit_entry_id, at | `svc.acct.capital` | confidential | [72](72-Enterprise-Capital-Allocation.md) |
 | `acct.unit_cost` | measure, period, numerator, denominator, value | `svc.acct.finops` | internal | [93](93-FinOps.md) |
 | `acq.adjustment` | id, deal_id, kind, amount, status, document_ref, reason | `svc.acq.valuation` | confidential | [49](49-Business-Valuation.md) |
@@ -174,6 +183,9 @@ if this index is stale.
 | `acq.listing` | id, channel_id, raw_ref, company_id, asking_price, stated_revenue, stated_earnings, first_seen, last_seen | `svc.acq.sourcing` | internal | [48](48-Business-Discovery.md) |
 | `acq.memo` | id, deal_id, version, recommendation, answers, challenge_id | `svc.acq.pipeline` | confidential | [45](45-Private-Equity-Architecture.md) |
 | `acq.outreach_draft` | id, counterparty_id, kind, body_ref, facts, status | `svc.acq.relationships` | confidential | [47](47-Deal-Origination.md) |
+| `acq.package` | id, deal_id, structure_id, drafts, unknowns, figures_digest, review_state, reviewed_by_role | `svc.acq.financing` | confidential | [56](56-Lender-Discovery.md) |
+| `acq.provider_match` | id, deal_id, provider_id, profile_version, verdict, met, failed, unknown, computed_at | `svc.acq.relationships` | confidential | [56](56-Lender-Discovery.md) |
+| `acq.provider_profile` | id, counterparty_id, version, criterion, value, hard, source_ref, verified_at, state | `svc.acq.relationships` | internal | [56](56-Lender-Discovery.md) |
 | `acq.screen_result` | deal_id, screen, verdict, value, threshold, evidence_ref | `svc.acq.screening` | confidential | [46](46-Business-Acquisition-Engine.md) |
 | `acq.stress_result` | structure_id, condition, coverage, cash_left, verdict | `svc.acq.financing` | confidential | [55](55-Acquisition-Financing.md) |
 | `acq.structure` | id, deal_id, shares, terms, computed quantities, verdict, reason | `svc.acq.financing` | confidential | [55](55-Acquisition-Financing.md) |
@@ -224,6 +236,7 @@ if this index is stale.
 | `fin.book` | id, name, money_kind, mandate_digest, opened_at | `svc.fin.portfolio` | internal; confidential when it holds the owner's tickets | [40](40-Portfolio-Management.md) |
 | `fin.gate_outcome` | id, strategy_id, stage, checks, passed, evidence_digest, decided_at, approvers | `svc.fin.strategies` | internal | [37](37-Strategy-Factory.md) |
 | `fin.kill_condition` | strategy_id, kind, threshold, declared_at | `svc.fin.strategies` | internal | [37](37-Strategy-Factory.md) |
+| `fin.packet` | request_id, parts, evidence_refs, completed_at | `svc.fin.advisory` | confidential | [43](43-Financial-Execution.md) |
 | `fin.paper_fill` | id, order_id, quantity, price, commission, spread_cost, impact_cost, filled_at, channel | `svc.fin.paper` | internal | [39](39-Paper-Trading.md) |
 | `fin.paper_order` | id, strategy_id, instrument, side, quantity, type, limit, placed_at, state | `svc.fin.paper` | internal | [39](39-Paper-Trading.md) |
 | `fin.proposal` | id, book, as_of, target_gross, turnover, cost_bps, compromises, state | `svc.fin.portfolio` | internal | [40](40-Portfolio-Management.md) |
@@ -232,6 +245,8 @@ if this index is stale.
 | `fin.sizing_comparison` | proposal_id, rule, weights_digest, horizon_end, realised_result | `svc.fin.portfolio` | internal | [40](40-Portfolio-Management.md) |
 | `fin.strategy` | id, family, style, horizon, hypothesis_id, baseline, stage, stage_since, money_kind | `svc.fin.strategies` | internal | [37](37-Strategy-Factory.md) |
 | `fin.strategy_family` | name, admitted_at, data_licence_ref, active, trials_lifetime | `svc.fin.strategies` | internal | [37](37-Strategy-Factory.md) |
+| `fin.ticket` | id, strategy_id, instrument, side, quantity, price_limit, expires_at, label, state | `svc.fin.advisory` | confidential | [43](43-Financial-Execution.md) |
+| `fin.ticket_outcome` | ticket_id, outcome, quantity, price, approval_id, statement_line_ref | `svc.fin.advisory` | confidential | [43](43-Financial-Execution.md) |
 | `gov.action_request` | id, class, level, author, parameters_hash, state, deadline | `svc.sec.authority` | internal | [86](86-Autonomy-Authorization.md) |
 | `gov.approval` | id, request_id, signer, signature, signed_hash, used_at | `svc.sec.authority` | internal | [86](86-Autonomy-Authorization.md) |
 | `gov.grant` | id, principal, class, scope, budget, expires_at, approval_id | `svc.sec.authority` | internal | [86](86-Autonomy-Authorization.md) |
@@ -279,6 +294,11 @@ if this index is stale.
 | `res.trial` | family, sequence, experiment_id, charged_at, lifetime_after, quarter, quarter_count, previous_hash, hash | `svc.res.lab` | internal | [33](33-Scientific-Discovery.md) |
 | `risk.challenge` | id, request_id, challenger, claim_restated, alternatives, change_of_mind | `svc.risk.challenge` | internal | [85](85-Independent-Challenge.md) |
 | `risk.finding` | id, challenge_id, kind, severity, evidence_ref, response, later_verdict | `svc.risk.challenge` | internal | [85](85-Independent-Challenge.md) |
+| `risk.limit` | id, plane, entity, measure, threshold, direction, set_by, approval_id, effective_at | `svc.risk.enterprise` | confidential | [42](42-Financial-Risk.md) |
+| `risk.limit_check` | id, request_ref, limit_id, value, threshold, input_digest, outcome, at | `svc.risk.enterprise` | confidential | [42](42-Financial-Risk.md) |
+| `risk.limit_proof` | limit_id, firing_test, mutation, last_run_at, run_ref | `svc.risk.enterprise` | internal | [42](42-Financial-Risk.md) |
+| `risk.stress_run` | id, books_digest, scenario_id, limit_id, value, breached | `svc.risk.enterprise` | confidential | [42](42-Financial-Risk.md) |
+| `risk.stress_scenario` | id, name, shocks, historical, source_ref, set_by | `svc.risk.enterprise` | internal | [42](42-Financial-Risk.md) |
 | `sim.assumption` | twin_id, version, name, value, low, high, distribution, source_ref, evidence_class, set_by, set_at | `svc.sim.twin` | confidential | [34](34-Digital-Twins.md) |
 | `sim.backtest_result` | run_id, result_digest, gross_return, cost_commission, cost_spread, cost_impact, cost_borrow, cost_tax, research_cost, net_return, baseline_return, rejected_orders, guarded_reads | `svc.sim.backtest` | internal | [38](38-Backtesting.md) |
 | `sim.backtest_run` | id, strategy_id, family, data_cutoff, universe_rule, cost_model_digest, config_digest, started_at, finished_at | `svc.sim.backtest` | internal | [38](38-Backtesting.md) |
@@ -287,7 +307,7 @@ if this index is stale.
 | `sim.scenario` | id, kind, drivers, magnitudes, duration, source_ref, version | `svc.sim.twin` | internal | [34](34-Digital-Twins.md) |
 | `sim.twin` | id, target_kind, subject_ref, model_form, version, calibrated_at, reconciliation_error, state | `svc.sim.twin` | confidential | [34](34-Digital-Twins.md) |
 
-140 rows, harvested from 47 documents.
+160 rows, harvested from 51 documents.
 <!-- tables:end -->
 
 ## 5. Brief coverage

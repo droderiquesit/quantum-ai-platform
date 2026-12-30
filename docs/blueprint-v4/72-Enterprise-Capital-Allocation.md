@@ -38,7 +38,7 @@ reads are in [44](44-Financial-Accounting.md); the limits it obeys are in
 | A daily mandate | `backend/crates/services/qip-daily-mandate` | IMPLEMENTED, TESTED, simulated | CONSOLIDATE; v14.0 already says the daily number is a report, not a quota |
 | Treasury, extracted by ADR 0385 | `backend/crates/services/qip-treasury` | IMPLEMENTED, TESTED, simulated | KEEP as the reserve's mechanics |
 | A survival floor | `backend/crates/services/qip-survival` | IMPLEMENTED, TESTED | KEEP: the floor logic of the protected reserve |
-| A paper ledger with a close | `backend/crates/services/qip-money-engine` | IMPLEMENTED, TESTED, simulated | KEEP as the simulated book ([44](44-Financial-Accounting.md)) |
+| A paper ledger with a close | `backend/crates/services/qip-money-engine` | IMPLEMENTED, TESTED, simulated, linked by nothing | CONSOLIDATE: its close and tax rules move onto the one posting model ([44](44-Financial-Accounting.md)) |
 | A comparison across kinds of use; a real balance; a pool | — | Absent | |
 
 ## 3. Design

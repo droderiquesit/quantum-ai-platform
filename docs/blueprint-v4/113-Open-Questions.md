@@ -182,6 +182,13 @@ this index is stale.
 | Q-81 | Does the owner want outside holdings, as totals by asset class, to count in the advisory book's limits? | Owner | Phase 17 | [40](40-Portfolio-Management.md) |
 | Q-82 | Does the owner want household obligations inside the perimeter, or only the platform's? Outside means the reserve floor cannot be checked honestly | Owner (`OD-04`) | Phase 10 | [41](41-Capital-Management.md) |
 | Q-83 | How will statements arrive in Version A: uploaded files, or a read-only aggregator with its own terms and cost? | Owner | Phase 10 | [41](41-Capital-Management.md) |
+| Q-84 | What total loss across every pool, in one year, would end the owner's willingness to continue? It is the threshold of `EL-16` | Owner (`OD-04`) | Phase 10 | [42](42-Financial-Risk.md) |
+| Q-85 | What share of net worth may one business represent after a purchase? | Owner (`OD-04`) | Phase 6 | [42](42-Financial-Risk.md) |
+| Q-86 | Does the owner accept a one-day delay before a loosened limit takes effect? | Owner | Phase 10 | [42](42-Financial-Risk.md) |
+| Q-87 | Is a ticket useful to the owner at all, or would a monthly allocation note do the same with less temptation? | Owner (`OD-08`) | Phase 17 | [43](43-Financial-Execution.md) |
+| Q-88 | How long may an attested act wait for a statement before its pool freezes? | Owner | Phase 17 | [43](43-Financial-Execution.md) |
+| Q-89 | Does a legal entity exist for the platform's income and costs, or is everything the owner's own for now? | Owner, with the accountant (`OD-13`) | Phase 8 | [44](44-Financial-Accounting.md) |
+| Q-90 | Which accounting software does the accountant want exports for? | Owner's accountant (`OD-13`) | Phase 10 | [44](44-Financial-Accounting.md) |
 | Q-100 | Does the owner accept that six capabilities are reframed as measurable functions and that swarm intelligence is not built as named? | Owner | The intelligence epics in [108](108-Prioritized-Backlog.md) | [07](07-Intelligence-Architecture.md) |
 | Q-101 | Which forecast categories get a ledger first: event contracts, deal screens, the platform's own cost and time estimates, or valuation ranges? | Owner, on the recommendation in [11](11-World-Models.md) | Phase 1 | [07](07-Intelligence-Architecture.md) |
 | Q-102 | For categories that will never reach a few hundred outcomes, which interval and band does the owner accept, and is the base rate alone enough? | Owner | Phase 1 thresholds | [08](08-Metacognition.md) |
@@ -275,8 +282,12 @@ this index is stale.
 | Q-197 | Who labels evaluation items, and how many owner minutes a quarter may the sets consume? | The owner | Every evaluation set; Phase 14 | [82](82-Model-Evolution.md) |
 | Q-198 | Is the noise bound two standard errors of the difference, or a fixed margin per task class? | The owner, as an L5 rule | Promotion; Phase 14 | [82](82-Model-Evolution.md) |
 | Q-199 | What measured gap and what monthly ceiling would reopen training of own weights under ADR 0706? | The owner | Own weights; Phase 24 | [82](82-Model-Evolution.md) |
+| Q-260 | Which banks does the owner already use, and does an accountant or broker the owner knows work with a lender that funds purchases? | Owner | Phase 7 | [56](56-Lender-Discovery.md) |
+| Q-261 | What rate, fees and equity would a local programme lender quote today for a purchase near the median size? A general enquiry, with no application, would close `R-40` | Owner, by conversation | Phase 5 | [56](56-Lender-Discovery.md) |
+| Q-262 | May software open the pages on which the chosen lenders publish their criteria? Terms differ by site | Owner, per site, with the source record | Phase 7 | [56](56-Lender-Discovery.md) |
+| Q-263 | Who reviews a lender package before the owner uses it, and at what price? | Owner | Phase 7 | [56](56-Lender-Discovery.md) |
 
-175 rows, harvested from 66 documents.
+186 rows, harvested from 70 documents.
 <!-- questions:end -->
 
 ## 5. Brief coverage
