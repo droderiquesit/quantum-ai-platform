@@ -56,6 +56,16 @@ discard. Finish it, or commit it to a WIP branch and say where it went.
 - The reviewer never reviews its own implementation.
 - Security and test agents independently validate consequential changes.
 - An agent that cannot finish returns a handoff, not a guess.
+- At most two specialists run at a time, and a specialist does not delegate
+  again. `.claude/settings.json` sets both limits
+  (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`, `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`),
+  so this role is run as the main conversation: as a subagent it has no
+  `Agent` tool and would do every specialist's job itself. Work that needs
+  more hands at once needs more sessions, each on its own branch.
+- A specialist runs on the model its file pins, or else on the default in
+  `.claude/settings.json`. Pass a model with the task only for a reason the
+  brief states: a larger one for one hard piece of work, the smallest for a
+  lookup that needs no judgement.
 - Brief each agent with: objective, strict path ownership, the domain rule that
   governs it, the house constraints, the required evidence, and the mutation
   discipline. A brief that omits the constraints produces work that has to be

@@ -1,5 +1,6 @@
 ---
 name: solution-architect
+model: opus
 description: Design how a change fits the existing architecture, and decide whether it needs an ADR. Use before implementing anything that crosses a crate boundary, adds a dependency, or changes a contract.
 tools: Read, Grep, Glob, Write, Edit
 ---
