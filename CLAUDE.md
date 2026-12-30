@@ -26,63 +26,19 @@ reproducible and attributable after the fact.
 general-purpose ML platform. Beating a benchmark is not a goal of the software;
 being able to say precisely why it did what it did is.
 
-## Stack, as found in the tree
+## Stack and layout
 
-- **Rust 2024**, resolver 3, one workspace, 66 crates under `backend/crates/*/*` on 2026-10-17
-  (`ls -d backend/crates/*/* | wc -l`; recount, do not quote). `unsafe_code = "forbid"`;
-  `todo!`/`unimplemented!`/`panic_in_result_fn` denied; no `unwrap()` outside
-  tests.
-- **Dependencies by allow-list** (ADR 0109, accepted 2026-10-11). Crates come
-  from `scripts/dependency-allowlist.txt`, pinned, each line naming the ADR that
-  admitted it; the lockfile no longer holds only `serde`, `serde_json` and their
-  closure: `./scripts/check-dependencies.sh` printed "42 third-party package(s),
-  all permitted" on 2026-10-17 (recount; do not quote the figure). `tokio` is the one async runtime, kept off the
-  decision core and the cell's pass unless a committed measurement justifies it;
-  explicit timeouts on every call that leaves the process.
-- **Next.js + TypeScript** in `frontend/portal/` and `frontend/landing/`
-  (their own toolchains — see `frontend/CLAUDE.md`).
-- **Google Cloud**: workloads run on Cloud Run (every warm binary) and
-  Compute Engine (one execution node per region, ADR 0024, never yet
-  applied). The only GKE cluster is ADR 0036's GitOps control plane, which
-  runs Argo CD, Kargo and Config Connector and no trading binary. Secrets mounted
-  as files from Secret Manager, KMS, Binary Authorization, Workload Identity
-  Federation. Terraform 1.9.8, `hashicorp/google ~> 6.12`.
-- **GitHub Actions**: `ci.yml` (gate), `deploy.yml` (build/sign/attest/deploy),
-  `infra.yml` (plan/up/down).
-- **Quantum path** (as of 2026-10-17): QAOA runs against `SimulatedProvider`
-  (`qip-kernel/src/platform.rs`, `router.with_quantum(Arc::new(SimulatedProvider::new(..)))`).
-  `HostedProvider` (`qip-quantum/src/provider.rs`, `connected` at `:441`) is the
-  HTTP seam for a hosted vendor but has no production caller, and no Qiskit
-  code is in the tree (`grep -rli qiskit backend --include=*.rs` finds only
-  mentions in comments and tests). Nothing in the tree submits an IBM Quantum job. The local steepest-descent fallback and the classical
-  baseline computed every time (ADR 0006) are real.
-
-## Layout
-
-Four top-level domains, plus the repo-wide concerns (ADR 0016):
-
-| Path | What lives there |
-|---|---|
-| `backend/` | The entire Rust workspace — `Cargo.toml`, `Cargo.lock`, toolchain pins |
-| `backend/crates/libs/` | Shared, dependency-light, no I/O side effects, except that `qip-transport` owns sockets under ADR 0100 (see `.claude/rules/architecture/00-boundaries.md`) |
-| `backend/crates/services/` | Domain engines — ingestion, risk, portfolio, execution |
-| `backend/crates/runtime/` | `qip-kernel`: the cycle and the composition of everything |
-| `backend/crates/apps/` | Deployable binaries: api, fastbrain, deepbrain, edge-node, web, cli, fabricd, ledgerd |
-| `backend/crates/edge/` | Regional cell: routing, order book, sequencing, envelopes |
-| `backend/crates/tests/` | `qip-acceptance` — cross-cutting suites |
-| `frontend/portal/` | The authenticated Next.js console and installed PWA |
-| `frontend/landing/` | The public landing application — the front door |
-| `frontend/mobile/` | The mobile channel — see its README: the phone app is the portal PWA |
-| `frontend/packages/` | Shared browser packages (brand, design tokens, …) |
-| `data/` | Data domain: local run state, datasets and catalogues when they exist |
-| `infrastructure/` | Terraform root and modules, per-environment tfvars, the egress bootstrap, Dockerfile, the GitOps manifests — no workload on Kubernetes; the one GKE cluster is ADR 0036's Argo CD/Kargo control plane |
-| `vendor/templates/` | Licensed template packages — reference assets (ADR 0015) |
-| `docs/adr/` | Architecture decisions. Read before proposing a change one covers |
-| `docs/ops/` | Threat model, policies, observability notes |
+- **Rust 2024**, one workspace under `backend/`, crates in
+  `backend/crates/{libs,services,runtime,apps,edge,tests}`.
+- **Next.js + TypeScript** in `frontend/`, **Google Cloud** by Terraform in
+  `infrastructure/` (each has its own `CLAUDE.md`), **GitHub Actions** in
+  `.github/workflows/` (`ci.yml` is the gate).
+- **Quantum path**: QAOA against `SimulatedProvider`; no job goes to a vendor.
 
 ## Commands
 
 ```
+./scripts/validate.sh   # only the gates the diff touches, evidence lines only
 make check      # fmt-check, lint, test, deps, secrets — the gate
 make all        # check + build + audit + sbom + infra
 cd backend && cargo test --workspace --no-fail-fast   # --no-fail-fast matters
@@ -116,22 +72,28 @@ cd backend && cargo clippy --workspace --all-targets  # must be zero warnings
 - Summarize successful command output.
 - Run targeted tests before full test suites.
 - Avoid unnecessary subagents and parallel agents.
-- Exclude generated files, dependencies and build
-  artifacts from routine exploration.
+- Exclude generated files, dependencies and build artifacts from routine exploration.
 - Reuse existing analysis when still valid.
 - Avoid unnecessary documentation generation.
 - Preserve validation and correctness.
 
-## Definition of Done
+## Sessions: agents, cloud and mobile
 
-See `.claude/rules/02-change-management.md`. In short: every applicable gate
-ran, you read its output, and you quoted the evidence. A gate that did not run
-is reported as not run.
+- One primary agent, at most two subagents at once, none of which delegates
+  (`.claude/settings.json`). A lookup needing no judgement: `model: haiku`.
+- Unfinished work goes in the branch's handoff note (`scripts/handoff.sh`):
+  state only, no credentials, transcript or private reasoning.
+- Finish with five short lines: STATUS, CHANGES, TESTS, RISKS, NEXT ACTION.
+  No whole files, no long logs; quote the line that is the evidence.
+- Context7 answers library questions: send it a library name and an API
+  question, never this repository's code.
 
 ## Where the rest lives
 
-- Domain rules — `.claude/rules/domains/`
-- Architecture rules — `.claude/rules/architecture/`
+- Definition of Done — `.claude/rules/02-change-management.md`: every gate
+  that applies ran and its evidence is quoted; one that did not run is named.
+- Rules — `.claude/rules/`. `domains/observability.md` loads only when a file
+  in its `paths` is opened: read it before changing one from the shell.
 - Agents — `.claude/agents/` · Skills — `.claude/skills/`
-- The six-level map — `docs/claude/SIX_LEVEL_SYSTEM.md`
-- The delivery loop — `docs/claude/AUTONOMOUS_DELIVERY_WORKFLOW.md`
+- Cloud sessions, tools and measurements — `docs/claude/CLOUD_SESSIONS.md`
+- Layout and counts (`REPO_MAP.md`), the delivery loop, the six-level map — `docs/claude/`
