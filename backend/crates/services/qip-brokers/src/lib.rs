@@ -175,5 +175,5 @@ pub use ledger::{AccountLedger, MarginPolicy};
 pub use matching::{ExecutionOutcome, MatchingEngine, Participant, Resting, Trade};
 pub use rest::{
     IdempotencySupport, OrderOutcome, RestOrderEntryAdapter, RestOrderStats, RestVenueConfig,
-    TrackedOrder,
+    TrackedOrder, require_admitted_destination,
 };

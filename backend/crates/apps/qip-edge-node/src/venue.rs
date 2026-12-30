@@ -23,13 +23,15 @@
 //! arranged around: **nothing in the platform's code can tell a venue's
 //! sandbox host from its production host.** Point the adapter at the latter
 //! and the orders are real while `Broker::is_simulated` still answers `true`,
-//! because [`AdapterClass`] has no variant that could say otherwise. No
-//! parser, no allow-list and no host-name heuristic fixes that; a venue's
-//! production host is whatever the venue says it is, and this process has no
-//! way to ask.
+//! because [`AdapterClass`] has no variant that could say otherwise. A
+//! venue's production host is whatever the venue says it is, and this process
+//! has no way to ask.
 //!
-//! So the control is not a check, it is a witness. Selecting the REST adapter
-//! requires [`ACKNOWLEDGEMENT_VARIABLE`] to be set to the *exact* value of the
+//! So two controls stand here, and neither pretends to classify a host. The
+//! first closes the route: [`require_admitted_destination`] admits only a
+//! loopback listener of the egress proxy, before the credential is read, and
+//! that proxy's committed bootstrap names no venue. The second is a witness,
+//! for what a listener is routed to. Selecting the REST adapter requires [`ACKNOWLEDGEMENT_VARIABLE`] to be set to the *exact* value of the
 //! endpoint, character for character. That has two properties a boolean flag
 //! does not:
 //!
@@ -58,8 +60,9 @@
 //!   adapter is constructed and makes the choice loud. Everything after that —
 //!   the unknown-order accounting, the idempotency rule, the refusal to infer
 //!   a fill — belongs to `qip_brokers::rest`, which is where it is tested.
-//! * **It does not verify the endpoint.** See above. It cannot, and the banner
-//!   says so in as many words rather than implying a check happened.
+//! * **It does not verify what is behind the endpoint.** It verifies that the
+//!   endpoint is the proxy on loopback. Where that listener leads is the
+//!   proxy's configuration, and the banner says so in as many words.
 //! * **It does not authenticate anything itself.** The secret is read from the
 //!   environment and handed to the adapter inside a
 //!   [`Secret`], which redacts in `Debug` and cannot be serialised. Whether
@@ -74,7 +77,7 @@
 use qip_brokers::credential::{
     RequirementKind, Secret, VenueRequirement, requirements_of_kind, standard_requirements,
 };
-use qip_brokers::rest::{IdempotencySupport, RestVenueConfig};
+use qip_brokers::rest::{IdempotencySupport, RestVenueConfig, require_admitted_destination};
 use qip_contracts::venue::VenueId;
 use qip_core::error::{Error, Result};
 
@@ -87,8 +90,8 @@ pub const ADAPTER_VARIABLE: &str = "QIP_VENUE_ADAPTER";
 /// The operator's acknowledgement of where the orders are going.
 ///
 /// Must equal the venue's endpoint exactly. See the module documentation: this
-/// is a witness, not a check, and it is the only control that exists for a
-/// distinction the code cannot draw.
+/// is a witness, not a check, and it cannot admit an address
+/// [`require_admitted_destination`] refuses.
 pub const ACKNOWLEDGEMENT_VARIABLE: &str = "QIP_VENUE_ORDER_ENTRY_ACKNOWLEDGED";
 
 /// Declares what the venue does with a repeated idempotency key.
@@ -140,8 +143,9 @@ pub enum VenueChoice {
 pub struct LiveVenueChoice {
     /// The venue whose account the orders are sent for.
     pub venue: VenueId,
-    /// `http://host[:port]`. The field that decides whether the orders are
-    /// real, and the one nothing here can classify.
+    /// `http://127.0.0.1:<port>`, a listener of the egress proxy. What that
+    /// listener is routed to decides whether the orders are real, and nothing
+    /// here can classify it.
     pub endpoint: String,
     /// The account the venue books the fills against.
     pub account: String,
@@ -229,6 +233,20 @@ impl VenueChoice {
         // them together: deploying a venue should be one restart, not four.
         let mut missing = Vec::new();
         let endpoint = present(lookup, &endpoint_var, &mut missing);
+        // Before the credential is read, so a refused destination never has a
+        // secret in the same process image as its address. The adapter makes
+        // the same check when it is built; this one exists to answer first and
+        // to name the variable. Never the simulator instead: a deployment that
+        // silently traded somewhere else is the failure nobody would see.
+        if !endpoint.is_empty() {
+            require_admitted_destination(&endpoint).map_err(|refusal| {
+                Error::denied(format!(
+                    "configuration: {endpoint_var} is refused, and {ACKNOWLEDGEMENT_VARIABLE} \
+                     cannot admit it: {}",
+                    refusal.message()
+                ))
+            })?;
+        }
         let credential = present(lookup, &credential_var, &mut missing);
         let account = present(lookup, &account_var, &mut missing);
         if !missing.is_empty() {
@@ -265,9 +283,9 @@ impl VenueChoice {
                 return Err(Error::denied(format!(
                     "configuration: {ADAPTER_VARIABLE}={REST_ADAPTER} would send this cell's \
                      orders over a socket to {endpoint:?}, and {ACKNOWLEDGEMENT_VARIABLE} is not \
-                     set. Nothing in this code can tell that host from a production one — the \
-                     adapter reports its class as `sandbox` either way — so the only control \
-                     that exists is an operator naming the destination: set \
+                     set. Nothing in this code can tell a sandbox behind that listener from a \
+                     production venue — the adapter reports its class as `sandbox` either way — \
+                     so an operator has to name the destination: set \
                      {ACKNOWLEDGEMENT_VARIABLE} to exactly {endpoint:?}"
                 )));
             }
