@@ -1,0 +1,60 @@
+# .graphifyignore: what graphify must never index, and why.
+#
+# Same syntax as .gitignore. graphify reads .gitignore as well, and skips by
+# itself build output (target/, node_modules/, .next/, .terraform/), its own
+# graphify-out/, lockfiles and the key-material names it recognises. This file
+# adds what is specific to this repository. A rule here can only exclude more;
+# nothing here re-includes a file .gitignore leaves out.
+
+# The owner archived every superseded document here and denied Claude reads of
+# it (Read(./**/docs/archive/**) in .claude/settings.json). A graph built over
+# it would hand the archive back through `graphify query`, so it is never
+# indexed.
+docs/archive/
+
+# GitHub Actions workflows archived on 2026-12-31 (#377). They no longer run,
+# so a graph that holds them answers "what does CI do" with what CI used to do.
+archive/
+
+# Third-party code that is not this platform's: 971 files of HTML, JS and CSS
+# templates (one minified bundle is 3.8 MB), and the vendored upstream
+# Kubernetes manifests (Argo CD's install.yaml alone is 1.8 MB). They would add
+# the largest files in the tree to every build and nothing to an answer.
+vendor/
+infrastructure/gitops/bootstrap/*/upstream/
+
+# Images, fonts, source maps and minified assets. None of them holds
+# architecture, and a semantic pass would spend vision tokens on every image.
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.ico
+*.svg
+*.woff
+*.woff2
+*.ttf
+*.otf
+*.eot
+*.map
+*.min.js
+*.min.css
+
+# Key material and infrastructure state, matching the Read denials in
+# .claude/settings.json. graphify skips most of these names already; listing
+# them here keeps the rule from depending on its heuristics across upgrades.
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+.env
+.env.*
+*credentials*.json
+service-account*.json
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraform/

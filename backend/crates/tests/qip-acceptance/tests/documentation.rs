@@ -2045,6 +2045,12 @@ const NOT_COMMITTED_TEXT: &[&str] = &[
     ".next",
     ".terraform",
     ".cargo-target",
+    // graphify's knowledge graph, gitignored and rebuilt in every checkout
+    // since 2026-12-31. Its cache alone held 3,059 JSON files that day, three
+    // times the "> 1000" premise below, so walking it would let generated
+    // files stand in for the repository that premise is about, and the
+    // content pass would read its 239 MB for no coverage.
+    "graphify-out",
 ];
 
 /// Extensions of the text this repository commits and a merge can leave a

@@ -32,20 +32,24 @@
 # with nobody reviewing it. So it is pinned to what the owner approved, and a
 # mismatch stops this script rather than printing a note:
 #
-#   graphifyy   0.9.92 from PyPI, with its whole 30-package closure held to
+#   graphifyy   0.9.92 from PyPI with its "terraform" extra (the HCL parser,
+#               without which no .tf, .hcl or .tfvars file reaches the
+#               graph), its whole 31-package closure held to
 #               graphify-constraints.txt beside this file and to packages
 #               uploaded before GRAPHIFY_EXCLUDE_NEWER
 #
-# What each step writes, and where (everything under $HOME, nothing in the
-# repository), and what it fetches over the network
+# What each step writes, and where (everything under $HOME except step 6's
+# graphify-out/, which .gitignore keeps out of the repository), and what it
+# fetches over the network
 # ------------------------------------------------------------------------
 #   1. claude plugin uninstall caveman@caveman, and its marketplace
 #   2. claude plugin uninstall claude-mem@thedotmack, and its marketplace
 #        -> $HOME/.claude/settings.json (enabledPlugins and
 #           extraKnownMarketplaces) and $HOME/.claude/plugins, only where the
 #           plugin or its marketplace is still there. Fetches nothing.
-#   3. uv tool install graphifyy==<pin> -c graphify-constraints.txt
-#      --exclude-newer <date>
+#   3. uv tool install "graphifyy[terraform]==<pin>" -c graphify-constraints.txt
+#      --exclude-newer <date>, unless the pinned version is installed and its
+#      closure already matches the constraints file
 #        -> $HOME/.local/bin/graphify and $HOME/.local/bin/graphify-mcp, with
 #           the environment under $HOME/.local/share/uv/tools/graphifyy
 #           (pypi.org and files.pythonhosted.org). The installed closure is
@@ -53,24 +57,33 @@
 #   4. graphify install            (run from $HOME — see below)
 #        -> $HOME/.claude/skills/graphify/SKILL.md and a "# graphify" section
 #           appended to $HOME/.claude/CLAUDE.md
-#   5. graphify claude install     (run from $HOME — see below)
-#        -> two PreToolUse hooks ("graphify hook-guard search" on Bash|Grep,
-#           "graphify hook-guard read" on Read|Glob) merged into
-#           $HOME/.claude/settings.json. It also writes its ten-line "##
-#           graphify" block to $HOME/CLAUDE.md, the working directory's
-#           project file. That file is removed below only when this run
-#           created it and it is byte-identical to the block graphify ships,
-#           so a CLAUDE.md a person put there is never touched.
+#   5. graphify's two PreToolUse hooks ("hook-guard search" on Bash|Grep,
+#      "hook-guard read" on Read|Glob) belong to the repository since
+#      2026-12-31: .claude/settings.json registers them for every clone, and
+#      CLAUDE.md carries graphify's rules. Until then this step ran `graphify
+#      claude install` from $HOME to put them in $HOME/.claude/settings.json.
+#      A container cached before then still holds that copy, which would run
+#      each guard twice per call, so this step takes it out.
+#        -> $HOME/.claude/settings.json, only where a graphify hook-guard
+#           hook is still there. Fetches nothing.
+#   6. .claude/hooks/graphify-refresh.py
+#        -> graphify-out/ in the repository, rebuilt in a detached background
+#           process by `graphify update .` (tree-sitter only: no LLM, no API
+#           cost), and only when the checkout moved since the last rebuild.
+#           The script's docstring says why it is a Claude Code hook and not
+#           graphify's git hooks. Fetches nothing.
 #
-# Why graphify's two installers run from $HOME
-# --------------------------------------------
-# Both write into the current directory's .claude/settings.json and CLAUDE.md.
-# Run from the repository they would edit the committed .claude/settings.json
-# and CLAUDE.md — protected paths that only a person's review may change, and
-# the file this very hook is registered in. $HOME is outside every checkout,
-# so from there they reach the user-level files they are meant for. The last
-# thing this script does is prove the repository's settings file and its
-# CLAUDE.md are byte-identical to what they were before the first step ran.
+# Why graphify's installer runs from $HOME
+# ----------------------------------------
+# `graphify install` writes the skill and its CLAUDE.md section under
+# $HOME/.claude. graphify's other installers write into the current directory's
+# .claude/settings.json and CLAUDE.md, and run from $HOME, a later version that
+# did the same could not reach the committed .claude/settings.json and
+# CLAUDE.md — protected paths that only a person's review may change, and the
+# file this very hook is registered in. The repository's own graphify
+# configuration is committed, not installed. The last check this script makes
+# proves the repository's settings file and its CLAUDE.md are byte-identical to
+# what they were before the first step ran.
 #
 # Time and budget. On 2026-10-17 a fresh run, which then also installed the two
 # plugins, took 28 s on a fast proxy and 3 min 52 s on a slow one, of which
@@ -169,7 +182,7 @@ fingerprint() { # $1 = file; "absent" when there is none
   fi
 }
 
-for tool in claude jq sha256sum cmp; do
+for tool in claude jq sha256sum; do
   command -v "$tool" >/dev/null 2>&1 || fail "'${tool}' is not on PATH"
 done
 
@@ -222,12 +235,20 @@ graphify_skill_present() {
   [ -f "$graphify_skill" ] && [ -f "$user_claude_md" ] && grep -q '^# graphify' "$user_claude_md"
 }
 
+# Either of graphify's guards in the user settings: the copy that step 5 takes
+# out now that the repository registers them.
 user_hooks_present() {
   [ -f "$user_settings" ] && jq -e '
-    [ .hooks.PreToolUse // [] | .[] | .hooks[]? | .command // "" ] as $commands
-    | any($commands[]; test("graphify hook-guard search$"))
-      and any($commands[]; test("graphify hook-guard read$"))
+    any(.hooks.PreToolUse // [] | .[] | .hooks[]? | .command // "";
+        test("graphify hook-guard (search|read)( |$)"))
   ' "$user_settings" >/dev/null 2>>"$log"
+}
+
+# The installed closure, sorted as the constraints file is compared below.
+installed_closure() {
+  local python_bin
+  python_bin="$(graphify_python)" || return 1
+  uv pip freeze --python "$python_bin" 2>>"$log" | sort
 }
 
 # --- Steps ------------------------------------------------------------------
@@ -263,27 +284,30 @@ ensure_removed "$CAVEMAN_MARKETPLACE" "$CAVEMAN_PLUGIN"
 step="step 2 (remove ${CLAUDE_MEM_PLUGIN})"
 ensure_removed "$CLAUDE_MEM_MARKETPLACE" "$CLAUDE_MEM_PLUGIN"
 
-step="step 3 (graphify ${GRAPHIFY_PIN})"
-if command -v graphify >/dev/null 2>&1 && [ "$(graphify_version)" = "$GRAPHIFY_PIN" ]; then
-  say "skipped, graphify ${GRAPHIFY_PIN} already installed"
+step="step 3 (graphify ${GRAPHIFY_PIN} with its terraform extra)"
+# What uv resolved must be exactly what the constraints file names: a package
+# the file does not mention, or at another version, is a closure nobody
+# reviewed. The comparison ignores the file's comments and blank lines. The
+# version alone is not enough to skip the install: a container cached before
+# 2026-12-31 holds 0.9.92 without the HCL parser.
+expected="$(grep -v -E '^\s*(#|$)' "$graphify_constraints" | tr -d ' ' | sort)"
+if command -v graphify >/dev/null 2>&1 && [ "$(graphify_version)" = "$GRAPHIFY_PIN" ] \
+  && [ "$(installed_closure)" = "$expected" ]; then
+  say "skipped, graphify ${GRAPHIFY_PIN} already installed with the approved closure"
 else
   command -v uv >/dev/null 2>&1 || fail "'uv' is not on PATH, so graphify cannot be installed"
   if command -v graphify >/dev/null 2>&1; then
-    say "graphify $(graphify_version) is present where ${GRAPHIFY_PIN} is approved; reinstalling to the pin"
+    say "graphify $(graphify_version) is present but not as approved (version or closure); installing the pin"
   fi
-  run uv tool install "graphifyy==${GRAPHIFY_PIN}" \
+  run uv tool install "graphifyy[terraform]==${GRAPHIFY_PIN}" \
     --constraints "$graphify_constraints" \
     --exclude-newer "$GRAPHIFY_EXCLUDE_NEWER"
   command -v graphify >/dev/null 2>&1 || fail "graphify is not on PATH after install"
   [ "$(graphify_version)" = "$GRAPHIFY_PIN" ] || fail "graphify reports $(graphify_version) after installing ${GRAPHIFY_PIN}"
-  say "done, installed graphify ${GRAPHIFY_PIN}"
+  say "done, installed graphify ${GRAPHIFY_PIN} with its terraform extra"
 fi
-# What uv resolved must be exactly what the constraints file names: a package
-# the file does not mention, or at another version, is a closure nobody
-# reviewed. The comparison ignores the file's comments and blank lines.
 python_bin="$(graphify_python)" || fail "cannot locate graphify's own interpreter"
-resolved="$(uv pip freeze --python "$python_bin" 2>>"$log" | sort)"
-expected="$(grep -v -E '^\s*(#|$)' "$graphify_constraints" | tr -d ' ' | sort)"
+resolved="$(installed_closure)"
 if [ "$resolved" != "$expected" ]; then
   {
     echo "resolved closure:"; echo "$resolved"
@@ -302,30 +326,29 @@ else
   say "done, wrote ${graphify_skill} and the graphify section of ${user_claude_md}"
 fi
 
-step="step 5 (graphify hook-guard hooks in user settings)"
+step="step 5 (graphify hook-guard hooks: the repository's, not the user's)"
 if user_hooks_present; then
-  say "skipped, both graphify hook-guard hooks already in ${user_settings}"
+  # Only graphify's guard commands go; any other hook in the same group stays,
+  # and a group left with no hooks goes with them. Written back through the
+  # same file, so its mode and owner are kept.
+  rewritten="$(jq '
+    .hooks.PreToolUse |= (
+      map(.hooks |= map(select((.command // "") | test("graphify hook-guard (search|read)( |$)") | not)))
+      | map(select((.hooks | length) > 0))
+    )
+  ' "$user_settings" 2>>"$log")" || fail "could not rewrite ${user_settings} without the graphify hooks"
+  printf '%s\n' "$rewritten" >"$user_settings"
+  user_hooks_present && fail "a graphify hook-guard hook is still in ${user_settings} after removal"
+  say "done, removed the graphify hook-guard hooks from ${user_settings}; .claude/settings.json registers them"
 else
-  # The installer also writes its "## graphify" block to the working
-  # directory's CLAUDE.md, here $HOME/CLAUDE.md. Remove that only when this
-  # run created it and it is byte-identical to the block graphify ships; a
-  # file that was already there, or that holds anything else, is left alone.
-  stray="${HOME}/CLAUDE.md"
-  stray_existed=0
-  [ -e "$stray" ] && stray_existed=1
-  (cd "$HOME" && run graphify claude install)
-  user_hooks_present || fail "the graphify hook-guard hooks are missing from ${user_settings} after install"
-  say "done, registered both graphify hook-guard hooks in ${user_settings}"
-  if [ "$stray_existed" -eq 0 ] && [ -f "$stray" ]; then
-    block="$("$python_bin" -I -c 'import graphify, pathlib; print(pathlib.Path(graphify.__file__).parent / "always_on" / "claude-md.md")' 2>>"$log")" || block=""
-    if [ -n "$block" ] && [ -f "$block" ] && cmp -s "$stray" "$block"; then
-      rm -f "$stray"
-      say "removed ${stray}, the installer's own ten-line block that this run created"
-    else
-      say "left ${stray} as found: this run created it but it is not the installer's block"
-    fi
-  fi
+  say "skipped, no graphify hook-guard hook in ${user_settings}"
 fi
+
+step="step 6 (graph refresh)"
+# Detaches at once: the rebuild, when one is due, runs in its own session and
+# writes graphify-out/claude-refresh.log, so session start never waits for it.
+run env CLAUDE_PROJECT_DIR="$repo_dir" "$python_bin" -I "${repo_dir}/.claude/hooks/graphify-refresh.py"
+say "done, graphify-out/ rebuilds in the background if the checkout moved since its last build"
 
 step="final check (repository files untouched)"
 settings_after="$(fingerprint "$repo_settings")"

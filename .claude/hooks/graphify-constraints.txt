@@ -1,8 +1,9 @@
 # graphify's dependency closure, as .claude/hooks/session-start.sh installs it.
 #
 # graphifyy 0.9.92 declares open-ended ranges (networkx>=3.4, numpy>=1.21,
-# rapidfuzz>=3.0, tree-sitter<0.26,>=0.25 and about twenty tree-sitter-*
-# grammars), so pinning the top-level package alone leaves 29 packages
+# rapidfuzz>=3.0, tree-sitter<0.26,>=0.25, about twenty tree-sitter-*
+# grammars, and tree-sitter-hcl with no bound at all for its "terraform"
+# extra), so pinning the top-level package alone leaves 30 packages
 # re-resolving to whatever PyPI holds on the day a container is created, and
 # all of them are imported by `graphify hook-guard`, which runs before every
 # Bash, Grep, Read and Glob call in every session. This file is passed to
@@ -11,6 +12,13 @@
 # changing what runs in every session; say why in the same commit.
 #
 # Resolved on 2026-10-17 from PyPI with --exclude-newer 2026-10-17T00:00:00Z.
+#
+# tree-sitter-hcl joined on 2026-12-31, when the owner asked for the whole
+# repository in the graph. It is graphify's optional "terraform" extra, and
+# without it the first full build put none of the 162 .tf, 132 .hcl and
+# 7 .tfvars files into the graph: the infrastructure layer was missing
+# entirely. It resolved under the same cut-off to 1.2.0, uploaded
+# 2025-06-16. Version 2.0.0, uploaded 2026-12-30, is not a candidate.
 graphifyy==0.9.92
 networkx==3.7
 numpy==2.5.4
@@ -24,6 +32,7 @@ tree-sitter-elixir==0.3.5
 tree-sitter-fortran==0.6.0
 tree-sitter-go==0.25.0
 tree-sitter-groovy==0.1.2
+tree-sitter-hcl==1.2.0
 tree-sitter-java==0.23.5
 tree-sitter-javascript==0.25.0
 tree-sitter-json==0.24.8

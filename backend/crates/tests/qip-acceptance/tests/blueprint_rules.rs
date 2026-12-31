@@ -127,8 +127,17 @@ fn every_source_file_in_the_backend_workspace_is_written_in_rust() {
 /// Sorted, repository-relative, and exactly what the walk reports, so that a
 /// diff to this array is a diff a reviewer can read against the failure
 /// message.
-const ACCEPTED_NON_RUST_TOOLING: [&str; 59] = [
+const ACCEPTED_NON_RUST_TOOLING: [&str; 60] = [
     ".claude/hooks/format-rust-after-edit.py",
+    // Keeps graphify's knowledge graph current (2026-12-31). A Claude Code
+    // hook, run at session start and whenever a turn ends, under a 30-second
+    // timeout, in containers where nothing in the workspace has been built
+    // yet: a Rust hook would have to compile before it could run, and would
+    // miss the moment it exists for, as the two hooks around it would.
+    // Python is already there because graphify itself is Python, and the
+    // hook imports only the standard library. It is on no workflow path, so
+    // it needs no ADR; its cases are in `test_hooks.py`.
+    ".claude/hooks/graphify-refresh.py",
     ".claude/hooks/guard-dangerous-command.py",
     // Tests the guard above, the hook the harness runs before every Bash
     // call. The hook is Python and so is its existing regression suite,
