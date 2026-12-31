@@ -819,7 +819,8 @@ fn the_protected_patch_makes_the_root_access_list_group_only() {
     // `wave1204-B12-R12-SEC-10002-protected.patch`. Held to its purpose on a
     // scratch copy (or the tree, once applied).
     let root = qip_acceptance::repository_root();
-    let patch = root.join("docs/blueprint/lanes/wave1204-B12-R12-SEC-10002-protected.patch");
+    let patch =
+        root.join("docs/archive/blueprint/lanes/wave1204-B12-R12-SEC-10002-protected.patch");
     assert!(patch.is_file(), "premise: the protected patch exists");
     let scratch = std::env::temp_dir().join(format!("qip-10002-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&scratch);

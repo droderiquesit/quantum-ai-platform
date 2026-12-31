@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// Where the sources and the rendered pages live.
-pub const HOME: &str = "docs/blueprint/components";
+pub const HOME: &str = "docs/archive/blueprint/components";
 
 const APPS: &str = "backend/crates/apps/";
 const AGENTS: &str = "backend/crates/agents/qip-investment-agents/src";
@@ -310,7 +310,7 @@ fn first_comment(text: &str) -> String {
 fn scored(root: &Path) -> Result<Vec<Scored>> {
     let load = |kind: &str| -> Result<Vec<Value>> {
         let mut all = Vec::new();
-        for path in files_ending(root, &format!("docs/blueprint/{kind}"), ".json")? {
+        for path in files_ending(root, &format!("docs/archive/blueprint/{kind}"), ".json")? {
             let rows: Vec<Value> = serde_json::from_str(&read(root, &path)?).map_err(|error| {
                 Error::invalid(format!("{path} is not a list of rows: {error}"))
             })?;

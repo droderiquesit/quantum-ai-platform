@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const PATCH: &str = "docs/blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch";
+const PATCH: &str = "docs/archive/blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch";
 
 fn root() -> PathBuf {
     qip_acceptance::repository_root()

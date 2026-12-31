@@ -185,7 +185,7 @@ test("every committed scenario passes the scenario check", () => {
 
 // Every result committed under docs/ops/game-days/results is in the format.
 test("every committed game-day result is in the committed format", () => {
-  const dir = new URL("../../docs/ops/game-days/results/", import.meta.url);
+  const dir = new URL("../../docs/archive/ops/game-days/results/", import.meta.url);
   let files = [];
   try {
     files = readdirSync(dir).filter((f) => f.endsWith(".json"));
@@ -216,7 +216,7 @@ test("the harness probes loopback only and refuses any other host before fetchin
 // --- R12-SEC-10157: the agent-authority drill (scripts/game-day/agent-escalation.mjs) ---
 const POLICY_PATH = new URL("../agent-policy.json", import.meta.url);
 const policy = () => JSON.parse(readFileForDrill(POLICY_PATH, "utf8"));
-const RESULTS = urlToPathForDrill(new URL("../../docs/ops/game-days/agent-escalation/", import.meta.url));
+const RESULTS = urlToPathForDrill(new URL("../../docs/archive/ops/game-days/agent-escalation/", import.meta.url));
 
 // Premise first: the control is admitted, so a clean sweep below is selective
 // refusal and not closed judges. Mutation: make `judgeChange` or `validate`
@@ -344,7 +344,7 @@ test("a ceiling on a process whose peak cannot be read fails closed", async () =
 
 const FROZEN_SINK = new URL("./scenarios/frozen-sink.json", import.meta.url);
 const frozenSinkResults = () => {
-  const dir = new URL("../../docs/ops/game-days/results/", import.meta.url);
+  const dir = new URL("../../docs/archive/ops/game-days/results/", import.meta.url);
   return readdirSync(dir).filter((f) => f.endsWith("-frozen-sink.json")).map((f) => JSON.parse(readFileSync(new URL(f, dir), "utf8")));
 };
 
@@ -503,7 +503,7 @@ test("a load's RESULT line is read back, and a load that printed none reports nu
 });
 
 test("every critical component the README lists without a drill states its reason", () => {
-  const readme = readFileForDrill(new URL("../../docs/ops/game-days/README.md", import.meta.url), "utf8");
+  const readme = readFileForDrill(new URL("../../docs/archive/ops/game-days/README.md", import.meta.url), "utf8");
   const section = readme.split("## Critical components with no drill yet")[1]?.split("\n## ")[0] ?? "";
   const rows = section.split("\n").filter((l) => /^\| `?[a-z]/.test(l) && !/^\| Component/.test(l));
   // Premise first: the four components the row names are all listed, so a

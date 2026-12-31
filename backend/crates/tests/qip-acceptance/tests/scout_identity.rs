@@ -118,7 +118,7 @@ fn problems(module_text: &str) -> Vec<String> {
 }
 
 fn module_path() -> PathBuf {
-    repository_root().join("docs/blueprint/lanes/b52-14-scout-terraform/scout/main.tf")
+    repository_root().join("docs/archive/blueprint/lanes/b52-14-scout-terraform/scout/main.tf")
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -155,7 +155,8 @@ fn no_terraform_outside_the_module_grants_a_role_to_the_scout_identity() {
     let mut files = Vec::new();
     walk(&repository_root().join("infrastructure"), &mut files);
     assert!(!files.is_empty(), "premise: terraform files were found");
-    let module_dir = repository_root().join("docs/blueprint/lanes/b52-14-scout-terraform/scout");
+    let module_dir =
+        repository_root().join("docs/archive/blueprint/lanes/b52-14-scout-terraform/scout");
     for file in files.iter().filter(|f| !f.starts_with(&module_dir)) {
         let text = std::fs::read_to_string(file).expect("readable");
         let outside = grants(&text)

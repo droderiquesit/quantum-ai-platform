@@ -97,8 +97,9 @@ fn env_pairs(text: &str) -> BTreeMap<String, String> {
 /// committed manifest plus the added lines of the warehouse manifest patch.
 fn dev_lookup() -> BTreeMap<String, String> {
     let mut pairs = env_pairs(&read("infrastructure/gitops/envs/dev/deepbrain.yaml"));
-    let patch =
-        read("docs/blueprint/lanes/wave1204-B133-R12-DATA-8127-warehouse-manifest-protected.patch");
+    let patch = read(
+        "docs/archive/blueprint/lanes/wave1204-B133-R12-DATA-8127-warehouse-manifest-protected.patch",
+    );
     let added: String = patch
         .lines()
         .filter(|line| line.starts_with('+') && !line.starts_with("+++"))

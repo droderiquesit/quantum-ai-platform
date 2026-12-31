@@ -154,19 +154,18 @@ test("a drill record that held is accepted, and every way of overstating one is 
   assert.ok(validateRecord(understated).length > 0);
 });
 
-test("the recreate-from-Git procedure's every step exists in the repository", () => {
-  // Mutation: rename the `suspend` or `apps` action in infra.yml, or delete an overlay.
+test("everything the recreate-from-Git procedure reads from Git exists in the repository", () => {
+  // Mutation: delete an overlay. The procedure's `up`, `apps` and `suspend`
+  // actions were checked against infra.yml, which is archived; until a
+  // workflow offers them again the drill itself cannot be run.
   const read = (path) => readFileSync(join(REPOSITORY, path), "utf8");
-  const infra = read(".github/workflows/infra.yml");
-  for (const action of ["- up", "- apps", "- suspend"]) assert.ok(infra.includes(`          ${action}\n`), `infra.yml lacks the ${action} action`);
-  assert.match(infra, /prod infrastructure is never changed from this workflow/, "premise: prod is refused");
   for (const environment of ["dev", "test", "stage"]) {
     assert.ok(readdirSync(join(REPOSITORY, "infrastructure/gitops/argocd/overlays", environment)).length > 0, `no Argo CD overlay for ${environment}`);
   }
   assert.ok(readdirSync(join(REPOSITORY, "infrastructure/gitops/bootstrap")).includes("argocd"), "the controllers' bootstrap manifests");
   const kustomizations = ["dev", "test", "stage", "prod"].map((e) => read(`infrastructure/gitops/envs/${e}/kustomization.yaml`));
   assert.ok(kustomizations.every((k) => /^images:/m.test(k)), "every environment's images record is in Git");
-  const spec = read("docs/ops/game-days/gitops-plane-loss.md");
+  const spec = read("docs/archive/ops/game-days/gitops-plane-loss.md");
   assert.match(spec, /^## Scenario A: /m);
   assert.match(spec, /^## Scenario B: /m);
   for (const phrase of ["action: suspend", "action: apps", "deletion-policy", "probes.during", "gitops-plane-loss.mjs config", "gitops-plane-loss.mjs validate"]) {
@@ -176,7 +175,7 @@ test("the recreate-from-Git procedure's every step exists in the repository", ()
 
 test("Scenario A's step 2 refuses a re-stated digest and names a label visible on the service", () => {
   // Mutation: restore "an image digest already deployed, re-stated" as an allowed queued change.
-  const spec = readFileSync(join(REPOSITORY, "docs/ops/game-days/gitops-plane-loss.md"), "utf8");
+  const spec = readFileSync(join(REPOSITORY, "docs/archive/ops/game-days/gitops-plane-loss.md"), "utf8");
   const step2 = spec.slice(spec.indexOf("2. **Queue a change.**"), spec.indexOf("3. **Fault.**"));
   assert.ok(step2.length > 100, "premise: step 2 was found");
   assert.match(step2, /service-level\s+label/);

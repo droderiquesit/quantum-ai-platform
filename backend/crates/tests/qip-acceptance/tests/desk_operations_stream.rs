@@ -19,8 +19,7 @@ use qip_events::event_fabric::catalogue::{Catalogue, KeyScope, Permission};
 
 const CATALOGUE: &str = "infrastructure/event-fabric/streams.local.json";
 const FRAGMENT: &str = "infrastructure/event-fabric/desk-operations.stream.json";
-const PATCH: &str =
-    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch";
+const PATCH: &str = "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch";
 const STREAM: &str = "desk-operations.local";
 /// Decision 33.491: each shipping service holds the identity it already uses on
 /// the outcomes stream (`reflex:<chain>`), now also produce here; the SAN-to-

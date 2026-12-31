@@ -2,13 +2,11 @@
 //!
 //! Branch protection was a repository setting no file held, so nothing could
 //! say whether `main` was protected or notice it being switched off.
-//! `.github/rulesets/` now holds the rules as GitHub's API takes them, and
-//! `.github/workflows/rules.yml` reads the rules GitHub applies to `main` and
-//! fails when one is missing. These tests pin the committed half: what the
-//! rulesets refuse, that no one bypasses the integrity ruleset, that every
-//! required check is a job this repository runs (a required check nobody
-//! runs blocks every merge), and, driven under bash with `gh` stubbed, that
-//! the checker fails on each kind of missing rule and passes when none is.
+//! `.github/rulesets/` now holds the rules as GitHub's API takes them. These
+//! tests pin the committed half: what the rulesets refuse, that no one
+//! bypasses the integrity ruleset, and that every required check is a job
+//! this repository runs (a required check nobody runs blocks every merge).
+//! The workflow that read the live half, `rules.yml`, is archived.
 
 // The workspace denies `panic_in_result_fn` for production code. In a test
 // the assertion is the deliverable.
@@ -17,16 +15,9 @@
 
 use qip_acceptance::read;
 use serde_json::{Value, json};
-use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-/// Distinguishes each fixture directory a run of the checker writes.
-static FIXTURES: AtomicUsize = AtomicUsize::new(0);
 
 const INTEGRITY: &str = ".github/rulesets/main-integrity.json";
 const REVIEW: &str = ".github/rulesets/main-review.json";
-const CHECKER: &str = ".github/workflows/rules.yml";
-
 fn ruleset(path: &str) -> Value {
     let value: Value = serde_json::from_str(&read(path)).expect("a ruleset is JSON");
     assert_eq!(value["target"], "branch", "{path} does not target a branch");
@@ -71,49 +62,40 @@ fn main_cannot_be_deleted_force_pushed_or_merged_red_and_nobody_bypasses_that() 
         json!([]),
         "{INTEGRITY} names a bypass actor, so somebody can force-push main or merge it red"
     );
-    assert!(
-        required_contexts().len() >= 5,
-        "premise: {INTEGRITY} requires fewer than five checks"
+    // One name stands for every CI job: `algorik-verify` fails when any
+    // selected job failed, was cancelled or never reported.
+    assert_eq!(
+        required_contexts(),
+        ["algorik-verify", "agent boundary"],
+        "{INTEGRITY} does not require the gate and the agent boundary"
     );
 }
 
 #[test]
 fn every_required_check_is_a_job_this_repository_runs() {
-    // GitHub names a matrix job `<name> (<value>, <value>)`. A required
-    // context that matches no job is a check that never reports, and a
-    // check that never reports blocks every merge.
-    let ci = read(".github/workflows/ci.yml");
-    let boundary = read(".github/workflows/agent-boundary.yml");
-    let job_names: Vec<String> = [&ci, &boundary]
-        .iter()
-        .flat_map(|text| text.lines())
-        .filter_map(|line| line.strip_prefix("    name: "))
-        .map(|name| name.trim().trim_matches('"').to_string())
-        .collect();
-    assert!(
-        job_names.iter().any(|n| n == "agent boundary"),
-        "premise: job names were not read"
-    );
-    for context in required_contexts() {
-        let (base, values) = match context.split_once(" (") {
-            Some((base, rest)) => (base.to_string(), rest.trim_end_matches(')').to_string()),
-            None => (context.clone(), String::new()),
-        };
+    // A required context that matches no job is a check that never reports,
+    // and a check that never reports blocks every merge. The job has to run on
+    // a pull request too: one that only a push starts never reports on it.
+    let mut names = Vec::new();
+    for file in ["algorik-ci.yml", "algorik-boundary.yml"] {
+        let text = read(&format!(".github/workflows/{file}"));
         assert!(
-            job_names.contains(&base),
-            "{INTEGRITY} requires `{context}`, but no job in ci.yml or agent-boundary.yml is named \
-             `{base}`"
+            text.lines().any(|line| line == "  pull_request:"),
+            "{file} does not run on a pull request"
         );
-        for value in values.split(", ").filter(|v| !v.is_empty()) {
-            assert!(
-                ci.lines().any(|line| {
-                    let line = line.trim().trim_start_matches("- ");
-                    line.split_once(": ")
-                        .is_some_and(|(_, v)| v.trim_matches('"') == value)
-                }),
-                "{INTEGRITY} requires `{context}`, but ci.yml's matrix has no value `{value}`"
-            );
-        }
+        names.extend(
+            text.lines()
+                .filter_map(|line| line.strip_prefix("    name: "))
+                .map(|name| name.trim().trim_matches('"').to_string()),
+        );
+    }
+    let required = required_contexts();
+    assert!(!required.is_empty(), "premise: the ruleset requires checks");
+    for context in required {
+        assert!(
+            names.contains(&context),
+            "{INTEGRITY} requires `{context}`, and no pull-request job is named that: {names:?}"
+        );
     }
 }
 
@@ -146,150 +128,43 @@ fn a_code_owner_reviews_every_change_and_only_an_admin_bypasses_it_and_only_thro
     }
 }
 
-/// The checker step's body, dedented.
-fn checker_body() -> String {
-    let text = read(CHECKER);
-    let mut lines = text
-        .lines()
-        .skip_while(|line| !line.trim().starts_with("- name: read main's live rules"));
-    assert!(lines.next().is_some(), "{CHECKER} has no checker step");
-    let mut lines = lines.skip_while(|line| line.trim() != "run: |");
-    let opening = lines.next().expect("a run body");
-    let margin = opening.len() - opening.trim_start().len() + 2;
-    lines
-        .take_while(|line| line.trim().is_empty() || line.len() - line.trim_start().len() >= margin)
-        .map(|line| line.get(margin..).unwrap_or(""))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// The rules GitHub would report for main if both rulesets were applied.
-fn applied() -> Value {
-    let mut rules: Vec<Value> = Vec::new();
-    for path in [INTEGRITY, REVIEW] {
-        rules.extend(
-            ruleset(path)["rules"]
-                .as_array()
-                .expect("rules")
-                .iter()
-                .cloned(),
-        );
-    }
-    Value::Array(rules)
-}
-
-/// The checker's exit status when GitHub reports `live` as main's rules.
-fn checker_exit(live: &Value) -> i32 {
-    let directory = std::env::temp_dir().join(format!(
-        "qip-branch-rules-{}-{}",
-        std::process::id(),
-        FIXTURES.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&directory).expect("a scratch directory");
-    let fixture = directory.join("live.json");
-    std::fs::write(&fixture, live.to_string()).expect("fixture written");
-    let script = format!(
-        "gh() {{ case \"$2\" in */rules/branches/*) cat '{}' ;; *) echo main ;; esac; }}\n\
-         REPOSITORY=o/r\n{}\n",
-        fixture.display(),
-        checker_body()
-    );
-    let status = Command::new("bash")
-        .arg("-c")
-        .arg(&script)
-        .current_dir(qip_acceptance::repository_root())
-        .output()
-        .expect("bash runs")
-        .status
-        .code()
-        .expect("an exit code");
-    std::fs::remove_dir_all(&directory).ok();
-    status
-}
-
-#[test]
-fn the_checker_passes_applied_rulesets_and_fails_each_missing_rule() {
-    let full = applied();
-    assert_eq!(
-        checker_exit(&full),
-        0,
-        "the checker refused the rulesets as committed"
-    );
-
-    let without = |kind: &str| -> Value {
-        Value::Array(
-            full.as_array()
-                .unwrap()
-                .iter()
-                .filter(|rule| rule["type"] != kind)
-                .cloned()
-                .collect(),
-        )
-    };
-    for kind in [
-        "deletion",
-        "non_fast_forward",
-        "pull_request",
-        "required_status_checks",
-    ] {
-        assert_ne!(
-            checker_exit(&without(kind)),
-            0,
-            "main with no `{kind}` rule passed the checker"
-        );
-    }
-
-    let mut no_owner = full.clone();
-    for rule in no_owner.as_array_mut().unwrap() {
-        if rule["type"] == "pull_request" {
-            rule["parameters"]["require_code_owner_review"] = json!(false);
-        }
-    }
-    assert_ne!(
-        checker_exit(&no_owner),
-        0,
-        "main without a code-owner review passed the checker"
-    );
-
-    let mut one_check_short = full.clone();
-    for rule in one_check_short.as_array_mut().unwrap() {
-        if rule["type"] == "required_status_checks" {
-            rule["parameters"]["required_status_checks"]
-                .as_array_mut()
-                .unwrap()
-                .pop();
-        }
-    }
-    assert_ne!(
-        checker_exit(&one_check_short),
-        0,
-        "main requiring one check fewer than the committed ruleset passed the checker"
-    );
-}
-
 #[test]
 fn the_gate_checks_stay_required_on_main_when_the_committed_ruleset_is_edited() {
-    // The checker compares the rules GitHub applies against the committed
-    // ruleset, so it cannot notice the committed ruleset itself losing a
-    // check: drop `agent boundary` from main-integrity.json and the live
-    // rules, once reapplied, agree with it again. Mutation-tested on
-    // 2026-11-12: popping the last required context from the committed file
-    // passed every other test in this suite. These are the gates
-    // `.claude/rules/02-change-management.md` names plus the agent boundary;
-    // a ruleset may require more, never fewer.
     let required = required_contexts();
-    for gate in [
-        "format",
-        "clippy",
-        "test (acceptance, -p qip-acceptance)",
-        "dependency policy",
-        "secret scan",
-        "infrastructure",
-        "agent boundary",
-    ] {
+    for gate in ["algorik-verify", "agent boundary"] {
         assert!(
             required.iter().any(|context| context == gate),
             "{INTEGRITY} no longer requires `{gate}`, so main can be merged without it"
         );
     }
+    // `algorik-verify` stands for every other check, so it has to wait for
+    // each job and run when one of them failed. A job missing from its
+    // `needs` is a check main can be merged without.
+    let ci = read(".github/workflows/algorik-ci.yml");
+    let jobs: Vec<&str> = ci
+        .lines()
+        .skip_while(|line| *line != "jobs:")
+        .filter_map(|line| line.strip_prefix("  "))
+        .filter(|line| !line.starts_with([' ', '#']))
+        .filter_map(|line| line.strip_suffix(':'))
+        .collect();
+    assert!(jobs.len() >= 11, "premise: the jobs were read: {jobs:?}");
+    let verify: Vec<&str> = ci.lines().skip_while(|line| *line != "  verify:").collect();
+    let needs: Vec<&str> = verify
+        .iter()
+        .find_map(|line| line.trim().strip_prefix("needs: ["))
+        .and_then(|list| list.strip_suffix(']'))
+        .expect("the verify job names what it waits for")
+        .split(", ")
+        .collect();
+    for job in jobs.iter().filter(|job| **job != "verify") {
+        assert!(
+            needs.contains(job),
+            "`algorik-verify` does not wait for `{job}`: {needs:?}"
+        );
+    }
+    assert!(
+        verify.contains(&"    if: ${{ always() }}"),
+        "`algorik-verify` is skipped when a job fails, and a skipped check is not a failed one"
+    );
 }

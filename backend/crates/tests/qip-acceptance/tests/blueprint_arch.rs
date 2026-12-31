@@ -20,9 +20,9 @@ fn the_whole_platform_resolves_to_one_repository_built_from_one_commit() {
         "backend/crates/libs/qip-events",
         "backend/crates/libs/qip-transport",
         "infrastructure/terraform/main.tf",
-        "docs/ops/policies",
+        "docs/archive/ops/policies",
         "frontend/portal/package.json",
-        ".github/workflows/ci.yml",
+        ".github/workflows/algorik-ci.yml",
     ] {
         assert!(root.join(path).exists(), "{path} is not in this repository");
     }
@@ -211,7 +211,8 @@ fn one_line(text: &str) -> String {
 /// page footer after the tenth out of it.
 fn section_31_1_targets() -> Vec<String> {
     const MARKER: &str = "COMPLETE TARGET:";
-    let source = qip_acceptance::read("docs/blueprint/source/algorik-master-blueprint-v12.0.txt");
+    let source =
+        qip_acceptance::read("docs/archive/blueprint/source/algorik-master-blueprint-v12.0.txt");
     let mut targets: Vec<String> = Vec::new();
     let mut inside = false;
     let mut open = false;

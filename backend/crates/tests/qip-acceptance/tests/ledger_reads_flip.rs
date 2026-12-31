@@ -29,15 +29,15 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const LEDGERD: &str = "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch";
+const LEDGERD: &str =
+    "docs/archive/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch";
 const FLIP: &str =
-    "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-ledger-reads-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-ledger-reads-protected.patch";
 const SCRIPT: &str = "scripts/ledger-trust-roots-dir.sh";
 /// R12-FABRIC-10077's seed-list patch, which extends the `owner_supplied` line
 /// the seed-list patch below writes. On a tree where the release has landed it
 /// sits on top of that one.
-const KEYED_SEED_LIST: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch";
+const KEYED_SEED_LIST: &str = "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch";
 const PLACEHOLDER: &str = "OWNER-FILLS-ledger-trust-roots-dir";
 const ROOTS: &str = "-----BEGIN CERTIFICATE-----\nMIIBfixture\n-----END CERTIFICATE-----\n";
 
@@ -46,8 +46,14 @@ fn root() -> PathBuf {
 }
 
 fn git(dir: &Path, args: &[&str]) -> bool {
+    let archived = match (args.first(), args.last()) {
+        (Some(&"apply"), Some(patch)) => qip_acceptance::without_archived_hunks(patch),
+        _ => Vec::new(),
+    };
     Command::new("git")
-        .args(args)
+        .args(args.iter().take(1))
+        .args(archived)
+        .args(args.iter().skip(1))
         .current_dir(dir)
         .output()
         .map(|output| output.status.success())
@@ -76,7 +82,10 @@ fn scratch(label: &str) -> PathBuf {
                 continue;
             }
             std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-            std::fs::copy(root().join(file), &target).unwrap();
+            let source = qip_acceptance::patch_source(&root(), file);
+            if source.exists() {
+                std::fs::copy(source, &target).unwrap();
+            }
         }
     }
     let ledgerd = root().join(LEDGERD);
@@ -195,12 +204,9 @@ fn the_release_command_fills_the_directory_from_the_certificates_and_the_filled_
 }
 
 const ENABLE_SPANNER: &str =
-    "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch";
-const OWNER_SUPPLIED: &str =
-    "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch";
+const OWNER_SUPPLIED: &str = "docs/archive/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch";
 const DEV_TFVARS: &str = "infrastructure/environments/dev/terraform.tfvars";
-const DEV_API: &str = "infrastructure/gitops/envs/dev/api.yaml";
-const INFRA_WORKFLOW: &str = ".github/workflows/infra.yml";
 
 /// The register's release order, one entry per release step:
 /// 1. 33.170's enable-spanner patch;
@@ -216,9 +222,10 @@ const RELEASE_ORDER: [&[&str]; 3] = [&[ENABLE_SPANNER], &[LEDGERD], &[FLIP, OWNE
 /// exists for:
 /// - `api_reads_ledger = true` is refused at plan without a declared
 ///   ledger (`api-ledger-reads.tf`);
-/// - the ledger runs on Spanner;
-/// - a manifest naming the roots slot fails the gitops suite unless the
-///   seed step lists it.
+/// - the ledger runs on Spanner.
+///
+/// A third, that the seed step lists the roots slot a manifest names, read
+/// `infra.yml`'s seed step and is archived with it.
 fn violations(dir: &Path) -> Vec<String> {
     let read = |file: &str| {
         std::fs::read_to_string(dir.join(file))
@@ -238,15 +245,6 @@ fn violations(dir: &Path) -> Vec<String> {
     }
     if ledger && !spanner {
         found.push("a ledger is declared with Spanner off".to_string());
-    }
-    let mounts_roots = read(DEV_API)
-        .iter()
-        .any(|line| line.contains("qip-ledger-trust-roots-dev"));
-    let seeds_roots = read(INFRA_WORKFLOW)
-        .iter()
-        .any(|line| line.contains("qip-ledger-trust-roots"));
-    if mounts_roots && !seeds_roots {
-        found.push("api.yaml mounts the roots slot and the seed step does not list it".to_string());
     }
     found
 }
@@ -274,7 +272,10 @@ fn apply_in_order(label: &str, steps: &[&[&str]]) -> Vec<(bool, Vec<String>)> {
                 continue;
             }
             std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-            std::fs::copy(root().join(file), &target).unwrap();
+            let source = qip_acceptance::patch_source(&root(), file);
+            if source.exists() {
+                std::fs::copy(source, &target).unwrap();
+            }
         }
     }
     // The files above are the tree's. Where the release has landed they hold
@@ -331,9 +332,7 @@ fn apply_in_order(label: &str, steps: &[&[&str]]) -> Vec<(bool, Vec<String>)> {
 /// - the ledgerd patch before enable-spanner: a ledger is declared with
 ///   Spanner off;
 /// - the flip step before the ledgerd patch: api_reads_ledger is on with no
-///   ledger;
-/// - the seed-list patch split into a step after the flip: the manifest
-///   mounts a slot the seed step does not list.
+///   ledger.
 #[test]
 fn the_flip_and_seed_list_patches_apply_after_the_ledgerd_and_spanner_patches_in_release_order() {
     let reversed: Vec<&[&str]> = RELEASE_ORDER.iter().rev().copied().collect();

@@ -21,7 +21,7 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::process::Command;
 
-const DISPOSITIONS: &str = "docs/ops/iam-usage/dispositions.txt";
+const DISPOSITIONS: &str = "docs/archive/ops/iam-usage/dispositions.txt";
 
 /// The roles a Terraform text names outside comments, as `workload_identity.rs`
 /// reads them.
@@ -116,7 +116,7 @@ fn fixture_export() -> Value {
     let output = Command::new("bash")
         .arg(root.join("scripts/iam-usage-export.sh"))
         .args(["dev", "--offline"])
-        .arg(root.join("docs/ops/iam-usage/fixture"))
+        .arg(root.join("docs/archive/ops/iam-usage/fixture"))
         .output()
         .expect("bash runs");
     assert!(
@@ -256,7 +256,7 @@ fn the_disposition_check_refuses_an_unanswered_unused_role_and_admits_an_answere
 #[test]
 fn every_unused_role_in_a_committed_export_has_a_disposition() {
     let dispositions = read(DISPOSITIONS);
-    let dir = repository_root().join("docs/ops/iam-usage");
+    let dir = repository_root().join("docs/archive/ops/iam-usage");
     assert!(
         dir.join("README.md").is_file(),
         "premise: docs/ops/iam-usage/README.md says what lands here"
@@ -428,7 +428,7 @@ fn the_export_is_due_from_the_day_the_window_closes_and_not_before() {
 /// passed vacuously forever with no export, which is the failure this ends.
 #[test]
 fn the_dev_export_is_required_once_the_observation_window_has_passed() {
-    let marker: Value = serde_json::from_str(&read("docs/ops/iam-usage/observation.json"))
+    let marker: Value = serde_json::from_str(&read("docs/archive/ops/iam-usage/observation.json"))
         .expect("the marker parses");
     assert_eq!(marker["environment"], "dev", "premise: the marker is dev's");
     let window = marker["window_days"].as_i64().expect("window_days");
@@ -448,7 +448,7 @@ fn the_dev_export_is_required_once_the_observation_window_has_passed() {
         .expect("a clock after 1970")
         .as_secs() as i64
         / 86_400;
-    let export_path = repository_root().join("docs/ops/iam-usage/dev.json");
+    let export_path = repository_root().join("docs/archive/ops/iam-usage/dev.json");
     let exported_on = export_path.is_file().then(|| {
         let export: Value =
             serde_json::from_str(&std::fs::read_to_string(&export_path).expect("read"))

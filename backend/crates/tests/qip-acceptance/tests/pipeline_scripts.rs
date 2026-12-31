@@ -281,190 +281,154 @@ fn a_shallow_clone_is_refused_rather_than_reported_clean() {
     let _ = std::fs::remove_dir_all(&clone);
 }
 
-/// One job of ci.yml as trimmed lines: from its key at indent two to the next
-/// key there. Empty when the job does not exist, which every caller asserts
-/// against before reading anything out of it.
+/// The failure this prevents: the mode existing and no pipeline running it,
+/// or running it on the one-commit clone it refuses. Every change's own tree
+/// is scanned by the `policy` job; the history is scanned daily.
+///
+/// Mutation: delete the `--history` step from algorik-comprehensive.yml, or
+/// its `git fetch --unshallow`.
+#[test]
+fn the_pipeline_runs_the_history_scan_on_a_full_clone() {
+    let policy = qip_acceptance::eng_job_commands("policy");
+    assert!(
+        policy.contains(&"./scripts/check-secrets.sh".to_string()),
+        "the policy job no longer scans the tree: {policy:?}"
+    );
+    let daily = read(".github/workflows/algorik-comprehensive.yml");
+    assert!(
+        daily.lines().any(|line| line == "  schedule:"),
+        "premise: algorik-comprehensive.yml runs on a schedule"
+    );
+    let scan = daily
+        .lines()
+        .map(str::trim)
+        .find(|line| {
+            line.starts_with("run:") && line.ends_with("./scripts/check-secrets.sh --history")
+        })
+        .unwrap_or_else(|| panic!("algorik-comprehensive.yml does not run the history scan"));
+    assert!(
+        scan.contains("git fetch --unshallow --quiet && "),
+        "the history scan runs on a shallow clone, which it refuses: {scan}"
+    );
+}
+
+/// The failure this prevents (CICD-015): a gate dropped from the pipeline
+/// while the pipeline still mentions it. Each algorik-ci.yml job has to run
+/// the engine job of its own name, unconditionally once selected, and the
+/// aggregate job has to run the gate that judges them.
+///
+/// Mutation: comment out `- run: ./eng verify job policy` in algorik-ci.yml,
+/// or add `continue-on-error: true` under it.
+#[test]
+fn every_gate_the_pipeline_claims_is_a_step_of_its_own_job_and_not_a_mention() {
+    const JOBS: [&str; 9] = [
+        "eng",
+        "policy",
+        "rust_lint",
+        "rust_test",
+        "acceptance",
+        "portal",
+        "landing",
+        "infra",
+        "scripts",
+    ];
+    for job in JOBS {
+        let lines = ci_job(job);
+        assert!(!lines.is_empty(), "algorik-ci.yml has no `{job}` job");
+        assert!(
+            lines.contains(&format!("- run: ./eng verify job {job}")),
+            "algorik-ci.yml's `{job}` job does not run its own checks: {lines:?}"
+        );
+        assert!(
+            lines.contains(&format!("if: needs.select.outputs.{job} == 'true'")),
+            "algorik-ci.yml's `{job}` job runs under a condition of its own: {lines:?}"
+        );
+        assert!(
+            !lines
+                .iter()
+                .any(|line| line.contains("continue-on-error") || line.contains("|| true")),
+            "algorik-ci.yml's `{job}` job is advisory: {lines:?}"
+        );
+        // Premise for every other reader of the engine: the job runs something.
+        assert!(!qip_acceptance::eng_job_commands(job).is_empty());
+    }
+    let verify = ci_job("verify");
+    assert!(
+        verify.contains(&"- run: ./eng verify gate --head \"$GITHUB_SHA\"".to_string()),
+        "algorik-verify no longer judges the other jobs' results: {verify:?}"
+    );
+    // nextest runs no doctest, so the job that runs the libraries' tests has
+    // to run those too, or every doctest goes unrun with the suite green.
+    let tests = qip_acceptance::eng_job_commands("rust_test");
+    assert!(
+        tests
+            .iter()
+            .any(|command| command.starts_with("backend: cargo test ")
+                && command.split(' ').any(|word| word == "--doc")),
+        "no step runs the doctests: {tests:?}"
+    );
+}
+
+/// The lines of one algorik-ci.yml job, trimmed.
 fn ci_job(name: &str) -> Vec<String> {
-    let workflow = read(".github/workflows/ci.yml");
+    let workflow = read(".github/workflows/algorik-ci.yml");
     let key = format!("  {name}:");
     workflow
         .lines()
         .skip_while(|line| line.trim_end() != key)
         .skip(1)
-        .take_while(|line| {
-            let is_next_job = line.starts_with("  ")
-                && !line.starts_with("   ")
-                && !line.trim_start().starts_with('#');
-            !is_next_job
-        })
+        .take_while(|line| line.is_empty() || line.starts_with("    "))
         .map(|line| line.trim().to_string())
         .collect()
 }
 
-/// The failure this prevents: the mode existing and no pipeline running it,
-/// or running it on the one-commit clone it refuses.
+/// The failure this prevents: a crate tested by no job, or by two. One job
+/// takes the workspace less this suite's crate and the other takes this
+/// suite's crate. A crate added to the exclusions runs nowhere, and the
+/// suite stays green with its tests never run.
 ///
-/// Mutation: delete the `--history` step from ci.yml's `secrets` job.
-#[test]
-fn the_pipeline_runs_the_history_scan_on_a_full_clone() {
-    let job = ci_job("secrets");
-    let job: Vec<&str> = job.iter().map(String::as_str).collect();
-    // Premise: the job was found and still runs the tree scan, so the lines
-    // being searched are the secrets job's and not an empty slice.
-    assert!(
-        job.contains(&"- run: ./scripts/check-secrets.sh"),
-        "ci.yml's secrets job was not found, or no longer scans the tree: {job:?}"
-    );
-
-    // Whole lines, not `contains`: "check-secrets.sh --history" is a
-    // substring of nothing else today, but "check-secrets.sh" is a substring
-    // of it, and the tree-scan assertion above must not be satisfied by this
-    // line alone.
-    assert!(
-        job.contains(&"- run: ./scripts/check-secrets.sh --history"),
-        "ci.yml's secrets job does not run the history scan"
-    );
-    assert!(
-        job.contains(&"fetch-depth: 0"),
-        "ci.yml's secrets job clones one commit; the history scan refuses that"
-    );
-}
-
-/// The failure this prevents (CICD-015): a gate dropped from the pipeline
-/// while the pipeline still mentions it.
-/// `infrastructure.rs::the_pipeline_gates_on_everything_it_claims_to` asks
-/// whether ci.yml *contains* each gate's command, and a comment contains it.
-/// So does a `run:` line somebody prefixed with `#`, and so does the same
-/// command in a different job. Here each gate is a whole step line of the job
-/// that owns it.
-///
-/// Mutation: comment out `- run: cargo audit --deny warnings` in ci.yml. The
-/// substring check still passes, because the commented line still holds
-/// "cargo audit"; this one fails naming `security-audit`.
-#[test]
-fn every_gate_the_pipeline_claims_is_a_step_of_its_own_job_and_not_a_mention() {
-    // The test gate is two jobs since 2026-10-12: `test` runs every test
-    // binary under nextest, in four partitions —
-    // `every_workspace_crate_is_tested_by_exactly_one_partition_of_the_test_job`
-    // below holds that one, since its run line is a matrix value — and
-    // nextest does not run doctests, so `doctest` runs those and nothing
-    // else. A `doctest` job deleted leaves the suite green and every doctest
-    // unrun, which is the failure this entry exists for.
-    const GATES: [(&str, &str); 9] = [
-        ("format", "- run: cargo fmt --all --check"),
-        (
-            "lint",
-            "- run: cargo clippy --workspace --all-targets --all-features",
-        ),
-        (
-            "doctest",
-            "- run: cargo test --workspace --all-features --doc --no-fail-fast",
-        ),
-        (
-            "release-build",
-            "- run: cargo build --workspace --release --locked",
-        ),
-        (
-            "dependency-policy",
-            "- run: ./scripts/check-dependencies.sh",
-        ),
-        ("security-audit", "- run: cargo audit --deny warnings"),
-        ("dependency-supply-chain", "- run: cargo deny check"),
-        ("sbom", "- run: cargo cyclonedx --format json --all"),
-        ("secrets", "- run: ./scripts/check-secrets.sh"),
-    ];
-    for (job, step) in GATES {
-        let lines = ci_job(job);
-        assert!(
-            !lines.is_empty(),
-            "ci.yml has no `{job}` job; the gate it ran is gone"
-        );
-        assert!(
-            lines.iter().any(|line| line == step),
-            "ci.yml's `{job}` job no longer has the step `{step}`"
-        );
-    }
-}
-
-/// The failure this prevents: a crate tested by no partition, or by two.
-/// ci.yml's `test` job runs as four runners since 2026-10-12, three naming
-/// their packages with `-p` and the fourth taking the rest of the workspace
-/// with `--workspace --exclude …`. A crate named in a `-p` and missing from
-/// the exclusions runs twice, which costs minutes; a crate in the exclusions
-/// with no `-p` runs nowhere, and nothing else would notice — the suite
-/// stays green with that crate's tests never run. So the two sets must be
-/// the same set, and every name in them must be a crate in the tree, since
-/// cargo refuses a `-p` it cannot find but silently accepts an `--exclude`
-/// naming nothing.
-///
-/// Mutation: drop `-p qip-fastbrain` from the acceptance partition's
-/// `packages`. The exclusions then name a crate no partition runs.
+/// Mutation: add `"--exclude", "qip-api"` to the `rust_test` command in
+/// `scripts/eng/engctl/verify.py`.
 #[test]
 fn every_workspace_crate_is_tested_by_exactly_one_partition_of_the_test_job() {
-    let job = ci_job("test");
-    let partitions: Vec<&str> = job
-        .iter()
-        .filter_map(|line| line.strip_prefix("packages: "))
-        .map(|value| value.trim_matches('"'))
-        .collect();
-    // Premise: the matrix exists and the one run line is fed by it, so the
-    // sets below describe what actually runs.
+    let rest = qip_acceptance::eng_job_commands("rust_test");
+    let suite = qip_acceptance::eng_job_commands("acceptance");
+    let nextest = |commands: &[String]| -> Vec<Vec<String>> {
+        commands
+            .iter()
+            .filter_map(|command| command.strip_prefix("backend: cargo nextest run "))
+            .map(|arguments| arguments.split(' ').map(str::to_string).collect())
+            .collect()
+    };
+    let after = |words: &[String], flag: &str| -> Vec<String> {
+        words
+            .windows(2)
+            .filter(|pair| pair[0] == flag)
+            .map(|pair| pair[1].clone())
+            .collect()
+    };
+    let (rest, suite) = (nextest(&rest), nextest(&suite));
+    assert_eq!((rest.len(), suite.len()), (1, 1), "{rest:?} {suite:?}");
     assert!(
-        partitions.len() >= 2,
-        "ci.yml's test job no longer partitions the suite: {job:?}"
+        rest[0].contains(&"--workspace".to_string()),
+        "the rust_test job does not take the workspace: {rest:?}"
     );
-    assert!(
-        job.iter().any(|line| {
-            line == "run: cargo nextest run ${{ matrix.packages }} --all-features --no-fail-fast"
-        }),
-        "ci.yml's test job no longer runs nextest over `matrix.packages`: {job:?}"
-    );
-
-    let mut named = std::collections::BTreeSet::new();
-    let mut excluded = std::collections::BTreeSet::new();
-    let mut rest_partitions = 0;
-    for partition in &partitions {
-        let words: Vec<&str> = partition.split_whitespace().collect();
-        if words.first() == Some(&"--workspace") {
-            rest_partitions += 1;
-            for pair in words[1..].chunks(2) {
-                assert_eq!(
-                    pair.first().copied(),
-                    Some("--exclude"),
-                    "the rest-of-workspace partition holds something other than exclusions: {partition}"
-                );
-                let krate = pair.get(1).copied().unwrap_or_default();
-                assert!(excluded.insert(krate), "`{krate}` is excluded twice");
-            }
-        } else {
-            for pair in words.chunks(2) {
-                assert_eq!(
-                    pair.first().copied(),
-                    Some("-p"),
-                    "a named partition holds something other than `-p` pairs: {partition}"
-                );
-                let krate = pair.get(1).copied().unwrap_or_default();
-                assert!(named.insert(krate), "`{krate}` is named by two partitions");
-            }
-        }
-    }
+    let excluded = after(&rest[0], "--exclude");
+    let named = after(&suite[0], "-p");
+    assert_eq!(named, ["qip-acceptance"], "{suite:?}");
     assert_eq!(
-        rest_partitions, 1,
-        "exactly one partition takes the rest of the workspace, so a new crate is tested once"
+        excluded, named,
+        "a crate one job excludes and the other does not name is never tested"
     );
-    assert_eq!(
-        named, excluded,
-        "the crates the named partitions run and the crates the rest-of-workspace partition \
-         excludes are not the same set: a crate in one and not the other runs twice or never"
-    );
-    for krate in &named {
-        let exists = std::fs::read_dir(repo_root().join("backend/crates"))
-            .unwrap()
-            .filter_map(Result::ok)
-            .any(|group| group.path().join(krate).join("Cargo.toml").is_file());
+    for words in [&rest[0], &suite[0]] {
         assert!(
-            exists,
-            "`{krate}` is named in ci.yml's test partitions and is not a crate under backend/crates/"
+            words.contains(&"--all-features".to_string())
+                && words.contains(&"--no-fail-fast".to_string()),
+            "a test job stops at the first failure or skips a feature: {words:?}"
+        );
+        assert!(
+            !words.iter().any(|word| word == "-E" || word == "--skip"),
+            "a test job filters tests out: {words:?}"
         );
     }
 }
@@ -551,8 +515,8 @@ fn script_test_files(dir: &Path, found: &mut Vec<String>) {
 /// and two requirement rows recorded exactly that as their gap; a new test
 /// file added beside them would have joined them silently.
 ///
-/// Mutation: remove `scripts/fleet/worker.test.mjs` from the `scripts` job's
-/// `node --test` line.
+/// Mutation: narrow the `ls-files` patterns of the `scripts` job in
+/// `scripts/eng/engctl/verify.py` to the top directory.
 #[test]
 fn every_test_file_under_scripts_is_run_by_the_pipelines_scripts_job() {
     let mut files = Vec::new();
@@ -565,82 +529,29 @@ fn every_test_file_under_scripts_is_run_by_the_pipelines_scripts_job() {
         "the walk of scripts/ found {files:?}"
     );
 
-    // One file the job deliberately does not run, named with its reason so
-    // the exemption is a record and not a blind spot. It drives a real
-    // Chromium at /opt/pw-browsers/chromium (`venue-signup/browser.mjs`'s
-    // DEFAULT_CHROMIUM); without one, eight of its eighteen tests fail on
-    // `spawn ... ENOENT`, measured on 2026-10-04. Running it needs a browser
-    // installed in the job, which is a dependency decision and not this
-    // test's to make.
-    const NEEDS_A_BROWSER: &str = "scripts/venue-signup/signup.test.mjs";
-    assert!(
-        files.iter().any(|file| file == NEEDS_A_BROWSER),
-        "{NEEDS_A_BROWSER} is exempted here and no longer exists; remove the exemption"
-    );
-    files.retain(|file| file != NEEDS_A_BROWSER);
-
-    let job = ci_job("scripts");
-    let runs: Vec<&str> = job
+    // Whole arguments, both ways: a file on disk the job does not name is an
+    // unrun test, and a name with no file is a job that fails for a reason
+    // nobody will guess. The job may also run `*.spec.mjs` files.
+    let commands = qip_acceptance::eng_job_commands("scripts");
+    let runs: Vec<&str> = commands
         .iter()
-        .filter_map(|line| line.strip_prefix("- run: node --test "))
+        .filter_map(|command| command.strip_prefix("node --test "))
         .flat_map(str::split_whitespace)
         .collect();
     assert!(
         !runs.is_empty(),
-        "ci.yml's scripts job runs no `node --test` line: {job:?}"
+        "the scripts job runs no node test: {commands:?}"
     );
-    // Whole arguments, both ways: a file on disk the job does not name is an
-    // unrun test, and a name in the job with no file is a job that fails for
-    // a reason nobody will guess.
     for file in &files {
         assert!(
             runs.contains(&file.as_str()),
-            "{file} is not run by ci.yml's scripts job"
+            "{file} is not run by the scripts job"
         );
     }
     for run in &runs {
         assert!(
-            files.iter().any(|file| file == run),
-            "ci.yml's scripts job names {run}, which is not a test file under scripts/"
+            repo_root().join(run).is_file(),
+            "the scripts job names {run}, which does not exist"
         );
     }
-}
-
-/// The replay and benchmark output is kept as a run artifact.
-///
-/// R12-CICD-9085: the tick replay and performance suites print the numbers a
-/// regression would show in, and a run that discards its log leaves nothing
-/// to compare the next run with. The step must be a step of the `test` job
-/// and not a mention in a comment, and it must run the two suites it names.
-///
-/// Mutation: delete the `name: replay-bench` line from ci.yml's `test` job.
-#[test]
-fn the_test_job_uploads_the_replay_and_benchmark_output_as_an_artifact() {
-    let lines = ci_job("test");
-    assert!(
-        !lines.is_empty(),
-        "premise: ci.yml has a `test` job to read"
-    );
-    assert!(
-        lines
-            .iter()
-            // The ref is a pinned SHA (action_pins.rs holds that); the tag
-            // comment still names the major version, so a downgrade fails.
-            .any(|line| {
-                line.starts_with("- uses: actions/upload-artifact@") && line.ends_with("# v4")
-            }),
-        "premise: the `test` job uploads an artifact at all"
-    );
-    assert!(
-        lines.iter().any(|line| line == "name: replay-bench"),
-        "ci.yml's `test` job no longer uploads an artifact named `replay-bench`"
-    );
-    assert!(
-        lines.iter().any(|line| {
-            line.starts_with(
-                "run: cargo test -p qip-acceptance --test tick_replay --test performance",
-            ) && line.contains("tee replay-bench.txt")
-        }),
-        "ci.yml's `test` job no longer runs tick_replay and performance into replay-bench.txt"
-    );
 }

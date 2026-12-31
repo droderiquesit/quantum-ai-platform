@@ -323,7 +323,7 @@ fn no_register_row_calls_an_unlinked_crate_integrated_or_deployable() {
         "a row that claims nothing, or that rests on a crate with a longer name, was refused"
     );
 
-    let directory = root.join("../../docs/blueprint/assessment");
+    let directory = root.join("../../docs/archive/blueprint/assessment");
     let mut rows: Vec<serde_json::Value> = Vec::new();
     for entry in fs::read_dir(&directory)
         .expect("the assessment directory is readable")

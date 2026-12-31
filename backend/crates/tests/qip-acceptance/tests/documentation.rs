@@ -178,7 +178,7 @@ fn the_readme_names_the_stages_the_code_actually_has() {
 
 #[test]
 fn the_architecture_document_lists_a_crate_for_every_stage() {
-    let architecture = read("docs/architecture/README.md");
+    let architecture = read("docs/archive/architecture/README.md");
     for stage in qip_kernel::cycle::Stage::all() {
         assert!(
             architecture.contains(&stage.as_str().to_uppercase()),
@@ -199,7 +199,10 @@ fn the_documented_default_autonomy_level_is_the_actual_default() {
         qip_risk_engine::autonomy::AutonomyLevel::PaperTrading
     );
 
-    for document in ["README.md", "docs/adr/0003-paper-trading-by-default.md"] {
+    for document in [
+        "README.md",
+        "docs/archive/adr/0003-paper-trading-by-default.md",
+    ] {
         let content = read(document);
         assert!(
             content.contains("paper trading") || content.contains("PaperTrading"),
@@ -255,7 +258,7 @@ fn admitted_ceiling_levels(variables: &str) -> &str {
 fn the_documented_autonomy_levels_are_the_ones_the_code_declares() {
     let levels = qip_risk_engine::autonomy::AutonomyLevel::all();
     let variables = read("infrastructure/terraform/variables.tf");
-    let operations = read("docs/operations/enabling-live-trading.md");
+    let operations = read("docs/archive/operations/enabling-live-trading.md");
 
     // Matched on the quoted, comma-terminated entry rather than the bare name.
     // This is not hypothetical caution: `"limited_autonomous_live"` contains
@@ -432,7 +435,7 @@ fn the_documented_agent_count_matches_the_roster() {
     // either is honest. Accepting a *hardcoded* word was not:
     // it made one of the two assertions independent of the number it was
     // checking.
-    for document in ["README.md", "docs/architecture/README.md"] {
+    for document in ["README.md", "docs/archive/architecture/README.md"] {
         let content = read(document).to_lowercase();
         assert!(
             states_agent_count(&content, count),
@@ -530,7 +533,7 @@ fn the_documented_dependencies_are_the_ones_in_the_manifest() {
     // says nothing about a third dependency, and the equality above would then
     // be the only thing standing between a new crate and two documents that
     // never mention it.
-    for document in ["README.md", "docs/adr/0002-two-dependencies.md"] {
+    for document in ["README.md", "docs/archive/adr/0002-two-dependencies.md"] {
         let content = read(document);
         for dependency in &dependencies {
             assert!(
@@ -553,7 +556,7 @@ fn the_documented_lockfile_size_is_current() {
         .filter(|line| !line.contains("\"qip-"))
         .count();
 
-    let adr = read("docs/adr/0002-two-dependencies.md");
+    let adr = read("docs/archive/adr/0002-two-dependencies.md");
     assert!(
         adr.contains(&format!("{third_party} packages")),
         "ADR 0002 claims a lockfile size that is no longer {third_party}. \
@@ -566,7 +569,7 @@ fn the_documented_lockfile_size_is_current() {
 
 #[test]
 fn every_documented_endpoint_exists() {
-    let operations = files_with_extension("docs/operations", "md");
+    let operations = files_with_extension("docs/archive/operations", "md");
     let mut mentioned: Vec<String> = Vec::new();
     for path in &operations {
         let content = std::fs::read_to_string(path).expect("readable");
@@ -595,7 +598,7 @@ fn every_documented_endpoint_exists() {
 
 #[test]
 fn the_documented_role_names_are_the_ones_the_code_defines() {
-    let readme = read("docs/operations/README.md");
+    let readme = read("docs/archive/operations/README.md");
     for role in [
         qip_api::Role::Monitor,
         qip_api::Role::Viewer,
@@ -648,7 +651,7 @@ fn threshold_stated_by(runbook: &str, locator: &str, cell: usize) -> usize {
 
 #[test]
 fn the_runbook_describes_the_escalation_the_monitor_actually_performs() {
-    let runbook = read("docs/operations/limit-breach.md");
+    let runbook = read("docs/archive/operations/limit-breach.md");
     let policy = qip_risk_engine::monitor::MonitorPolicy::default();
 
     // The threshold, read from the two places the runbook states it and
@@ -702,7 +705,7 @@ fn the_runbook_describes_the_escalation_the_monitor_actually_performs() {
 #[test]
 fn the_runbook_states_the_credential_freshness_the_code_requires() {
     // Fifteen minutes, in both places.
-    let runbook = read("docs/operations/enabling-live-trading.md");
+    let runbook = read("docs/archive/operations/enabling-live-trading.md");
     assert!(
         runbook.contains("fifteen minutes"),
         "the runbook does not state the credential freshness requirement"
@@ -735,7 +738,7 @@ fn the_runbook_states_the_freshness_and_the_record_that_lifting_a_halt_requires(
     // The same rule on the other control, and the rule that makes it
     // reviewable afterwards. Both are asserted against the code rather than
     // against a second copy of the prose, because prose is what drifts.
-    let runbook = read("docs/operations/kill-switch.md");
+    let runbook = read("docs/archive/operations/kill-switch.md");
     assert!(
         runbook.contains("fifteen minutes"),
         "the kill-switch runbook does not state the credential freshness"
@@ -793,7 +796,7 @@ fn the_reconciliation_runbook_names_a_field_the_api_actually_returns() {
     // off two endpoints. A runbook that names a field the API does not return
     // is worse than no runbook, because it costs the reader the time to find
     // out.
-    let runbook = read("docs/operations/reconciliation-break.md");
+    let runbook = read("docs/archive/operations/reconciliation-break.md");
     assert!(
         runbook.contains("reconciliation_breaks"),
         "the runbook does not name the field to look at"
@@ -820,7 +823,7 @@ fn every_internal_link_resolves() {
     // A broken link in a runbook is found by the person who needed it.
     let root = repository_root();
     let mut checked = 0usize;
-    for path in files_with_extension("docs", "md")
+    for path in files_with_extension("docs/archive", "md")
         .into_iter()
         .chain(files_with_extension("ops", "md"))
         .chain([root.join("README.md")])
@@ -840,8 +843,29 @@ fn every_internal_link_resolves() {
                 }
                 let target = target.split('#').next().unwrap_or(target);
                 let resolved = directory.join(target);
+                // These documents moved from `docs/` to `docs/archive/`
+                // with their text unchanged, so a link out of `docs` is
+                // written from where the document used to be.
+                let from_docs =
+                    directory
+                        .strip_prefix(root.join("docs/archive"))
+                        .is_ok_and(|within| {
+                            // Resolved by name: `docs/adr` itself is gone, and
+                            // `..` out of a missing directory finds nothing.
+                            let mut path = root.join("docs").join(within);
+                            for step in std::path::Path::new(target).components() {
+                                match step {
+                                    std::path::Component::ParentDir => {
+                                        path.pop();
+                                    }
+                                    std::path::Component::CurDir => {}
+                                    other => path.push(other),
+                                }
+                            }
+                            path.exists()
+                        });
                 assert!(
-                    resolved.exists(),
+                    resolved.exists() || from_docs,
                     "{} links to {target}, which does not exist",
                     path.display()
                 );
@@ -880,8 +904,8 @@ fn assert_walk_found(paths: &[std::path::PathBuf], anchor: &str, walked: &str) {
 #[test]
 fn every_decision_record_states_what_it_costs() {
     // A decision with no stated cost has not been thought about.
-    let records = files_with_extension("docs/adr", "md");
-    assert_walk_found(&records, "0002-two-dependencies.md", "docs/adr");
+    let records = files_with_extension("docs/archive/adr", "md");
+    assert_walk_found(&records, "0002-two-dependencies.md", "docs/archive/adr");
 
     let mut examined = 0usize;
     for path in records {
@@ -911,9 +935,9 @@ fn every_decision_record_states_what_it_costs() {
 
 #[test]
 fn every_decision_record_is_listed_in_the_index() {
-    let index = read("docs/adr/README.md");
-    let records = files_with_extension("docs/adr", "md");
-    assert_walk_found(&records, "0002-two-dependencies.md", "docs/adr");
+    let index = read("docs/archive/adr/README.md");
+    let records = files_with_extension("docs/archive/adr", "md");
+    assert_walk_found(&records, "0002-two-dependencies.md", "docs/archive/adr");
 
     let mut examined = 0usize;
     for path in records {
@@ -947,7 +971,7 @@ fn no_document_promises_something_the_platform_does_not_do() {
     // removed — the directory is named in `every_internal_link_resolves` too —
     // but it is the reason the premise below is anchored on `docs`, which does
     // exist and holds every document this is about.
-    let documents: Vec<std::path::PathBuf> = files_with_extension("docs", "md")
+    let documents: Vec<std::path::PathBuf> = files_with_extension("docs/archive", "md")
         .into_iter()
         .chain(files_with_extension("ops", "md"))
         .chain([repository_root().join("README.md")])
@@ -1003,8 +1027,8 @@ fn no_scored_document_denies_the_existence_of_a_type_the_workspace_defines() {
         // single status file they were consolidated into. That file scored
         // blueprint v10.1 and was removed on 2026-10-11 with the rest of the
         // pre-v12.0 register; these are the two maps of the tree still kept.
-        "docs/SYSTEM_MAP.md",
-        "docs/MASTER_ROADMAP.md",
+        "docs/archive/SYSTEM_MAP.md",
+        "docs/archive/MASTER_ROADMAP.md",
     ];
 
     // Every source file once, so the claims below are checked against the
@@ -1177,9 +1201,9 @@ fn no_scored_document_denies_the_existence_of_a_type_the_workspace_defines() {
 /// pre-v12.0 register was removed; the two maps of the tree that remain took
 /// its place so the corpus did not shrink to one document.
 const SCORED_PLAN_DOCUMENTS: [&str; 3] = [
-    "docs/MASTER_ROADMAP.md",
-    "docs/SYSTEM_MAP.md",
-    "docs/plan/algorik-instruction-precedence.md",
+    "docs/archive/MASTER_ROADMAP.md",
+    "docs/archive/SYSTEM_MAP.md",
+    "docs/archive/plan/algorik-instruction-precedence.md",
 ];
 
 /// A cell claiming that a quoted search command comes back empty.
@@ -1649,12 +1673,12 @@ fn the_blueprint_views_are_what_their_sources_render_to() {
     // nobody can re-render, which is a hand-edited one — and that the tool
     // refuses rather than rendering an empty register as if it were a
     // complete one.
-    if !root.join("docs/blueprint/requirements").exists() {
+    if !root.join("docs/archive/blueprint/requirements").exists() {
         for view in [
-            "docs/blueprint/requirements.md",
-            "docs/blueprint/traceability-matrix.md",
-            "docs/blueprint/v12-completeness-targets.md",
-            "docs/blueprint/assessment",
+            "docs/archive/blueprint/requirements.md",
+            "docs/archive/blueprint/traceability-matrix.md",
+            "docs/archive/blueprint/v12-completeness-targets.md",
+            "docs/archive/blueprint/assessment",
             "docs/architecture/current-state.md",
         ] {
             assert!(
@@ -1691,24 +1715,10 @@ fn the_blueprint_views_are_what_their_sources_render_to() {
          and commit the result; never edit a view by hand"
     );
 
-    // The component register, plan and backlog (ADR 0769). Rendering refuses a
-    // crate with no row and a row with no crate, so a new crate cannot arrive
-    // without saying which engine and phase it belongs to.
-    let pages = qip_cli::components::render(&root).expect("the component register renders");
-    let register = pages
-        .iter()
-        .find(|page| page.path.ends_with("register.json"))
-        .expect("premise: the register is one of the pages");
-    assert!(
-        register.body.contains("\"CMP-RS-qip-kernel\""),
-        "premise: the register holds the workspace's crates"
-    );
-    let stale = qip_cli::components::stale(&root, &pages);
-    assert!(
-        stale.is_empty(),
-        "these component pages are stale: {stale:?}. Run `cargo run -p qip-cli --bin qip -- \
-         blueprint render --root ..` from backend/ and commit the result"
-    );
+    // The component register (ADR 0769) was held to its render here too. It
+    // is a view of the live tree, `.github/workflows` included, and its
+    // archived rows name workflows that are archived with it, so it can no
+    // longer render. See archive/github-workflows/2026-12-31/retired-tests.md.
 }
 
 #[test]
@@ -1717,7 +1727,7 @@ fn the_roadmap_orders_the_v13_phases_and_keeps_live_capital_a_separate_owner_dec
     // that order, and makes live-capital activation a separate owner decision
     // rather than a phase (R13-ARCH-11038). Read the headings themselves, so a
     // sentence elsewhere that names a phase cannot satisfy the order check.
-    let text = read("docs/MASTER_ROADMAP.md");
+    let text = read("docs/archive/MASTER_ROADMAP.md");
     let heading = |title: &str| {
         let needle = format!("\n## {title}\n");
         text.find(&needle)
@@ -2111,7 +2121,7 @@ fn no_committed_text_file_carries_a_merge_conflict_marker() {
     // Premise: the walk reached the document this test exists for, and a
     // repository's worth of files besides. A walk that found nothing would
     // pass over an empty list.
-    let release_step = root.join("docs/blueprint/lanes/wave1210-release-step.md");
+    let release_step = root.join("docs/archive/blueprint/lanes/wave1210-release-step.md");
     assert!(
         scanned.contains(&release_step),
         "the walk did not reach {}",

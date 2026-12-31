@@ -239,8 +239,9 @@ fn no_edge_manifest_depends_on_the_deep_brain_or_a_warehouse_client() {
 #[test]
 fn the_cloud_storage_patch_gives_dev_both_switches_the_warehouse_catalogue_entry_needs() {
     let tfvars = read("infrastructure/environments/dev/terraform.tfvars");
-    let patch =
-        read("docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch");
+    let patch = read(
+        "docs/archive/blueprint/lanes/wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch",
+    );
     let switch = |text: &str, key: &str| {
         text.lines().find_map(|l| {
             let (k, v) = l.split_once('=')?;

@@ -26,7 +26,7 @@
 use qip_mesh::peer::{Lane, MeshFunction};
 use std::collections::{BTreeMap, BTreeSet};
 
-const REGISTER: &str = "docs/architecture/lane-placement.md";
+const REGISTER: &str = "docs/archive/architecture/lane-placement.md";
 
 /// The crate that hosts the peer protocol's five functions, as the register
 /// and a manifest spell it, and as source code spells it.

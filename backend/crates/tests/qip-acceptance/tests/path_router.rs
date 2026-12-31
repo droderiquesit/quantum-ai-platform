@@ -44,7 +44,7 @@ use qip_routing::path::{EdgeClass, ExecutionPath, MirrorFacts, PathPolicy};
 use qip_routing::pathcycle::{CycleRouter, RepresentationClasses, VenueRegions};
 use std::collections::{BTreeMap, BTreeSet};
 
-const BLUEPRINT: &str = "docs/architecture/algorik-blueprint-v10.1-source.md";
+const BLUEPRINT: &str = "docs/archive/architecture/algorik-blueprint-v10.1-source.md";
 
 /// Turn a blueprint table cell into the form `as_str` uses: lower case,
 /// spaces and hyphens to underscores. "Firm-quote bridging" becomes

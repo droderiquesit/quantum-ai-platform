@@ -1077,7 +1077,7 @@ fn the_release_step_reaches_the_health_port_by_an_ssh_forward_the_iap_rule_admit
         !rule.contains("health_port"),
         "the IAP rule must not admit the health port, else this test's premise changed"
     );
-    let step = read("docs/blueprint/lanes/wave1210-release-step.md");
+    let step = read("docs/archive/blueprint/lanes/wave1210-release-step.md");
     assert!(
         step.contains(
             "gcloud compute ssh <node> --tunnel-through-iap -- -L <p>:127.0.0.1:<health port>"
@@ -1138,7 +1138,7 @@ fn the_independence_drill_starts_the_node_alone_and_without_a_brain_address() {
 fn the_post_deploy_script_and_its_committed_result_exist_and_the_result_is_met() {
     let script = read("scripts/game-day/node-independence.mjs");
     assert!(script.contains("qip_edge_work_passes_total") && script.contains("qip_edge_halted"));
-    let dir = qip_acceptance::repository_root().join("docs/ops/game-days/results");
+    let dir = qip_acceptance::repository_root().join("docs/archive/ops/game-days/results");
     let met: Vec<_> = fs::read_dir(&dir)
         .expect("results dir")
         .filter_map(Result::ok)

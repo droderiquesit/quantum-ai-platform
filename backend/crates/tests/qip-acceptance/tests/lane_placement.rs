@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Crate name to (lane, requirement) read from the register's table rows.
 fn register() -> BTreeMap<String, (u8, String)> {
     let mut rows = BTreeMap::new();
-    for line in qip_acceptance::read("docs/architecture/lane-placement.md").lines() {
+    for line in qip_acceptance::read("docs/archive/architecture/lane-placement.md").lines() {
         let cells: Vec<&str> = line.split('|').map(str::trim).collect();
         if cells.len() < 5 || !cells[1].starts_with("qip-") {
             continue;

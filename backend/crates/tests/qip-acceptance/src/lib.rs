@@ -96,7 +96,8 @@ pub fn patch_added_lines_hold(
             .map(String::as_str)
             .filter(|line| !line.trim().is_empty())
             .collect();
-        if significant.is_empty() {
+        // An archived workflow holds nothing, whatever the patch adds to it.
+        if significant.is_empty() || path.starts_with(".github/workflows/") {
             continue;
         }
         checked = true;
@@ -113,6 +114,115 @@ pub fn patch_added_lines_hold(
         }
     }
     checked
+}
+
+/// Where the file a release-step patch names is today.
+///
+/// The patches under `docs/archive/blueprint/lanes` were written before the
+/// documents moved into `docs/archive`, so they name `docs/adr/…` for a file
+/// that is now `docs/archive/adr/…`. A scratch tree puts the moved text back
+/// at the path the patch names, and the patch is judged on what it says.
+#[must_use]
+pub fn patch_source(tree: &std::path::Path, file: &str) -> std::path::PathBuf {
+    let named = tree.join(file);
+    match file.strip_prefix("docs/") {
+        Some(rest) if !named.exists() => tree.join("docs/archive").join(rest),
+        _ => named,
+    }
+}
+
+/// Release patches with a hunk against text that went, or was rewritten, when
+/// the workflows were archived on 2026-12-31: a test of an archived workflow,
+/// or the ruleset that named its jobs. Only that file's hunks are left out.
+const REWRITTEN_UNDER_A_PATCH: &[(&str, &[&str])] = &[
+    (
+        "l6-sec-9068-credential-workflows-protected.patch",
+        &["--exclude=scripts/agent-guard.test.mjs"],
+    ),
+    (
+        "wave1204-B10-SEC-9122-protected.patch",
+        &["--exclude=backend/crates/tests/qip-acceptance/tests/infrastructure.rs"],
+    ),
+    (
+        "wave1204-B131-R12-CICD-9098-locked-everywhere.patch",
+        &[
+            "--exclude=backend/crates/tests/qip-acceptance/tests/event_fabric_schema_lock.rs",
+            "--exclude=backend/crates/tests/qip-acceptance/tests/fuzz_gate.rs",
+            "--exclude=backend/crates/tests/qip-acceptance/tests/infrastructure.rs",
+            "--exclude=backend/crates/tests/qip-acceptance/tests/pipeline_scripts.rs",
+            "--exclude=backend/crates/tests/qip-acceptance/tests/prod_guard.rs",
+        ],
+    ),
+    (
+        "wave1204-B131-R12-CICD-9112-negative-control.patch",
+        &["--exclude=backend/crates/tests/qip-acceptance/tests/infrastructure.rs"],
+    ),
+    (
+        "wave1204-B131-R12-CICD-9101-partition-contexts.patch",
+        &[
+            "--exclude=.github/rulesets/main-integrity.json",
+            "--exclude=backend/crates/tests/qip-acceptance/tests/branch_rules.rs",
+        ],
+    ),
+    (
+        "wave1204-B132-R12-GCP-8035-prod-guard-protected.patch",
+        &["--exclude=backend/crates/tests/qip-acceptance/tests/release_step_patches.rs"],
+    ),
+];
+
+/// `git apply` options that leave out the hunks with nothing to apply to.
+///
+/// Every workflow the release patches change is archived, and a few tests
+/// went or were rewritten with them ([`REWRITTEN_UNDER_A_PATCH`]). The rest
+/// of each patch, which is all of it that reaches the platform, is still held
+/// to the tree.
+#[must_use]
+pub fn without_archived_hunks(patch: &str) -> Vec<&'static str> {
+    // A patch that only edits archived files is then empty, not an error.
+    let mut options = vec!["--allow-empty", "--exclude=.github/workflows/*"];
+    for (name, excluded) in REWRITTEN_UNDER_A_PATCH {
+        if patch.ends_with(name) {
+            options.extend(*excluded);
+        }
+    }
+    options
+}
+
+/// Every command one CI job runs on a full plan, one string each, prefixed by
+/// its directory when that is not the repository root.
+///
+/// algorik-ci.yml's jobs name no gate: each runs `./eng verify job <name>`.
+/// So a test asking "does the pipeline run this" asks the code that decides,
+/// not the YAML, where every answer would be a comment.
+///
+/// # Panics
+///
+/// Panics when python3 or the engine cannot answer, or names no command.
+#[must_use]
+pub fn eng_job_commands(job: &str) -> Vec<String> {
+    const PRINT: &str = "import sys\n\
+         from engctl import verify\n\
+         from engctl.core import ROOT\n\
+         plan = {'full': True, 'crates': [], 'suites': [], 'paths': None}\n\
+         steps = verify.commands(ROOT, sys.argv[1], plan)\n\
+         print(*[(s.cwd + ': ' if s.cwd != '.' else '') + ' '.join(s.command) for s in steps], sep='\\n')";
+    let output = std::process::Command::new("python3")
+        .args(["-B", "-c", PRINT, job])
+        .env("PYTHONPATH", repository_root().join("scripts/eng"))
+        .current_dir(repository_root())
+        .output()
+        .unwrap_or_else(|error| panic!("python3 did not start: {error}"));
+    assert!(
+        output.status.success(),
+        "the engine has no job `{job}`: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let commands: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::to_string)
+        .collect();
+    assert!(!commands.is_empty(), "job `{job}` runs nothing");
+    commands
 }
 
 /// Every file under a directory, recursively, with the given extension.

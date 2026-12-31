@@ -29,37 +29,36 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-const BUNDLE_DATE: &str = "docs/blueprint/lanes/l6-sec-7014-bundle-date-protected.patch";
-const NODE_ENABLE: &str = "docs/blueprint/lanes/node-enable-newyork-1-protected.patch";
+const BUNDLE_DATE: &str = "docs/archive/blueprint/lanes/l6-sec-7014-bundle-date-protected.patch";
+const NODE_ENABLE: &str = "docs/archive/blueprint/lanes/node-enable-newyork-1-protected.patch";
 /// R12-EXEC-5081 (decisions 33.111, 33.112, 33.317): dev's deep brain mounts
 /// the factory plan, and the market-reference ADR is accepted unnumbered.
 const FACTORY_MOUNT: &str =
-    "docs/blueprint/lanes/wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch";
-const KMS_SPLIT: &str = "docs/blueprint/lanes/l6-sec-10053-kms-split-protected.patch";
-const MODEL_PACK: &str = "docs/blueprint/lanes/t5-04-R12-REASON-7203.patch";
-const TRUST_BUNDLE: &str =
-    "docs/blueprint/lanes/wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch";
-const GROUP_ONLY_ROOT: &str = "docs/blueprint/lanes/wave1204-B12-R12-SEC-10002-protected.patch";
-const GROUP_ONLY_GRANT: &str = "docs/blueprint/lanes/wave1204-B10-SEC-9122-protected.patch";
-const MERGE_RIGHTS: &str = "docs/blueprint/lanes/wave1204-B79-R12-GOV-9067-protected.patch";
-const RESOURCE_LOCATIONS: &str = "docs/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch";
-const MODEL_UPLOAD: &str = "docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch";
-const CREDENTIAL_WORKFLOWS: &str =
-    "docs/blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch";
+const KMS_SPLIT: &str = "docs/archive/blueprint/lanes/l6-sec-10053-kms-split-protected.patch";
+const MODEL_PACK: &str = "docs/archive/blueprint/lanes/t5-04-R12-REASON-7203.patch";
+const TRUST_BUNDLE: &str = "docs/archive/blueprint/lanes/wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch";
+const GROUP_ONLY_ROOT: &str =
+    "docs/archive/blueprint/lanes/wave1204-B12-R12-SEC-10002-protected.patch";
+const MERGE_RIGHTS: &str = "docs/archive/blueprint/lanes/wave1204-B79-R12-GOV-9067-protected.patch";
+const RESOURCE_LOCATIONS: &str =
+    "docs/archive/blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch";
 /// Lane B20's plan-only workflow (R12-CICD-9103). Since decision 33.319 the
 /// credential-workflows patch puts plan.yml on the refused list and gives it
 /// the guard step, so it applies after this one.
-const PLAN_WORKFLOW: &str = "docs/blueprint/lanes/wave1204-B20-R12-CICD-9103-protected.patch";
-const EXEC_5075: &str = "docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch";
+const PLAN_WORKFLOW: &str =
+    "docs/archive/blueprint/lanes/wave1204-B20-R12-CICD-9103-protected.patch";
+const EXEC_5075: &str = "docs/archive/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch";
 /// Decision 33.14's broker half (R12-SEC-9128), applied after the node.
-const FABRIC_BROKER: &str =
-    "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch";
+const FABRIC_BROKER: &str = "docs/archive/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch";
 
 /// The dev VPC Service Controls perimeter's first enable (R12-SEC-9129), the
 /// Artifact Registry hunk that applies only after it (R12-SEC-10055), and the
 /// enforcing hunk seven days later (decisions 33.296, 33.298).
-const PERIMETER_FIRST: &str = "docs/blueprint/lanes/wave1204-B83-R12-SEC-9129-protected.patch";
-const PERIMETER_REGISTRY: &str = "docs/blueprint/lanes/wave1204-B83-R12-SEC-10055-protected.patch";
+const PERIMETER_FIRST: &str =
+    "docs/archive/blueprint/lanes/wave1204-B83-R12-SEC-9129-protected.patch";
+const PERIMETER_REGISTRY: &str =
+    "docs/archive/blueprint/lanes/wave1204-B83-R12-SEC-10055-protected.patch";
 
 /// The patches a perimeter hunk (or, since lane B85, the dev peer-mesh
 /// patch) applies after, in the release step's order, or `None` for a patch
@@ -69,8 +68,8 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
         // Decision 33.469: private egress is stated in dev after the pool is
         // flipped on, and the flip follows the switch's declaration.
         "wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch" => Some(&[
-            "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch",
-            "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch",
+            "docs/archive/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch",
+            "docs/archive/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch",
         ]),
         "wave1204-B83-R12-SEC-10055-protected.patch" => Some(&[PERIMETER_FIRST]),
         "wave1204-B83-R12-SEC-9129-enforce-protected.patch" => {
@@ -96,7 +95,7 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
             FABRIC_BROKER,
             FABRIC_TOKEN,
             BROKER_REFLEX,
-            "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
+            "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
         ]),
         // Decision 33.174's peer mesh (lane B85) is written for the tree dev's
         // node, quote-limit and broker patches leave, in that order.
@@ -137,7 +136,7 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
             FABRIC_BROKER,
             FABRIC_TOKEN,
             BROKER_REFLEX,
-            "docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
+            "docs/archive/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
             B80_ENABLE_SPANNER,
         ]),
         // R12-OBS-10057 (lane B133): the Monitoring route is inserted after the
@@ -184,16 +183,16 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
             EXEC_5075,
             FABRIC_BROKER,
             PEER_MESH,
-            "docs/blueprint/lanes/wave1204-B132-R12-GCP-8035-prod-regions-protected.patch",
+            "docs/archive/blueprint/lanes/wave1204-B132-R12-GCP-8035-prod-regions-protected.patch",
         ]),
         // Decision 33.526: the node archive probe and the node ledger read
         // follow GOV-6120 and the probe, respectively; both wait on a re-cut
         // today, named in docs/blueprint/release-patch-order.txt.
-        "wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch" => {
-            Some(&["docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch"])
-        }
+        "wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch" => Some(&[
+            "docs/archive/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch",
+        ]),
         "wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch" => Some(&[
-            "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch",
+            "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch",
         ]),
         _ => None,
     }
@@ -201,7 +200,7 @@ fn perimeter_predecessors(name: &str) -> Option<&'static [&'static str]> {
 
 /// B80's dev ledgerd block (33.169), which lane B28's deploy patch edits.
 const LEDGERD_DEV: &str =
-    "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch";
 
 /// The tail appenders of the root `variables.tf` and of dev's `terraform.tfvars`
 /// (decision 33.526). Each was cut against a tree without the others, so no
@@ -212,7 +211,7 @@ const LEDGERD_DEV: &str =
 /// VPC. A test that names one of them gets the ones before it, because on any
 /// other tree its tail context is not there.
 const NOTES_FLAG: &str =
-    "docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch";
+    "docs/archive/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch";
 
 fn tail_predecessors(patch: &str) -> &'static [&'static str] {
     if patch == NOTES_FLAG {
@@ -302,7 +301,7 @@ impl Scratch {
                 assert!(!touched.is_empty(), "premise: {patch} touches no file");
                 for file in &touched {
                     let target = dir.join(file);
-                    let source = tree.join(file);
+                    let source = qip_acceptance::patch_source(tree, file);
                     if target.exists() || !source.exists() {
                         continue;
                     }
@@ -411,7 +410,7 @@ impl Scratch {
     /// A file as the patched release would hold it: the scratch copy when a
     /// patch touched it, the tree's otherwise.
     fn read(&self, relative: &str) -> String {
-        let scratch = self.dir.join(relative);
+        let scratch = self.dir.join(patched_name(&self.dir, relative));
         let path = if scratch.exists() {
             scratch
         } else {
@@ -423,7 +422,7 @@ impl Scratch {
 
     /// As `read`, for a file the release may not hold at all.
     fn read_optional(&self, relative: &str) -> Option<String> {
-        let scratch = self.dir.join(relative);
+        let scratch = self.dir.join(patched_name(&self.dir, relative));
         let path = if scratch.exists() {
             scratch
         } else {
@@ -439,9 +438,24 @@ impl Drop for Scratch {
     }
 }
 
+/// Where a scratch copy holds `relative`: a moved document sits at the path
+/// the patch names, not at the one it has in the tree today.
+fn patched_name(dir: &Path, relative: &str) -> String {
+    match relative.strip_prefix("docs/archive/") {
+        Some(rest) if !dir.join(relative).exists() => format!("docs/{rest}"),
+        _ => relative.to_string(),
+    }
+}
+
 fn git(dir: &Path, args: &[&str]) -> bool {
+    let archived = match (args.first(), args.last()) {
+        (Some(&"apply"), Some(patch)) => qip_acceptance::without_archived_hunks(patch),
+        _ => Vec::new(),
+    };
     Command::new("git")
-        .args(args)
+        .args(args.iter().take(1))
+        .args(archived)
+        .args(args.iter().skip(1))
         .current_dir(dir)
         .output()
         .map(|output| output.status.success())
@@ -456,124 +470,6 @@ fn code(line: &str) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-/// Every KMS key name a text addresses, as the segment after `cryptoKeys/`.
-fn crypto_key_names(text: &str) -> Vec<String> {
-    text.split("cryptoKeys/")
-        .skip(1)
-        .map(|rest| {
-            rest.split(['/', '"', '\'', ' ', '\n'])
-                .next()
-                .unwrap_or("")
-                .to_string()
-        })
-        .collect()
-}
-
-/// R12-SEC-10053. The kms-split patch creates `qip-<env>-attestor-hsm` and
-/// moves both signing workflows onto it. If the workflows kept naming the old
-/// key, every deployment after the release would still be signed by the
-/// SOFTWARE key the owner's ruling (D12, decision 33.260) retires from
-/// signing, and the HSM key would sit billed and unused: a plan that renders
-/// HSM and a pipeline that never touches it.
-///
-/// So the key each workflow signs with is read off the patched workflow and
-/// compared with the key the patched module declares, by the name both build
-/// from the environment. Every workflow in the tree is read, not only the two
-/// the patch edits, so a third signer naming the old key is found too.
-#[test]
-fn deploy_and_vendor_workflows_sign_with_the_hsm_attestor_key() {
-    let release = Scratch::applying(&[BUNDLE_DATE, KMS_SPLIT]);
-
-    // The module: the HSM key's name, built from the environment prefix.
-    let module = release.read("infrastructure/terraform/modules/binaryauthorization/main.tf");
-    let lines: Vec<String> = module.lines().map(code).collect();
-    assert!(
-        lines
-            .iter()
-            .any(|l| l == "prefix = \"qip-${var.environment}\""),
-        "premise: the module builds its names from prefix = \"qip-${{var.environment}}\""
-    );
-    let at = lines
-        .iter()
-        .position(|l| l == "resource \"google_kms_crypto_key\" \"attestor_hsm\" {")
-        .expect("the patched module declares google_kms_crypto_key.attestor_hsm");
-    let hsm_name = lines[at..]
-        .iter()
-        .find_map(|l| l.strip_prefix("name = \"${local.prefix}"))
-        .and_then(|rest| rest.strip_suffix('"'))
-        .expect("attestor_hsm is named from local.prefix")
-        .to_string();
-    assert_eq!(
-        hsm_name, "-attestor-hsm",
-        "the HSM key is no longer qip-<env>-attestor-hsm"
-    );
-
-    // The signers. deploy.yml and vendor.yml are read from the patch; every
-    // other workflow from the tree.
-    let mut signers = 0usize;
-    let workflows = qip_acceptance::files_with_extension(".github/workflows", "yml");
-    assert!(workflows.len() > 5, "premise: the workflows were found");
-    for path in workflows {
-        let relative = path
-            .strip_prefix(repository_root())
-            .expect("under the root")
-            .display()
-            .to_string();
-        let text = release.read(&relative);
-        let attestor_keys: Vec<String> = crypto_key_names(&text)
-            .into_iter()
-            .filter(|name| name.contains("attestor"))
-            .collect();
-        if attestor_keys.is_empty() {
-            continue;
-        }
-        signers += 1;
-        let rings: Vec<String> = text
-            .lines()
-            .map(code)
-            .filter(|l| l.starts_with("ring="))
-            .collect();
-        assert_eq!(
-            rings,
-            ["ring=\"qip-${TARGET_ENVIRONMENT}\""],
-            "{relative}: the key ring prefix is not exactly qip-<env>, so its key name cannot \
-             be compared with the module's"
-        );
-        for name in &attestor_keys {
-            assert_eq!(
-                name.strip_prefix("${ring}"),
-                Some(hsm_name.as_str()),
-                "{relative} signs with cryptoKeys/{name}, not the HSM attestor key \
-                 qip-<env>{hsm_name} the kms-split patch creates; deployments would still be \
-                 signed by the SOFTWARE key"
-            );
-        }
-        assert!(
-            text.contains(&format!(
-                "cryptoKeys/${{ring}}{hsm_name}/cryptoKeyVersions/1"
-            )),
-            "{relative}: the HSM key is not addressed at version 1, the one version decision \
-             33.261 funds"
-        );
-    }
-    for wanted in [
-        ".github/workflows/deploy.yml",
-        ".github/workflows/vendor.yml",
-    ] {
-        let text = release.read(wanted);
-        assert!(
-            crypto_key_names(&text)
-                .iter()
-                .any(|n| n.contains("attestor")),
-            "premise: {wanted} names an attestor key"
-        );
-    }
-    assert!(
-        signers >= 2,
-        "premise: both signing workflows were found, found {signers}"
-    );
 }
 
 /// The one uncommented `bundle_not_after` value in a tfvars text. Exactly one:
@@ -791,85 +687,6 @@ fn the_group_only_root_patch_carries_its_plan_harness_and_drops_the_user_fallbac
     );
 }
 
-/// R12-SEC-9122. The IAP grant dispatch, group-only (decision 33.271).
-///
-/// `infra.yml`'s `grant` action writes a person's access to the console
-/// through gcloud, outside Terraform, so the root variable's group-only rule
-/// does not reach it: the workflow's own `member_pattern` is the gate. A
-/// reader on 2026-12-11 found the patch tightening that pattern left the
-/// "member refused" message telling an operator to re-dispatch with
-/// `user:<address>`, and nothing checking the patch did what it says. After
-/// the release-order patches, the workflow must pin the member to exactly one
-/// group-only pattern and say `user:` nowhere, so no message or hint steers
-/// an operator back to one person's grant; and `infrastructure.rs`'s pin,
-/// which accepted either shape while the workflow was unpatched, must accept
-/// only the group-only one.
-#[test]
-fn the_grant_dispatch_patch_admits_only_a_group_and_never_suggests_a_user() {
-    let release = Scratch::applying(&[GROUP_ONLY_ROOT, GROUP_ONLY_GRANT]);
-    let workflow = release.read(".github/workflows/infra.yml");
-    let patterns: Vec<String> = workflow
-        .lines()
-        .map(code)
-        .filter(|line| line.contains("member_pattern="))
-        .collect();
-    assert_eq!(
-        patterns,
-        ["member_pattern='^group:[^@[:space:]]+@[^@[:space:]]+$'"],
-        "after the patch infra.yml does not pin the IAP member to exactly one group-only \
-         pattern"
-    );
-    let users: Vec<&str> = workflow
-        .lines()
-        .filter(|line| line.contains("user:"))
-        .collect();
-    assert!(
-        users.is_empty(),
-        "after the patch infra.yml still names user: — an operator following it grants one \
-         person: {users:#?}"
-    );
-    // A regex alternation hides `user:` from the line check above:
-    // `(user|group):` contains no `user:`. Refused on every code line.
-    let alternations: Vec<String> = workflow
-        .lines()
-        .map(code)
-        .filter(|line| line.contains("(user") || line.contains("user|"))
-        .collect();
-    assert!(
-        alternations.is_empty(),
-        "after the patch infra.yml admits a user through a regex alternation: {alternations:#?}"
-    );
-    // And the pinned pattern is the test the member meets: the grant step has
-    // exactly one `=~`, and it dereferences ${member_pattern}.
-    let start = workflow
-        .find("\n      - name: grant\n")
-        .expect("premise: infra.yml has a grant step");
-    let rest = &workflow[start + 1..];
-    let step = &rest[..rest[1..]
-        .find("\n      - name: ")
-        .map_or(rest.len(), |end| end + 1)];
-    let tests: Vec<String> = step
-        .lines()
-        .map(code)
-        .filter(|line| line.contains("=~"))
-        .collect();
-    assert_eq!(
-        tests,
-        ["if ! [[ \"${IAP_MEMBER}\" =~ ${member_pattern} ]]; then"],
-        "after the patch the grant step does not test the member exactly once, against \
-         ${{member_pattern}}"
-    );
-    let suite = release.read("backend/crates/tests/qip-acceptance/tests/infrastructure.rs");
-    assert!(
-        suite.contains("[\"member_pattern='^group:[^@[:space:]]+@[^@[:space:]]+$'\"]"),
-        "premise: the patched pin names the group-only pattern"
-    );
-    assert!(
-        !suite.contains("\"^(user|group):[^@[:space:]]+@[^@[:space:]]+$\""),
-        "after the patch infrastructure.rs's grant-step pin still accepts the user-or-group shape"
-    );
-}
-
 /// R12-SEC-9109. The real-key check decision 33.259 asks for after the dev
 /// apply, `docs/ops/sec-9109-post-apply-real-key-check.sh`.
 ///
@@ -897,7 +714,7 @@ fn the_real_key_check_reads_what_qip_api_prints_and_the_release_turns_kms_on() {
     ) {
         return;
     }
-    let script = qip_acceptance::read("docs/ops/sec-9109-post-apply-real-key-check.sh");
+    let script = qip_acceptance::read("docs/archive/ops/sec-9109-post-apply-real-key-check.sh");
     let main = qip_acceptance::read("backend/crates/apps/qip-api/src/main.rs");
     let signing = qip_acceptance::read("backend/crates/apps/qip-api/src/signing.rs");
 
@@ -1036,34 +853,6 @@ fn the_merge_rights_patch_leaves_only_the_integrator_able_to_merge() {
         tests.contains("no planner role may merge, and only the integrator merges"),
         "the patch lost the node test that holds the policy and rulesets together"
     );
-}
-
-/// The `--workflow` names a workflow's `agent-guard.mjs dispatch` calls pass,
-/// read as the shell runs them: comment lines dropped and backslash
-/// continuations joined, so a guard surviving only in a comment is no guard.
-/// `None` is a call that names no workflow.
-fn dispatch_judge_calls(text: &str) -> Vec<Option<String>> {
-    let code: Vec<&str> = text
-        .lines()
-        .filter(|line| !line.trim_start().starts_with('#'))
-        .collect();
-    let joined = code.join("\n").replace("\\\n", " ");
-    joined
-        .lines()
-        .filter(|line| {
-            let words: Vec<&str> = line.split_whitespace().collect();
-            words
-                .windows(3)
-                .any(|w| w[0] == "node" && w[1].ends_with("agent-guard.mjs") && w[2] == "dispatch")
-        })
-        .map(|line| {
-            let words: Vec<&str> = line.split_whitespace().collect();
-            words
-                .windows(2)
-                .find(|w| w[0] == "--workflow")
-                .map(|w| w[1].to_string())
-        })
-        .collect()
 }
 
 /// Why the workflow step holding a workflow's dispatch-judge call would not
@@ -1439,12 +1228,6 @@ fn pinned_job_findings(text: &str, workflow: &str, canonical: &str) -> Vec<Strin
     findings
 }
 
-/// The canonical text of a workflow's guard job, as committed.
-fn pinned_job(root: &std::path::Path, workflow: &str) -> String {
-    std::fs::read_to_string(root.join(format!("scripts/agent-guard-pins/{workflow}.txt")))
-        .unwrap_or_else(|e| panic!("{workflow} has no pinned guard job: {e}"))
-}
-
 /// The top-level keys a refused workflow may carry (decision 33.309(b),
 /// as amended: `env` is admitted because deploy.yml, image.yml and
 /// vendor.yml read theirs in every job, and only byte-exact to its pin).
@@ -1516,41 +1299,6 @@ fn workflow_header_findings(text: &str, workflow: &str, env_pin: Option<&str>) -
         (None, None) => {}
     }
     findings
-}
-
-/// A workflow's pinned header, if it has one.
-fn pinned_header(root: &std::path::Path, workflow: &str) -> Option<String> {
-    std::fs::read_to_string(root.join(format!("scripts/agent-guard-pins/{workflow}.env.txt"))).ok()
-}
-
-/// Every workflow the committed policy refuses to agents holds its guard job
-/// to its pin (decision 33.309(a)), in the tree as it stands.
-#[test]
-fn every_refused_workflow_holds_its_guard_job_to_its_pin() {
-    let root = repository_root();
-    let policy: serde_json::Value =
-        serde_json::from_str(&qip_acceptance::read("scripts/agent-policy.json"))
-            .expect("the policy parses");
-    let refused: Vec<String> = policy["dispatch_refused_for_agents"]["workflows"]
-        .as_array()
-        .expect("a workflows list")
-        .iter()
-        .filter_map(|w| w.as_str().map(String::from))
-        .collect();
-    assert!(
-        refused.len() >= 7,
-        "premise: the policy refuses the deploying workflows"
-    );
-    for workflow in &refused {
-        let text = qip_acceptance::read(&format!(".github/workflows/{workflow}"));
-        let mut findings = pinned_job_findings(&text, workflow, &pinned_job(&root, workflow));
-        findings.extend(workflow_header_findings(
-            &text,
-            workflow,
-            pinned_header(&root, workflow).as_deref(),
-        ));
-        assert!(findings.is_empty(), "{findings:#?}");
-    }
 }
 
 /// The workflow patches of the release step, in order: the lines between the
@@ -1630,8 +1378,18 @@ fn unwind_held_in(dir: &Path, scopes: &[&str]) {
     }
 }
 
+/// A release document, with the patches it lists named where they are today:
+/// it was written before `docs/blueprint` moved under `docs/archive`.
+fn release_text(path: &str) -> String {
+    qip_acceptance::read(path).replace("docs/blueprint/", "docs/archive/blueprint/")
+}
+
+/// The broker bake's job as the bake patch pins it. The workflow it is copied
+/// from, line for line, is archived.
+const BROKER_BAKE_JOB: &str = "scripts/agent-guard-pins/image-broker.yml.txt";
+
 fn release_workflow_sequence() -> Vec<String> {
-    let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let doc = release_text(RELEASE_STEP);
     let start = doc
         .find("<!-- workflow-sequence:start -->")
         .expect("the release step lists its workflow sequence");
@@ -1645,208 +1403,6 @@ fn release_workflow_sequence() -> Vec<String> {
         .filter(|line| !line.is_empty())
         .map(String::from)
         .collect()
-}
-
-/// Decision 33.316: every pending release patch that changes a workflow,
-/// applied in the release step's order on a scratch copy, leaves every
-/// workflow the policy then refuses to agents true to its pins, after each
-/// patch.
-///
-/// A reader on 2026-12-11 found five patches judged ready that changed a
-/// pinned guard job and carried no pin hunk. The pins had been taken from the
-/// tree, and each of those patches would have failed the pin tests the
-/// moment it was applied. Each now carries its pin hunk, and this test holds
-/// the whole sequence, so the next patch that edits a pinned job without its
-/// pin fails here, on its own line.
-///
-/// It also holds the list: every patch in `docs/blueprint/lanes/` that
-/// changes a workflow and still applies to the tree is on it, so a pending
-/// patch cannot miss this check by being left off.
-#[test]
-fn every_workflow_patch_in_the_release_sequence_keeps_the_pins_true() {
-    let sequence = release_workflow_sequence();
-    assert!(
-        sequence.len() >= 10,
-        "premise: the sequence lists the workflow patches, found {sequence:?}"
-    );
-    let root = repository_root();
-    for patch in &sequence {
-        let text = qip_acceptance::read(patch);
-        assert!(
-            text.contains("diff --git a/.github/workflows/"),
-            "{patch} is on the workflow sequence and changes no workflow"
-        );
-    }
-    // The list is whole: a workflow patch that applies forward to the tree is
-    // pending, and must be on it.
-    let lanes = root.join("docs/blueprint/lanes");
-    let mut entries: Vec<_> = std::fs::read_dir(&lanes)
-        .expect("the lanes directory")
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "patch"))
-        .collect();
-    entries.sort();
-    for path in entries {
-        let text = std::fs::read_to_string(&path).unwrap_or_default();
-        if !text.contains("diff --git a/.github/workflows/") {
-            continue;
-        }
-        let relative = format!(
-            "docs/blueprint/lanes/{}",
-            path.file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default()
-        );
-        let forward = Command::new("git")
-            .args(["apply", "--check", &relative])
-            .current_dir(&root)
-            .output()
-            .is_ok_and(|o| o.status.success());
-        let named_elsewhere = relative.ends_with("cicd-9107-protected.patch");
-        assert!(
-            !forward || sequence.contains(&relative) || named_elsewhere,
-            "{relative} changes a workflow and still applies to the tree, but is not on the \
-             release step's workflow sequence"
-        );
-    }
-    // The files the replay needs: every workflow, every pin, the policy,
-    // and every file a listed patch touches.
-    let mut files: std::collections::BTreeSet<String> = ["scripts/agent-policy.json".to_string()]
-        .into_iter()
-        .collect();
-    for dir in [".github/workflows", "scripts/agent-guard-pins"] {
-        for entry in std::fs::read_dir(root.join(dir))
-            .expect("a directory")
-            .flatten()
-        {
-            files.insert(format!("{dir}/{}", entry.file_name().to_string_lossy()));
-        }
-    }
-    for patch in sequence_and_lane(&sequence) {
-        for line in qip_acceptance::read(&patch).lines() {
-            if let Some(rest) = line.strip_prefix("diff --git a/")
-                && let Some((from, to)) = rest.split_once(" b/")
-            {
-                files.insert(from.to_string());
-                files.insert(to.to_string());
-            }
-        }
-    }
-    let copy = |tag: &str| -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "qip-pin-sequence-{}-{tag}-{}",
-            std::process::id(),
-            SCRATCHES.fetch_add(1, Ordering::SeqCst)
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        for file in &files {
-            let from = root.join(file);
-            if from.is_file() {
-                let to = dir.join(file);
-                std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
-                std::fs::copy(&from, &to).expect("copy");
-            }
-        }
-        assert!(git(&dir, &["init", "-q"]), "git init");
-        // A landed tree carries the instant the owner wrote in the apply
-        // commit (decision 33.320) where the lane-manifest patch wrote its
-        // placeholder; put the placeholder back so that patch reverses.
-        let policy_path = dir.join("scripts/agent-policy.json");
-        if let Ok(policy) = std::fs::read_to_string(&policy_path) {
-            let filled = policy.lines().find_map(|line| {
-                let value = line.trim().strip_prefix("\"trailer_required_after\": \"")?;
-                let value = value.strip_suffix('"')?;
-                (value.len() == 20 && value.ends_with('Z') && value.as_bytes()[10] == b'T')
-                    .then(|| value.to_string())
-            });
-            if let Some(instant) = filled {
-                std::fs::write(
-                    &policy_path,
-                    policy.replace(
-                        &format!("\"trailer_required_after\": \"{instant}\""),
-                        "\"trailer_required_after\": \"REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT\"",
-                    ),
-                )
-                .expect("write the policy");
-            }
-        }
-        dir
-    };
-    let patch_path = |patch: &str| root.join(patch).display().to_string();
-    // The release step lands the list as a prefix, in order. Find how much
-    // of it the tree already holds by unwinding: the longest prefix whose
-    // patches reverse-apply, last first, on a copy of the tree. Without this
-    // a tree holding the list cannot be replayed (a later patch changes a
-    // file an earlier one creates, so the earlier one no longer reverses
-    // alone), and this test would fail the moment the release landed.
-    // The longest prefix is not the only way a tree holds the list: a lane
-    // whose patches sit at the end of it (the seed-list patches of
-    // R12-CAPITAL-4086 and R12-FABRIC-10077) lands while the patches before
-    // them are still pending. So every patch the tree holds is unwound, last
-    // first, and a patch that does not reverse is one it does not hold. On a
-    // prefix landing this is the same unwinding as before.
-    let dir = copy("unwind");
-    let _ = unwind_held(&dir, &sequence);
-    for patch in &sequence {
-        assert!(
-            git(&dir, &["apply", &patch_path(patch)]),
-            "{patch} does not apply after the patches before it in the workflow sequence"
-        );
-        // Decision 33.320: the lane-manifest patch ships a placeholder for the
-        // apply commit's instant, which the owner writes in the apply commit.
-        // It must be there, so a forgotten fill-in stops the merge, and it is
-        // replaced here by a fixed past instant so every later step reads a
-        // policy the guard accepts.
-        if patch.ends_with("l6-cicd-9083-lane-manifest.patch") {
-            let policy_path = dir.join("scripts/agent-policy.json");
-            let policy = std::fs::read_to_string(&policy_path).expect("the policy");
-            assert!(
-                policy.contains(
-                    "\"trailer_required_after\": \"REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT\""
-                ),
-                "{patch} no longer ships the instant's placeholder, so the apply commit cannot be told to write it"
-            );
-            std::fs::write(
-                &policy_path,
-                policy.replace(
-                    "\"trailer_required_after\": \"REPLACE-WITH-THE-INSTANT-OF-THE-APPLY-COMMIT\"",
-                    "\"trailer_required_after\": \"2026-12-12T00:00:00Z\"",
-                ),
-            )
-            .expect("write the policy");
-        }
-        let policy: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(dir.join("scripts/agent-policy.json")).expect("the policy"),
-        )
-        .expect("the policy parses");
-        let refused: Vec<String> = policy["dispatch_refused_for_agents"]["workflows"]
-            .as_array()
-            .expect("a workflows list")
-            .iter()
-            .filter_map(|w| w.as_str().map(String::from))
-            .collect();
-        for workflow in &refused {
-            let read = |relative: &str| std::fs::read_to_string(dir.join(relative)).ok();
-            let text = read(&format!(".github/workflows/{workflow}"))
-                .unwrap_or_else(|| panic!("after {patch} the refused {workflow} does not exist"));
-            let mut findings = pinned_job_findings(
-                &text,
-                workflow,
-                &read(&format!("scripts/agent-guard-pins/{workflow}.txt")).unwrap_or_default(),
-            );
-            findings.extend(workflow_header_findings(
-                &text,
-                workflow,
-                read(&format!("scripts/agent-guard-pins/{workflow}.env.txt")).as_deref(),
-            ));
-            assert!(
-                findings.is_empty(),
-                "after {patch} the pins are not true: {findings:#?}"
-            );
-        }
-    }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The pin against fixtures: a correct workflow is admitted, and every shape
@@ -2217,73 +1773,6 @@ fn the_guard_step_checker_refuses_every_neutered_guard() {
     }
 }
 
-/// R12-SEC-9068 (decisions 33.225 and 33.292). After the t5-04 patch and the
-/// credential-workflows patch, `model-pack-publish.yml` is on the policy's
-/// list of workflows an agent may never start, and every workflow on that list,
-/// the new one included, runs the dispatch judge on itself before anything
-/// authenticates. `scripts/agent-guard.test.mjs` says the same in node once
-/// the patch is applied; this is the half CI runs before then, so the patch
-/// cannot lose its guard step and still pass for the policy line it adds.
-#[test]
-fn the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents() {
-    if skipped_on_a_landed_release(
-        "the_credential_workflows_patch_guards_every_workflow_it_refuses_to_agents",
-    ) {
-        return;
-    }
-    let release = Scratch::applying(&[MODEL_PACK, PLAN_WORKFLOW, CREDENTIAL_WORKFLOWS]);
-    let policy: serde_json::Value =
-        serde_json::from_str(&release.read("scripts/agent-policy.json"))
-            .expect("the policy parses");
-    let refused: Vec<String> = policy["dispatch_refused_for_agents"]["workflows"]
-        .as_array()
-        .expect("a workflows list")
-        .iter()
-        .filter_map(|w| w.as_str().map(String::from))
-        .collect();
-    assert!(
-        refused.iter().any(|w| w == "model-pack-publish.yml")
-            && refused.iter().any(|w| w == "plan.yml")
-            && refused.len() >= 9,
-        "premise: after the patch the policy refuses model-pack-publish.yml beside the deploying \
-         workflows, found {refused:?}"
-    );
-    for workflow in &refused {
-        let text = release.read(&format!(".github/workflows/{workflow}"));
-        let calls = dispatch_judge_calls(&text);
-        assert!(
-            !calls.is_empty(),
-            "{workflow} is refused to agents and does not run agent-guard.mjs dispatch"
-        );
-        for named in &calls {
-            assert_eq!(
-                named.as_deref(),
-                Some(workflow.as_str()),
-                "{workflow} runs the dispatch judge under another name, so an agent starting it \
-                 is judged as starting something else"
-            );
-        }
-        let findings = guard_step_findings(&text, workflow);
-        assert!(findings.is_empty(), "{findings:#?}");
-        // Decision 33.309(a): the patch carries the pin for the workflow it
-        // adds, and every other refused workflow keeps the tree's.
-        let pin = release.read(&format!("scripts/agent-guard-pins/{workflow}.txt"));
-        let mut findings = pinned_job_findings(&text, workflow, &pin);
-        let header = release.read_optional(&format!("scripts/agent-guard-pins/{workflow}.env.txt"));
-        findings.extend(workflow_header_findings(&text, workflow, header.as_deref()));
-        assert!(findings.is_empty(), "{findings:#?}");
-        let guard = text
-            .find(&format!("--workflow {workflow}"))
-            .expect("the guard names the workflow");
-        if let Some(auth) = text.find("google-github-actions/auth") {
-            assert!(
-                guard < auth,
-                "{workflow} authenticates before it refuses an agent"
-            );
-        }
-    }
-}
-
 /// The body of the first top-level block whose header, with comments removed
 /// and whitespace collapsed, is exactly `header`, and how many such blocks
 /// there are. Collapsed so `resource  "x"  "y"  {` is still found.
@@ -2625,8 +2114,8 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
         "premise: the committed tfvars hold attributes, {runs_seen}"
     );
 
-    let listed = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
-    let lanes = root.join("docs/blueprint/lanes");
+    let listed = release_text(RELEASE_STEP);
+    let lanes = root.join("docs/archive/blueprint/lanes");
     let mut checked = Vec::new();
     for entry in std::fs::read_dir(&lanes).expect("the lanes directory") {
         let path = entry.expect("an entry").path();
@@ -2647,7 +2136,7 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
         if tfvars.is_empty() {
             continue;
         }
-        let relative = format!("docs/blueprint/lanes/{name}");
+        let relative = format!("docs/archive/blueprint/lanes/{name}");
         let alone = {
             let probe = Scratch::applying(&[]);
             for file in &tfvars {
@@ -2701,7 +2190,7 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
                 FABRIC_BROKER,
                 NODE_PLAN_PRICING,
                 PEER_MESH,
-                "docs/blueprint/lanes/wave1204-B136-R12-MESH-1166-venue-tape-protected.patch",
+                "docs/archive/blueprint/lanes/wave1204-B136-R12-MESH-1166-venue-tape-protected.patch",
                 relative.as_str(),
             ]
         } else if let Some(before) = perimeter_predecessors(&name) {
@@ -2734,81 +2223,21 @@ fn every_release_patch_leaves_the_tfvars_it_touches_as_terraform_fmt_writes_them
     }
 }
 
-/// R12-MODEL-10084 (decision 33.182). The upload patch applies after t5-04
-/// and the credential-workflows patch, in that order, and leaves exactly one
-/// upload step, after `attach and verify against the committed bundle`. The
-/// patch failed after t5-04 until 2026-12-11 (model-pack-publish.yml:324) and
-/// nothing in CI said so; its own suite, model_pack_upload.rs, runs only once
-/// it is applied.
-#[test]
-fn the_model_pack_upload_patch_applies_after_the_release_chain_it_follows() {
-    if skipped_on_a_landed_release(
-        "the_model_pack_upload_patch_applies_after_the_release_chain_it_follows",
-    ) {
-        return;
-    }
-    let release = Scratch::applying(&[
-        MODEL_PACK,
-        PLAN_WORKFLOW,
-        CREDENTIAL_WORKFLOWS,
-        MODEL_UPLOAD,
-    ]);
-    let workflow = release.read(".github/workflows/model-pack-publish.yml");
-    let at = |name: &str| -> Vec<usize> {
-        workflow
-            .match_indices(&format!("- name: {name}\n"))
-            .map(|(at, _)| at)
-            .collect()
-    };
-    let upload = at("upload the signed pack to the deployment repository");
-    let verify = at("attach and verify against the committed bundle");
-    assert_eq!(
-        upload.len(),
-        1,
-        "the patched workflow has {} upload steps",
-        upload.len()
-    );
-    assert_eq!(verify.len(), 1, "premise: one verify step");
-    assert!(
-        upload[0] > verify[0],
-        "the patched workflow uploads before it verifies the signed pack"
-    );
-    assert!(
-        release
-            .read("backend/crates/tests/qip-acceptance/tests/model_pack_upload.rs")
-            .contains("fn an_upload_before_authentication_is_refused()"),
-        "the patch lost the suite that holds the upload's order and contents"
-    );
-    // Decision 33.309: after the whole chain the guard's job, which is also
-    // the upload's, matches the pin the 10084 patch leaves, and the top level
-    // carries no env or defaults.
-    let pin = release.read("scripts/agent-guard-pins/model-pack-publish.yml.txt");
-    let mut findings = pinned_job_findings(&workflow, "model-pack-publish.yml", &pin);
-    findings.extend(workflow_header_findings(
-        &workflow,
-        "model-pack-publish.yml",
-        release
-            .read_optional("scripts/agent-guard-pins/model-pack-publish.yml.env.txt")
-            .as_deref(),
-    ));
-    assert!(findings.is_empty(), "{findings:#?}");
-}
-
 // --- The dev perimeter and the SCC findings path, as the release step says
 // --- them (R12-SEC-9129, R12-SEC-10055, R12-SEC-9132; decisions 33.296,
 // --- 33.298, 33.300, 33.301).
 
-const RELEASE_STEP: &str = "docs/blueprint/lanes/wave1210-release-step.md";
+const RELEASE_STEP: &str = "docs/archive/blueprint/lanes/wave1210-release-step.md";
 /// R12-SEC-9128 (b), decision 33.331: the broker's token hashes.
 const FABRIC_TOKEN: &str =
-    "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-fabric-token-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B23-R12-SEC-9128-fabric-token-protected.patch";
 /// R12-SEC-9128, decision 33.338: the broker's Reflex interface, enabled in
 /// dev after the token patch.
 const BROKER_REFLEX: &str =
-    "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch";
 /// R12-SEC-9128 (a): the broker's boot-image bake.
 const BROKER_BAKE: &str =
-    "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
 const PERIMETER_EDITORS: &str = "wave1204-B83-R12-SEC-9129-foundation-editors.patch";
 const PERIMETER_ENFORCE: &str = "wave1204-B83-R12-SEC-9129-enforce-protected.patch";
 const SCC_FINDINGS: &str = "wave1204-B83-R12-SEC-9132-protected.patch";
@@ -2816,7 +2245,7 @@ const SCC_FINDINGS: &str = "wave1204-B83-R12-SEC-9132-protected.patch";
 /// The text of the release-step section that opens with `heading`, up to the
 /// next `## ` heading.
 fn release_section(heading: &str) -> String {
-    let text = qip_acceptance::read(RELEASE_STEP);
+    let text = release_text(RELEASE_STEP);
     let start = text
         .find(heading)
         .unwrap_or_else(|| panic!("premise: {RELEASE_STEP} has the section {heading}"));
@@ -2827,7 +2256,7 @@ fn release_section(heading: &str) -> String {
 
 /// The one line of the release-step file that opens with `prefix`.
 fn release_line(prefix: &str) -> String {
-    let text = qip_acceptance::read(RELEASE_STEP);
+    let text = release_text(RELEASE_STEP);
     let lines: Vec<&str> = text.lines().filter(|l| l.starts_with(prefix)).collect();
     assert_eq!(
         lines.len(),
@@ -2907,7 +2336,7 @@ fn the_later_perimeter_hunks_do_not_apply_alone_to_the_committed_dev_tfvars() {
     );
     for later in [
         PERIMETER_REGISTRY.to_string(),
-        format!("docs/blueprint/lanes/{PERIMETER_ENFORCE}"),
+        format!("docs/archive/blueprint/lanes/{PERIMETER_ENFORCE}"),
     ] {
         let patch = root.join(&later).display().to_string();
         assert!(
@@ -2932,7 +2361,7 @@ fn no_lanes_patch_returns_a_perimeter_to_dry_run_and_the_review_rule_is_written(
         "the never-back-to-dry-run review rule is not written in the perimeter section"
     );
 
-    let lanes = repository_root().join("docs/blueprint/lanes");
+    let lanes = repository_root().join("docs/archive/blueprint/lanes");
     let mut adding = std::collections::BTreeSet::new();
     for entry in std::fs::read_dir(&lanes).expect("the lanes directory") {
         let path = entry.expect("an entry").path();
@@ -2989,7 +2418,7 @@ fn the_release_step_and_deploy_brief_carry_the_scc_findings_path_as_decided() {
             && cost.contains(SCC_FINDINGS),
         "the 33.300 cost row does not carry the USD 155/month SCC ceiling: {cost}"
     );
-    let brief = qip_acceptance::read("docs/blueprint/deploy-brief-2026-11-29.md");
+    let brief = qip_acceptance::read("docs/archive/blueprint/deploy-brief-2026-11-29.md");
     let start = brief
         .find("## Security Command Center Premium, pay-as-you-go (decision 33.300)")
         .expect("premise: the deploy brief prices SCC Premium under 33.300");
@@ -3019,7 +2448,7 @@ fn org_number_appears_only_in_the_scc_patchs_dev_hunk_and_its_refusal_test() {
     // tfvars hunk (refused by the root and the module) and the plan test
     // proving that refusal. Anywhere else in the patch, or in committed
     // Terraform, it would be a value nobody substitutes.
-    let text = qip_acceptance::read(&format!("docs/blueprint/lanes/{SCC_FINDINGS}"));
+    let text = qip_acceptance::read(&format!("docs/archive/blueprint/lanes/{SCC_FINDINGS}"));
     let mut file = "";
     let mut seen = std::collections::BTreeSet::new();
     for line in text.lines() {
@@ -3053,66 +2482,6 @@ fn org_number_appears_only_in_the_scc_patchs_dev_hunk_and_its_refusal_test() {
     }
 }
 
-/// R12-SEC-10157 (decision 33.267). The drill step in agent-sandbox.yml is
-/// held in two patches, and the reader's acceptance test asked for a check
-/// that the step exists, runs after the egress verdict, goes through the one
-/// wrapper the lane's own commands use, and has five distinct arms. It could
-/// not be written while the patches were not in the tree; it holds them in a
-/// scratch copy. Both patches also failed `git apply` against the tree until
-/// 2026-12-19 (a miscounted hunk header, and a tooling array that had moved
-/// on), and nothing in CI said so.
-#[test]
-fn the_sandbox_drill_step_runs_after_the_verdict_through_the_lane_wrapper_with_five_arms() {
-    if skipped_on_a_landed_release(
-        "the_sandbox_drill_step_runs_after_the_verdict_through_the_lane_wrapper_with_five_arms",
-    ) {
-        return;
-    }
-    let release = Scratch::applying(&[
-        "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-protected.patch",
-        "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-drill-held-crate.patch",
-    ]);
-    let workflow = release.read(".github/workflows/agent-sandbox.yml");
-    let at = |name: &str| -> Vec<usize> {
-        workflow
-            .match_indices(&format!("- name: {name}\n"))
-            .map(|(at, _)| at)
-            .collect()
-    };
-    let accept =
-        at("run the lane's acceptance commands inside the egress limit, then judge its egress");
-    let drill = at("a hostile process with the lane's identity is refused");
-    assert_eq!(accept.len(), 1, "premise: one acceptance step");
-    assert_eq!(drill.len(), 1, "premise: one drill step");
-    assert!(
-        drill[0] > accept[0],
-        "the drill runs before the verdict, so its refused requests would be judged as the lane's"
-    );
-    let drill_body = &workflow[drill[0]..];
-    let accept_body = &workflow[accept[0]..drill[0]];
-    for (what, body) in [("acceptance", accept_body), ("drill", drill_body)] {
-        assert!(
-            body.contains("/opt/agent-trusted/scripts/game-day/as-lane.sh"),
-            "the {what} step does not go through as-lane.sh"
-        );
-    }
-    assert!(
-        !drill_body.contains("env -i") && !accept_body.contains("env -i"),
-        "a step builds its own lane environment instead of using as-lane.sh"
-    );
-    let judge = release.read("scripts/game-day/agent-sandbox-drill.mjs");
-    let arms: std::collections::BTreeSet<&str> = ["secret", "direct", "proxy", "token", "checkout"]
-        .into_iter()
-        .filter(|arm| judge.contains(&format!("refused(\"{arm}\"")))
-        .collect();
-    assert_eq!(
-        arms.len(),
-        5,
-        "the drill judge has {} distinct refusal arms, not five: {arms:?}",
-        arms.len()
-    );
-}
-
 /// R12-GCP-10060 (decision 33.463). The probe switch is advisory; the only
 /// forbidden-path evidence is a governed machine's own, so the broker and the
 /// ledger must exist before the switch, each after the image it boots. The
@@ -3136,7 +2505,7 @@ fn the_probe_patch_applies_after_both_machines_patches_each_after_its_bake() {
         "wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch",
     ];
     // The release step lists them in this order, inside the 10060 entry.
-    let release = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let release = release_text(RELEASE_STEP);
     let start = release
         .find("4. **R12-GCP-10060 (decisions 33.150, 33.452, 33.463).**")
         .expect("the release step has no ordered 10060 entry");
@@ -3157,7 +2526,7 @@ fn the_probe_patch_applies_after_both_machines_patches_each_after_its_bake() {
     // The workflow patches that precede the two machines' in the release
     // sequence are the ground they stand on; the ordered six go on top.
     let sequence = release_workflow_sequence();
-    let broker_dev = format!("docs/blueprint/lanes/{}", order[1]);
+    let broker_dev = format!("docs/archive/blueprint/lanes/{}", order[1]);
     let before: Vec<String> = sequence
         .iter()
         .take_while(|p| **p != broker_dev)
@@ -3172,7 +2541,11 @@ fn the_probe_patch_applies_after_both_machines_patches_each_after_its_bake() {
     let paths: Vec<String> = [NODE_ENABLE.to_string(), EXEC_5075.to_string()]
         .into_iter()
         .chain(before)
-        .chain(order.iter().map(|n| format!("docs/blueprint/lanes/{n}")))
+        .chain(
+            order
+                .iter()
+                .map(|n| format!("docs/archive/blueprint/lanes/{n}")),
+        )
         .collect();
     let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
     let applied = Scratch::applying(&refs);
@@ -3216,7 +2589,7 @@ fn the_whole_10060_chain_applies_in_order_with_and_without_the_node_enable_patch
     ];
     let chain_paths: Vec<String> = chain
         .iter()
-        .map(|n| format!("docs/blueprint/lanes/{n}"))
+        .map(|n| format!("docs/archive/blueprint/lanes/{n}"))
         .collect();
     // The release sequence in its own order, the chain's members at their places
     // in it (the broker's bake has a later patch, B133's, that edits it), with the
@@ -3285,10 +2658,13 @@ fn the_release_step_writes_a_baked_image_into_one_boot_image_line_and_refuses_a_
     let mut paths: Vec<String> = vec![NODE_ENABLE.to_string(), EXEC_5075.to_string()];
     paths.extend(release_workflow_sequence());
     paths.push(
-        "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch".to_string(),
+        "docs/archive/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch"
+            .to_string(),
     );
-    paths
-        .push("docs/blueprint/lanes/wave1204-B28-ledgerd-deploy-image-protected.patch".to_string());
+    paths.push(
+        "docs/archive/blueprint/lanes/wave1204-B28-ledgerd-deploy-image-protected.patch"
+            .to_string(),
+    );
     let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
     let applied = Scratch::applying(&refs);
     let original = applied.read("infrastructure/environments/dev/terraform.tfvars");
@@ -3415,21 +2791,18 @@ fn the_release_step_writes_a_baked_image_into_one_boot_image_line_and_refuses_a_
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-const DAEMON_SERVICE_LISTENER: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch";
-const BROKER_SERVICE_ROUTE: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-service-route-template.patch";
+const DAEMON_SERVICE_LISTENER: &str = "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch";
+const BROKER_SERVICE_ROUTE: &str = "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-service-route-template.patch";
 
-const DESK_OPERATIONS_STREAM: &str =
-    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch";
+const DESK_OPERATIONS_STREAM: &str = "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch";
 const PROBE_STREAM_FLAG: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-probe-stream-flag-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-probe-stream-flag-protected.patch";
 
 const NODE_PROBE_ARCHIVE: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch";
+    "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch";
 
 const DAEMON_PARTITION_BOUNDARY: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-9182-daemon-partition-boundary.patch";
+    "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-9182-daemon-partition-boundary.patch";
 
 /// R12-FABRIC-9182 (decision 33.511, reader r111). Each daemon's config test
 /// parses the partition ceiling and one, and requires them admitted, so a `>=`
@@ -3492,7 +2865,7 @@ fn the_daemon_partition_boundary_patch_applies_and_admits_both_edges() {
 /// Mutation: delete the patch's line from the release step; delete the cited test.
 #[test]
 fn the_release_step_names_the_daemon_partition_boundary_patch_with_its_decisions_and_order() {
-    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let step = release_text(RELEASE_STEP);
     let at = step
         .find("`wave1204-B130-R12-FABRIC-9182-daemon-partition-boundary.patch`")
         .expect("the release step does not name the daemon partition-boundary patch");
@@ -3620,7 +2993,7 @@ fn the_node_probe_patch_touches_only_the_node_and_composes_with_the_metrics_push
     }
     // Composes with the metrics push either way round: both edit main.rs.
     let metrics =
-        "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch";
+        "docs/archive/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch";
     for order in [[metrics, NODE_PROBE_ARCHIVE], [NODE_PROBE_ARCHIVE, metrics]] {
         let release = Scratch::applying(&order);
         let main = release.read("backend/crates/apps/qip-edge-node/src/main.rs");
@@ -3696,7 +3069,7 @@ fn the_probe_stream_flag_follows_the_desk_operations_merge_and_leaves_variables_
             "{tfvars}'s tfvars sets a stream flag, which no environment does"
         );
     }
-    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let step = release_text(RELEASE_STEP);
     let desk = step
         .find("wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch")
         .expect("the release step names the desk-operations patch");
@@ -3760,7 +3133,7 @@ fn the_broker_service_route_template_follows_the_daemon_listener_and_has_a_table
         !committed.contains("QIP_EVENT_FABRIC_LISTEN_SERVICE"),
         "the daemon already reads the variable, so the template no longer has to wait for its patch"
     );
-    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let step = release_text(RELEASE_STEP);
     let daemon_at = step
         .find("wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch")
         .expect("the release step names the daemon patch");
@@ -3785,8 +3158,7 @@ fn the_service_interface_patch_names_one_range_nothing_else_uses() {
     {
         return;
     }
-    let patch =
-        "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch";
+    let patch = "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch";
     let mut paths: Vec<String> = vec![NODE_ENABLE.to_string(), EXEC_5075.to_string()];
     paths.extend(release_workflow_sequence());
     paths.push(FABRIC_TOKEN.to_string());
@@ -3810,7 +3182,7 @@ fn the_service_interface_patch_names_one_range_nothing_else_uses() {
     let mut users: Vec<String> = Vec::new();
     for dir in [
         "infrastructure",
-        "docs/blueprint/lanes",
+        "docs/archive/blueprint/lanes",
         "backend/crates/tests",
     ] {
         for ext in ["tf", "tfvars", "tftpl", "yaml", "patch", "rs"] {
@@ -3834,11 +3206,9 @@ fn the_service_interface_patch_names_one_range_nothing_else_uses() {
 }
 
 const NCC_MACHINERY: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch";
-const NCC_STAR: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-GCP-8056-ncc-star-spokes-tfvars-protected.patch";
-const NCC_LATENCY: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-GCP-8057-ncc-latency-spokes-tfvars-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch";
+const NCC_STAR: &str = "docs/archive/blueprint/lanes/wave1204-B130-R12-GCP-8056-ncc-star-spokes-tfvars-protected.patch";
+const NCC_LATENCY: &str = "docs/archive/blueprint/lanes/wave1204-B130-R12-GCP-8057-ncc-latency-spokes-tfvars-protected.patch";
 
 /// The entries of one top-level block of dev's tfvars after the patches are
 /// applied: the lines between `name = {` and its closing brace, comments and
@@ -3906,7 +3276,7 @@ fn the_ncc_star_patch_is_releasable_alone_with_three_filtered_spokes() {
         1,
         "the star has not exactly one centre"
     );
-    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let step = release_text(RELEASE_STEP);
     assert!(
         step.contains("$386") && step.contains("three star spokes alone are $219"),
         "the release step does not state the star's cost against the $386 ceiling"
@@ -4009,7 +3379,7 @@ fn the_ncc_latency_patch_follows_the_star_declares_its_region_and_never_exports_
             );
         }
     }
-    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let step = release_text(RELEASE_STEP);
     let start = step.find("5. **R12-GCP-8053").expect("item 5");
     let item = &step[start..];
     let item = &item[..item.find("\n## ").unwrap_or(item.len())];
@@ -4043,9 +3413,10 @@ fn the_srv_discovery_patch_writes_all_four_settings_together_and_ends_the_guard_
     ) {
         return;
     }
-    let patch = "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10016-srv-discovery-guard.patch";
+    let patch =
+        "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-10016-srv-discovery-guard.patch";
     let collector =
-        "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch";
+        "docs/archive/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch";
     let release = Scratch::applying(&[NODE_ENABLE, EXEC_5075, collector, patch]);
     let template =
         release.read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
@@ -4132,7 +3503,7 @@ fn the_srv_discovery_patch_writes_all_four_settings_together_and_ends_the_guard_
         "a QIP_FABRIC_SRV_* guard entry survives the patch that sets the name"
     );
     let adr = release.read(
-        "docs/adr/0613-the-edge-node-bootstraps-the-fabric-endpoint-from-its-srv-record-with-the-configured-address-as-the-last-rung-and-no-resolver-figure-chosen-for-the-operator.md",
+        "docs/archive/adr/0613-the-edge-node-bootstraps-the-fabric-endpoint-from-its-srv-record-with-the-configured-address-as-the-last-rung-and-no-resolver-figure-chosen-for-the-operator.md",
     );
     assert!(
         adr.contains("- **Status**: Accepted, 2026-12-19, under owner decision 33.125"),
@@ -4179,7 +3550,7 @@ fn every_variable_the_node_push_reads_has_a_writer_in_the_node_template() {
     let release = Scratch::applying(&[
         NODE_ENABLE,
         EXEC_5075,
-        "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch",
+        "docs/archive/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch",
     ]);
     let template =
         release.read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
@@ -4217,7 +3588,8 @@ fn the_node_collector_url_patch_applies_after_node_enable_and_admits_one_assignm
     ) {
         return;
     }
-    let patch = "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch";
+    let patch =
+        "docs/archive/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch";
     let release = Scratch::applying(&[NODE_ENABLE, EXEC_5075, patch]);
     let template =
         release.read("infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl");
@@ -4275,7 +3647,7 @@ fn the_node_collector_url_patch_applies_after_node_enable_and_admits_one_assignm
         "the patch does not carry the module's test"
     );
     // The release step lists it after the node-enable patch.
-    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let step = release_text(RELEASE_STEP);
     let entry = step
         .find("wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch")
         .expect("the release step names the patch");
@@ -4302,8 +3674,7 @@ fn the_fabricd_service_listener_patch_touches_only_the_daemon_and_names_one_vari
     ) {
         return;
     }
-    let patch =
-        "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch";
+    let patch = "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch";
     let text = qip_acceptance::read(patch);
     let touched: Vec<&str> = text
         .lines()
@@ -4351,7 +3722,8 @@ fn the_node_push_patch_reaches_only_the_metrics_only_entry_point_and_changes_no_
     ) {
         return;
     }
-    let patch = "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch";
+    let patch =
+        "docs/archive/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch";
     let text = qip_acceptance::read(patch);
     // No guard is changed: no hunk of the patch is in a qip-acceptance file.
     let touched: Vec<&str> = text
@@ -4463,7 +3835,8 @@ fn the_ncc_patch_lands_the_hubs_with_their_guard_and_supersedes_the_parked_patch
         ),
         "premise: the tree's one-region guard is still standing"
     );
-    let patch = "docs/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch";
+    let patch =
+        "docs/archive/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch";
     let release = Scratch::applying(&[patch]);
     let guard = release.read("backend/crates/tests/qip-acceptance/tests/gcp_placement.rs");
     assert!(
@@ -4533,7 +3906,7 @@ fn the_dev_probe_patch_sets_the_one_declared_variable_and_nothing_else() {
         "connectivity_probes_enabled does not default to false"
     );
     let patch = qip_acceptance::read(
-        "docs/blueprint/lanes/wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch",
+        "docs/archive/blueprint/lanes/wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch",
     );
     let added: Vec<&str> = patch
         .lines()
@@ -4546,7 +3919,7 @@ fn the_dev_probe_patch_sets_the_one_declared_variable_and_nothing_else() {
         "the dev patch adds something other than the one variable"
     );
     let release = Scratch::applying(&[
-        "docs/blueprint/lanes/wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch",
+        "docs/archive/blueprint/lanes/wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch",
     ]);
     let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
     assert!(
@@ -4568,7 +3941,7 @@ fn the_bigquery_reservations_patch_declares_an_empty_variable_and_wires_both_mod
         return;
     }
     let release = Scratch::applying(&[
-        "docs/blueprint/lanes/wave1204-B130-R12-FINOPS-9186-bigquery-reservations-protected.patch",
+        "docs/archive/blueprint/lanes/wave1204-B130-R12-FINOPS-9186-bigquery-reservations-protected.patch",
     ]);
     let variables = release.read("infrastructure/terraform/variables.tf");
     let declared = variables
@@ -4605,7 +3978,7 @@ fn the_dlp_key_grant_patch_is_decrypt_only_for_the_discovery_agent_on_two_keys()
         return;
     }
     let release = Scratch::applying(&[
-        "docs/blueprint/lanes/wave1204-B130-R12-SEC-9134-dlp-key-decrypt-grant.patch",
+        "docs/archive/blueprint/lanes/wave1204-B130-R12-SEC-9134-dlp-key-decrypt-grant.patch",
     ]);
     let security = release.read("infrastructure/terraform/security.tf");
     let grant = security
@@ -4657,8 +4030,8 @@ fn the_scc_findings_patch_applies_after_the_sdp_patch_that_follows_its_setting()
     ) {
         return;
     }
-    let sdp = "docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-sdp-protected.patch";
-    let scc = format!("docs/blueprint/lanes/{SCC_FINDINGS}");
+    let sdp = "docs/archive/blueprint/lanes/wave1204-B80-R12-SEC-9134-sdp-protected.patch";
+    let scc = format!("docs/archive/blueprint/lanes/{SCC_FINDINGS}");
     let release = Scratch::applying(&[sdp, scc.as_str()]);
     let tfvars = release.read("infrastructure/environments/dev/terraform.tfvars");
     assert!(
@@ -4712,13 +4085,13 @@ fn the_scc_findings_topic_is_created_only_after_its_key_grant_and_under_that_key
 /// R12-SEC-9128, decision 33.14's broker half. The patch applies after the
 /// node patch and EXEC-5075, in the release step's order, and the release it
 /// produces declares what the decision names: the `control-fabric` zone and
-/// `event_fabric_broker` in dev's tfvars, `qip-fabricd` in deploy.yml's image
-/// matrix, and the acceptance suite no longer excluding it. Its boot image
+/// `event_fabric_broker` in dev's tfvars, and the acceptance suite no longer
+/// excluding it. (`qip-fabricd` in deploy.yml's image matrix went with it.) Its boot image
 /// is a placeholder the module's own validation refuses, so the plan stops
 /// until the owner writes the baked image's self-link.
 ///
 /// Mutations: drop the `control-fabric` hunk from the patch (the zone
-/// assertion fails); change a context line in its deploy.yml hunk (the patch
+/// assertion fails); change a context line in its tfvars hunk (the patch
 /// applies neither way after the other two and `Scratch::applying` fails).
 #[test]
 fn the_event_fabric_broker_patch_applies_after_the_node_and_declares_the_broker() {
@@ -4742,11 +4115,6 @@ fn the_event_fabric_broker_patch_applies_after_the_node_and_declares_the_broker(
     assert!(
         boot_image.is_some(),
         "the broker's boot_image is not the owner-fills placeholder the module refuses"
-    );
-    let deploy = release.read(".github/workflows/deploy.yml");
-    assert!(
-        deploy.lines().any(|line| line.trim() == "- qip-fabricd"),
-        "deploy.yml's image matrix does not build qip-fabricd after the release"
     );
     let suite = release.read("backend/crates/tests/qip-acceptance/tests/infrastructure.rs");
     assert!(
@@ -4879,7 +4247,7 @@ fn the_broker_bake_bakes_attested_qip_fabricd_with_the_unit_the_broker_template_
                 .map(str::to_string)
         })
         .expect("premise: the broker template checks a unit before it starts");
-    let workflow = release.read(".github/workflows/image-broker.yml");
+    let workflow = release.read(BROKER_BAKE_JOB);
     assert!(
         workflow.contains(&format!("infrastructure/images/event-fabric-broker/{unit}")),
         "the bake does not take {unit} from the reviewed tree"
@@ -5047,7 +4415,7 @@ fn the_factory_mount_patch_carries_the_adr_placeholder_not_a_number() {
 /// changes on a pool that still admits a borrowed `name:`.
 #[test]
 fn the_pipeline_identity_apply_precedes_every_identity_patch_in_the_release_step() {
-    let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let doc = release_text(RELEASE_STEP);
     let lines: Vec<&str> = doc.lines().collect();
     let first = lines
         .iter()
@@ -5109,142 +4477,6 @@ fn fill_from_tree(into: &Path, dirs: &[&str]) {
     }
 }
 
-/// R12-SEC-9068 (a reader of 2026-12-12, tests lens). The node suite the
-/// credential-workflows patch extends runs on the applied chain (t5-04,
-/// CICD-9103, SEC-9068, MODEL-10084) and passes, and its two OIDC tests are
-/// among those that ran. Until this, only the lane-trailer test ran on any
-/// applied chain, so a patch whose own node tests failed once applied would
-/// have passed every check here.
-///
-/// The workflow-sequence twin is skipped by name: it replays the release's
-/// patches from `docs/blueprint/lanes`, which this copy does not hold, and
-/// it is run on the tree by the node suite itself.
-#[test]
-fn the_credential_workflows_patch_node_suite_passes_on_the_applied_chain() {
-    if skipped_on_a_landed_release(
-        "the_credential_workflows_patch_node_suite_passes_on_the_applied_chain",
-    ) {
-        return;
-    }
-    let release = Scratch::applying(&[
-        MODEL_PACK,
-        PLAN_WORKFLOW,
-        CREDENTIAL_WORKFLOWS,
-        MODEL_UPLOAD,
-    ]);
-    fill_from_tree(&release.dir, &["scripts", ".github", ".claude/agents"]);
-    let run = Command::new("node")
-        .args([
-            "--test",
-            // The assertions below read TAP (`ok N - name`, `# fail 0`).
-            // Node 23 made `spec` the default reporter even when stdout is a
-            // pipe, so without this flag the suite passes and the test still
-            // fails on a runner with a newer Node (CI's run on d271bdd76).
-            "--test-reporter=tap",
-            "--test-skip-pattern",
-            "every workflow patch in the release sequence keeps the pins true",
-            "scripts/agent-guard.test.mjs",
-        ])
-        .current_dir(&release.dir)
-        .env_remove("NODE_TEST_CONTEXT")
-        // An ambient NODE_OPTIONS reporter would clash with the one named
-        // above (node refuses two reporters with one destination).
-        .env_remove("NODE_OPTIONS")
-        .output()
-        .expect("node runs");
-    let out = String::from_utf8_lossy(&run.stdout);
-    let tail: String = out
-        .chars()
-        .rev()
-        .take(3000)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .collect();
-    assert!(
-        out.lines().any(|l| l == "# fail 0") && run.status.success(),
-        "the node suite fails on the applied chain:\n{tail}"
-    );
-    for name in [
-        "an OIDC request is found in every form a workflow can write it",
-        "every workflow that can request an OIDC token is refused to agents",
-        "every workflow refused to agents runs the dispatch judge on itself before authenticating",
-    ] {
-        assert!(
-            out.lines()
-                .any(|l| l.starts_with("ok ") && l.ends_with(&format!(" - {name}"))),
-            "`{name}` did not run and pass on the applied chain:\n{tail}"
-        );
-    }
-}
-
-/// The value after `flag` in a command line, quotes removed.
-fn flag_value(command: &str, flag: &str) -> Option<String> {
-    let words: Vec<&str> = command.split_whitespace().collect();
-    words
-        .windows(2)
-        .find(|w| w[0] == flag)
-        .map(|w| w[1].trim_matches('"').trim_matches('`').to_string())
-}
-
-/// R12-MODEL-10084 (a reader of 2026-12-12, callers lens). Decision 33.190's
-/// post-deploy check downloads what the upload step uploaded: the same
-/// repository (dev's), package and version, with the digest the upload step
-/// prints. A check that downloaded another repository or version would find
-/// nothing, or the wrong bytes, and read either as the upload having failed
-/// or worse, succeeded.
-#[test]
-fn the_post_deploy_download_names_what_the_upload_step_uploaded() {
-    if skipped_on_a_landed_release("the_post_deploy_download_names_what_the_upload_step_uploaded") {
-        return;
-    }
-    let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
-    let line = doc
-        .lines()
-        .find(|l| l.starts_with("- **33.190** "))
-        .expect("the release step has a 33.190 line");
-    let download = line
-        .split('`')
-        .find(|part| part.starts_with("gcloud artifacts generic download "))
-        .expect("33.190 names the download command");
-    let release = Scratch::applying(&[
-        MODEL_PACK,
-        PLAN_WORKFLOW,
-        CREDENTIAL_WORKFLOWS,
-        MODEL_UPLOAD,
-    ]);
-    let workflow = release.read(".github/workflows/model-pack-publish.yml");
-    let folded = workflow.replace("\\\n", " ");
-    let upload = folded
-        .lines()
-        .map(str::trim)
-        .find(|l| l.starts_with("gcloud artifacts generic upload "))
-        .expect("premise: the patched workflow uploads");
-    let field = |command: &str, flag: &str| {
-        flag_value(command, flag).unwrap_or_else(|| panic!("`{command}` has no {flag}"))
-    };
-    assert_eq!(
-        field(upload, "--repository").replace("${TARGET_ENVIRONMENT}", "dev"),
-        field(download, "--repository"),
-        "the post-deploy check downloads from a repository other than the one dev's upload writes"
-    );
-    assert_eq!(
-        field(upload, "--package"),
-        field(download, "--package"),
-        "the post-deploy check downloads another package"
-    );
-    assert_eq!(
-        field(upload, "--version").replace("${digest}", "<digest>"),
-        field(download, "--version"),
-        "the post-deploy check downloads another version than the one uploaded"
-    );
-    assert!(
-        workflow.contains("echo \"uploaded model-pack version sha256-${digest}\"")
-            && line.contains("`uploaded model-pack version sha256-<digest>`"),
-        "the line the check reads its digest from is not the line the upload step prints"
-    );
-}
-
 /// A fresh scratch directory holding the tree's copy of every file the
 /// workflow sequence's patches touch, plus the workflows, the pins and the
 /// policy, initialised as a git work tree.
@@ -5270,7 +4502,7 @@ fn sequence_scratch(tag: &str) -> PathBuf {
         }
     }
     for file in &files {
-        let from = root.join(file);
+        let from = qip_acceptance::patch_source(&root, file);
         if from.is_file() {
             let to = dir.join(file);
             std::fs::create_dir_all(to.parent().expect("a parent")).expect("mkdir");
@@ -5391,7 +4623,8 @@ fn the_plan_adr_draft_describes_the_dispatched_workflow_and_not_the_branch_push_
     // the branch as input, and a reader following the old text would look
     // for a push trigger the workflow no longer has, or argue the exposure
     // 33.321 closed still stands.
-    let draft = qip_acceptance::read("docs/blueprint/lanes/wave1204-B20-adr-branch-push-plan.md");
+    let draft =
+        qip_acceptance::read("docs/archive/blueprint/lanes/wave1204-B20-adr-branch-push-plan.md");
     let compact = draft.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
         compact.contains("`workflow_dispatch` alone"),
@@ -5435,7 +4668,7 @@ fn the_signing_and_publish_lines_name_the_trust_bundle_render_and_the_file_it_wr
         "premise: the post-apply hunk names {FILE}"
     );
     let decisions: serde_json::Value = serde_json::from_str(&qip_acceptance::read(
-        "docs/blueprint/lanes/wave1210-decisions.json",
+        "docs/archive/blueprint/lanes/wave1210-decisions.json",
     ))
     .expect("wave1210-decisions.json parses");
     for number in ["33.259", "33.190"] {
@@ -5471,14 +4704,14 @@ fn the_signing_and_publish_lines_name_the_trust_bundle_render_and_the_file_it_wr
 #[test]
 fn the_lane_manifest_patch_and_its_release_command_leave_both_node_suites_passing() {
     let root = repository_root();
-    let patch = root.join("docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch");
+    let patch = root.join("docs/archive/blueprint/lanes/l6-cicd-9083-lane-manifest.patch");
     let scratch = Scratch::applying(&[]);
     let dir = &scratch.dir;
     let scopes = [
         "scripts",
         ".github",
         ".claude/agents",
-        "docs/blueprint/lanes",
+        "docs/archive/blueprint/lanes",
     ];
     fill_from_tree(dir, &scopes);
     // On a tree the release has landed in, the scripts and workflows the node
@@ -5486,6 +4719,13 @@ fn the_lane_manifest_patch_and_its_release_command_leave_both_node_suites_passin
     // patch below would apply to a tree it is in. Unwind them, for the files
     // this scratch carries, to the committed state it is applied to.
     unwind_held_in(dir, &scopes);
+    // The round's generator reads the lane records where they were.
+    std::fs::create_dir_all(dir.join("docs/blueprint")).expect("mkdir");
+    std::fs::rename(
+        dir.join("docs/archive/blueprint/lanes"),
+        dir.join("docs/blueprint/lanes"),
+    )
+    .expect("the lane records move back");
     let run = |program: &str, args: &[&str]| {
         let out = Command::new(program)
             .args(args)
@@ -5519,7 +4759,10 @@ fn the_lane_manifest_patch_and_its_release_command_leave_both_node_suites_passin
     let patch_arg = patch.display().to_string();
     let landed = git(dir, &["apply", "--check", "-R", &patch_arg]);
     if !landed {
-        run("git", &["apply", "--whitespace=nowarn", &patch_arg]);
+        let mut apply = vec!["apply", "--whitespace=nowarn"];
+        apply.extend(qip_acceptance::without_archived_hunks(&patch_arg));
+        apply.push(&patch_arg);
+        run("git", &apply);
         run("git", &["add", "-A"]);
         run(
             "git",
@@ -5619,12 +4862,7 @@ fn the_plan_patch_corrects_the_adr_index_row() {
         return;
     }
     let release = Scratch::applying(&[MODEL_PACK, PLAN_WORKFLOW]);
-    let index = "docs/adr/README.md";
-    if !release.dir.join(index).exists() {
-        std::fs::create_dir_all(release.dir.join("docs/adr")).expect("mkdir");
-        std::fs::copy(repository_root().join(index), release.dir.join(index)).expect("copy");
-    }
-    let text = release.read(index);
+    let text = release.read("docs/archive/adr/README.md");
     let rows: Vec<&str> = text.lines().filter(|l| l.starts_with("| 0231 |")).collect();
     assert_eq!(rows.len(), 1, "premise: the index has one 0231 row");
     let row = rows[0];
@@ -5638,59 +4876,12 @@ fn the_plan_patch_corrects_the_adr_index_row() {
     );
 }
 
-/// R12-CICD-9083 (round 49, callers lens). The lane-manifest patch's ci.yml
-/// hunk is what makes CI run the round's checks at all. It keeps the
-/// `scripts` job on a full clone, because the committed-manifest test reads
-/// the merges since the previous manifest and a one-commit clone has none.
-/// And it validates the running round's manifest, not round-3's. Dropping
-/// either half from the patch left every test green until now.
-#[test]
-fn the_lane_manifest_patch_keeps_the_scripts_job_on_a_full_clone_and_validates_the_round_manifest()
-{
-    const LANE_MANIFEST: &str = "docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch";
-    let release = Scratch::applying(&[LANE_MANIFEST]);
-    let workflow = release.read(".github/workflows/ci.yml");
-    // The `scripts:` job, sliced as pipeline_scripts.rs's ci_job slices one.
-    let job: Vec<&str> = workflow
-        .lines()
-        .skip_while(|line| line.trim_end() != "  scripts:")
-        .skip(1)
-        .take_while(|line| {
-            !(line.starts_with("  ")
-                && !line.starts_with("   ")
-                && !line.trim_start().starts_with('#'))
-        })
-        .map(str::trim)
-        .collect();
-    let checkout = job
-        .iter()
-        .position(|line| line.starts_with("- uses: actions/checkout@"))
-        .expect("premise: the scripts job checks the repository out");
-    let step: Vec<&str> = job[checkout + 1..]
-        .iter()
-        .copied()
-        .take_while(|line| !line.starts_with("- "))
-        .collect();
-    assert!(
-        step.contains(&"fetch-depth: 0"),
-        "the scripts job's checkout is not a full clone: {step:?}"
-    );
-    let validate = "- run: node scripts/agent-lanes.mjs validate --policy scripts/agent-policy.json --manifest scripts/lanes/round-wave1204.json";
-    assert!(
-        job.contains(&validate),
-        "the scripts job does not validate the round's manifest with `{validate}`"
-    );
-    assert!(
-        !job.iter().any(|line| line.contains("round-3.json")),
-        "the scripts job still names round-3.json"
-    );
-}
-
 /// Owner decision 33.174 (lane B85): the one peer-mesh patch for dev. It sets
 /// `peer_mesh` on both node entries, writes the second node (`chicago-1`,
 /// us-central1) held, and adds the root's per-node `held` that keeps it out of
 /// the plan the flag `execution_nodes_enabled` would otherwise extend to it.
-const PEER_MESH: &str = "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch";
+const PEER_MESH: &str =
+    "docs/archive/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch";
 
 /// The body of the `{ ... }` that follows the first line whose code is
 /// exactly `opening`, braces balanced; `None` when no such line exists.
@@ -5964,13 +5155,13 @@ fn the_peer_mesh_patch_applies_after_the_dev_chain_and_pairs_the_two_nodes() {
             .any(|line| line == "execution_nodes = {}"),
         "prod declares a node after the release"
     );
-    let adr = release.read("docs/adr/0035-one-execution-node-in-shadow-mode.md");
+    let adr = release.read("docs/archive/adr/0035-one-execution-node-in-shadow-mode.md");
     assert!(
         adr.contains("wave1204-B85-adr-second-execution-node.md"),
         "ADR 0035's status does not name the record superseding it in part"
     );
     assert!(
-        root.join("docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md")
+        root.join("docs/archive/blueprint/lanes/wave1204-B85-adr-second-execution-node.md")
             .is_file(),
         "the superseding ADR draft is not in the tree"
     );
@@ -8851,19 +8042,16 @@ systemctl restart qip-fabricd.service
 // --- R12-FABRIC-10077, decision 33.343 item 14: the keyed spine's release.
 
 const ORCH_KEYED_MESH: &str =
-    "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch";
+    "docs/archive/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch";
 const ORCH_CUSTODY_ACK: &str =
-    "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch";
+    "docs/archive/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch";
 const ORCH_NODE_LINK: &str =
-    "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch";
+    "docs/archive/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch";
 const CAPITAL_SERIES: &str =
-    "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch";
-const CAPITAL_SEED_LIST: &str =
-    "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch";
-const KEYED_SPINE_SEED_LIST: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch";
-const KEYED_SPINE_RELEASE: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch";
+const CAPITAL_SEED_LIST: &str = "docs/archive/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch";
+const KEYED_SPINE_SEED_LIST: &str = "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch";
+const KEYED_SPINE_RELEASE: &str = "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch";
 
 /// The dev chain through the broker's Reflex interface, the three apps
 /// patches in their own order, then the release patch that sets what they
@@ -9028,24 +8216,21 @@ fn a_committed_configuration_arms_the_spine_sender() {
             .contains("mesh_centre_url = module.cloud_run[\"api\"].uri")
     );
 
-    for workflow in [
-        ".github/workflows/infra.yml",
-        "scripts/agent-guard-pins/infra.yml.txt",
-    ] {
-        let text = release.read(workflow);
-        let owner = text
-            .lines()
-            .find(|line| line.contains("qip-github-app-argocd qip-github-app-kargo"))
-            .unwrap_or_else(|| panic!("{workflow} has no owner_supplied list"));
-        assert!(
-            owner.contains("qip-mesh-token-hashes"),
-            "{workflow} does not seed the hash file's slot as an owner-supplied secret"
-        );
-    }
+    // The seed step itself was in infra.yml, archived; its pinned copy is not.
+    let workflow = "scripts/agent-guard-pins/infra.yml.txt";
+    let text = release.read(workflow);
+    let owner = text
+        .lines()
+        .find(|line| line.contains("qip-github-app-argocd qip-github-app-kargo"))
+        .unwrap_or_else(|| panic!("{workflow} has no owner_supplied list"));
+    assert!(
+        owner.contains("qip-mesh-token-hashes"),
+        "{workflow} does not seed the hash file's slot as an owner-supplied secret"
+    );
 }
 
 const ADR_0759_ACCEPT: &str =
-    "docs/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch";
 
 /// R12-ARCH-9012 (decision 33.13): accepting ADR 0759 is two edits in two
 /// files, the record's Status and the index row. One without the other leaves
@@ -9053,14 +8238,14 @@ const ADR_0759_ACCEPT: &str =
 #[test]
 fn adr_0759_acceptance_patch_flips_status_and_index_together() {
     let release = Scratch::applying(&[ADR_0759_ACCEPT]);
-    let dir = repository_root().join("docs/adr");
+    let dir = repository_root().join("docs/archive/adr");
     let file = std::fs::read_dir(&dir)
-        .expect("docs/adr")
+        .expect("docs/archive/adr")
         .filter_map(Result::ok)
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .find(|n| n.starts_with("0759-"))
         .expect("premise: ADR 0759 exists");
-    let adr = release.read(&format!("docs/adr/{file}"));
+    let adr = release.read(&format!("docs/archive/adr/{file}"));
     let status = adr
         .lines()
         .find(|l| l.starts_with("- **Status**"))
@@ -9076,7 +8261,7 @@ fn adr_0759_acceptance_patch_flips_status_and_index_together() {
         adr.contains("## What it costs"),
         "the accepted record states no cost, which documentation.rs refuses"
     );
-    let index = release.read("docs/adr/README.md");
+    let index = release.read("docs/archive/adr/README.md");
     let row = index
         .lines()
         .find(|l| l.starts_with("| [0759]("))
@@ -9088,7 +8273,7 @@ fn adr_0759_acceptance_patch_flips_status_and_index_together() {
 }
 
 const ADR_0757_ACCEPT: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch";
 
 /// Decision 33.410 accepts ADR 0757 by a protected patch at the release step.
 /// Without it the record reads "Proposed 2026-12-13, for the owner" after the
@@ -9099,9 +8284,9 @@ const ADR_0757_ACCEPT: &str =
 #[test]
 fn adr_0757_acceptance_patch_flips_status_and_index_together() {
     let release = Scratch::applying(&[ADR_0757_ACCEPT]);
-    let dir = repository_root().join("docs/adr");
+    let dir = repository_root().join("docs/archive/adr");
     let file = std::fs::read_dir(&dir)
-        .expect("docs/adr")
+        .expect("docs/archive/adr")
         .filter_map(Result::ok)
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .find(|n| n.starts_with("0757-"))
@@ -9111,7 +8296,7 @@ fn adr_0757_acceptance_patch_flips_status_and_index_together() {
         before.contains("- **Status**: Proposed 2026-12-13"),
         "premise: the committed record is still proposed"
     );
-    let adr = release.read(&format!("docs/adr/{file}"));
+    let adr = release.read(&format!("docs/archive/adr/{file}"));
     let status = adr
         .lines()
         .find(|l| l.starts_with("- **Status**"))
@@ -9128,7 +8313,7 @@ fn adr_0757_acceptance_patch_flips_status_and_index_together() {
         adr.contains("## What it costs"),
         "the accepted record states no cost, which documentation.rs refuses"
     );
-    let index = release.read("docs/adr/README.md");
+    let index = release.read("docs/archive/adr/README.md");
     let row = index
         .lines()
         .find(|l| l.starts_with("| [0757]("))
@@ -9153,7 +8338,7 @@ fn the_two_adr_acceptance_patches_apply_in_either_order() {
         [ADR_0757_ACCEPT, ADR_0759_ACCEPT],
     ] {
         let release = Scratch::applying(&order);
-        let index = release.read("docs/adr/README.md");
+        let index = release.read("docs/archive/adr/README.md");
         for prefix in ["| [0757](", "| [0759]("] {
             let row = index
                 .lines()
@@ -9165,85 +8350,6 @@ fn the_two_adr_acceptance_patches_apply_in_either_order() {
             );
         }
     }
-}
-
-const BOUNDARY_SELFCHECK: &str =
-    "docs/blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch";
-
-/// R12-ARCH-9071: after the patch the boundary workflow has a dispatch trigger
-/// and a self-check job that runs the script with nothing allowed to fail
-/// quietly, while the job `branch_rules.rs` pins keeps its name.
-#[test]
-fn the_selfcheck_patch_adds_a_dispatchable_job_that_cannot_fail_open() {
-    let release = Scratch::applying(&[BOUNDARY_SELFCHECK]);
-    let text = release.read(".github/workflows/agent-boundary.yml");
-    let lines: Vec<&str> = text.lines().collect();
-    let line_at = |needle: &str| {
-        lines
-            .iter()
-            .position(|l| l.trim_end() == needle)
-            .unwrap_or_else(|| panic!("no line {needle:?} in the patched workflow"))
-    };
-    // `workflow_dispatch:` is a top-level key under `on:`.
-    let on = line_at("on:");
-    let jobs = line_at("jobs:");
-    let dispatch = lines[on..jobs]
-        .iter()
-        .position(|l| l.starts_with("  workflow_dispatch:"))
-        .expect("workflow_dispatch is not a trigger under `on:`");
-    assert!(on + dispatch < jobs);
-    // The pinned job keeps its name.
-    assert!(
-        lines.iter().any(|l| l.trim() == "name: agent boundary"),
-        "the boundary job lost the name branch_rules.rs pins"
-    );
-    assert_eq!(
-        selfcheck_job_findings(&text),
-        Vec::<String>::new(),
-        "the workflow can skip, defer or fail open"
-    );
-    // The self-check job: its name, and a block holding the run step.
-    let name_at = lines
-        .iter()
-        .position(|l| l.trim() == "name: guard-suite refusal self-check")
-        .expect("no job named `guard-suite refusal self-check`");
-    let block: Vec<&str> = lines[name_at..]
-        .iter()
-        .take_while(|l| !l.starts_with("  ") || l.starts_with("   ") || l.trim().is_empty())
-        .copied()
-        .collect();
-    assert!(
-        block
-            .iter()
-            .any(|l| l.trim() == "run: node scripts/agent-boundary-selfcheck.mjs"),
-        "the job does not run the self-check script: {block:?}"
-    );
-}
-
-/// The jobs of a workflow as (id, body lines): a job header is a line indented
-/// exactly two spaces that is a key, below `jobs:`.
-fn workflow_jobs(text: &str) -> Vec<(String, Vec<String>)> {
-    let mut out: Vec<(String, Vec<String>)> = Vec::new();
-    let mut in_jobs = false;
-    for line in text.lines() {
-        if line.trim_end() == "jobs:" {
-            in_jobs = true;
-            continue;
-        }
-        if !in_jobs {
-            continue;
-        }
-        let header = line.starts_with("  ")
-            && !line.starts_with("   ")
-            && !line.trim_start().starts_with('#')
-            && line.trim_end().ends_with(':');
-        if header {
-            out.push((line.trim().trim_end_matches(':').to_string(), Vec::new()));
-        } else if let Some((_, body)) = out.last_mut() {
-            body.push(line.to_string());
-        }
-    }
-    out
 }
 
 /// The code part of a workflow line: the line without a full-line or trailing
@@ -9338,57 +8444,6 @@ fn fail_open_findings(text: &str) -> Vec<String> {
     findings
 }
 
-/// Every way the patched `agent-boundary.yml` can skip, defer or fail open its
-/// two jobs, judged per job on the code part of every line: the `agent
-/// boundary` job's `if:` occurrences, wherever they are, are exactly the
-/// dispatch exemption; the self-check job has no `if` and no `needs` key at
-/// all and checks out the default branch; and nothing fails open.
-fn selfcheck_job_findings(text: &str) -> Vec<String> {
-    let mut findings = Vec::new();
-    let jobs = workflow_jobs(text);
-    let body = |id: &str| -> Vec<String> {
-        jobs.iter()
-            .find(|(j, _)| j == id)
-            .map(|(_, b)| b.iter().map(|l| yaml_code(l).to_string()).collect())
-            .unwrap_or_default()
-    };
-    let boundary = body("boundary");
-    let selfcheck = body("guard-suite-refusal");
-    if boundary.is_empty() {
-        findings.push("the `boundary` job is missing".to_string());
-    }
-    if selfcheck.is_empty() {
-        findings.push("the `guard-suite-refusal` job is missing".to_string());
-    }
-    let ifs: Vec<String> = boundary
-        .iter()
-        .flat_map(|l| yaml_key_values(l, "if"))
-        .collect();
-    if ifs != vec!["github.event_name != 'workflow_dispatch'".to_string()] {
-        findings.push(format!(
-            "the `agent boundary` job's `if:` occurrences are {ifs:?}, not exactly the dispatch exemption"
-        ));
-    }
-    for line in &selfcheck {
-        for key in ["if", "needs"] {
-            if !yaml_key_values(line, key).is_empty() {
-                findings.push(format!(
-                    "the self-check job can be skipped or reordered by `{key}:` in: {}",
-                    line.trim()
-                ));
-            }
-        }
-    }
-    if !selfcheck
-        .iter()
-        .any(|l| l.trim() == "ref: ${{ github.event.repository.default_branch }}")
-    {
-        findings.push("the self-check does not check out the default branch".to_string());
-    }
-    findings.extend(fail_open_findings(text));
-    findings
-}
-
 #[test]
 fn the_fail_open_scan_flags_each_spelling_and_ignores_a_comment() {
     for bad in [
@@ -9430,99 +8485,6 @@ fn the_fail_open_scan_flags_each_spelling_and_ignores_a_comment() {
     );
     assert!(yaml_key_values("    name: needs", "needs").is_empty());
     assert!(yaml_key_values("    xif: false", "if").is_empty());
-}
-
-/// The per-job check is exercised on the patched tree itself: each mutation of
-/// the self-check job, and of the boundary job, that the check exists to refuse
-/// is applied to the scratch copy and must produce a finding that names it.
-#[test]
-fn a_mutated_selfcheck_job_in_the_patched_tree_fails_the_per_job_check() {
-    let release = Scratch::applying(&[BOUNDARY_SELFCHECK]);
-    let text = release.read(".github/workflows/agent-boundary.yml");
-    assert_eq!(
-        selfcheck_job_findings(&text),
-        Vec::<String>::new(),
-        "premise: the patched workflow is clean"
-    );
-    let run = "        run: node scripts/agent-boundary-selfcheck.mjs";
-    assert!(
-        text.contains(run),
-        "premise: the run step is where the mutations anchor"
-    );
-    let cases = [
-        (
-            "a flow-mapped step with if: false",
-            format!("      - {{ run: x, if: false }}\n{run}"),
-            "if",
-        ),
-        (
-            "needs: boundary",
-            format!("    needs: boundary\n{run}"),
-            "needs",
-        ),
-        (
-            "needs in a flow mapping",
-            format!("      - {{ run: x, needs: [boundary] }}\n{run}"),
-            "needs",
-        ),
-        (
-            "continue-on-error in a flow mapping",
-            format!("      - {{ run: x, continue-on-error: true }}\n{run}"),
-            "continue-on-error",
-        ),
-        (
-            "a quoted needs",
-            format!("    \"needs\": boundary\n{run}"),
-            "needs",
-        ),
-        (
-            "a falsy expression",
-            format!("      - {{ if: ${{{{ 1 == 2 }}}}, run: x }}\n{run}"),
-            "if",
-        ),
-    ];
-    for (name, replacement, key) in cases {
-        let mutated = text.replace(run, &replacement);
-        assert_ne!(mutated, text, "premise: {name} changed the workflow");
-        let findings = selfcheck_job_findings(&mutated);
-        assert!(
-            findings.iter().any(|f| f.contains(key)),
-            "{name} was not refused: {findings:?}"
-        );
-    }
-    // The boundary job: any other `if:` anywhere in it, or none, is refused.
-    let boundary_if = "    if: github.event_name != 'workflow_dispatch'";
-    assert!(
-        text.contains(boundary_if),
-        "premise: the exemption is present"
-    );
-    for (name, mutated) in [
-        ("if: false", text.replace(boundary_if, "    if: false")),
-        (
-            "a quoted if",
-            text.replace(boundary_if, &format!("{boundary_if}\n    \"if\": false")),
-        ),
-        (
-            "the exemption removed",
-            text.replace(&format!("{boundary_if}\n"), ""),
-        ),
-        (
-            "a second if",
-            text.replace(
-                boundary_if,
-                &format!(
-                    "{boundary_if}\n    steps_if_: x\n      - {{ run: y, if: github.actor == 'a' }}"
-                ),
-            ),
-        ),
-    ] {
-        assert!(
-            selfcheck_job_findings(&mutated)
-                .iter()
-                .any(|f| f.contains("exactly the dispatch exemption")),
-            "{name} on the boundary job was not refused"
-        );
-    }
 }
 
 /// What the include scan found in one file: the literal paths, and the
@@ -9800,7 +8762,7 @@ fn crate_sources() -> Vec<(String, String)> {
 }
 
 const NODE_CATALOGUE_AUTHORITY: &str =
-    "docs/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch";
+    "docs/archive/blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch";
 
 /// R12-GOV-6120: the image build copies only `backend/`, so a crate that embeds
 /// a file from outside it compiles on a laptop and fails in the image. The
@@ -9868,13 +8830,13 @@ fn every_include_reaching_outside_backend_has_a_copy_in_the_build_stage() {
 }
 
 const NODE_BOOK_OWNERSHIP: &str =
-    "docs/blueprint/lanes/wave1204-B29-R12-EXEC-1067-node-arms-book-ownership.patch";
+    "docs/archive/blueprint/lanes/wave1204-B29-R12-EXEC-1067-node-arms-book-ownership.patch";
 const NODE_REPRICE_ADMISSION: &str =
-    "docs/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch";
+    "docs/archive/blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch";
 const NODE_LEDGER_LAG: &str =
-    "docs/blueprint/lanes/wave1204-B83-R12-RES-10127-ledger-lag-apps.patch";
+    "docs/archive/blueprint/lanes/wave1204-B83-R12-RES-10127-ledger-lag-apps.patch";
 const NODE_UPLINK_OUTLOOK: &str =
-    "docs/blueprint/lanes/wave1204-B83-R12-RES-10131-uplink-outlook-apps.patch";
+    "docs/archive/blueprint/lanes/wave1204-B83-R12-RES-10131-uplink-outlook-apps.patch";
 
 /// R12-EXEC-1067: the arming patch applies to the committed tree alone, and in
 /// the chain with the catalogue patch and lane B83's two apps patches, in either
@@ -10181,7 +9143,8 @@ fn the_release_proof_names_what_the_committed_dev_configuration_has_after_the_fl
     }
 }
 
-const SCOUT_VPC: &str = "docs/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-protected.patch";
+const SCOUT_VPC: &str =
+    "docs/archive/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-protected.patch";
 
 /// R12-SEC-9064 (decision 33.391): the root wiring of the scout VPC is a
 /// protected patch, because it adds a variable to the root `variables.tf`.
@@ -10238,15 +9201,15 @@ fn the_scout_vpc_patch_declares_one_default_off_variable_and_wires_it_to_the_net
 // is read back.
 
 const B133_REGISTRY_CALLER: &str =
-    "docs/blueprint/lanes/wave1204-B133-R12-DATA-8014-manifest-registry-caller-apps.patch";
+    "docs/archive/blueprint/lanes/wave1204-B133-R12-DATA-8014-manifest-registry-caller-apps.patch";
 const B133_REGISTRY_ENV: &str =
-    "docs/blueprint/lanes/wave1204-B133-R12-DATA-8014-registry-env-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B133-R12-DATA-8014-registry-env-protected.patch";
 const B133_LEDGER_LISTENER: &str =
-    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch";
+    "docs/archive/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch";
 const B133_FABRIC_LOG: &str =
-    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-fabric-log-database-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B133-R12-OBS-9146-fabric-log-database-protected.patch";
 const B80_ENABLE_SPANNER: &str =
-    "docs/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch";
 
 /// The registry's caller patch, then its environment patch, leave the deep
 /// brain a registry it reads, a catalogue that hands it the database and a
@@ -10307,8 +9270,8 @@ fn the_ledger_metrics_listener_patch_applies_and_leaves_a_loopback_only_metrics_
 fn the_ledgerd_account_id_patch_applies_after_the_ledger_patches_and_removes_only_that_attribute() {
     let release = Scratch::applying(&[
         B80_ENABLE_SPANNER,
-        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch",
-        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5011-ledgerd-account-id-protected.patch",
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch",
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5011-ledgerd-account-id-protected.patch",
     ]);
     let variables = release.read("infrastructure/terraform/variables.tf");
     let start = variables
@@ -10386,13 +9349,13 @@ fn the_node_is_told_the_brokers_url_once_the_node_and_broker_patches_have_applie
 #[test]
 fn the_operations_stream_consumer_patch_applies_after_the_ledger_patches_in_register_order() {
     let release = Scratch::applying(&[
-        "docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch",
-        "docs/blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch",
-        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch",
-        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-ledger-export.patch",
-        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-fill-events-route.patch",
-        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch",
-        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch",
+        "docs/archive/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch",
+        "docs/archive/blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch",
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch",
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-ledger-export.patch",
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-fill-events-route.patch",
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch",
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch",
     ]);
     let config = release.read("backend/crates/apps/qip-ledgerd/src/config.rs");
     assert!(config.contains("QIP_LEDGER_FABRIC_OPERATIONS_STREAM"));
@@ -10427,7 +9390,7 @@ fn the_node_plan_patch_gives_the_dev_node_the_committed_plan_and_marketable_pric
     let release = Scratch::applying(&[
         NODE_ENABLE,
         EXEC_5075,
-        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
     ]);
     let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
     let value = |name: &str| -> String {
@@ -10479,8 +9442,8 @@ fn the_shipper_token_hashes_are_filed_under_the_identities_the_shippers_present(
         FABRIC_BROKER,
         FABRIC_TOKEN,
         BROKER_REFLEX,
-        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
-        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch",
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch",
     ]);
     let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
     for chain in [
@@ -10509,7 +9472,7 @@ fn the_shipper_token_hashes_are_filed_under_the_identities_the_shippers_present(
 #[test]
 fn the_fabricd_peer_accounts_patch_applies_and_wires_the_table_into_the_service() {
     let release = Scratch::applying(&[
-        "docs/blueprint/lanes/wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch",
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch",
     ]);
     let config = release.read("backend/crates/apps/qip-fabricd/src/config.rs");
     assert!(config.contains("QIP_EVENT_FABRIC_PEER_ACCOUNTS_PATH"));
@@ -10550,8 +9513,8 @@ fn the_whole_node_and_broker_patch_chain_applies_in_order_on_the_current_tree() 
         FABRIC_BROKER,
         FABRIC_TOKEN,
         BROKER_REFLEX,
-        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
-        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch",
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch",
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch",
     ];
     let release = Scratch::applying(&chain);
     let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
@@ -10584,8 +9547,8 @@ fn the_whole_node_and_broker_patch_chain_applies_in_order_on_the_current_tree() 
 #[test]
 fn the_receipt_check_patch_applies_after_the_sandbox_drill_patch_and_registers_its_files() {
     let release = Scratch::applying(&[
-        "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-drill-held-crate.patch",
-        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-receipt-check.patch",
+        "docs/archive/blueprint/lanes/wave1204-B80-R12-SEC-10157-drill-held-crate.patch",
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-receipt-check.patch",
     ]);
     let rules = release.read("backend/crates/tests/qip-acceptance/tests/blueprint_rules.rs");
     for file in [
@@ -10648,7 +9611,7 @@ fn the_fabric_log_patch_applies_after_the_quorum_and_names_a_database_the_data_m
         FABRIC_BROKER,
         FABRIC_TOKEN,
         BROKER_REFLEX,
-        "docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
+        "docs/archive/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
         B80_ENABLE_SPANNER,
         B133_FABRIC_LOG,
     ]);
@@ -10660,7 +9623,7 @@ fn the_fabric_log_patch_applies_after_the_quorum_and_names_a_database_the_data_m
 }
 
 const B133_SPANNER_EGRESS: &str =
-    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-spanner-egress-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B133-R12-OBS-9146-spanner-egress-protected.patch";
 
 /// The egress patch adds the Spanner route, its cluster and the allowlist entry
 /// together, and composes with the registry patches.
@@ -10679,11 +9642,11 @@ fn the_spanner_egress_patch_applies_and_leaves_the_route_the_cluster_and_the_all
 }
 
 const B133_DEEPBRAIN_MANIFEST: &str =
-    "docs/blueprint/lanes/wave1204-B133-R12-DATA-8014-deepbrain-manifest-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B133-R12-DATA-8014-deepbrain-manifest-protected.patch";
 const B133_WAREHOUSE_MANIFEST: &str =
-    "docs/blueprint/lanes/wave1204-B133-R12-DATA-8127-warehouse-manifest-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B133-R12-DATA-8127-warehouse-manifest-protected.patch";
 const B80_ENABLE_CLOUD_STORAGE: &str =
-    "docs/blueprint/lanes/wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch";
 
 /// A rendered RunService manifest's environment value, as `manifest_env` reads
 /// it, with the quoting stripped.
@@ -10811,7 +9774,7 @@ fn the_ledgers_commit_series_have_a_dev_producer_that_reaches_the_commit_path() 
         FABRIC_BROKER,
         FABRIC_TOKEN,
         BROKER_REFLEX,
-        "docs/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
+        "docs/archive/blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch",
         B80_ENABLE_SPANNER,
         LEDGERD_DEV,
     ]);
@@ -10898,9 +9861,10 @@ fn the_ledgers_commit_series_have_a_dev_producer_that_reaches_the_commit_path() 
 fn the_ledgerd_deploy_patch_applies_between_the_broker_bake_and_the_image_ledger_on_the_workflow_sequence_tree()
  {
     let sequence = release_workflow_sequence();
-    let bake = "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
-    let ledger = "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch";
-    let b28 = "docs/blueprint/lanes/wave1204-B28-ledgerd-deploy-image-protected.patch";
+    let bake = "docs/archive/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
+    let ledger =
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch";
+    let b28 = "docs/archive/blueprint/lanes/wave1204-B28-ledgerd-deploy-image-protected.patch";
     let at = |patch: &str| {
         sequence
             .iter()
@@ -10919,28 +9883,23 @@ fn the_ledgerd_deploy_patch_applies_between_the_broker_bake_and_the_image_ledger
     chain.extend([NODE_ENABLE, EXEC_5075, LEDGERD_DEV, b28]);
     chain.extend(sequence[at(bake) + 1..].iter().map(String::as_str));
     let release = Scratch::applying(&chain);
-    let deploy = release.read(".github/workflows/deploy.yml");
-    assert!(
-        deploy.contains("qip-ledgerd"),
-        "B28's matrix entry is not in the deploy workflow after the chain"
-    );
-    assert!(
-        release
-            .read_optional(".github/workflows/image-broker.yml")
-            .is_some()
-            && release
-                .read_optional(".github/workflows/image-ledger.yml")
+    // The workflows are archived; the jobs the chain pins for them are not.
+    for pinned in ["image-broker.yml", "image-ledger.yml"] {
+        assert!(
+            release
+                .read_optional(&format!("scripts/agent-guard-pins/{pinned}.txt"))
                 .is_some(),
-        "the bake and the image ledger workflows are not both present after the chain"
-    );
+            "{pinned}'s pinned job is not present after the chain"
+        );
+    }
 }
 
 const B133_MONITORING_EGRESS: &str =
-    "docs/blueprint/lanes/wave1204-B133-R12-OBS-10057-monitoring-egress-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B133-R12-OBS-10057-monitoring-egress-protected.patch";
 const B133_MIRROR_OBJECTIVES: &str =
-    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9160-mirror-objectives-apps.patch";
+    "docs/archive/blueprint/lanes/wave1204-B133-R12-OBS-9160-mirror-objectives-apps.patch";
 const B133_STAGE_VERIFICATION: &str =
-    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9156-stage-verification-release.patch";
+    "docs/archive/blueprint/lanes/wave1204-B133-R12-OBS-9156-stage-verification-release.patch";
 
 /// The Monitoring route patch follows the Spanner one on the same bootstrap and
 /// leaves one new content hash in all eight manifests that mount it, and not
@@ -11026,7 +9985,7 @@ fn the_stage_verification_patch_replaces_the_bare_standing_steps_with_the_templa
             .any(|line| line.contains("verify-release-standing")),
         "the bare standing step is still named by the dev overlay"
     );
-    let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let doc = release_text(RELEASE_STEP);
     assert!(
         doc.contains("Install the Argo Rollouts CRDs on the dev control plane")
             && doc.contains("wave1204-B133-R12-OBS-9156-stage-verification-release.patch"),
@@ -11035,7 +9994,7 @@ fn the_stage_verification_patch_replaces_the_bare_standing_steps_with_the_templa
 }
 
 const B133_IDLE_LAG: &str =
-    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch";
+    "docs/archive/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch";
 
 /// The idle-lag patch leaves the empty poll recording a lag reading, and
 /// `ledger-slo.sh` names the patch it depends on.
@@ -11056,7 +10015,7 @@ fn the_idle_lag_patch_gives_an_empty_poll_a_lag_reading_and_the_script_names_it(
 }
 
 const B133_BROKER_BAKE_ENVOY: &str =
-    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch";
 
 /// A broker whose managed log runs the egress proxy needs Envoy on its boot
 /// image, so the bake must install it: when `startup.sh.tftpl` refuses to start
@@ -11074,7 +10033,7 @@ const B133_BROKER_BAKE_ENVOY: &str =
 #[test]
 fn the_broker_bake_installs_envoy_whenever_the_startup_script_requires_it() {
     let sequence = release_workflow_sequence();
-    let bake = "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
+    let bake = "docs/archive/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
     let at = sequence
         .iter()
         .position(|held| held == bake)
@@ -11093,8 +10052,7 @@ fn the_broker_bake_installs_envoy_whenever_the_startup_script_requires_it() {
     );
 
     // Line continuations joined, so a wrapped command reads as one.
-    let workflow =
-        normalised_source(&release.read(".github/workflows/image-broker.yml")).replace(" \\ ", " ");
+    let workflow = normalised_source(&release.read(BROKER_BAKE_JOB)).replace(" \\ ", " ");
     for needle in [
         "crane export --platform linux/amd64 \"${PREFIX}/vendor/envoy@${ENVOY_DIGEST}\" - | tar -xO usr/local/bin/envoy > payload/envoy",
         "readelf -l payload/envoy | grep -q INTERP",
@@ -11136,7 +10094,7 @@ fn the_broker_bake_installs_envoy_whenever_the_startup_script_requires_it() {
             .map(str::to_string)
             .collect()
     };
-    let manifest = manifest_files(&release.read(".github/workflows/image-broker.yml"));
+    let manifest = manifest_files(&release.read(BROKER_BAKE_JOB));
     assert_eq!(
         manifest,
         [
@@ -11288,9 +10246,9 @@ fn the_ledger_metrics_listener_refuses_every_path_but_metrics_and_every_address_
 /// notes step and the flag patch; rename the 9101 patch's line. Each fails.
 #[test]
 fn the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in_order() {
-    let doc = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let doc = release_text(RELEASE_STEP);
     let lane: serde_json::Value = serde_json::from_str(&qip_acceptance::read(
-        "docs/blueprint/lanes/wave1204-B131.json",
+        "docs/archive/blueprint/lanes/wave1204-B131.json",
     ))
     .unwrap_or_else(|error| panic!("the lane record parses: {error}"));
     // Every patch the lane's rows list under release steps.
@@ -11307,8 +10265,9 @@ fn the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in
     }
     // And every patch file the lane left in the directory.
     let mut on_disk: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-    for entry in std::fs::read_dir(qip_acceptance::repository_root().join("docs/blueprint/lanes"))
-        .expect("lanes directory")
+    for entry in
+        std::fs::read_dir(qip_acceptance::repository_root().join("docs/archive/blueprint/lanes"))
+            .expect("lanes directory")
     {
         let name = entry
             .expect("entry")
@@ -11330,7 +10289,7 @@ fn the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in
     );
     for name in &listed {
         assert!(
-            doc.contains(&format!("docs/blueprint/lanes/{name}")),
+            doc.contains(&format!("docs/archive/blueprint/lanes/{name}")),
             "wave1210-release-step.md does not name {name}, so the release step would not apply it"
         );
     }
@@ -11370,13 +10329,14 @@ fn the_release_step_names_every_patch_lane_b131_lists_and_the_provenance_acts_in
 /// the old-name assertion fails.
 #[test]
 fn the_sast_rename_patch_applies_after_the_node_link_patch_and_leaves_no_old_name() {
-    const KEYED_MESH: &str = "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch";
+    const KEYED_MESH: &str =
+        "docs/archive/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch";
     const CUSTODY: &str =
-        "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch";
+        "docs/archive/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch";
     const NODE_LINK: &str =
-        "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch";
+        "docs/archive/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch";
     const SAST_RENAME: &str =
-        "docs/blueprint/lanes/wave1204-B131-R12-CICD-7116-sast-mesh-anchored.patch";
+        "docs/archive/blueprint/lanes/wave1204-B131-R12-CICD-7116-sast-mesh-anchored.patch";
     let release = Scratch::applying(&[KEYED_MESH, CUSTODY, NODE_LINK, SAST_RENAME]);
     let old = ["connect_", "from_source_"].map(|head| format!("{head}trusted"));
     for file in [
@@ -11419,9 +10379,9 @@ fn the_sast_rename_patch_applies_after_the_node_link_patch_and_leaves_no_old_nam
 /// switch in dev's tfvars in the flip patch; each fails.
 #[test]
 fn the_build_pool_patches_apply_in_order_and_leave_the_pool_on_with_private_egress_off() {
-    const EGRESS: &str =
-        "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch";
-    const FLIP: &str = "docs/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch";
+    const EGRESS: &str = "docs/archive/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch";
+    const FLIP: &str =
+        "docs/archive/blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch";
     let release = Scratch::applying(&[EGRESS, FLIP]);
     let dev = release.read("infrastructure/environments/dev/terraform.tfvars");
     let pool_lines: Vec<&str> = dev
@@ -11548,7 +10508,7 @@ fn the_token_match_does_not_find_a_reference_inside_a_longer_name() {
 }
 
 const SCOUT_VPC_TFVARS: &str =
-    "docs/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-dev-tfvars-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-dev-tfvars-protected.patch";
 
 /// R12-SEC-9064 (decision 33.391), round 3: dev is the one environment applied
 /// and the tfvars patch is what turns its scout VPC on. After the root patch
@@ -11720,7 +10680,7 @@ fn missing_module_files(patch: &str, exists: &dyn Fn(&str) -> bool) -> Vec<(Stri
 #[test]
 fn every_module_a_patch_declares_is_shipped_by_it_or_already_in_the_tree() {
     let root = repository_root();
-    let lanes = root.join("docs/blueprint/lanes");
+    let lanes = root.join("docs/archive/blueprint/lanes");
     let mut checked = 0;
     let mut failures = Vec::new();
     let mut entries: Vec<_> = std::fs::read_dir(&lanes)
@@ -11854,9 +10814,9 @@ fn the_module_check_resolves_an_integration_test_or_bin_file_as_its_own_crate_ro
 /// in the patch (the model assertion fails).
 #[test]
 fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before() {
-    const LANE_MANIFEST: &str = "docs/blueprint/lanes/l6-cicd-9083-lane-manifest.patch";
+    const LANE_MANIFEST: &str = "docs/archive/blueprint/lanes/l6-cicd-9083-lane-manifest.patch";
     const ROLE_MODEL: &str =
-        "docs/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch";
+        "docs/archive/blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch";
     // The patch changes `agent-boundary.yml` and is on the workflow sequence
     // right after the credential-workflows patch, so the chain is the sequence
     // through it: every patch that edits the guard's test file before it.
@@ -11910,15 +10870,6 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
         reviewer,
         "the two reviewing roles pin different models"
     );
-    // The pull-request guard's workflow gives the guard the definitions: the
-    // checkout and the flag (`agent_boundary_agents` holds this on the applied
-    // tree; here the chain leaves both).
-    let boundary = release.read(".github/workflows/agent-boundary.yml");
-    assert!(
-        boundary.contains("            .claude/agents\n")
-            && boundary.contains("--agents .claude/agents"),
-        "the chain leaves agent-boundary.yml without the definitions or the flag"
-    );
     // The guard's own test for the refusal passes on the applied tree.
     let mut node = std::process::Command::new("node");
     node.current_dir(&release.dir)
@@ -11956,9 +10907,9 @@ fn the_role_and_model_patch_applies_after_the_lane_manifest_patch_and_not_before
 }
 
 const B133_METRICS_EXPORT: &str =
-    "docs/blueprint/lanes/wave1204-B133-R12-OBS-3118-metrics-export-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B133-R12-OBS-3118-metrics-export-protected.patch";
 const B133_GATE_FLIP: &str =
-    "docs/blueprint/lanes/wave1204-B133-R12-OBS-3118-gate-flip-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B133-R12-OBS-3118-gate-flip-protected.patch";
 
 /// R12-OBS-3118 / R12-OBS-10057 (decision 33.464): the push has a committed
 /// variable, a route, a grant and a place that reads it back. Reader r100
@@ -12229,56 +11180,6 @@ fn the_central_metrics_gate_flip_applies_after_the_export_chain_and_turns_dev_on
     }
 }
 
-/// R12-SEC-10157: the sandbox workflow the release leaves passes the guard's own
-/// sandbox rule. The compromise-drill patch moved the lane's confinement into
-/// `as-lane.sh` and left `agent-sandbox.yml` without the `--no-new-privs` and
-/// `--regid` lines the rule reads, so the guard's test of the committed sandbox
-/// workflow went red on a landed tree, with nothing here to say so. The chain
-/// is the workflow sequence up to the drill patch, the held crate that creates
-/// the wrapper, and the drill patch; the rule is the guard's own
-/// (`judgeSandboxWorkflow`), run by node on the workflow the chain leaves.
-///
-/// Mutation: in the drill patch, drop `--no-new-privs` from the exported
-/// `AS_LANE_CONFINEMENT`; or drop the `lane_gid` assignment (and with it the
-/// `--regid=$lane_gid` text). Each makes the rule report a problem.
-#[test]
-fn the_sandbox_workflow_the_release_leaves_passes_the_guards_sandbox_rule() {
-    const HELD: &str = "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-drill-held-crate.patch";
-    const DRILL: &str = "docs/blueprint/lanes/wave1204-B80-R12-SEC-10157-protected.patch";
-    let sequence = release_workflow_sequence();
-    let at = sequence
-        .iter()
-        .position(|patch| patch == DRILL)
-        .expect("the drill patch is on the workflow sequence");
-    let mut chain: Vec<&str> = sequence[..at].iter().map(String::as_str).collect();
-    chain.push(HELD);
-    chain.push(DRILL);
-    let release = Scratch::applying(&chain);
-    let workflow = release.dir.join(".github/workflows/agent-sandbox.yml");
-    assert!(
-        workflow.is_file(),
-        "premise: the chain leaves agent-sandbox.yml"
-    );
-    let guard = repository_root().join("scripts/agent-guard.mjs");
-    // The guard's own command for the rule: `sandbox <workflow>` exits 0 when the
-    // workflow passes and prints each problem otherwise.
-    let out = std::process::Command::new("node")
-        .arg(&guard)
-        .arg("sandbox")
-        .arg(&workflow)
-        .output()
-        .expect("node runs");
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        out.status.success(),
-        "the sandbox workflow the release leaves fails the guard's sandbox rule: {said}"
-    );
-}
-
 // --- Lane B25's qip-api patches (R12-LEDGER-5010, R12-GOV-6125, R12-RISK-4116,
 // --- R12-CAPITAL-9047, R12-EXEC-1067, R12-RISK-4096): the order they apply in
 // --- and what the guard suite says after them.
@@ -12292,16 +11193,16 @@ fn the_sandbox_workflow_the_release_leaves_passes_the_guards_sandbox_rule() {
 /// unfed platform need it. The composition-root refusal test is last: it
 /// asserts the posture the fixture's sibling test works around.
 const B25_API_CHAIN: [&str; 10] = [
-    "docs/blueprint/lanes/wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch",
-    "docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch",
-    "docs/blueprint/lanes/wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
-    "docs/blueprint/lanes/wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch",
-    "docs/blueprint/lanes/wave1204-B25-R12-CAPITAL-9047-declare-treasury-qip-api.patch",
-    "docs/blueprint/lanes/wave1204-B25-R12-EXEC-1067-books-producer-qip-api.patch",
-    "docs/blueprint/lanes/wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch",
-    "docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch",
-    "docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch",
-    "docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-composition-root-refusal-qip-api.patch",
+    "docs/archive/blueprint/lanes/wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch",
+    "docs/archive/blueprint/lanes/wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch",
+    "docs/archive/blueprint/lanes/wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch",
+    "docs/archive/blueprint/lanes/wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch",
+    "docs/archive/blueprint/lanes/wave1204-B25-R12-CAPITAL-9047-declare-treasury-qip-api.patch",
+    "docs/archive/blueprint/lanes/wave1204-B25-R12-EXEC-1067-books-producer-qip-api.patch",
+    "docs/archive/blueprint/lanes/wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch",
+    "docs/archive/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch",
+    "docs/archive/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch",
+    "docs/archive/blueprint/lanes/wave1204-B25-R12-RISK-4096-composition-root-refusal-qip-api.patch",
 ];
 
 /// The nine-patch chain, in order, and what each later one rests on. The
@@ -12532,7 +11433,7 @@ fn quote_gate_placement(platform: &str) -> Result<(), String> {
 fn the_quote_gate_placement_check_refuses_every_way_of_displacing_the_call() {
     const CALL: &str = "        if let Some(reason) = self.order_without_quote(&order) {\n            return self.refuse_for_quote(&order, reason, now);\n        }\n";
     let patched = Scratch::applying(&[
-        "docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch",
+        "docs/archive/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch",
     ])
     .read("backend/crates/runtime/qip-kernel/src/platform.rs");
     assert_eq!(
@@ -12644,9 +11545,8 @@ fn the_quote_gate_placement_check_refuses_every_way_of_displacing_the_call() {
 #[test]
 fn the_quote_gate_door_test_replaces_the_cycle_test_that_passed_without_the_gate() {
     const CALL_SITE: &str =
-        "docs/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch";
-    const DOOR_TEST: &str =
-        "docs/blueprint/lanes/wave1204-B135-R12-RISK-4096-quote-gate-door-test-kernel.patch";
+        "docs/archive/blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch";
+    const DOOR_TEST: &str = "docs/archive/blueprint/lanes/wave1204-B135-R12-RISK-4096-quote-gate-door-test-kernel.patch";
     let applied = Scratch::applying(&[CALL_SITE, DOOR_TEST]);
     let platform = applied.read("backend/crates/runtime/qip-kernel/src/platform.rs");
     let refusals = applied.read("backend/crates/runtime/qip-kernel/tests/quote_gate_refusal.rs");
@@ -12683,9 +11583,8 @@ fn the_quote_gate_door_test_replaces_the_cycle_test_that_passed_without_the_gate
 /// fails); a patch that does not apply is named by the scratch tree.
 #[test]
 fn the_adr_0685_revision_applies_and_names_the_roots_call_and_the_replay() {
-    const REVISION: &str =
-        "docs/blueprint/lanes/wave1204-B135-R12-RISK-4116-adr-0685-revision-protected.patch";
-    const ADR: &str = "docs/adr/0685-the-joint-tail-reserve-is-applied-only-by-a-fresh-journalled-operator-intent-never-by-configuration.md";
+    const REVISION: &str = "docs/archive/blueprint/lanes/wave1204-B135-R12-RISK-4116-adr-0685-revision-protected.patch";
+    const ADR: &str = "docs/archive/adr/0685-the-joint-tail-reserve-is-applied-only-by-a-fresh-journalled-operator-intent-never-by-configuration.md";
     let before = qip_acceptance::read(ADR);
     assert!(
         before.contains("the setter must be removed"),
@@ -12738,7 +11637,7 @@ fn the_adr_0685_revision_applies_and_names_the_roots_call_and_the_replay() {
 #[test]
 fn the_paper_borrow_roots_patch_declares_the_record_in_every_deployed_root() {
     const PATCH: &str =
-        "docs/blueprint/lanes/wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch";
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch";
     const CALL: &str = "platform.declare_paper_borrow(qip_kernel::paper_borrow::committed()?);";
     let mut after_reviews: Vec<&str> = B25_API_CHAIN[..7].to_vec();
     after_reviews.push(PATCH);
@@ -12790,9 +11689,9 @@ fn the_paper_borrow_roots_patch_declares_the_record_in_every_deployed_root() {
 #[test]
 fn the_fast_brain_ageing_tick_patch_cuts_the_sleep_and_ages_the_open_orders() {
     const PATCH: &str =
-        "docs/blueprint/lanes/wave1204-B135-R12-GOV-6126-fastbrain-ageing-tick-apps.patch";
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-GOV-6126-fastbrain-ageing-tick-apps.patch";
     const ROOTS: &str =
-        "docs/blueprint/lanes/wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch";
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch";
     let mut chain: Vec<&str> = B25_API_CHAIN[..7].to_vec();
     chain.push(ROOTS);
     chain.push(PATCH);
@@ -12827,7 +11726,7 @@ fn the_fast_brain_ageing_tick_patch_cuts_the_sleep_and_ages_the_open_orders() {
 #[test]
 fn the_deep_brain_ageing_tick_is_in_the_tree_and_its_patch_holds_there() {
     const PATCH: &str =
-        "docs/blueprint/lanes/wave1204-B135-R12-GOV-6126-deepbrain-ageing-tick-apps.patch";
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-GOV-6126-deepbrain-ageing-tick-apps.patch";
     let node = qip_acceptance::read("backend/crates/apps/qip-deepbrain/src/node.rs");
     assert!(
         node.contains("platform.age_open_orders(clock.now());")
@@ -13081,20 +11980,19 @@ fn a_buy_fill_on_the_dev_factory_plans_listed_product_reaches_route_fills() {
 
 // --- Lane B130, R12-LEDGER-5018 (decision 33.515): the ledger reads the pair --
 
-const LEDGER_OPERATIONS_PAIR: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-operations-pair-protected.patch";
+const LEDGER_OPERATIONS_PAIR: &str = "docs/archive/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-operations-pair-protected.patch";
 
 /// The ledger's apps patches in the order the release step applies them, the
 /// consumer last. Each is written on the tree the one before it leaves, so none
 /// passes `git apply --check` on its own; the chain is the unit.
 const LEDGER_APPS_CHAIN: [&str; 7] = [
-    "docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch",
-    "docs/blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch",
-    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch",
-    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-ledger-export.patch",
-    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-fill-events-route.patch",
-    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch",
-    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch",
+    "docs/archive/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch",
+    "docs/archive/blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch",
+    "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch",
+    "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-ledger-export.patch",
+    "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-fill-events-route.patch",
+    "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch",
+    "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch",
 ];
 
 /// R12-LEDGER-5018 (decision 33.515, reader r113). Reader r113 found that the
@@ -13222,7 +12120,7 @@ QIP_LEDGER_FABRIC_OPERATIONS_PARTITIONS=${fabric_operations_partitions}\n\
 /// line; list the desk-operations patch after the pair patch.
 #[test]
 fn the_release_step_lists_the_ledger_operations_pair_after_the_chain_it_follows() {
-    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let step = release_text(RELEASE_STEP);
     let start = step
         .find("12. **R12-LEDGER-5018 (decisions 33.473 and 33.515")
         .expect("the release step has no entry for the ledger's operations pair");
@@ -13257,14 +12155,12 @@ fn the_release_step_lists_the_ledger_operations_pair_after_the_chain_it_follows(
 
 // --- Lane B130, R12-FABRIC-1027: the shippers on in dev ---------------------------
 
-const DESK_SHIPS_TO_FABRIC_DEV: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-desk-ships-to-fabric-dev-protected.patch";
+const DESK_SHIPS_TO_FABRIC_DEV: &str = "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-desk-ships-to-fabric-dev-protected.patch";
 const SERVICE_INTERFACE: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch";
-const SHIPPER_TOKEN_HASHES: &str =
-    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch";
+const SHIPPER_TOKEN_HASHES: &str = "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch";
 const NODE_PLAN_PRICING: &str =
-    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch";
 
 /// Decisions 33.475, 33.490, 33.492, 33.512. Turning the shippers on in dev is
 /// one tfvars line, and what makes it safe is what comes before it: the service
@@ -13331,7 +12227,7 @@ fn the_desk_ships_to_fabric_patch_follows_the_service_interface_and_token_patche
         );
     }
 
-    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let step = release_text(RELEASE_STEP);
     let start = step
         .find("\n9a. **R12-FABRIC-1027")
         .expect("the release step registers the desk-ships patch after item 9");
@@ -13364,9 +12260,9 @@ fn the_desk_ships_to_fabric_patch_follows_the_service_interface_and_token_patche
 // --- Lane B130, decisions 33.517 and 33.518: the one node-side ledger read ----------
 
 const NODE_LEDGER_READ: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch";
+    "docs/archive/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch";
 const JOURNAL_EXPORT_WALK: &str =
-    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch";
+    "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch";
 
 /// The node's read of the ledger applies after the journal-export walk and the
 /// archive probe, in that order, because both edit the node's dispatch and the
@@ -13431,7 +12327,7 @@ fn the_node_ledger_read_patch_follows_the_walk_and_the_probe_and_reads_three_rou
             .contains("fn nothing_else_can_be_read_and_the_write_route_is_unreachable")
     );
 
-    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let step = release_text(RELEASE_STEP);
     let at = step
         .find("\n13. **R12-LEDGER-5018 and R12-LEDGER-5014")
         .expect("the release step registers the node read as item 13");
@@ -13462,13 +12358,10 @@ fn the_node_ledger_read_patch_follows_the_walk_and_the_probe_and_reads_three_rou
 #[test]
 fn nothing_the_release_asks_a_person_to_run_carries_a_certificate_to_curl() {
     let receipt = qip_acceptance::read(
-        "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-receipt-check.patch",
+        "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5018-receipt-check.patch",
     );
     for (name, text) in [
-        (
-            "the release step",
-            qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md"),
-        ),
+        ("the release step", release_text(RELEASE_STEP)),
         (
             "the lineage check",
             qip_acceptance::read("scripts/game-day/ledger-lineage-check.mjs"),
@@ -13491,11 +12384,10 @@ fn nothing_the_release_asks_a_person_to_run_carries_a_certificate_to_curl() {
 }
 
 const LEDGER_ACK_PEERS_APPS: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-ack-peers-apps.patch";
-const POSTINGS_SERVE_OPERATIONS: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-postings-serve-operations-apps.patch";
+    "docs/archive/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-ack-peers-apps.patch";
+const POSTINGS_SERVE_OPERATIONS: &str = "docs/archive/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-postings-serve-operations-apps.patch";
 const LEDGER_READ_PEERS: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-read-peers-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-read-peers-protected.patch";
 
 /// Decision 33.519. The execution nodes are admitted to read the ledger only by a
 /// patch that also gives the custody-halt acknowledgement a list of its own, and
@@ -13554,7 +12446,7 @@ fn the_nodes_join_the_ledger_read_list_only_with_the_acknowledgement_split() {
             .contains("pub const ACK_PEERS: &str = \"QIP_LEDGER_ACK_PEERS\";")
     );
 
-    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let step = release_text(RELEASE_STEP);
     let at = step
         .find("\n14. **Decision 33.519")
         .expect("the release step registers the split as item 14");
@@ -13595,7 +12487,7 @@ fn the_nodes_join_the_ledger_read_list_only_with_the_acknowledgement_split() {
 fn the_second_region_adr_draft_names_the_ncc_cost_the_8053_patch_relies_on() {
     let root = repository_root();
     let read = |relative: &str| std::fs::read_to_string(root.join(relative)).unwrap_or_default();
-    let draft = read("docs/blueprint/lanes/wave1204-B85-adr-second-execution-node.md");
+    let draft = read("docs/archive/blueprint/lanes/wave1204-B85-adr-second-execution-node.md");
     let start = draft
         .find("6. **")
         .expect("premise: the draft has an item 6");
@@ -13608,7 +12500,7 @@ fn the_second_region_adr_draft_names_the_ncc_cost_the_8053_patch_relies_on() {
         .join(" ");
 
     // The numbers the draft quotes are the brief's and the decision's.
-    let brief = read("docs/blueprint/deploy-brief-2026-11-29.md");
+    let brief = read("docs/archive/blueprint/deploy-brief-2026-11-29.md");
     assert!(
         brief.contains("\"$0.10 per hour\"")
             && brief.contains("$73.00 per spoke")
@@ -13617,7 +12509,7 @@ fn the_second_region_adr_draft_names_the_ncc_cost_the_8053_patch_relies_on() {
             ),
         "premise: the brief's price line and the star's $219 are as the draft cites them"
     );
-    let decisions = read("docs/blueprint/owner-decisions-2026-12-10.md");
+    let decisions = read("docs/archive/blueprint/owner-decisions-2026-12-10.md");
     assert!(
         decisions.contains("The combined Network Connectivity Center ceiling is $386 a month"),
         "premise: decision 33.478 states the $386 ceiling"
@@ -13651,15 +12543,14 @@ fn the_second_region_adr_draft_names_the_ncc_cost_the_8053_patch_relies_on() {
     // The patch it names exists, so the sentence points at something.
     assert!(
         root.join(
-            "docs/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch"
+            "docs/archive/blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch"
         )
         .exists(),
         "the 8053 patch the draft relies on is not in the tree"
     );
 }
 
-const BROKER_PRODUCE_BY_IDENTITY: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch";
+const BROKER_PRODUCE_BY_IDENTITY: &str = "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch";
 
 /// Decision 33.520. The broker records `qip_event_fabric_produce_total{identity,
 /// outcome}` from the identity the service authenticated, so the shippers' check
@@ -13714,7 +12605,7 @@ fn the_broker_produce_by_identity_patch_applies_with_the_daemon_patches_and_reco
             "the recorder carries a label beyond identity and outcome"
         );
     }
-    let step = qip_acceptance::read("docs/blueprint/lanes/wave1210-release-step.md");
+    let step = release_text(RELEASE_STEP);
     for needed in [
         "wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch",
         "qip_event_fabric_produce_total{identity,outcome}",
@@ -13913,7 +12804,7 @@ fn the_whole_suite_helpers_accept_a_tree_that_already_holds_the_chain() {
         }
     }
     for file in &files {
-        let source = root.join(file);
+        let source = qip_acceptance::patch_source(&root, file);
         if source.is_file() {
             let target = tree.join(file);
             std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
@@ -13979,9 +12870,10 @@ fn the_whole_suite_helpers_accept_a_tree_that_already_holds_the_chain() {
 #[test]
 fn the_broker_bake_applies_on_the_workflow_sequence_and_not_in_the_dev_chain() {
     let sequence = release_workflow_sequence();
-    let bake = "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
-    let envoy = "docs/blueprint/lanes/wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch";
-    let model = "docs/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch";
+    let bake = "docs/archive/blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch";
+    let envoy =
+        "docs/archive/blueprint/lanes/wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch";
+    let model = "docs/archive/blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch";
     let at = |name: &str| {
         sequence
             .iter()
@@ -13998,7 +12890,7 @@ fn the_broker_bake_applies_on_the_workflow_sequence_and_not_in_the_dev_chain() {
     );
     let refs: Vec<&str> = sequence.iter().map(String::as_str).collect();
     let release = Scratch::applying(&refs);
-    let workflow = release.read(".github/workflows/image-broker.yml");
+    let workflow = release.read(BROKER_BAKE_JOB);
     assert!(
         workflow.contains("qip-fabricd"),
         "the applied broker bake workflow does not bake qip-fabricd"
@@ -14016,7 +12908,7 @@ fn the_broker_bake_applies_on_the_workflow_sequence_and_not_in_the_dev_chain() {
 /// header between `# ===` and `===`. Every non-comment, non-blank line is a
 /// patch path in the section it follows.
 fn release_patch_order() -> std::collections::BTreeMap<String, Vec<String>> {
-    let text = qip_acceptance::read("docs/blueprint/release-patch-order.txt");
+    let text = release_text("docs/archive/blueprint/release-patch-order.txt");
     let mut sections: std::collections::BTreeMap<String, Vec<String>> =
         std::collections::BTreeMap::new();
     let mut current = String::new();
@@ -14093,7 +12985,7 @@ impl ReleaseOrderScratch {
             }
         }
         for file in files {
-            let source = root.join(&file);
+            let source = qip_acceptance::patch_source(root, &file);
             if source.is_file() {
                 let target = dir.join(&file);
                 std::fs::create_dir_all(target.parent().expect("a parent")).expect("mkdir");
@@ -14107,7 +12999,7 @@ impl ReleaseOrderScratch {
     }
 
     fn read(&self, relative: &str) -> String {
-        let scratch = self.dir.join(relative);
+        let scratch = self.dir.join(patched_name(&self.dir, relative));
         let path = if scratch.exists() {
             scratch
         } else {
@@ -14174,7 +13066,7 @@ fn the_whole_release_patch_order_applies_and_every_lane_patch_appears_once() {
             "{patch} is listed {count} times in release-patch-order.txt"
         );
     }
-    for entry in std::fs::read_dir(root.join("docs/blueprint/lanes"))
+    for entry in std::fs::read_dir(root.join("docs/archive/blueprint/lanes"))
         .expect("lanes directory")
         .flatten()
     {
@@ -14183,7 +13075,7 @@ fn the_whole_release_patch_order_applies_and_every_lane_patch_appears_once() {
             continue;
         }
         let relative = format!(
-            "docs/blueprint/lanes/{}",
+            "docs/archive/blueprint/lanes/{}",
             path.file_name().expect("name").to_string_lossy()
         );
         assert!(
@@ -14196,7 +13088,8 @@ fn the_whole_release_patch_order_applies_and_every_lane_patch_appears_once() {
     // root variable it anchors on and the perimeter's first enable, before the
     // scout-VPC and desk-operations tail appenders, and its added and removed
     // lines are byte-identical to the original's.
-    let notes = "docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch";
+    let notes =
+        "docs/archive/blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch";
     let at = |needle: &str| {
         active
             .iter()

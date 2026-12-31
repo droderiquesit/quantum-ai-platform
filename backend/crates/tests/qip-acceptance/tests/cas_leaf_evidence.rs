@@ -374,7 +374,7 @@ fn the_evidence_run_needs_only_what_the_node_carries_and_reads_the_roots_the_nod
         "premise: the node template writes the pool's roots under CONF_DIR"
     );
     let roots = format!("{conf_dir}/tls-trust-roots.pem");
-    let step = read("docs/blueprint/lanes/wave1210-release-step.md");
+    let step = read("docs/archive/blueprint/lanes/wave1210-release-step.md");
     let section = step
         .split("## R12-SEC-9128")
         .nth(1)

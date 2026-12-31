@@ -45,7 +45,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const REGISTER: &str = "docs/blueprint/lanes/wave1210-release-step.md";
+const REGISTER: &str = "docs/archive/blueprint/lanes/wave1210-release-step.md";
 const SECTION: &str = "## R12-CAPITAL-4086";
 /// In release order: the three FABRIC-10077 apps patches change `carry` and
 /// `tests/mesh.rs` that the series patch also edits, so it applies after them
@@ -54,16 +54,16 @@ const SECTION: &str = "## R12-CAPITAL-4086";
 /// The patches that land after these in the release and edit files they
 /// touch.
 const LANDED_ON_TOP: [&str; 2] = [
-    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch",
-    "docs/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch",
+    "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch",
+    "docs/archive/blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch",
 ];
 
 const PATCHES: [&str; 5] = [
-    "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch",
-    "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch",
-    "docs/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch",
-    "docs/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch",
-    "docs/blueprint/lanes/wave1204-B136-R12-LEDGER-5022-custody-halt-no-mesh-apps.patch",
+    "docs/archive/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch",
+    "docs/archive/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch",
+    "docs/archive/blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch",
+    "docs/archive/blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch",
+    "docs/archive/blueprint/lanes/wave1204-B136-R12-LEDGER-5022-custody-halt-no-mesh-apps.patch",
 ];
 const DEPLOYING_ENVIRONMENT: &str = "infrastructure/gitops/envs/dev";
 

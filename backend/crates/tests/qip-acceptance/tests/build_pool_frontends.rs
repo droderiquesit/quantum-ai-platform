@@ -20,7 +20,6 @@
 use qip_acceptance::{files_with_extension, read, repository_root};
 
 const DEPLOY_FRONTENDS: &str = "scripts/deploy-frontends.sh";
-const DEPLOY: &str = ".github/workflows/deploy.yml";
 
 /// Source files whose text may import a font Next fetches at build time.
 const SOURCE_EXTENSIONS: [&str; 8] = ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts"];
@@ -163,37 +162,16 @@ fn front_end_sources(directory: &str) -> Vec<(String, String)> {
     found
 }
 
-/// The front ends `deploy.yml` builds through the pool, from the matrix's
-/// `dockerfile:` entries: each is (name, the directories Next builds from, which
-/// are the app's own and the workspace packages it bundles).
-fn pooled_front_ends(deploy: &str) -> Vec<(&'static str, Vec<&'static str>)> {
-    let mut found = Vec::new();
-    for line in deploy
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.starts_with('#'))
-    {
-        if line == "dockerfile: infrastructure/docker/portal.Dockerfile" {
-            found.push(("portal", vec!["frontend/portal", "frontend/packages"]));
-        }
-        if line == "dockerfile: infrastructure/docker/landing.Dockerfile" {
-            found.push(("landing", vec!["frontend/landing"]));
-        }
-    }
-    found
-}
-
 /// The landing fetches fonts at build time, so it is built outside the pool, in
-/// `scripts/deploy-frontends.sh`'s own Cloud Build submit with no `--worker-pool`
-/// and not in `deploy.yml`'s matrix. Moving it into the pool, by either route,
-/// fails here until its font fetch is resolved, at which point the first
+/// `scripts/deploy-frontends.sh`'s own Cloud Build submit with no
+/// `--worker-pool`. Moving it into the pool fails here until its font fetch is resolved, at which point the first
 /// assertion no longer holds and the landing may move. The failure this
 /// prevents: a landing that builds on the default pool today and fails at
 /// `next build` the first time it is pooled with private egress on, naming a
 /// font host nobody can see in the egress rules.
 ///
 /// Mutation: add `--worker-pool` to the landing's submit (or any submit in the
-/// script); add the landing's Dockerfile to `deploy.yml`'s matrix; each fails.
+/// script).
 #[test]
 fn the_landing_is_built_outside_the_pool_while_it_fetches_fonts_at_build_time() {
     let font = read("frontend/landing/lib/font.js");
@@ -227,19 +205,6 @@ fn the_landing_is_built_outside_the_pool_while_it_fetches_fonts_at_build_time() 
         "scripts/deploy-frontends.sh passes --worker-pool, which would build the landing in the \
          pool, where its build-time font fetch has no route"
     );
-    let deploy = read(DEPLOY);
-    assert!(
-        !pooled_front_ends(&deploy)
-            .iter()
-            .any(|(name, _)| *name == "landing"),
-        "deploy.yml's matrix builds the landing, which would put it in the pool"
-    );
-    assert!(
-        pooled_front_ends(&deploy)
-            .iter()
-            .any(|(name, _)| *name == "portal"),
-        "premise: deploy.yml pools the portal"
-    );
 }
 
 /// No front end the pool builds imports a font from Google at build time. The
@@ -253,12 +218,7 @@ fn the_landing_is_built_outside_the_pool_while_it_fetches_fonts_at_build_time() 
 /// source or in a workspace package; each fails naming the file.
 #[test]
 fn no_front_end_the_pool_builds_imports_a_google_font_at_build_time() {
-    let deploy = read(DEPLOY);
-    let pooled = pooled_front_ends(&deploy);
-    assert!(
-        !pooled.is_empty(),
-        "premise: deploy.yml pools at least the portal"
-    );
+    let pooled = [("portal", ["frontend/portal", "frontend/packages"])];
     let mut scanned = 0;
     for (name, directories) in pooled {
         for directory in directories {
@@ -281,7 +241,7 @@ fn no_front_end_the_pool_builds_imports_a_google_font_at_build_time() {
     // 33.525 removed the portal's: a pool worker could not fetch it, and a
     // browser was never given it).
     let mut sheets = 0;
-    for (name, directories) in pooled_front_ends(&deploy) {
+    for (name, directories) in pooled {
         for directory in directories {
             for path in files_with_extension(directory, "css") {
                 let text = std::fs::read_to_string(&path).unwrap_or_default();

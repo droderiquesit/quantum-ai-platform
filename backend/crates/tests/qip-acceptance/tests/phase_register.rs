@@ -16,7 +16,7 @@
 use qip_acceptance::{files_with_extension, read};
 use serde_json::Value;
 
-const REGISTER: &str = "docs/architecture/phase-register.json";
+const REGISTER: &str = "docs/archive/architecture/phase-register.json";
 
 /// The capabilities carried ahead of their phase with switch `none` on
 /// 2026-10-31, as `(phase, capability)` (ADR 0258). The owner declined to add
@@ -195,7 +195,7 @@ fn the_committed_phase_register_is_admitted() {
 fn every_phase_is_the_blueprints_own_build_phase() {
     // A register drifting from the blueprint would gate phases nobody asked
     // for. Each row must be the requirement that names this phase's number.
-    let requirements = read("docs/blueprint/requirements.md");
+    let requirements = read("docs/archive/blueprint/requirements.md");
     for phase in phases() {
         let row = text(&phase, "row");
         let number = phase["phase"].as_u64().unwrap_or(u64::MAX);

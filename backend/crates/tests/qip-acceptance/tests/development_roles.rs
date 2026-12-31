@@ -58,8 +58,8 @@ fn phase_9_roles_are_development_agents_that_act_only_through_ci() {
 
     // The sandbox and the budget ceiling exist.
     assert!(
-        root.join(".github/workflows/agent-sandbox.yml").is_file(),
-        "the agent sandbox workflow is gone"
+        read(".github/workflows/algorik-control.yml").contains("bubblewrap"),
+        "the workflow agents run in no longer installs their sandbox"
     );
     let dispatch = read("scripts/fleet/dispatch.mjs");
     assert!(

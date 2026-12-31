@@ -379,7 +379,8 @@ fn variable_section<'a>(tf: &'a str, name: &str) -> &'a str {
 fn the_release_marking_step_and_the_cleanup_policies_share_the_released_package_name() {
     let root = repository_root();
     let patch =
-        fs::read_to_string(root.join("docs/blueprint/lanes/cicd-9107-protected.patch")).unwrap();
+        fs::read_to_string(root.join("docs/archive/blueprint/lanes/cicd-9107-protected.patch"))
+            .unwrap();
     let added: String = patch
         .lines()
         .filter_map(|line| line.strip_prefix('+'))
@@ -467,7 +468,8 @@ fn the_release_marking_step_and_the_cleanup_policies_share_the_released_package_
         "released_package_prefix no longer defaults to released-"
     );
 
-    let brief = fs::read_to_string(root.join("docs/blueprint/deploy-brief-2026-11-29.md")).unwrap();
+    let brief =
+        fs::read_to_string(root.join("docs/archive/blueprint/deploy-brief-2026-11-29.md")).unwrap();
     assert!(
         brief.contains("## Crate and bundle retention (decision 33.484")
             && brief.contains("deleted once it is 90 days old")

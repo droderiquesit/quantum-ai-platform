@@ -78,22 +78,9 @@ fn the_image_requires_the_commit_and_both_build_paths_pass_it() {
         "the Dockerfile builds without requiring a full commit sha, or does not hand it to cargo"
     );
 
-    let deploy = read(".github/workflows/deploy.yml");
-    assert_eq!(
-        deploy
-            .matches("--build-arg \"QIP_SOURCE_COMMIT=${DEPLOY_SHA}\"")
-            .count(),
-        2,
-        "deploy.yml's runner build and its reproducibility rebuild must both pass the commit, \
-         or the two builds differ and one of them is unstamped"
-    );
     let pool = read("infrastructure/cloudbuild/build-image.yaml");
     assert!(
         pool.contains("--build-arg \"QIP_SOURCE_COMMIT=${_REVISION}\""),
         "the private pool builds an unstamped image"
-    );
-    assert!(
-        !deploy.contains("vars.QIP_SOURCE_COMMIT"),
-        "the commit must come from the run, never a repository variable"
     );
 }

@@ -203,65 +203,6 @@ fn binary_authorization_requires_an_attestation_and_blocks_rather_than_logs() {
     assert!(rule.contains("require_attestations_by"), "{rule}");
 }
 
-/// The text of one workflow step, from its `- name:` line to the next step,
-/// with whole-line comments and trailing ` # ...` comments removed so a
-/// comment quoting the right code cannot satisfy an assertion about the code.
-fn step_code(workflow: &str, name: &str) -> String {
-    let header = format!("- name: {name}");
-    let start = workflow
-        .find(&header)
-        .unwrap_or_else(|| panic!("premise: deploy.yml has a step named `{name}`"));
-    let rest = &workflow[start + header.len()..];
-    let end = rest.find("\n      - name:").unwrap_or(rest.len());
-    rest[..end]
-        .lines()
-        .filter(|l| !l.trim_start().starts_with('#'))
-        .map(|l| match l.find(" #") {
-            Some(i) => l[..i].trim_end(),
-            None => l,
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-#[test]
-fn the_signing_step_attests_a_digest_read_back_from_the_registry_never_a_tag() {
-    // Binary Authorization evaluates the digest a revision asks for, so an
-    // attestation of a tag attests nothing. The step must read the digest
-    // back and sign `binary@digest`. Both are asserted inside the signing
-    // step itself: the read-back also appears in the provenance step, so a
-    // whole-file search passed with the signing step signing a tag.
-    let workflow =
-        fs::read_to_string(repo_root().join(".github/workflows/deploy.yml")).expect("deploy.yml");
-    let step = step_code(&workflow, "sign the pushed image");
-    assert!(
-        step.contains("--format='value(image_summary.digest)'"),
-        "the signing step does not read the digest back from the registry:\n{step}"
-    );
-    assert!(
-        step.lines()
-            .any(|l| l.trim() == "image=\"${prefix}/${{ matrix.binary }}@${digest}\""),
-        "the signing step no longer names the image by `@${{digest}}`:\n{step}"
-    );
-    assert!(
-        step.contains("--artifact-url \"${image}\"") && step.contains("sign-and-create"),
-        "the signing step does not sign the `image` it built:\n{step}"
-    );
-}
-
-#[test]
-fn a_comment_quoting_the_signing_line_does_not_stand_in_for_the_line() {
-    // Evasion tried against the assertion first: a signing step that signs a
-    // tag but carries the digest form in a trailing comment.
-    let wf = "      - name: sign the pushed image\n        run: |\n          image=\"${prefix}/x:${SHA}\" # image=\"${prefix}/${{ matrix.binary }}@${digest}\"\n      - name: next\n";
-    let step = step_code(wf, "sign the pushed image");
-    assert!(
-        step.contains("image=\"${prefix}/x:${SHA}\""),
-        "premise: {step}"
-    );
-    assert!(!step.contains("@${digest}"), "comment survived: {step}");
-}
-
 #[test]
 fn the_binary_authorization_exemption_list_stays_bound_to_its_validated_variable() {
     // The exemption is the one way an image runs unsigned. The block must
@@ -393,18 +334,17 @@ fn a_tag_only_image_in_a_bootstrap_overlay_is_refused_and_a_pinned_one_passes() 
     assert!(text.contains("names a tag"), "{text}");
 }
 
+/// Mutation: delete the `validate-attestations.sh` step from
+/// `scripts/eng/engctl/verify.py`.
 #[test]
 fn ci_runs_the_attestation_check_on_every_push() {
-    let ci = fs::read_to_string(repo_root().join(".github/workflows/ci.yml"))
-        .unwrap_or_else(|e| panic!("ci.yml: {e}"));
-    let code: Vec<&str> = ci
-        .lines()
-        .filter(|l| !l.trim_start().starts_with('#'))
-        .collect();
+    let commands = qip_acceptance::eng_job_commands("infra");
     assert!(
-        code.iter()
-            .any(|l| l.trim() == "- run: bash scripts/validate-attestations.sh"),
-        "ci.yml no longer runs scripts/validate-attestations.sh, so the check guards nothing"
+        commands
+            .iter()
+            .any(|command| command == "./scripts/validate-attestations.sh"),
+        "the infra job no longer runs scripts/validate-attestations.sh, so the check guards \
+         nothing: {commands:?}"
     );
 }
 
@@ -744,174 +684,60 @@ fn a_to_pin_placeholder_is_refused_in_an_overlay_a_deploy_reads_and_only_there()
     assert_eq!(code, Some(2), "a missing environment was accepted");
 }
 
-/// The signing step's `run` body, with the matrix expression filled in.
-fn signing_script() -> String {
-    let workflow = fs::read_to_string(repo_root().join(".github/workflows/deploy.yml"))
-        .unwrap_or_else(|e| panic!("deploy.yml: {e}"));
-    let step = step_code(&workflow, "sign the pushed image");
-    let mut lines = step.lines().skip_while(|l| l.trim() != "run: |").skip(1);
-    let first = lines
-        .next()
-        .unwrap_or_else(|| panic!("the step has a run body"));
-    let indent = first.len() - first.trim_start().len();
-    std::iter::once(first)
-        .chain(lines)
-        .map(|l| l.get(indent..).unwrap_or(""))
-        .collect::<Vec<_>>()
-        .join("\n")
-        .replace("${{ matrix.binary }}", "qip-api")
-}
-
-/// Run the signing step's own script with a stub `gcloud` and return its exit
-/// code and the calls the stub saw. `digest` is what the registry reports and
-/// `existing` what the attestation listing returns.
-fn run_signing_step(tag: &str, digest: &str, existing: &str) -> (Option<i32>, String) {
-    let dir = std::env::temp_dir().join(format!("qip-cicd8030-sign-{}-{tag}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
-    let stub = dir.join("gcloud");
-    fs::write(
-        &stub,
-        "#!/bin/bash\necho \"$*\" >> \"$STUB_LOG\"\ncase \"$*\" in\n  *'images describe'*) echo \"$STUB_DIGEST\" ;;\n  *'attestations list'*) echo \"$STUB_EXISTING\" ;;\nesac\n",
-    )
-    .unwrap_or_else(|e| panic!("{e}"));
-    Command::new("chmod")
-        .arg("+x")
-        .arg(&stub)
-        .status()
-        .unwrap_or_else(|e| panic!("{e}"));
-    fs::write(dir.join("step.sh"), signing_script()).unwrap_or_else(|e| panic!("{e}"));
-    let log = dir.join("calls.log");
-    let path = format!(
-        "{}:{}",
-        dir.display(),
-        std::env::var("PATH").unwrap_or_default()
-    );
-    let status = Command::new("bash")
-        .arg(dir.join("step.sh"))
-        .current_dir(&dir)
-        .env("PATH", path)
-        .env("STUB_LOG", &log)
-        .env("STUB_DIGEST", digest)
-        .env("STUB_EXISTING", existing)
-        .env("BUILD_REGISTRY", "us-east4-docker.pkg.dev/p/r")
-        .env("DEPLOY_SHA", "abc123")
-        .env("GCP_PROJECT", "p")
-        .env("BINAUTHZ_ATTESTOR", "attestor")
-        .env("BINAUTHZ_KEY_VERSION", "kv")
-        .output()
-        .unwrap_or_else(|e| panic!("bash runs the step: {e}"));
-    (
-        status.status.code(),
-        fs::read_to_string(&log).unwrap_or_default(),
-    )
-}
-
-/// The signing step run for real against a stub registry: it must attest the
-/// digest the registry reports, and only that. The text test beside it passed
-/// with the step signing a tag as long as the right line also appeared.
+/// A change to a manifest selects the job that holds the check, the job is not
+/// advisory, and the command it runs refuses a tag-only image when run.
 ///
-/// Mutation: change the `image=` line to `"${prefix}/qip-api:${DEPLOY_SHA}"`
-/// (the signed artifact is a tag; the first assertion fails), or drop the
-/// empty-digest `exit 1` (the second fails), or drop the `existing` check
-/// (the third fails).
-#[test]
-fn the_signing_step_run_against_a_stub_registry_signs_the_digest_and_only_when_there_is_one() {
-    const REPORTED: &str =
-        "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-    let (code, calls) = run_signing_step("signs", REPORTED, "");
-    assert_eq!(code, Some(0), "the step failed on a good registry: {calls}");
-    let sign: Vec<&str> = calls
-        .lines()
-        .filter(|l| l.contains("sign-and-create"))
-        .collect();
-    assert_eq!(sign.len(), 1, "premise: exactly one signing call: {calls}");
-    assert!(
-        sign[0].contains(&format!(
-            "--artifact-url us-east4-docker.pkg.dev/p/r/qip-api@{REPORTED}"
-        )),
-        "the signed artifact is not the reported digest: {}",
-        sign[0]
-    );
-    assert!(
-        !sign[0].contains("abc123"),
-        "the signing call carries the tag: {}",
-        sign[0]
-    );
-
-    let (code, calls) = run_signing_step("nodigest", "", "");
-    assert_ne!(code, Some(0), "the step succeeded with no digest: {calls}");
-    assert!(
-        !calls.contains("sign-and-create"),
-        "a signature was attempted with no digest: {calls}"
-    );
-
-    let (code, calls) = run_signing_step("existing", REPORTED, "an-attestation");
-    assert_eq!(
-        code,
-        Some(0),
-        "a re-run failed on an existing attestation: {calls}"
-    );
-    assert!(
-        !calls.contains("sign-and-create"),
-        "an existing attestation was signed again: {calls}"
-    );
-}
-
-/// The CI job that holds the check, read as a job and run: it must have no
-/// condition at the job or step level, no `continue-on-error`, and the command
-/// it runs must refuse a tag-only image when run. The text test it sits beside
-/// passed with `if: false` on the job.
-///
-/// Mutation: add `    if: false` under `attestation-check:` in ci.yml (the
-/// condition assertion fails), or `continue-on-error: true` on the step.
+/// Mutation: take `infrastructure/**` out of `PATH_JOBS` in
+/// `scripts/eng/engctl/ciselect.py`, or add `continue-on-error: true` to
+/// algorik-ci.yml's `infra` job.
 #[test]
 fn the_ci_job_that_runs_the_check_is_unconditional_and_its_command_refuses_a_tag_only_image() {
-    let ci = fs::read_to_string(repo_root().join(".github/workflows/ci.yml"))
-        .unwrap_or_else(|e| panic!("ci.yml: {e}"));
-    let job_start = ci
-        .lines()
-        .position(|l| l == "  attestation-check:")
-        .unwrap_or_else(|| panic!("premise: ci.yml has the attestation-check job"));
+    let manifest = "infrastructure/gitops/envs/dev/kustomization.yaml";
+    assert!(repo_root().join(manifest).is_file(), "premise: {manifest}");
+    let selected = Command::new("python3")
+        .args([
+            "-B",
+            "-c",
+            "import sys\nfrom engctl import ciselect\nfrom engctl.core import ROOT\n\
+             print(ciselect.select(ROOT, [sys.argv[1]])['jobs']['infra'])",
+            manifest,
+        ])
+        .env("PYTHONPATH", repo_root().join("scripts/eng"))
+        .output()
+        .unwrap_or_else(|e| panic!("python3 runs: {e}"));
+    assert_eq!(
+        String::from_utf8_lossy(&selected.stdout).trim(),
+        "True",
+        "a change to {manifest} does not select the infra job: {}",
+        String::from_utf8_lossy(&selected.stderr)
+    );
+    let ci = fs::read_to_string(repo_root().join(".github/workflows/algorik-ci.yml"))
+        .unwrap_or_else(|e| panic!("algorik-ci.yml: {e}"));
     let job: Vec<&str> = ci
         .lines()
-        .skip(job_start + 1)
-        .take_while(|l| l.is_empty() || l.starts_with("    ") || l.trim_start().starts_with('#'))
-        .map(|l| l.split(" #").next().unwrap_or(l))
-        .filter(|l| !l.trim_start().starts_with('#') && !l.trim().is_empty())
+        .skip_while(|l| *l != "  infra:")
+        .skip(1)
+        .take_while(|l| l.is_empty() || l.starts_with("    "))
         .collect();
-    assert!(job.len() >= 3, "premise: the job body was read: {job:?}");
-    for line in &job {
-        let key = line.trim_start().trim_start_matches("- ");
-        assert!(
-            !key.starts_with("if:") && !key.starts_with("continue-on-error:"),
-            "the attestation check is conditional or advisory: {line}"
-        );
-    }
-    let command = job
-        .iter()
-        .find_map(|l| l.trim().strip_prefix("- run: "))
-        .unwrap_or_else(|| panic!("premise: the job has a run step: {job:?}"));
-    // The job's own command, run from a fixture holding a tag-only image.
+    assert!(
+        job.iter()
+            .any(|l| l.trim() == "- run: ./eng verify job infra"),
+        "premise: the infra job was read: {job:?}"
+    );
+    assert!(
+        !job.iter().any(|l| l.contains("continue-on-error")),
+        "the infra job is advisory: {job:?}"
+    );
     let root = fixture("ci-job", &entry("  newTag: v1\n"));
     let out = Command::new("bash")
-        .arg("-c")
-        .arg(
-            command.replace(
-                "scripts/validate-attestations.sh",
-                &repo_root()
-                    .join("scripts/validate-attestations.sh")
-                    .display()
-                    .to_string(),
-            ),
-        )
+        .arg(repo_root().join("scripts/validate-attestations.sh"))
         .current_dir(&root)
         .output()
-        .unwrap_or_else(|e| panic!("bash runs the job's command: {e}"));
+        .unwrap_or_else(|e| panic!("bash runs the check: {e}"));
     assert_eq!(
         out.status.code(),
         Some(1),
-        "the job's command did not refuse a tag-only image: {}",
+        "the check did not refuse a tag-only image: {}",
         String::from_utf8_lossy(&out.stdout)
     );
 }

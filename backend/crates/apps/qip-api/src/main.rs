@@ -1737,7 +1737,7 @@ mod tests {
     fn the_operator_pages_example_policy_is_one_the_plane_accepts() -> Result<()> {
         let page = std::fs::read_to_string(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../../../docs/operations/arbitrage-policy.md"
+            "/../../../../docs/archive/operations/arbitrage-policy.md"
         ))
         .expect("the operator page is readable");
         let (_, rest) = page

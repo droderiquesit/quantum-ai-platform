@@ -60,6 +60,8 @@ def commands(root: pathlib.Path, job: str, plan: dict) -> list[Step]:
         steps = [Step(["cargo", "nextest", "run", *chosen, "--all-features", "--no-fail-fast", "--no-tests=pass"], "backend", needs="cargo-nextest")]
         if libs:
             steps.append(Step(["cargo", "test", *[x for c in libs for x in ("-p", c)], "--all-features", "--doc", "--no-fail-fast"], "backend"))
+        if full or "qip-events" in crates:
+            steps.append(Step(["./scripts/eng/schema-gate.sh"]))
         return steps
     if job == "acceptance":
         chosen = [] if full else [x for s in suites for x in ("--test", s)]
@@ -74,7 +76,8 @@ def commands(root: pathlib.Path, job: str, plan: dict) -> list[Step]:
     if job == "infra":
         tf = "infrastructure/terraform"
         steps = [Step(["terraform", f"-chdir={tf}", "fmt", "-check", "-recursive"]), Step(["terraform", "fmt", "-check", "-recursive", "infrastructure/environments"]),
-                 Step(["./scripts/check-manifests.py"]), Step(["./scripts/check-terraform-providers.sh"])]
+                 Step(["./scripts/check-manifests.py"]), Step(["./scripts/validate-attestations.sh"]),
+                 Step(["./scripts/check-terraform-providers.sh"])]
         tested = {str(p.parent.parent if p.parent.name == "tests" else p.parent) for p in (root / "infrastructure").rglob("*.tftest.hcl") if ".terraform" not in p.parts}
         if not tested:
             raise Invalid("no terraform test harness under infrastructure/; its refusals would be checked as text only")

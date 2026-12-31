@@ -127,17 +127,8 @@ fn every_source_file_in_the_backend_workspace_is_written_in_rust() {
 /// Sorted, repository-relative, and exactly what the walk reports, so that a
 /// diff to this array is a diff a reviewer can read against the failure
 /// message.
-const ACCEPTED_NON_RUST_TOOLING: [&str; 91] = [
+const ACCEPTED_NON_RUST_TOOLING: [&str; 59] = [
     ".claude/hooks/format-rust-after-edit.py",
-    // Keeps graphify's knowledge graph current (2026-12-31). A Claude Code
-    // hook, run at session start and whenever a turn ends, under a 30-second
-    // timeout, in containers where nothing in the workspace has been built
-    // yet: a Rust hook would have to compile before it could run, and would
-    // miss the moment it exists for, as the two hooks around it would.
-    // Python is already there because graphify itself is Python, and the
-    // hook imports only the standard library. It is on no workflow path, so
-    // it needs no ADR; its cases are in `test_hooks.py`.
-    ".claude/hooks/graphify-refresh.py",
     ".claude/hooks/guard-dangerous-command.py",
     // Tests the guard above, the hook the harness runs before every Bash
     // call. The hook is Python and so is its existing regression suite,
@@ -169,47 +160,6 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 91] = [
     "scripts/agent-lanes.test.mjs",
     "scripts/audit-dead-code.py",
     "scripts/check-manifests.py",
-    // The engineering engine behind `./eng` (2026-12-31): the queue, leases,
-    // budgets, review and branch retirement for unattended development. Rust
-    // could do the arithmetic and cannot do the job where it runs. The first
-    // CI job calls it to decide whether anything needs compiling, and the
-    // stop control calls it to halt a cycle; as a `qip` subcommand both would
-    // first build a workspace that takes minutes, and a tree whose Rust does
-    // not compile could neither be checked nor stopped. It imports only the
-    // standard library, links into no crate, and nothing in the platform
-    // reads what it writes. On a workflow path (`algorik-*.yml`), so it owes
-    // an ADR on the same terms as the agent guard above; none is written yet.
-    "scripts/eng/engctl/__init__.py",
-    "scripts/eng/engctl/branches.py",
-    "scripts/eng/engctl/capacity.py",
-    "scripts/eng/engctl/ciselect.py",
-    "scripts/eng/engctl/cli.py",
-    "scripts/eng/engctl/core.py",
-    "scripts/eng/engctl/cycle.py",
-    "scripts/eng/engctl/doctor.py",
-    "scripts/eng/engctl/git.py",
-    "scripts/eng/engctl/github.py",
-    "scripts/eng/engctl/handoff.py",
-    "scripts/eng/engctl/intake.py",
-    "scripts/eng/engctl/project.py",
-    "scripts/eng/engctl/providers.py",
-    "scripts/eng/engctl/registry.py",
-    "scripts/eng/engctl/release.py",
-    "scripts/eng/engctl/scheduler.py",
-    "scripts/eng/engctl/states.py",
-    "scripts/eng/engctl/store.py",
-    "scripts/eng/engctl/syncstate.py",
-    "scripts/eng/engctl/verify.py",
-    "scripts/eng/engctl/view.py",
-    "scripts/eng/engctl/worker.py",
-    "scripts/eng/tests/__init__.py",
-    "scripts/eng/tests/support.py",
-    "scripts/eng/tests/test_branches.py",
-    "scripts/eng/tests/test_capacity.py",
-    "scripts/eng/tests/test_ci.py",
-    "scripts/eng/tests/test_cycle.py",
-    "scripts/eng/tests/test_edges.py",
-    "scripts/eng/tests/test_queue.py",
     // The ADR 0102 fleet: the worker runs as a Cloud Run Job task in a
     // container holding a Node runtime and no Rust toolchain, and it calls
     // the Node gateway below, so it is written in the gateway's language.
@@ -345,6 +295,64 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 91] = [
     "scripts/venue-signup/signup.test.mjs",
 ];
 
+/// Tooling accepted since the release patches were cut, on the same terms.
+///
+/// Those patches edit the list above and carry its length in their context,
+/// so an entry added there makes them stale: #379's did, and the release step
+/// would have stopped. New tooling goes here until the release lands.
+const TOOLING_SINCE_THE_RELEASE_PATCHES: [&str; 32] = [
+    // Keeps graphify's knowledge graph current (2026-12-31). A Claude Code
+    // hook, run at session start and whenever a turn ends, under a 30-second
+    // timeout, in containers where nothing in the workspace has been built
+    // yet: a Rust hook would have to compile before it could run, and would
+    // miss the moment it exists for, as the two hooks around it would.
+    // Python is already there because graphify itself is Python, and the
+    // hook imports only the standard library. It is on no workflow path, so
+    // it needs no ADR; its cases are in `test_hooks.py`.
+    ".claude/hooks/graphify-refresh.py",
+    // The engineering engine behind `./eng` (2026-12-31): the queue, leases,
+    // budgets, review and branch retirement for unattended development. Rust
+    // could do the arithmetic and cannot do the job where it runs. The first
+    // CI job calls it to decide whether anything needs compiling, and the
+    // stop control calls it to halt a cycle; as a `qip` subcommand both would
+    // first build a workspace that takes minutes, and a tree whose Rust does
+    // not compile could neither be checked nor stopped. It imports only the
+    // standard library, links into no crate, and nothing in the platform
+    // reads what it writes. On a workflow path (`algorik-*.yml`), so it owes
+    // an ADR on the same terms as the agent guard above; none is written yet.
+    "scripts/eng/engctl/__init__.py",
+    "scripts/eng/engctl/branches.py",
+    "scripts/eng/engctl/capacity.py",
+    "scripts/eng/engctl/ciselect.py",
+    "scripts/eng/engctl/cli.py",
+    "scripts/eng/engctl/core.py",
+    "scripts/eng/engctl/cycle.py",
+    "scripts/eng/engctl/doctor.py",
+    "scripts/eng/engctl/git.py",
+    "scripts/eng/engctl/github.py",
+    "scripts/eng/engctl/handoff.py",
+    "scripts/eng/engctl/intake.py",
+    "scripts/eng/engctl/project.py",
+    "scripts/eng/engctl/providers.py",
+    "scripts/eng/engctl/registry.py",
+    "scripts/eng/engctl/release.py",
+    "scripts/eng/engctl/scheduler.py",
+    "scripts/eng/engctl/states.py",
+    "scripts/eng/engctl/store.py",
+    "scripts/eng/engctl/syncstate.py",
+    "scripts/eng/engctl/verify.py",
+    "scripts/eng/engctl/view.py",
+    "scripts/eng/engctl/worker.py",
+    "scripts/eng/tests/__init__.py",
+    "scripts/eng/tests/support.py",
+    "scripts/eng/tests/test_branches.py",
+    "scripts/eng/tests/test_capacity.py",
+    "scripts/eng/tests/test_ci.py",
+    "scripts/eng/tests/test_cycle.py",
+    "scripts/eng/tests/test_edges.py",
+    "scripts/eng/tests/test_queue.py",
+];
+
 #[test]
 fn the_non_rust_tooling_outside_the_browser_layer_is_exactly_the_accepted_set() {
     // §2.1 rule 1's "tooling" clause, which the rule states and the tree does
@@ -381,10 +389,11 @@ fn the_non_rust_tooling_outside_the_browser_layer_is_exactly_the_accepted_set() 
 
     let accepted: BTreeSet<String> = ACCEPTED_NON_RUST_TOOLING
         .into_iter()
+        .chain(TOOLING_SINCE_THE_RELEASE_PATCHES)
         .map(str::to_string)
         .collect();
     assert_eq!(
-        ACCEPTED_NON_RUST_TOOLING.len(),
+        ACCEPTED_NON_RUST_TOOLING.len() + TOOLING_SINCE_THE_RELEASE_PATCHES.len(),
         accepted.len(),
         "the accepted list repeats a path, so it constrains fewer files than it names"
     );
@@ -424,7 +433,7 @@ fn the_node_tooling_on_workflow_paths_is_recorded_by_an_accepted_adr() {
     // owed and none was written. Now the ADR exists, and this fails if it is
     // renumbered, unaccepted, or stops naming a script it is cited for.
     let (prefix, scripts) = WORKFLOW_PATH_TOOLING_ADR;
-    let adr_dir = qip_acceptance::repository_root().join("docs/adr");
+    let adr_dir = qip_acceptance::repository_root().join("docs/archive/adr");
     let mut matches: Vec<String> = std::fs::read_dir(&adr_dir)
         .unwrap_or_else(|error| panic!("cannot read {}: {error}", adr_dir.display()))
         .flatten()
@@ -437,7 +446,7 @@ fn the_node_tooling_on_workflow_paths_is_recorded_by_an_accepted_adr() {
         1,
         "expected exactly one ADR numbered {prefix}*, found {matches:?}"
     );
-    let text = qip_acceptance::read(&format!("docs/adr/{}", matches[0]));
+    let text = qip_acceptance::read(&format!("docs/archive/adr/{}", matches[0]));
     assert!(
         text.contains("- **Status**: **Accepted**"),
         "{} is not accepted, so the tooling it is cited for is still unrecorded",

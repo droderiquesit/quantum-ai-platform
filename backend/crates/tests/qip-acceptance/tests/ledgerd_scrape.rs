@@ -21,8 +21,9 @@ const TEMPLATE: &str = "infrastructure/terraform/modules/ledgerd/startup.sh.tftp
 #[test]
 fn the_template_names_the_listener_variable_the_patch_reads_on_the_modules_metrics_port() {
     let template = read(TEMPLATE);
-    let patch =
-        read("docs/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch");
+    let patch = read(
+        "docs/archive/blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch",
+    );
     assert!(
         patch.contains("\"QIP_LEDGER_METRICS_LISTEN\""),
         "premise: the patch defines QIP_LEDGER_METRICS_LISTEN"

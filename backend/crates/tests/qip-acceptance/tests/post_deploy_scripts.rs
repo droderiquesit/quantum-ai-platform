@@ -913,7 +913,7 @@ fn every_expect_label_the_module_admits_has_a_reader_that_computes_it() {
         "the reader does not refuse an advisory test that expects UNREACHABLE"
     );
     // The reader is named where a person is told to run it.
-    let release = read("docs/blueprint/lanes/wave1210-release-step.md");
+    let release = read("docs/archive/blueprint/lanes/wave1210-release-step.md");
     assert!(
         release.contains("scripts/post-deploy/connectivity-probes.sh"),
         "the release step does not tell anyone to run the connectivity reader"
@@ -2647,7 +2647,7 @@ fn the_pool_fetch_check_passes_a_fetch_and_fails_a_network_error() {
 /// The release step names the check, and the script is the one it names.
 #[test]
 fn the_release_step_names_the_pool_fetch_check_beside_the_egress_patch() {
-    let step = read("docs/blueprint/lanes/wave1210-release-step.md");
+    let step = read("docs/archive/blueprint/lanes/wave1210-release-step.md");
     assert!(
         step.contains("scripts/post-deploy/pool-crates-fetch.sh"),
         "the release step does not name the pool fetch check"
@@ -2837,7 +2837,7 @@ fn the_pool_npm_check_reads_a_build_by_id_through_gcloud_and_refuses_what_it_can
 /// The release step names the npm check beside the crates one.
 #[test]
 fn the_release_step_names_the_pool_npm_check_beside_the_crates_check() {
-    let step = read("docs/blueprint/lanes/wave1210-release-step.md");
+    let step = read("docs/archive/blueprint/lanes/wave1210-release-step.md");
     assert!(
         step.contains("scripts/post-deploy/pool-npm-fetch.sh"),
         "the release step does not name the pool npm check"

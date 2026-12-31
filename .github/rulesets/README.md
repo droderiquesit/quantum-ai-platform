@@ -2,9 +2,9 @@
 
 Branch protection was a repository setting no file in this tree held, so
 nothing could say whether `main` was protected or check that it still was.
-These two files are the rulesets, as GitHub's REST API accepts them, and
-`.github/workflows/rules.yml` reads the live rules for `main` every day
-and fails if any rule below is missing.
+These two files are the rulesets, as GitHub's REST API accepts them.
+Nothing compares them with the rules applied to `main`: `rules.yml` did,
+daily, until it was archived on 2026-12-31.
 
 A repository admin applies them; nothing in this tree can, because
 creating a ruleset needs admin on the repository:
@@ -19,7 +19,7 @@ gh api -X POST repos/<owner>/<repo>/rulesets --input .github/rulesets/main-revie
 - **`main-integrity.json`** refuses deleting `main`, force-pushing to it,
   and merging anything whose required checks have not passed. It has **no
   bypass actor**, so the owner is held to it too. The required checks are
-  job names from `ci.yml` and `agent-boundary.yml`, and
+  job names from `algorik-ci.yml` and `algorik-boundary.yml`, and
   `qip-acceptance`'s `branch_rules` suite fails if one of them stops being
   a job name, because a required check nobody runs blocks every merge.
 - **`main-review.json`** requires a pull request with a code owner's

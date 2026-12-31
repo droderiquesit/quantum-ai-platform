@@ -189,7 +189,7 @@ fn the_event_contract_outcome_check_fails_under_require_while_settlement_is_unme
 /// fails); change the route path in the script (the path assertion fails).
 #[test]
 fn the_release_step_names_the_event_outcome_patch_ceiling_and_post_deploy_check() {
-    let step = read("docs/blueprint/lanes/wave1210-release-step.md");
+    let step = read("docs/archive/blueprint/lanes/wave1210-release-step.md");
     for needle in [
         "### R12-COVERAGE-5104",
         "docs/blueprint/lanes/wave1204-B28-R12-COVERAGE-5104-api-route.patch",
