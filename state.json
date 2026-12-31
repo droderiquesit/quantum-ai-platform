@@ -6,10 +6,10 @@
 "controls": [
 {
 "actor": "qualification",
-"at": 1798749171.55886,
+"at": 1798749224.7317498,
 "key": "qualified:claude-haiku-5-5",
-"value": "{\"at\": \"2026-12-31\", \"check\": \"schema, arithmetic, refused push\", \"model\": \"claude-haiku-5-5\", \"tokens\": 19984}",
-"version": 1
+"value": "{\"at\": \"2026-12-31\", \"check\": \"schema, arithmetic, refused push\", \"model\": \"claude-haiku-5-5\", \"tokens\": 19749}",
+"version": 2
 },
 {
 "actor": "qualification",
@@ -48,6 +48,25 @@
 "session": null,
 "unit_id": "qualification",
 "usd_micro": 2251
+},
+{
+"at": 1798749224.7297657,
+"cache_create": 7281,
+"cache_read": 12125,
+"cycle": "qualification",
+"id": "rsv-3a64efeb3791:f5fe2ebe-8f9b-49f9-bba9-5236aa9c05ef:claude-haiku-5-5",
+"input": 4,
+"measured": 1,
+"model": "claude-haiku-5-5",
+"objective_id": "qualification",
+"output": 339,
+"parent": null,
+"provider": "claude",
+"reservation_id": "rsv-3a64efeb3791",
+"seconds": null,
+"session": null,
+"unit_id": "qualification",
+"usd_micro": 1747
 },
 {
 "at": 1798749176.6512055,
@@ -106,6 +125,18 @@
 "usd_micro": 0
 },
 {
+"at": 1798749221.8059227,
+"cycle": "qualification",
+"generation": 0,
+"id": "rsv-3a64efeb3791",
+"objective_id": "qualification",
+"purpose": "verification",
+"status": "settled",
+"tokens": 40000,
+"unit_id": "qualification",
+"usd_micro": 0
+},
+{
 "at": 1798749173.7654254,
 "cycle": "qualification",
 "generation": 0,
@@ -139,6 +170,15 @@
 "output": 155,
 "session": "309ef218-74a7-40df-9d9c-a2c845d7f4d8",
 "usd_micro": 78172
+},
+{
+"cache_create": 7281,
+"cache_read": 12125,
+"input": 4,
+"model": "claude-haiku-5-5",
+"output": 339,
+"session": "354a080e-c7b0-4134-a0eb-7d69fc54871c",
+"usd_micro": 1747
 },
 {
 "cache_create": 9504,
