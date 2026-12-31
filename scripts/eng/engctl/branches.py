@@ -139,8 +139,9 @@ class Branches:
         remote = self.git.remote_oid(self.remote, row["ref"])
         if remote == oid:
             # The last attempt landed and only its answer was lost. The
-            # journal proves we made it; without that row it would not be ours.
-            if not intent["replay"]:
+            # journal says so, or, where the machine that kept the journal is
+            # gone, the reviewed commit itself: nobody else has that commit.
+            if not intent["replay"] and row["reviewed_oid"] != oid:
                 raise Blocked(f"{row['ref']} already holds {oid} and no journal entry explains it")
         elif remote is None:
             if row["pr"]:

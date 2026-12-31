@@ -60,7 +60,7 @@
   },
   "never_autonomous_paths": {
     "comment": "No unattended worker may change these, whatever its role: they decide what every other check means, and hooks or settings changed here would run in the next session. agent-policy.json's protected paths are added to this list at load.",
-    "globs": ["eng", "scripts/eng/**", ".specify/scripts/**", ".github/**", ".claude/**", "**/CLAUDE.md", "CLAUDE.md", ".mcp.json"]
+    "globs": ["eng", "scripts/eng/**", ".specify/**", ".github/**", ".claude/**", "**/CLAUDE.md", "CLAUDE.md", ".mcp.json"]
   },
   "docs_scopes": {
     "requirements": ["docs/product/**"],

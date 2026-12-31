@@ -18,7 +18,7 @@
       "CLAUDE.md",
       "eng",
       "scripts/eng/**",
-      ".specify/scripts/**",
+      ".specify/**",
       "**/CLAUDE.md",
       "scripts/check-*.sh",
       "scripts/dependency-allowlist.txt",

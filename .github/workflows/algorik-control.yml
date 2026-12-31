@@ -8,7 +8,12 @@
 # One cycle is two jobs. `work` runs the model and the candidate's code and can
 # write nothing. `publish` runs neither: it checks what `work` handed over
 # against the state on GitHub, then pushes the branch and opens the pull
-# request. Every job runs the controller from the default branch.
+# request. Every job runs the controller from the default branch, and refuses
+# to run from a workflow file on any other.
+#
+# Keep both secrets in an environment named `algorik-engine` that only the
+# default branch may use. A repository secret works too, but any branch's
+# workflow can read one of those.
 name: algorik-control
 
 on:
@@ -33,6 +38,10 @@ on:
         description: "start: keep going on the schedule, not one cycle"
         type: boolean
         default: false
+      hold_cleanup:
+        description: "start: leave branch cleanup in preview"
+        type: boolean
+        default: false
   schedule:
     - cron: "11 */2 * * *"
 
@@ -47,7 +56,7 @@ defaults:
 jobs:
   # First, alone and in no queue: a stop does not wait for what it stops.
   stop:
-    if: github.event_name == 'workflow_dispatch' && inputs.command == 'stop'
+    if: github.ref_name == github.event.repository.default_branch && github.event_name == 'workflow_dispatch' && inputs.command == 'stop'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -64,12 +73,13 @@ jobs:
       - run: ./eng stop --all | tee -a "$GITHUB_STEP_SUMMARY"
 
   command:
-    if: github.event_name == 'workflow_dispatch' && inputs.command != 'stop' && inputs.command != 'cycle'
+    if: >-
+      github.ref_name == github.event.repository.default_branch && github.event_name == 'workflow_dispatch'
+      && !startsWith(inputs.command, 'project-') && inputs.command != 'stop' && inputs.command != 'cycle'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
-      issues: write
       pull-requests: read
       checks: read
     env:
@@ -88,14 +98,37 @@ jobs:
           ISSUE: ${{ inputs.issue }}
           SCOPE: ${{ inputs.scope }}
           UNTIL_COMPLETE: ${{ inputs.until_complete }}
-          ALGORIK_PROJECT_TOKEN: ${{ startsWith(inputs.command, 'project-') && secrets.ALGORIK_PROJECT_TOKEN || '' }}
+          HOLD_CLEANUP: ${{ inputs.hold_cleanup }}
           ALGORIK_HOSTED_CREDENTIAL: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: ./scripts/eng/control.sh | tee -a "$GITHUB_STEP_SUMMARY"
+
+  project:
+    if: github.ref_name == github.event.repository.default_branch && github.event_name == 'workflow_dispatch' && startsWith(inputs.command, 'project-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: algorik-engine
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ALGORIK_ENG_SHARED: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: preview or reconcile the Project
+        env:
+          COMMAND: ${{ inputs.command }}
+          ALGORIK_PROJECT_TOKEN: ${{ secrets.ALGORIK_PROJECT_TOKEN }}
         run: ./scripts/eng/control.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
   due:
     needs: command
     if: >-
-      !cancelled() && (github.event_name == 'schedule' || inputs.command == 'cycle'
+      !cancelled() && github.ref_name == github.event.repository.default_branch && (github.event_name == 'schedule' || inputs.command == 'cycle'
       || (contains(fromJSON('["start", "resume"]'), inputs.command) && needs.command.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -120,6 +153,7 @@ jobs:
     if: ${{ !cancelled() && needs.due.outputs.work == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    environment: algorik-engine
     concurrency:
       group: algorik-cycle
       cancel-in-progress: false
@@ -141,13 +175,26 @@ jobs:
           node-version: 22
       - name: install the worker runtime and the tools its checks use
         run: |
-          npm install --global --no-audit --no-fund "@anthropic-ai/claude-code@2.1.358"
+          npm ci --prefix scripts/eng/worker-cli --no-audit --no-fund
+          echo "$PWD/scripts/eng/worker-cli/node_modules/.bin" >> "$GITHUB_PATH"
+          sudo apt-get install -y -qq bubblewrap
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           ./scripts/eng/ci-tools.sh nextest actionlint shellcheck
           (cd backend && { rustup show active-toolchain || rustup toolchain install; })
+      # Root here could read any process, the runner's cache token included.
+      - name: give up root before any candidate code runs
+        run: |
+          sudo systemctl stop docker.socket docker containerd || true
+          sudo find /etc/sudoers.d -type f -exec truncate -s 0 {} +
+          sudo -k
+          if sudo -n true 2>/dev/null; then echo "this runner still has root" >&2; exit 1; fi
       - run: ./eng cycle work --folder "$RUNNER_TEMP/cycle"
+        timeout-minutes: 50
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      # After a failure too: what it spent has to be counted.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
         with:
           name: cycle
           path: ${{ runner.temp }}/cycle
@@ -156,7 +203,7 @@ jobs:
 
   publish:
     needs: work
-    if: ${{ !cancelled() && needs.work.result == 'success' }}
+    if: ${{ always() && contains(fromJSON('["success", "failure"]'), needs.work.result) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:

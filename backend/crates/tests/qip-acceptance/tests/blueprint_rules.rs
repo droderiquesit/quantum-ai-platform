@@ -127,7 +127,7 @@ fn every_source_file_in_the_backend_workspace_is_written_in_rust() {
 /// Sorted, repository-relative, and exactly what the walk reports, so that a
 /// diff to this array is a diff a reviewer can read against the failure
 /// message.
-const ACCEPTED_NON_RUST_TOOLING: [&str; 60] = [
+const ACCEPTED_NON_RUST_TOOLING: [&str; 91] = [
     ".claude/hooks/format-rust-after-edit.py",
     // Keeps graphify's knowledge graph current (2026-12-31). A Claude Code
     // hook, run at session start and whenever a turn ends, under a 30-second
@@ -169,6 +169,47 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 60] = [
     "scripts/agent-lanes.test.mjs",
     "scripts/audit-dead-code.py",
     "scripts/check-manifests.py",
+    // The engineering engine behind `./eng` (2026-12-31): the queue, leases,
+    // budgets, review and branch retirement for unattended development. Rust
+    // could do the arithmetic and cannot do the job where it runs. The first
+    // CI job calls it to decide whether anything needs compiling, and the
+    // stop control calls it to halt a cycle; as a `qip` subcommand both would
+    // first build a workspace that takes minutes, and a tree whose Rust does
+    // not compile could neither be checked nor stopped. It imports only the
+    // standard library, links into no crate, and nothing in the platform
+    // reads what it writes. On a workflow path (`algorik-*.yml`), so it owes
+    // an ADR on the same terms as the agent guard above; none is written yet.
+    "scripts/eng/engctl/__init__.py",
+    "scripts/eng/engctl/branches.py",
+    "scripts/eng/engctl/capacity.py",
+    "scripts/eng/engctl/ciselect.py",
+    "scripts/eng/engctl/cli.py",
+    "scripts/eng/engctl/core.py",
+    "scripts/eng/engctl/cycle.py",
+    "scripts/eng/engctl/doctor.py",
+    "scripts/eng/engctl/git.py",
+    "scripts/eng/engctl/github.py",
+    "scripts/eng/engctl/handoff.py",
+    "scripts/eng/engctl/intake.py",
+    "scripts/eng/engctl/project.py",
+    "scripts/eng/engctl/providers.py",
+    "scripts/eng/engctl/registry.py",
+    "scripts/eng/engctl/release.py",
+    "scripts/eng/engctl/scheduler.py",
+    "scripts/eng/engctl/states.py",
+    "scripts/eng/engctl/store.py",
+    "scripts/eng/engctl/syncstate.py",
+    "scripts/eng/engctl/verify.py",
+    "scripts/eng/engctl/view.py",
+    "scripts/eng/engctl/worker.py",
+    "scripts/eng/tests/__init__.py",
+    "scripts/eng/tests/support.py",
+    "scripts/eng/tests/test_branches.py",
+    "scripts/eng/tests/test_capacity.py",
+    "scripts/eng/tests/test_ci.py",
+    "scripts/eng/tests/test_cycle.py",
+    "scripts/eng/tests/test_edges.py",
+    "scripts/eng/tests/test_queue.py",
     // The ADR 0102 fleet: the worker runs as a Cloud Run Job task in a
     // container holding a Node runtime and no Rust toolchain, and it calls
     // the Node gateway below, so it is written in the gateway's language.

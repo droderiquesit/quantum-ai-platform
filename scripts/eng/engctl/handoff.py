@@ -2,93 +2,230 @@
 that may write.
 
 The first job holds no write token and may have run code a model wrote, so
-nothing it says is taken as authority. The second job starts from the state
-ref, checks the commits themselves again, and accepts only the columns a cycle
-is allowed to change.
+nothing it says is taken as authority. The second job compares every table
+with the state it read from GitHub itself, lets a cycle change only the
+columns a cycle changes, and judges the commits against its own view of the
+integration branch.
+
+One thing it cannot recompute is the review: that ran where the model ran. A
+forged approval can therefore open a pull request, inside the unit's scope and
+marked as an agent's. It cannot merge one.
 """
 
 from __future__ import annotations
 
+import base64
 import json
+import os
 import pathlib
 import sqlite3
 
-from .core import Clock, Denied, Invalid, Policy, matches, norm_scope
+from .core import ROOT, Blocked, Clock, Denied, Invalid, Policy, matches, norm_scope
 from .git import Git
+from .registry import Registry
 from .store import Store
-from .worker import in_scope
+from .syncstate import guard, refuse_added_secrets
+from .worker import in_scope, refuse_links
 
-# What a cycle never changes. A difference here is a forged snapshot.
-FIXED = {
-    "controls": ("key", "value", "actor", "version"),
-    "objectives": ("id", "scope", "digest", "acceptance", "exclusions", "risk", "sensitivity", "actor", "token_ceiling"),
-    "units": ("id", "objective_id", "issue", "title", "kind", "slug", "run_id", "risk", "depends", "acceptance"),
-    "parts": ("unit_id", "id", "function", "objective", "paths", "resources", "depends"),
+# What a cycle may change, per table. Every other column must be what the
+# trusted state says, so a column added later is pinned until it is listed.
+MUTABLE = {
+    "meta": set(),
+    "controls": set(),
+    "objectives": set(),
+    "units": {"state", "version", "base_oid", "head_oid", "branch", "worktree", "attempts", "escalations", "blocker", "wake_at",
+              "checks", "review", "accepted", "checkpoint_at", "next_action", "pr"},
+    "parts": {"state", "generation", "base_oid", "result_oid", "session", "evidence"},
+    "journal": set(),
+    "cleanup_log": set(),
 }
+# History: a cycle adds rows and never edits or drops one.
+APPEND = {"transitions": "id", "ledger": "id"}
+IDENTITY = "Claude|noreply@anthropic.com|Claude|noreply@anthropic.com"
 
 
-def pack(git: Git, store: Store, out: pathlib.Path) -> dict:
+def pack(git: Git, store: Store, out: pathlib.Path, base: str | None = None) -> dict:
+    """`base` is the state commit this cycle started from."""
     out.mkdir(parents=True, exist_ok=True)
     refs = [r["ref"] for r in store.all("select ref from registry where state='active' order by ref") if git.local_oid(r["ref"])]
     ahead = [r for r in refs if git.run("rev-list", "-n1", r, "--not", "--remotes").stdout.strip()]
-    (out / "state.json").write_text(store.export(), encoding="utf-8")
+    text = store.export()
+    for ref in ahead:
+        refuse_own_secrets(git.run("log", "-p", "--text", "--format=%an %ae %B", ref, "--not", "--remotes").stdout)
+    refuse_own_secrets(text)
+    (out / "state.json").write_text(guard(text), encoding="utf-8")
+    (out / "base").write_text(base or "", encoding="utf-8")
     if ahead:
         git.run("bundle", "create", str(out / "commits.bundle"), *ahead, "--not", "--remotes")
     return {"refs": ahead}
 
 
-def accept(trusted: Store, policy: Policy, git: Git, folder: pathlib.Path) -> list[str]:
+def merge_spend(trusted: Store, folder: pathlib.Path) -> int:
+    """Count what the cycle used, whatever becomes of its work. New rows only,
+    and only ones that add spend, so the worst a forged row does is make the
+    engine stop earlier. Called before anything can refuse the snapshot."""
+    claimed = _load(folder)
+    with trusted.tx() as db:
+        have = {r["id"] for r in trusted.all("select id from ledger")}
+        new = [r for r in claimed.all("select * from ledger") if r["id"] not in have]
+        for r in new:
+            if any(not isinstance(r[k], int) or r[k] < 0 for k in ("input", "cache_read", "cache_create", "output")):
+                raise Denied("the cycle's ledger holds a negative amount")
+            db.execute(f"insert into ledger values({','.join('?' * len(r))})", tuple({**r, "at": trusted.clock.now()}.values()))
+    return len(new)
+
+
+def _load(folder: pathlib.Path) -> Store:
+    claimed = Store(":memory:", Clock())
+    try:
+        claimed.load((folder / "state.json").read_text(encoding="utf-8"))
+    except (sqlite3.DatabaseError, KeyError, TypeError, ValueError, AttributeError) as error:
+        raise Invalid(f"the cycle's snapshot does not load: {error}") from error
+    return claimed
+
+
+def accept(trusted: Store, policy: Policy, git: Git, folder: pathlib.Path, base: str | None = None) -> list[str]:
     """Load the cycle's state after checking it against the trusted one.
     Returns the refs whose commits were brought in."""
     text = (folder / "state.json").read_text(encoding="utf-8")
-    claimed = Store(":memory:", Clock())
-    try:
-        claimed.load(text)
-    except (sqlite3.DatabaseError, KeyError, TypeError) as error:
-        raise Invalid(f"the cycle's snapshot does not load: {error}") from error
-    for table, cols in FIXED.items():
-        query = f"select {','.join(cols)} from {table} order by 1,2"
-        if trusted.all(query) != claimed.all(query):
-            raise Denied(f"the cycle changed {table}, which only a control may do")
-    before = {r["ref"]: r for r in trusted.all("select * from registry")}
+    claimed = _load(folder)
+    if (folder / "base").read_text(encoding="utf-8") != (base or ""):
+        raise Blocked("the shared state moved while this cycle ran; its result is not laid over the newer one")
+    guard(text)
+    for table, free in MUTABLE.items():
+        _same(table, trusted, claimed, free)
+    for table, key in APPEND.items():
+        have = {r[key]: r for r in claimed.all(f"select * from {table}")}
+        # The spend was merged first, at our clock, so `at` may differ there.
+        if any({**have.get(r[key], {}), "at": 0} != {**r, "at": 0} for r in trusted.all(f"select * from {table}")):
+            raise Denied(f"the cycle edited or dropped rows of {table}, which only grows")
+    _spend(trusted, claimed)
+    if claimed.one("select 1 from transitions where dst='Done' and id not in (select value from json_each(?))", json.dumps([t["id"] for t in trusted.all("select id from transitions")])):
+        raise Denied("the cycle claims a merge it could not have made")
     units = {u["id"]: u for u in trusted.all("select * from units")}
-    for row in claimed.all("select * from registry"):
-        old = before.pop(row["ref"], None)
-        unit = units.get(row["unit_id"])
-        if unit is None or row["repository_id"] != policy.repository["id"] or not row["ref"].startswith("refs/heads/ai/") or not row["ref"].endswith(unit["run_id"]):
-            raise Denied(f"{row['ref']} is not a branch of a known unit")
-        if old and any(old[k] != row[k] for k in ("pr", "state", "hold", "recovery", "retired_at", "target")) or not old and (row["pr"] or row["recovery"] or row["state"] != "active"):
-            raise Denied(f"{row['ref']}: publication facts changed in a job that cannot publish")
-    if before:
-        raise Denied("the cycle dropped branches from the registry")
-    done = {(t["idem"]) for t in claimed.all("select idem from transitions where dst='Done'")} - {t["idem"] for t in trusted.all("select idem from transitions where dst='Done'")}
-    if done or claimed.all("select idem from journal order by 1") != trusted.all("select idem from journal order by 1"):
-        raise Denied("the cycle claims a merge or an external write it could not have made")
-    spent = "select coalesce(sum(input+cache_read+cache_create+output),0) t from ledger"
-    if claimed.one(spent)["t"] < trusted.one(spent)["t"]:
-        raise Denied("the cycle's ledger is smaller than before; spend is never removed")
+    for u in claimed.all("select * from units"):
+        old = units[u["id"]]
+        if u["state"] == "Done" != old["state"]:
+            raise Denied(f"{u['id']} is marked Done by a job that cannot merge")
+        if u["pr"] != old["pr"] and u["pr"] is not None or u["pr"] and u["head_oid"] != old["head_oid"]:
+            raise Denied(f"{u['id']}: its pull request changed in a job that cannot publish")
+    _registry(trusted, claimed, policy, units)
     refs = _import(claimed, policy, git, folder)
     trusted.load(text)
     return refs
 
 
+def _same(table: str, trusted: Store, claimed: Store, free: set[str]) -> None:
+    def fixed(store: Store) -> list[str]:
+        return sorted(json.dumps({k: v for k, v in r.items() if k not in free}, sort_keys=True, default=str) for r in store.all(f"select * from {table}"))
+
+    if fixed(trusted) != fixed(claimed):
+        raise Denied(f"the cycle changed {table} beyond what a cycle may change")
+
+
+def _spend(trusted: Store, claimed: Store) -> None:
+    """Spend and failures only accumulate; otherwise a limit could be reset."""
+    held = {r["id"]: r for r in claimed.all("select * from reservations")}
+    for r in trusted.all("select * from reservations"):
+        now = held.get(r["id"])
+        if now is None or {**now, "status": 0} != {**r, "status": 0} or r["status"] not in ("held", "uncertain") and now["status"] != r["status"]:
+            raise Denied("the cycle rewrote a reservation")
+    seen = {(r["session"], r["model"]): r for r in claimed.all("select * from sessions")}
+    for r in trusted.all("select * from sessions"):
+        now = seen.get((r["session"], r["model"]))
+        if now is None or any(now[k] < r[k] for k in ("input", "cache_read", "cache_create", "output")):
+            raise Denied("the cycle lowered a session's usage")
+    counts = {r["signature"]: r["count"] for r in claimed.all("select * from failures")}
+    if any(counts.get(r["signature"], 0) < r["count"] for r in trusted.all("select * from failures")):
+        raise Denied("the cycle forgot a failure")
+
+
+def _registry(trusted: Store, claimed: Store, policy: Policy, units: dict) -> None:
+    before = {r["ref"]: r for r in trusted.all("select * from registry")}
+    for row in claimed.all("select * from registry"):
+        old, unit = before.pop(row["ref"], None), units.get(row["unit_id"])
+        if unit is None or row["repository_id"] != policy.repository["id"] or not row["ref"].startswith("refs/heads/ai/") or not row["ref"].endswith(unit["run_id"]):
+            raise Denied(f"{row['ref']} is not a branch of a known unit")
+        if old:
+            free = {"generation", "base_oid", "reviewed_oid", "host", "worktree"} | (set() if old["pr"] else {"expected_oid"})
+            if any(old[k] != row[k] for k in row if k not in free):
+                raise Denied(f"{row['ref']}: publication facts changed in a job that cannot publish")
+        elif row["pr"] or row["recovery"] or row["hold"] or row["retired_at"] or row["state"] != "active" \
+                or row["target"] != f"refs/heads/{policy.repository['default_branch']}" or any(r["unit_id"] == row["unit_id"] for r in before.values()):
+            raise Denied(f"{row['ref']}: publication facts appeared in a job that cannot publish")
+    if before:
+        raise Denied("the cycle dropped branches from the registry")
+
+
 def _import(claimed: Store, policy: Policy, git: Git, folder: pathlib.Path) -> list[str]:
+    rows = {r["ref"]: r for r in claimed.all("select r.*, u.head_oid from registry r join units u on u.id=r.unit_id where r.state='active'")}
+    # The branch this job just read, never a base the snapshot names: a base
+    # equal to the head would make any commit look like no change at all.
+    tip = git.fetch("origin", f"refs/heads/{policy.repository['default_branch']}")
+    for ref, row in rows.items():
+        if git.run("cat-file", "-e", row["base_oid"], check=False).returncode or not git.is_ancestor(row["base_oid"], tip):
+            raise Denied(f"{ref}: its base is not on the integration branch")
+        if row["reviewed_oid"] not in (None, row["head_oid"]) or not row["pr"] and row["expected_oid"] != (row["head_oid"] or row["base_oid"]):
+            raise Denied(f"{ref}: the registry and the unit name different commits")
     bundle = folder / "commits.bundle"
     if not bundle.is_file():
         return []
     git.run("bundle", "verify", str(bundle))
     heads = dict(reversed(line.split(" ", 1)) for line in git.out("bundle", "list-heads", str(bundle)).splitlines())
-    rows = {r["ref"]: r for r in claimed.all("select r.*, u.head_oid from registry r join units u on u.id=r.unit_id where r.state='active'")}
+    registry = Registry(ROOT)
     for ref, oid in sorted(heads.items()):
         if ref not in rows or rows[ref]["head_oid"] != oid:
             raise Denied(f"the bundle carries {ref} at {oid[:12]}, which the state does not name")
         git.run("fetch", "--no-tags", "--no-write-fetch-head", str(bundle), ref)
-        scope = [norm_scope(s) for p in claimed.all("select paths from parts where unit_id=?", rows[ref]["unit_id"]) for s in json.loads(p["paths"])]
-        paths = git.changed_paths(rows[ref]["base_oid"], oid)
-        bad = [p for p in paths if not in_scope(p, scope) or matches(p, policy.protected_globs())]
-        if bad:
-            raise Denied(f"{ref} changes {', '.join(bad[:5])}, outside its scope")
+        _judge(git, policy, registry, claimed, ref, rows[ref], oid, tip)
         if git.local_oid(ref) not in (None, oid) and not git.is_ancestor(git.local_oid(ref), oid):
             raise Denied(f"{ref} is not a fast-forward")
+    for ref, oid in heads.items():
         git.run("update-ref", "--no-deref", ref, oid)
     return sorted(heads)
+
+
+def _judge(git: Git, policy: Policy, registry: Registry, claimed: Store, ref: str, row: dict, oid: str, tip: str) -> None:
+    """The integrator's rules again, on the commits themselves: each one alone,
+    so a later commit cannot hide an earlier, and the sum, so a merge cannot
+    hide an edit."""
+    parts = [([norm_scope(s) for s in json.loads(p["paths"])], registry.may_edit(p["function"])) for p in claimed.all("select function, paths from parts where unit_id=?", row["unit_id"])]
+
+    def allowed(path: str) -> bool:
+        return not matches(path, policy.protected_globs()) and any(in_scope(path, scope) and matches(path, role) for scope, role in parts)
+
+    base = git.out("merge-base", tip, oid)
+    spans = [(base, oid)]
+    for commit in git.out("rev-list", oid, "--not", tip).split():
+        parents = git.out("rev-list", "--parents", "-n1", commit).split()[1:]
+        if git.out("log", "-1", "--format=%an|%ae|%cn|%ce", commit) != IDENTITY:
+            raise Denied(f"{ref}: {commit[:12]} is not marked as the engine's")
+        if len(parents) == 1:
+            if not git.out("log", "-1", "--format=%(trailers:key=Co-Authored-By,valueonly)", commit).startswith("Claude"):
+                raise Denied(f"{ref}: {commit[:12]} hides that an agent wrote it")
+            spans.append((parents[0], commit))
+        elif len(parents) != 2 or not git.is_ancestor(parents[1], tip):
+            raise Denied(f"{ref}: {commit[:12]} merges something that is not the integration branch")
+    for old, new in spans:
+        bad = [p for p in git.changed_paths(old, new) if not allowed(p)]
+        if bad:
+            raise Denied(f"{ref} changes {', '.join(bad[:5])}, outside its scope")
+        refuse_links(git.run("diff", "--raw", "--no-renames", "-z", old, new).stdout)
+        refuse_added_secrets(git.run("diff", "--text", old, new).stdout)
+
+
+def refuse_own_secrets(text: str) -> None:
+    """This job's own credentials, in the forms a careless or hostile tool
+    leaves them. It stops an accident and a simple theft; code that runs beside
+    a credential and wants to disguise it still can."""
+    for name in ("CLAUDE_CODE_OAUTH_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY"):
+        value = os.environ.get(name, "")
+        if len(value) < 12:
+            continue
+        raw = value.encode()
+        forms = [value, value[::-1], raw.hex(), raw.hex().upper()]
+        for encode in (base64.b64encode, base64.urlsafe_b64encode):
+            # Three alignments, without the characters a neighbour would alter.
+            forms += [encode(b"\0" * n + raw)[4 if n else 0:-4].decode() for n in range(3)]
+        if any(f in text for f in forms):
+            raise Denied(f"the cycle's result contains this job's {name}; nothing was handed over. Rotate it.")

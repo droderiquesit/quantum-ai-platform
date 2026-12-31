@@ -227,18 +227,27 @@ def eligible(store: Store) -> list[dict]:
     return [u for _, u in sorted(ready, key=lambda x: x[0])]
 
 
+def waiting(store: Store) -> list[dict]:
+    """What a cycle could take up now: work stopped at or after its review,
+    then what is Ready. Draining finishes the first and starts none of the
+    second."""
+    resumable = store.all("select u.* from units u join objectives o on o.id=u.objective_id where o.status='active' and "
+                          "(u.state='Review' or (u.state='Validation' and u.pr is null)) order by u.priority, u.id")
+    return resumable + (eligible(store) if store.control("automation") == "running" else [])
+
+
 # --- leases and claims ------------------------------------------------------------------
 
 
 def claim_unit(store: Store, policy: Policy, unit_id: str, owner: str) -> int:
     """Take a unit's lease or refuse. The generation only ever rises."""
     with store.tx() as db:
-        if store.control("automation") != "running":
-            raise Denied(f"automation is {store.control('automation')}; nothing may be claimed")
-        unit = store.one("select * from units where id=?", unit_id)
+        mode, unit = store.control("automation"), store.one("select * from units where id=?", unit_id)
         # Work already past review, or reviewed and not yet published, is picked
         # up where it stopped; everything else starts from Ready.
         resuming = bool(unit) and (unit["state"] == "Review" or unit["state"] == "Validation" and not unit["pr"])
+        if mode != "running" and not (mode == "draining" and resuming):
+            raise Denied(f"automation is {mode}; nothing may be claimed")
         if not unit or not (unit["state"] == "Ready" or resuming):
             raise Blocked(f"{unit_id} is not Ready")
         now = store.clock.now()

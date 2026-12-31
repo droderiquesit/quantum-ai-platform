@@ -14,7 +14,7 @@ import sys
 import time
 
 from . import ciselect
-from .core import ROOT, Invalid
+from .core import ROOT, Blocked, Invalid
 from .git import Git
 from .worker import worker_env
 
@@ -86,7 +86,18 @@ def commands(root: pathlib.Path, job: str, plan: dict) -> list[Step]:
     raise Invalid(f"no job {job}; one of {', '.join(ciselect.JOBS)}")
 
 
-def run_job(root: pathlib.Path, job: str, plan: dict, env: dict | None = None, log: pathlib.Path | None = None, strict: bool = False) -> dict:
+def isolation() -> list[str]:
+    """A process namespace of its own for candidate code, so /proc does not
+    show it the controller's environment. Required on a hosted runner."""
+    prefix = ["bwrap", "--dev-bind", "/", "/", "--unshare-pid", "--proc", "/proc", "--die-with-parent", "--"]
+    if shutil.which("bwrap") and subprocess.run([*prefix, "true"], capture_output=True).returncode == 0:
+        return prefix
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        raise Blocked("bubblewrap does not work here, and candidate code would run beside the model credential")
+    return []
+
+
+def run_job(root: pathlib.Path, job: str, plan: dict, env: dict | None = None, log: pathlib.Path | None = None, strict: bool = False, prefix: list[str] = ()) -> dict:
     """Run every step even after a failure, so one run shows all of them. A
     missing tool is `not_run`; `strict` (CI) makes that a failure."""
     steps, started = [], time.monotonic()
@@ -101,7 +112,7 @@ def run_job(root: pathlib.Path, job: str, plan: dict, env: dict | None = None, l
                 with log.open("ab") as f:
                     f.write(f"+ {' '.join(step.command)}\n".encode())
                     f.flush()
-                    code = subprocess.run(step.command, cwd=root / step.cwd, env=full_env, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL).returncode
+                    code = subprocess.run([*prefix, *step.command], cwd=root / step.cwd, env=full_env, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL).returncode
             else:
                 print("+", " ".join(step.command)[:400], flush=True)
                 code = subprocess.run(step.command, cwd=root / step.cwd, env=full_env, stdin=subprocess.DEVNULL).returncode
@@ -114,7 +125,9 @@ def run_job(root: pathlib.Path, job: str, plan: dict, env: dict | None = None, l
 
 
 def scrubbed(home: pathlib.Path) -> dict:
-    """Candidate code runs without any credential, the model's included."""
+    """Candidate code gets no credential in its environment, the model's
+    included. It is the same user as the controller, so `isolation` also hides
+    the controller's process where the machine allows it."""
     env = worker_env(home)
     env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
     env.pop("ANTHROPIC_API_KEY", None)
@@ -127,12 +140,13 @@ def candidate_checks(logs: pathlib.Path):
 
     def verify(worktree: pathlib.Path, changed: list[str], head: str) -> dict:
         plan = ciselect.select(worktree, changed, head=head)
+        prefix = isolation()
         home = logs / "home"
         home.mkdir(parents=True, exist_ok=True)
         results, failures, skipped = [], [], []
         for job in (j for j, on in plan["jobs"].items() if on):
             log = logs / f"{head[:12]}-{job}.log"
-            r = run_job(worktree, job, plan, scrubbed(home), log)
+            r = run_job(worktree, job, plan, scrubbed(home), log, prefix=prefix)
             results.append(f"{job} {r['outcome']} in {r['seconds']}s")
             skipped += [f"{s['command']}: {s['reason']}" for s in r["steps"] if s["outcome"] == "not_run"]
             for s in r["steps"]:

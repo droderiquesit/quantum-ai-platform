@@ -60,7 +60,7 @@ def judge(policy: Policy, evidence: dict, environment: str) -> list[str]:
         if not DIGEST.match(str(digest)):
             why.append(f"{name} has no valid digest")
         elif observed.get(name) != digest:
-            why.append(f"{name}: the registry holds {observed.get(name, 'nothing')}, the build made {digest}")
+            why.append(f"{name}: the file at hand is {observed.get(name, 'missing')}, the manifest says {digest}")
     if environment in p["approval_required"]:
         good = [a for a in evidence.get("approvals", []) if a.get("environment") == environment and a.get("sha") == sha
                 and a.get("actor") in policy.data["trusted_actors"] and a.get("kind") == "person"]
@@ -89,6 +89,8 @@ def gather(policy: Policy, github, folder: pathlib.Path, run_id: int, approval: 
         raise Denied("the manifest is not from that run")
     # The checks run inside the integration workflow under a prefixed name.
     checks = {name.rsplit(" / ", 1)[-1]: result for name, result in github.checks(run["head_sha"]).items() if " / " in name or name in policy.data["publish"]["required_checks"]}
+    if any(name != pathlib.PurePath(name).name for name in m["artifacts"]):
+        raise Denied("the manifest names a file outside its folder")
     return {"repository_id": m["repository_id"], "ref": f"refs/heads/{run['head_branch']}", "sha": m["sha"], "tested_sha": run["head_sha"], "checks": checks,
             "artifacts": m["artifacts"], "observed": {name: file_digest(folder / name) for name in m["artifacts"] if (folder / name).is_file()},
             "approvals": [approval] if approval else [], "healthy_in": {}}

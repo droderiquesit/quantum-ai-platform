@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import shutil
 import signal
 import subprocess
 import threading
@@ -21,6 +22,7 @@ from . import capacity
 from .core import Blocked, Denied, Invalid, Policy, matches, norm_scope, scope_prefix
 from .git import Git, valid_oid
 from .registry import Registry
+from .syncstate import refuse_added_secrets
 
 PACKET_FIELDS = {
     "run_id": str, "unit_id": str, "part_id": str, "attempt": int, "lease_generation": int, "deadline": (int, float),
@@ -123,6 +125,11 @@ def worker_env(home: pathlib.Path, extra: dict | None = None, paid: bool = False
     for name, folder in (("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")):
         if name not in keep and (pathlib.Path.home() / folder).is_dir():
             keep[name] = str(pathlib.Path.home() / folder)
+    # With bubblewrap, Claude Code keeps credentials out of the commands a
+    # worker runs and gives them their own process namespace, so they cannot
+    # read ours from /proc. A runner must have it; a laptop may not.
+    if shutil.which("bwrap") or os.environ.get("GITHUB_ACTIONS") == "true":
+        keep["CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"] = "1"
     keep.update(HOME=str(home), DISABLE_AUTOUPDATER="1", ALGORIK_ENG_ROLE="worker", GIT_TERMINAL_PROMPT="0")
     return {**keep, **(extra or {})}
 
@@ -156,7 +163,7 @@ class ClaudeWorker:
             raise Blocked("; ".join(f["problems"]))
         route = self.registry.models["routes"][packet["model_route"]]
         settings = {
-            "permissions": {"deny": DENIED + ["Read(./**/.env)", "Read(./**/*.pem)", "Read(./**/*.key)", "Read(./**/docs/archive/**)", "Read(~/.config/**)"]},
+            "permissions": {"deny": DENIED + ["Read(./**/.env)", "Read(./**/*.pem)", "Read(./**/*.key)", "Read(./**/docs/archive/**)", "Read(~/.config/**)", "Read(//proc/**)", "Read(//home/runner/work/_temp/**)"]},
             "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "timeout": 10, "command": f"python3 '{self.root}/.claude/hooks/guard-dangerous-command.py'"}]}]},
         }
         # The role and its skills travel as text from this revision. The
@@ -342,10 +349,8 @@ def accept_part(git: Git, policy: Policy, registry: Registry, packet: dict, outp
         raise Denied(f"changed the shared asset {', '.join(sorted(unclaimed))} without claiming it; name it in the part's resources")
     if sorted(set(output["changed_paths"])) != paths:
         raise Denied(f"declared {sorted(set(output['changed_paths']))} but git shows {paths}")
-    modes = git.run("diff", "--cached", "--raw", "--no-renames", "-z").stdout
-    for record in modes.split("\0"):
-        if record.startswith(":") and record.split()[1] in ("120000", "160000"):
-            raise Denied("the change adds a symlink or a submodule")
+    refuse_links(git.run("diff", "--cached", "--raw", "--no-renames", "-z").stdout)
+    refuse_added_secrets(git.run("diff", "--cached", "--text").stdout)
     role = f"\nAgent-Role: {packet['agent_id']}" if packet["agent_id"] else ""
     git.run("commit", "--no-verify", "-m",
             f"{packet['unit_id']}/{packet['part_id']}: {' '.join(output['summary'].split())[:60]}\n{role}\nCo-Authored-By: Claude <noreply@anthropic.com>")
@@ -353,6 +358,12 @@ def accept_part(git: Git, policy: Policy, registry: Registry, packet: dict, outp
     if git.out("rev-parse", "HEAD^") != packet["base_oid"]:
         raise Denied("the result's parent is not the assigned base")
     return {"oid": oid, "paths": paths}
+
+
+def refuse_links(raw: str) -> None:
+    for record in raw.split("\0"):
+        if record.startswith(":") and record.split()[1] in ("120000", "160000"):
+            raise Denied("the change adds a symlink or a submodule")
 
 
 def in_scope(path: str, scopes: list[str]) -> bool:

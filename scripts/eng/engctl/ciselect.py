@@ -153,7 +153,7 @@ def select(root: pathlib.Path, changed: list[str] | None, why_all: str | None = 
     if not why_all:
         affected = dependents(graph, touched) - {"qip-acceptance"}
         plan["crates"] = sorted(affected)
-        plan["suites"] = suites_reading(root, changed, touched)
+        plan["suites"] = suites_reading(root, changed, affected)
         shared = [p for p in changed if p.startswith("backend/crates/tests/qip-acceptance/") and not re.fullmatch(re.escape(SUITES) + r"/[^/]+\.rs", p)]
         if shared:
             plan["suites"] = sorted(s.stem for s in (root / SUITES).glob("*.rs"))

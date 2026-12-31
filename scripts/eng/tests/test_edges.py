@@ -1,22 +1,24 @@
 """Release control, the Project, offload providers, shared state, hosted
 hand-off, roles and Spec Kit isolation."""
 
+import base64
 import copy
 import http.server
 import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import threading
 import unittest
 from unittest import mock
 
-from engctl import handoff, project, providers, release, scheduler, syncstate, worker
-from engctl.core import HERE, ROOT, Blocked, Denied, Invalid, load_json, matches
+from engctl import cli, handoff, intake, project, providers, release, scheduler, syncstate, worker
+from engctl.core import HERE, ROOT, Blocked, Denied, EngError, Invalid, load_json, matches
 from engctl.registry import Registry
 from engctl.store import Store
-from tests.support import A, B, FakeWorker, Lab, make_policy, part, toy, write
+from tests.support import A, B, OWNER, FakeWorker, Lab, make_policy, part, toy, write
 
 
 class Release(unittest.TestCase):
@@ -343,6 +345,7 @@ class Hosted(Lab):
 
     def test_the_second_job_publishes_what_the_first_produced(self):
         self.work()
+        handoff.merge_spend(self.store, self.dir / "cycle")
         with mock.patch.dict(os.environ, {"ALGORIK_ENG_HOST": "job2"}):
             refs = handoff.accept(self.store, self.policy, self.git, self.dir / "cycle")
             self.assertEqual(len(refs), 1)
@@ -370,7 +373,7 @@ class Hosted(Lab):
             self.engine(store=self.job1, git=self.git1, root=self.dir / "wt1", publishing=False).run(o)
         self.job1.set_control("automation", "running", "droderiquesit")
         with self.job1.tx() as db:
-            db.execute("update controls set version=(select version from controls where key='automation')-2 where key='automation'")
+            db.execute("update controls set version=?, actor=?, at=? where key='automation'", tuple(self.store.one("select version, actor, at from controls where key='automation'").values()))
         self.assertEqual(self.job1.one("select state from units where id='u2'")["state"], "Ready")
         handoff.pack(self.git1, self.job1, self.dir / "cycle")
         with mock.patch.dict(os.environ, {"ALGORIK_ENG_HOST": "job2"}):
@@ -394,7 +397,8 @@ class Hosted(Lab):
             "a merge": ("insert into transitions(unit_id,src,dst,actor,evidence,idem,at) values('u1','Validation','Done','integrator','{}','forged',1)",),
             "a pull request": ("update registry set pr=1",),
             "a branch outside the namespace": ("update registry set ref='refs/heads/main'",),
-            "erased spend": ("delete from ledger", "insert into meta values('x','y')"),
+            "erased spend": ("delete from ledger",),
+            "edited history": ("update transitions set actor='someone'",),
             "a write that never happened": ("insert into journal values('i','push','t','{}','done',null,1)",),
         }
         spent = self.store
@@ -418,21 +422,202 @@ class Hosted(Lab):
                     handoff.accept(self.store, self.policy, self.git, self.dir / "cycle")
                 self.assertEqual(self.store.export(), before)
 
-    def test_a_bundle_with_other_commits_than_the_state_names(self):
+    def reforge(self, *statements):
+        with self.job1.tx() as db:
+            for sql in statements:
+                db.execute(*sql if isinstance(sql, tuple) else (sql,))
+        (self.dir / "cycle/state.json").write_text(self.job1.export())
+
+    def refused(self, why: str):
+        before, refs = self.store.export(), self.remote_refs()
+        with self.assertRaisesRegex(Denied, why):
+            handoff.accept(self.store, self.policy, self.git, self.dir / "cycle")
+        self.assertEqual((self.store.export(), self.remote_refs()), (before, refs))
+
+    def test_only_the_columns_a_cycle_changes_are_taken_from_it(self):
         self.work()
+        good = json.loads((self.dir / "cycle/state.json").read_text())
+        elsewhere = self.git.out("commit-tree", "origin/main^{tree}", "-m", "a commit this clone has and nobody merged")
+        forgeries = {
+            "a second cycle": ("changed objectives", "update objectives set mode='until-complete', status='active', title='x'"),
+            "a new acceptance list": ("changed units", "update units set acceptance='[]'"),
+            "a finished unit": ("marked Done", "update units set state='Done'"),
+            "a pull request of its choice": ("its pull request changed", "update units set pr=381"),
+            "a pull request on an unchanged head": ("its pull request changed", "update units set pr=381, head_oid=null"),
+            "a base nobody has": ("not on the integration branch", "update registry set base_oid=(select head_oid from units)"),
+            "a base nobody merged": ("not on the integration branch", ("update registry set base_oid=?", (elsewhere,))),
+            "a review of another commit": ("different commits", "update registry set reviewed_oid=base_oid"),
+            "a dropped branch": ("does not name", "delete from registry"),
+            "a second repository": ("not a branch of a known unit", "update registry set repository_id=1"),
+        }
+        for name, (why, sql) in forgeries.items():
+            with self.subTest(name):
+                self.job1.load(json.dumps(good))
+                self.reforge(sql)
+                self.refused(why)
+        self.job1.load(json.dumps(good))
+        self.reforge("update units set updated_at=updated_at" if "updated_at" in self.unit("u1") else "update units set state=state")
+        self.assertEqual(len(handoff.accept(self.store, self.policy, self.git, self.dir / "cycle")), 1, "the honest snapshot still passes")
+
+    def test_commits_are_judged_by_the_job_that_may_write(self):
+        self.work()
+        good = json.loads((self.dir / "cycle/state.json").read_text())
         ref = self.job1.one("select ref from registry")["ref"]
         g = self.git1.at(self.job1.one("select worktree w from registry")["w"])
-        write(g.path, ".github/workflows/x.yml", "x")
-        g.run("add", "-A")
-        g.run("commit", "-qm", "sneak")
-        self.git1.run("bundle", "create", str(self.dir / "cycle/commits.bundle"), ref, "--not", "--remotes")
-        with self.assertRaisesRegex(Denied, "does not name"):
-            handoff.accept(self.store, self.policy, self.git, self.dir / "cycle")
+        clean = g.out("rev-parse", "HEAD")
+        engine, person = [], ["--author=Someone <s@example.com>"]
+        trailer = "x\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
+
+        def link():
+            (g.path / A / "link").symlink_to("/etc/passwd")
+
+        def undone():
+            write(g.path, ".github/workflows/x.yml", "x")
+            g.run("add", "-A")
+            g.run("commit", "-qm", trailer)
+            (g.path / ".github/workflows/x.yml").unlink()
+
+        cases = {
+            "another path": ("outside its scope", lambda: write(g.path, ".github/workflows/x.yml", "x"), engine, trailer),
+            "a path added and removed again": ("outside its scope", undone, engine, trailer),
+            "a symlink": ("symlink", link, engine, trailer),
+            "a credential": ("credential", lambda: write(g.path, f"{A}/k.txt", "ghs_" + "a1B2" * 9), engine, trailer),
+            "a person's name": ("not marked as the engine", lambda: write(g.path, f"{A}/k.txt", "x"), person, trailer),
+            "no trailer": ("hides that an agent wrote it", lambda: write(g.path, f"{A}/k.txt", "x"), engine, "x"),
+        }
+        for name, (why, change, who, message) in cases.items():
+            with self.subTest(name):
+                self.job1.load(json.dumps(good))
+                g.run("reset", "-q", "--hard", clean)
+                change()
+                g.run("add", "-A")
+                g.run("commit", *who, "-qm", message)
+                head = g.out("rev-parse", "HEAD")
+                self.git1.run("bundle", "create", str(self.dir / "cycle/commits.bundle"), ref, "--not", "--remotes")
+                (self.dir / "cycle/state.json").write_text(json.dumps(good))
+                self.refused("does not name")
+                self.reforge(("update units set head_oid=?", (head,)), ("update registry set expected_oid=?, reviewed_oid=null", (head,)))
+                self.refused(why)
+
+    def test_a_result_is_not_laid_over_newer_state_but_its_spend_counts(self):
+        with mock.patch.dict(os.environ, {"ALGORIK_ENG_HOST": "job1"}):
+            self.engine(store=self.job1, git=self.git1, root=self.dir / "wt1", publishing=False).run()
+        handoff.pack(self.git1, self.job1, self.dir / "cycle", "a" * 40)
+        used = self.job1.one("select count(*) c from ledger")["c"]
+        self.assertGreater(used, 0)
+        self.assertEqual(handoff.merge_spend(self.store, self.dir / "cycle"), used)
+        self.assertEqual(handoff.merge_spend(self.store, self.dir / "cycle"), 0, "counted once")
+        with self.assertRaisesRegex(Blocked, "moved while this cycle ran"):
+            handoff.accept(self.store, self.policy, self.git, self.dir / "cycle", "b" * 40)
+        self.assertEqual(self.store.one("select count(*) c from ledger")["c"], used)
+        self.assertEqual(len(handoff.accept(self.store, self.policy, self.git, self.dir / "cycle", "a" * 40)), 1)
+
+    def test_a_refused_cycle_pauses_automation(self):
+        self.work()
+        self.reforge("update units set state='Done'")
+        shared = []
+        session = mock.Mock(store=self.store, policy=self.policy, git=self.git, engine=lambda **kw: self.engine(), share=shared.append)
+        session.ref.seen = None
+        with self.assertRaisesRegex(Denied, "refused and automation paused"):
+            cli.cmd_cycle(mock.Mock(action="publish", folder=str(self.dir / "cycle")), session)
+        self.assertEqual(self.store.control("automation"), "paused")
+        self.assertEqual(shared, ["cycle spend", "refused cycle"])
+
+    def test_a_cycle_that_holds_its_own_token_is_not_handed_over(self):
+        self.work()
+        token = "tok-" + "".join(chr(97 + i * 7 % 26) for i in range(40))
+        raw = token.encode()
+        for name, text in {"raw": token, "hex": raw.hex(), "reversed": token[::-1], "base64": base64.b64encode(b"x" + raw + b"yy").decode()}.items():
+            with self.subTest(name), mock.patch.dict(os.environ, {"CLAUDE_CODE_OAUTH_TOKEN": token}):
+                shutil.rmtree(self.dir / "cycle")
+                self.reforge_note(text)
+                with self.assertRaisesRegex(Denied, "Rotate it") as caught:
+                    handoff.pack(self.git1, self.job1, self.dir / "cycle")
+                self.assertNotIn(token, str(caught.exception))
+                self.assertFalse((self.dir / "cycle/state.json").exists())
+
+    def reforge_note(self, text: str):
         with self.job1.tx() as db:
-            db.execute("update units set head_oid=?", (g.out("rev-parse", "HEAD"),))
-        (self.dir / "cycle/state.json").write_text(self.job1.export())
-        with self.assertRaisesRegex(Denied, "outside its scope"):
-            handoff.accept(self.store, self.policy, self.git, self.dir / "cycle")
+            db.execute("update units set next_action=?", (text,))
+
+    def test_starting_a_cycle_by_hand_needs_a_trusted_person(self):
+        session = mock.Mock(store=self.store, policy=self.policy, shared=False, actor=lambda: intake.Actor("someone", "actions"))
+        with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch"}), self.assertRaises(Denied):
+            cli.cmd_cycle(mock.Mock(action="due"), session)
+
+
+class Recovery(Lab):
+    """Each of these left a unit where nothing would pick it up again."""
+
+    def test_a_lease_that_lapsed_under_its_own_controller_is_requeued(self):
+        self.start(self.objective(toy()))
+        e = self.engine()
+        e.held["u1"] = scheduler.claim_unit(self.store, self.policy, "u1", e.cycle_id)
+        self.clock.advance(self.policy.limits["lease_seconds"] + 1)
+        e._checkpoint("u1")
+        self.assertEqual((self.unit("u1")["state"], e.held), ("In Progress", {}))
+        self.assertEqual(scheduler.expire(self.store, self.policy), ["u1"])
+        self.assertEqual(self.unit("u1")["state"], "Ready")
+
+    def test_a_unit_stopped_in_review_is_due_and_drains(self):
+        self.start(self.objective(toy()))
+        self.worker.on("reviewer", lambda *a: self.clock.advance(self.policy.limits["cycle_minutes"] * 60 + 1), lambda *a: None)
+        self.engine(publishing=False).run()
+        self.assertEqual(self.unit("u1")["state"], "Review")
+        self.assertEqual(scheduler.eligible(self.store), [])
+        self.assertEqual([u["id"] for u in scheduler.waiting(self.store)], ["u1"])
+        self.store.set_control("automation", "draining", OWNER)
+        self.engine().run()
+        self.assertEqual((self.unit("u1")["state"], self.unit("u1")["pr"]), ("Validation", 100), self.unit("u1")["blocker"])
+
+    def test_draining_starts_nothing_new(self):
+        self.start(self.objective(toy()))
+        self.store.set_control("automation", "draining", OWNER)
+        self.assertEqual(scheduler.waiting(self.store), [])
+        with self.assertRaises(Denied):
+            scheduler.claim_unit(self.store, self.policy, "u1", "x")
+
+    def test_one_broken_unit_does_not_end_the_cycle_for_the_others(self):
+        def verify(worktree, changed, head):
+            if any(p.startswith(A) for p in changed):
+                raise Invalid("no test harness")
+            return {"ok": True, "failures": [], "evidence": "x", "skipped": []}
+
+        self.start(self.objective(toy(), toy("u2", [part("one", [f"{B}/**"])])))
+        self.engine(verify=verify).run()
+        self.assertEqual((self.unit("u1")["state"], self.unit("u2")["state"]), ("Blocked", "Validation"))
+
+    def test_a_worktree_that_cannot_be_made_gives_its_budget_back(self):
+        self.start(self.objective(toy()))
+        e = self.engine()
+        with mock.patch.object(e.branches, "child", side_effect=EngError("disk full")):
+            e.run()
+        rows = self.store.all("select status from reservations")
+        self.assertTrue(rows, "it did reserve")
+        self.assertEqual({r["status"] for r in rows}, {"released"})
+
+    def test_a_push_whose_record_was_lost_is_recognised_by_the_reviewed_commit(self):
+        self.start(self.objective(toy()))
+        self.engine(publishing=False).run()
+        kept, head = self.store.export(), self.unit("u1")["head_oid"]
+        self.engine().publish_ready()
+        self.assertEqual(self.unit("u1")["pr"], 100)
+        self.store.load(kept)
+        self.engine().publish_ready()
+        self.assertEqual((self.unit("u1")["state"], self.unit("u1")["pr"], self.github.opened), ("Validation", 100, 1), self.unit("u1")["blocker"])
+        self.assertIn(head, self.remote_refs().values())
+
+    def test_checks_that_never_started_are_asked_for_again(self):
+        self.start(self.objective(toy()))
+        with mock.patch.object(self.github, "dispatch", side_effect=EngError("HTTP 500")):
+            self.engine().run()
+        self.assertEqual((self.unit("u1")["state"], self.unit("u1")["pr"], self.github.dispatched), ("Validation", 100, []))
+        self.engine().follow_up()
+        self.assertEqual(len(self.github.dispatched), 1)
+
+    def test_a_policy_that_would_pay_is_refused(self):
+        with self.assertRaisesRegex(Invalid, "incremental_api_usd"):
+            make_policy(incremental_api_usd=5)
 
 
 # Per critical role: a task it takes, a near miss that belongs elsewhere, and

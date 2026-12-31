@@ -53,7 +53,8 @@ cd backend && cargo clippy --workspace --all-targets  # must be zero warnings
 cleanup, release rehearsal. `./eng --help` lists it; `scripts/eng/policy.json`
 holds every limit. It ships paused, with cleanup in preview and live delivery
 off. A session may read and dry-run it (`status`, `doctor`, `verify affected`);
-starting work, spending tokens or enabling cleanup is the owner's call. Give
+starting work and spending tokens are the owner's call. Starting a delivery
+objective also turns on cleanup of its own merged branches unless held. Give
 each parallel Spec Kit session its own `SPECIFY_FEATURE_DIRECTORY` and set
 `SPECIFY_FEATURE_NO_PERSIST=1`; the constitution is not written yet.
 

@@ -21,13 +21,18 @@ from .store import Store
 
 STATE = "refs/algorik/state"
 CONTROL = "refs/algorik/control"
-SECRET = re.compile(r"ghp_|github_pat_|sk-ant-|-----BEGIN|AKIA[0-9A-Z]{16}|xox[abp]-|AIza[0-9A-Za-z_-]{20}")
+SECRET = re.compile(r"gh[pousr]_[A-Za-z0-9]{16}|github_pat_|sk-ant-|npm_[A-Za-z0-9]{30}|ya29\.[\w-]{20}|-----BEGIN|AKIA[0-9A-Z]{16}|xox[abp]-|AIza[0-9A-Za-z_-]{20}")
 
 
 def guard(text: str) -> str:
     if SECRET.search(text):
         raise Denied("the state snapshot holds something shaped like a credential; it is not published")
     return text
+
+
+def refuse_added_secrets(diff: str) -> None:
+    if SECRET.search("\n".join(x for x in diff.splitlines() if x.startswith("+"))):
+        raise Denied("the change adds something shaped like a credential")
 
 
 class StateRef:

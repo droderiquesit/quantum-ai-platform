@@ -162,6 +162,8 @@ class Policy:
             raise Invalid("policy.json: verification_reserve_percent must be between 0 and 100")
         if d["limits"]["lease_seconds"] < 2 * d["limits"]["heartbeat_seconds"]:
             raise Invalid("policy.json: a lease shorter than two heartbeats expires under a healthy worker")
+        if d["limits"]["incremental_api_usd"] != 0:
+            raise Invalid("policy.json: incremental_api_usd must be 0; nothing here meters paid calls across workers yet")
         if d["release"]["live"] is not False:
             raise Invalid("policy.json: release.live must be false; no live adapter exists")
         if "prod" not in d["release"]["refused"]:

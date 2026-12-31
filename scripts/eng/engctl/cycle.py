@@ -17,7 +17,7 @@ import uuid
 from . import capacity, scheduler
 from .branches import Branches
 from .core import Blocked, Denied, EngError, Policy, Stale, iso
-from .git import Git
+from .git import Git, GitError
 from .registry import Registry
 from .states import move
 from .store import Store, dumps
@@ -124,8 +124,7 @@ class Engine:
                 if now - started > limit:
                     ended = "cycle time limit; checkpointed"
                     break
-                if state == "running":
-                    self._claim_more(objective_id)
+                self._claim_more(objective_id)
                 before = self.progress
                 reason = self._dispatch(pool, running)
                 if not running:
@@ -159,7 +158,10 @@ class Engine:
         if state in ("paused", "stopped"):
             return self._report(f"automation is {state}")
         for unit in self.store.all("select id from units where branch is not null and pr is null and state!='Done' order by id"):
-            self.branches.save(unit["id"])
+            try:
+                self.branches.save(unit["id"])
+            except EngError as error:
+                self.note(unit["id"], "unpublished commits were not saved", reason=str(error)[:300])
         self.follow_up()
         for unit in self.store.all("select * from units where state='Validation' and pr is null order by id"):
             try:
@@ -179,8 +181,10 @@ class Engine:
             for unit_id, generation in list(self.held.items()):
                 try:
                     scheduler.renew(self.store, self.policy, unit_id, generation)
-                except EngError:
-                    continue  # the next write checks the lease and refuses
+                except Exception as error:
+                    # Any one failure is survivable; a dead heartbeat is not.
+                    # If the lease did lapse, the next write refuses.
+                    self.note(unit_id, "heartbeat missed", reason=str(error)[:200])
 
     def _report(self, ended: str) -> dict:
         overlaps = [(a, b) for i, a in enumerate(self.spans) for b in self.spans[i + 1:]
@@ -189,9 +193,7 @@ class Engine:
                 "peak_concurrency": 2 if overlaps else (1 if self.spans else 0), "spans": self.spans}
 
     def _claim_more(self, objective_id: str | None) -> None:
-        resumable = self.store.all("select u.* from units u join objectives o on o.id=u.objective_id where o.status='active' and "
-                                   "(u.state='Review' or (u.state='Validation' and u.pr is null)) order by u.priority, u.id")
-        for unit in resumable + scheduler.eligible(self.store):
+        for unit in scheduler.waiting(self.store):
             if unit["id"] in self.held or objective_id and unit["objective_id"] != objective_id:
                 continue
             if unit["state"] == "Validation" and not self.publishing:
@@ -224,8 +226,10 @@ class Engine:
         self._drop(unit_id)
 
     def _lost(self, unit_id: str, why: Exception) -> None:
+        """Not ours to release. An expired lease stays marked active until
+        `expire` finds it, and that is what puts the unit back in the queue."""
         self.note(unit_id, "lease lost", reason=str(why))
-        self._drop(unit_id)
+        self.held.pop(unit_id, None)
 
     def _drop(self, unit_id: str) -> None:
         generation = self.held.pop(unit_id, None)
@@ -257,6 +261,11 @@ class Engine:
                 reason = self._dispatch_unit(pool, running, unit_id) or reason
             except Stale as stale:
                 self._lost(unit_id, stale)
+            except GitError as error:
+                self._block(unit_id, str(error), "git answers again", self.store.clock.now() + 3600)
+            except EngError as error:
+                # One unit's trouble must not end the cycle for the others.
+                self._block(unit_id, str(error), "a person resolves the refusal")
         return reason
 
     def _dispatch_unit(self, pool, running: dict, unit_id: str) -> str | None:
@@ -336,7 +345,12 @@ class Engine:
             scheduler.release_resources(self.store, unit["id"], part["id"], generation)
             raise
         base = unit["head_oid"]
-        path = self.branches.child(unit, f"{part['id']}-{uuid.uuid4().hex[:4]}", generation, base)
+        try:
+            path = self.branches.child(unit, f"{part['id']}-{uuid.uuid4().hex[:4]}", generation, base)
+        except EngError:
+            self.budget.release_unused(rid, generation)
+            scheduler.release_resources(self.store, unit["id"], part["id"], generation)
+            raise
         refs = [f"finding: {json.dumps(finding)}"] if finding else []
         packet = self._packet(unit, part["function"], part, base, path, route, self.policy.limits["part_tokens"], self.registry.functions[part["function"]]["output"],
                               "diff inside write_scope, then the combined candidate's checks and an independent review", refs)
@@ -530,7 +544,11 @@ class Engine:
             self._set(unit["id"], next_action=f"review {head[:12]} when capacity returns")
             self.note(unit["id"], "review waiting", reason=str(error))
             return str(error)
-        path = self.branches.child(unit, f"{function}-{uuid.uuid4().hex[:4]}", self.held[unit["id"]], head)
+        try:
+            path = self.branches.child(unit, f"{function}-{uuid.uuid4().hex[:4]}", self.held[unit["id"]], head)
+        except EngError:
+            self.budget.release_unused(rid, self.held[unit["id"]])
+            raise
         part = {"id": function, "objective": "independent review", "paths": [], "resources": [], "depends": []}
         packet = self._packet(unit, function, part, head, path, route, self.policy.limits["review_tokens"], "a verdict on exactly this candidate",
                               "approve only when every acceptance ID holds and no finding is high or critical",
@@ -617,12 +635,20 @@ class Engine:
             with self.store.tx() as db:
                 db.execute("update registry set pr=? where ref=?", (pr["number"], ref))
             self._set(unit_id, pr=pr["number"], next_action=f"wait for checks on {head[:12]}")
-            self.github.dispatch("algorik-ci.yml", branch)
             self.note(unit_id, "published", pr=pr["number"], head=head[:12])
+            self._ask_for_checks(unit_id, branch)
         except EngError as error:
             self._block(unit_id, str(error), "publication is reconciled")
             return
         self._drop(unit_id)
+
+    def _ask_for_checks(self, unit_id: str, branch: str) -> None:
+        """The pull request exists whatever happens here, so a refusal leaves
+        the unit waiting; `_follow` asks again while no check has appeared."""
+        try:
+            self.github.dispatch("algorik-ci.yml", branch)
+        except EngError as error:
+            self.note(unit_id, "checks not started", reason=str(error)[:300])
 
     def _body(self, unit: dict, review: list[dict]) -> str:
         checks = json.loads(unit["checks"])
@@ -669,6 +695,8 @@ class Engine:
             return
         checks = self.github.checks(pr["head_oid"])
         required = {c: checks.get(c, "missing") for c in self.policy.data["publish"]["required_checks"]}
+        if self.publishing and all(v == "missing" for v in required.values()):
+            self._ask_for_checks(unit["id"], row["ref"].removeprefix("refs/heads/"))
         failed = [c for c, v in required.items() if v not in ("success", "pending", "missing")]
         if failed:
             finding = {"problem": f"CI: {', '.join(failed)} on {pr['head_oid'][:12]}", "escalate": False}

@@ -39,6 +39,14 @@ class Selection(unittest.TestCase):
         self.assertLessEqual(users | {"qip-core"}, set(shared["crates"]))
         self.assertLess(len(leaf["crates"]), len(shared["crates"]))
 
+    def test_a_dependent_suite_runs_when_only_its_dependency_changed(self):
+        """`security` names the API and the kernel, never the risk engine they
+        are built on, and it is the risk engine's required evidence."""
+        name = "backend/crates/tests/qip-acceptance/tests/security.rs"
+        code = [x for x in (ROOT / name).read_text().splitlines() if not x.lstrip().startswith("//")]
+        self.assertNotIn("qip_risk_engine", "\n".join(code), "premise")
+        self.assertIn("security", pick("backend/crates/services/qip-risk-engine/src/lib.rs")["suites"])
+
     def test_the_dependency_graph_agrees_with_cargo(self):
         """A missed edge would silently skip a dependent's tests."""
         done = subprocess.run(["cargo", "metadata", "--format-version=1", "--no-deps", "--offline"], cwd=ROOT / "backend", capture_output=True, text=True)

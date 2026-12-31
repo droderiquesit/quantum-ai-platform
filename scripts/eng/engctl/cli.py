@@ -263,8 +263,7 @@ def _summary(text: str) -> None:
 
 
 def cmd_project(args, s: Session) -> int:
-    if args.apply:
-        s.actor().require(s.policy, "change the Project")
+    s.actor().require(s.policy, "use the Project token")
     p = project.Project(project.Transport(), s.policy)
     result = p.reconcile(args.apply)
     result["actions"] += project.reconcile_labels(s.github, p.spec, args.apply)
@@ -394,13 +393,15 @@ def cmd_start(args, s: Session) -> int:
 def cmd_cycle(args, s: Session) -> int:
     """One turn of the hosted loop, in the pieces its jobs run."""
     if args.action == "due":
+        if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+            s.actor().require(s.policy, "start a cycle")
         # On a copy: nothing is claimed, saved or sent, and no model runs.
         remote = syncstate.remote_control(s.git, REMOTE) if s.shared else None
         ready = []
         if s.store.control("automation") in ("running", "draining") and remote not in ("paused", "stopped"):
             scheduler.expire(s.store, s.policy)
             scheduler.reconcile_blocks(s.store)
-            ready = [u["id"] for u in scheduler.eligible(s.store)]
+            ready = [u["id"] for u in scheduler.waiting(s.store)]
         if os.environ.get("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
                 f.write(f"work={str(bool(ready)).lower()}\n")
@@ -409,20 +410,37 @@ def cmd_cycle(args, s: Session) -> int:
         emit(args, {"work": bool(ready), "ready": ready}, text)
         return OK
     if args.action == "work":
-        report = s.engine(publishing=False, share=False).run()
-        emit(args, {"cycle": report, **handoff.pack(s.git, s.store, pathlib.Path(args.folder))})
+        s.store  # reads the shared state, and so the commit it came from
+        base = s.ref.seen
+        try:
+            report = s.engine(publishing=False, share=False).run()
+        finally:
+            # After a crash too: tokens were spent and must be counted.
+            packed = handoff.pack(s.git, s.store, pathlib.Path(args.folder), base)
+        emit(args, {"cycle": report, **packed})
         return OK
     engine = s.engine()
+    folder = pathlib.Path(args.folder)
     if args.action == "reconcile":
         # Reads GitHub and updates our own record; it publishes nothing.
         engine.follow_up()
         s.share("reconcile")
         emit(args, {"events": engine.events, "status": view.status(s.store, s.policy)})
         return OK
-    if engine.control() in ("paused", "stopped"):
-        emit(args, {"ended": f"automation is {engine.control()}"})
-        return PAUSED
-    refs = handoff.accept(s.store, s.policy, s.git, pathlib.Path(args.folder))
+    s.store
+    base = s.ref.seen
+    try:
+        if handoff.merge_spend(s.store, folder):
+            s.share("cycle spend")
+        if engine.control() in ("paused", "stopped"):
+            emit(args, {"ended": f"automation is {engine.control()}"})
+            return PAUSED
+        refs = handoff.accept(s.store, s.policy, s.git, folder, base)
+    except (Denied, Invalid) as error:
+        # The schedule would repeat it, and pay again, until someone looked.
+        s.store.set_control("automation", "paused", "a cycle was refused")
+        s.share("refused cycle")
+        raise Denied(f"cycle refused and automation paused: {error}") from error
     s.share("accept cycle")
     report = engine.publish_ready()
     with s.store.tx() as db:

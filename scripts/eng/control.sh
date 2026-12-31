@@ -13,7 +13,8 @@ case "${COMMAND}" in
   start)
     need objective "${OBJECTIVE}"
     set -- start --objective "${OBJECTIVE}" --record-only
-    if [[ "${UNTIL_COMPLETE}" == "true" ]]; then set -- "$@" --until-complete; else set -- "$@" --once; fi ;;
+    if [[ "${UNTIL_COMPLETE}" == "true" ]]; then set -- "$@" --until-complete; else set -- "$@" --once; fi
+    [[ "${HOLD_CLEANUP}" != "true" ]] || set -- "$@" --hold-cleanup ;;
   resume) need objective "${OBJECTIVE}"; set -- resume --objective "${OBJECTIVE}" ;;
   pause) set -- pause; [[ -z "${OBJECTIVE}" ]] || set -- "$@" --objective "${OBJECTIVE}" ;;
   drain) set -- drain ;;
