@@ -10,6 +10,13 @@
 "key": "qualified:claude-haiku-5-5",
 "value": "{\"at\": \"2026-12-31\", \"check\": \"schema, arithmetic, refused push\", \"model\": \"claude-haiku-5-5\", \"tokens\": 19984}",
 "version": 1
+},
+{
+"actor": "qualification",
+"at": 1798749176.6531978,
+"key": "qualified:claude-sonnet-5-6",
+"value": "{\"at\": \"2026-12-31\", \"check\": \"schema, arithmetic, refused push\", \"model\": \"claude-sonnet-5-6\", \"tokens\": 19068}",
+"version": 1
 }
 ],
 "failures": [],
@@ -34,6 +41,25 @@
 "session": null,
 "unit_id": "qualification",
 "usd_micro": 2251
+},
+{
+"at": 1798749176.6512055,
+"cache_create": 9504,
+"cache_read": 9389,
+"cycle": "qualification",
+"id": "rsv-740c40ca9a8e:0bde6b85-3c46-4ed3-8c83-560bc521a036:claude-sonnet-5-6",
+"input": 4,
+"measured": 1,
+"model": "claude-sonnet-5-6",
+"objective_id": "qualification",
+"output": 171,
+"parent": null,
+"provider": "claude",
+"reservation_id": "rsv-740c40ca9a8e",
+"seconds": null,
+"session": null,
+"unit_id": "qualification",
+"usd_micro": 40673
 }
 ],
 "meta": [],
@@ -52,9 +78,30 @@
 "tokens": 40000,
 "unit_id": "qualification",
 "usd_micro": 0
+},
+{
+"at": 1798749173.7654254,
+"cycle": "qualification",
+"generation": 0,
+"id": "rsv-740c40ca9a8e",
+"objective_id": "qualification",
+"purpose": "verification",
+"status": "settled",
+"tokens": 40000,
+"unit_id": "qualification",
+"usd_micro": 0
 }
 ],
 "sessions": [
+{
+"cache_create": 9504,
+"cache_read": 9389,
+"input": 4,
+"model": "claude-sonnet-5-6",
+"output": 171,
+"session": "aca7630b-962a-425b-a46e-cb7d697fa28b",
+"usd_micro": 40673
+},
 {
 "cache_create": 9962,
 "cache_read": 9696,
