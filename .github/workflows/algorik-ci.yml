@@ -284,6 +284,8 @@ jobs:
           node-version: 22
       - run: python3 -c 'import yaml' 2>/dev/null || sudo apt-get install -y -qq python3-yaml
       - run: ./scripts/eng/ci-tools.sh actionlint shellcheck
+      # The sign-up tests start a real browser from this path and no other.
+      - run: sudo mkdir -p /opt/pw-browsers && sudo ln -s "$(command -v google-chrome)" /opt/pw-browsers/chromium
       - run: ./eng verify job scripts
 
   verify:
