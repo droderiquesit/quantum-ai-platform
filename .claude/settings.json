@@ -44,6 +44,12 @@
       "Bash(podman images*)",
       "Bash(terraform version)",
       "Bash(graphify --help)",
+      "Bash(graphify query:*)",
+      "Bash(graphify path:*)",
+      "Bash(graphify explain:*)",
+      "Bash(graphify affected:*)",
+      "Bash(graphify god-nodes:*)",
+      "Bash(graphify update:*)",
       "Bash(skopeo inspect*)",
       "Bash(git push:*)"
     ],
@@ -90,6 +96,26 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Bash|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v graphify >/dev/null 2>&1 || exit 0; graphify hook-guard search",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v graphify >/dev/null 2>&1 || exit 0; graphify hook-guard read",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -121,6 +147,17 @@
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/handoff.sh show",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/graphify-refresh.py",
+            "timeout": 30
           }
         ]
       }

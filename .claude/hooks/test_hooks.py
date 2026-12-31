@@ -13,16 +13,34 @@ the allow cases can tell the two apart.
 
 from __future__ import annotations
 
+import fcntl
 import importlib.util
 import json
+import os
 import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = pathlib.Path(__file__).parent
 GUARD = [sys.executable, str(HERE / "guard-dangerous-command.py")]
 FORMAT = [sys.executable, str(HERE / "format-rust-after-edit.py")]
+REFRESH = HERE / "graphify-refresh.py"
+
+# A stand-in for graphify: it records where and with what it was called, and,
+# when asked, edits the checkout and files a request while it "rebuilds", the
+# way a turn ending mid-rebuild would.
+FAKE_GRAPHIFY = """#!/bin/sh
+printf '%s|%s\\n' "$PWD" "$*" >> "$FAKE_GRAPHIFY_CALLS"
+if [ -n "${FAKE_GRAPHIFY_ONCE:-}" ] && [ ! -e "$FAKE_GRAPHIFY_ONCE" ]; then
+  : > "$FAKE_GRAPHIFY_ONCE"
+  if [ "${FAKE_GRAPHIFY_EDIT:-0}" = 1 ]; then
+    echo 'pub fn during() {}' > "$PWD/during.rs"
+  fi
+  : > "$PWD/graphify-out/claude-refresh.pending"
+fi
+"""
 
 # Assembled so this file does not trip the guard when a shell passes it around.
 TF = "terraform "
@@ -556,8 +574,149 @@ def run_all(repo: pathlib.Path, scratch: pathlib.Path) -> int:
             print(f"FAIL  formatter returned {got} for {payload}")
     print("ok    the formatter never blocks an edit")
 
+    failures += refresh_failures(scratch / "refresh")
+
     print(f"\n{'FAILED' if failures else 'all hook tests pass'} ({failures} failures)")
     return 1 if failures else 0
+
+
+def refresh_failures(scratch: pathlib.Path) -> int:
+    """The graph refresh: a rebuild when the checkout moved, and only then.
+
+    Each wasted rebuild is a minute or more of CPU, and a refresh that never
+    fires leaves every graphify answer describing code that has since changed.
+    A refresh that fails or blocks would break the end of every turn.
+    """
+    failures = 0
+
+    def check(ok: bool, name: str) -> None:
+        nonlocal failures
+        if ok:
+            print(f"ok    {name}")
+        else:
+            failures += 1
+            print(f"FAIL  {name}")
+
+    spec = importlib.util.spec_from_file_location("refresh", REFRESH)
+    refresh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(refresh)
+
+    scratch.mkdir()
+    bin_dir = scratch / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "graphify").write_text(FAKE_GRAPHIFY)
+    (bin_dir / "graphify").chmod(0o755)
+    calls_log = scratch / "graphify-calls"
+
+    repo = scratch / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", MAIN)
+    git(repo, "config", "user.email", "fixture@example.invalid")
+    git(repo, "config", "user.name", "fixture")
+    git(repo, "config", "commit.gpgsign", "false")
+    (repo / "lib.rs").write_text("pub fn a() {}\n")
+    git(repo, "add", "lib.rs")
+    git(repo, "commit", "-q", "-m", "seed")
+    out = repo / "graphify-out"
+    state = out / "claude-refresh.state"
+    pending = out / "claude-refresh.pending"
+
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GRAPHIFY_", "FAKE_GRAPHIFY_"))}
+    env.update(FAKE_GRAPHIFY_CALLS=str(calls_log), PATH=f"{bin_dir}:/usr/bin:/bin")
+
+    def hook(cwd: pathlib.Path, **extra: str) -> int:
+        return subprocess.run(
+            [sys.executable, str(REFRESH)],
+            input=json.dumps({"hook_event_name": "Stop", "stop_hook_active": False}),
+            capture_output=True, text=True, cwd=cwd, timeout=60,
+            env=dict(env, CLAUDE_PROJECT_DIR=str(cwd), **extra),
+        ).returncode
+
+    def calls() -> list[str]:
+        return calls_log.read_text().splitlines() if calls_log.exists() else []
+
+    def settled() -> bool:
+        """Wait until the recorded state is the checkout's and no rebuild runs."""
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            if state.exists() and state.read_text().strip() == refresh.fingerprint(repo):
+                with open(out / "claude-refresh.lock", "a") as lock:
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        return True
+                    except BlockingIOError:
+                        pass
+            time.sleep(0.05)
+        return False
+
+    def quiet(before: int) -> bool:
+        """Give a wrongly started rebuild time to show itself."""
+        time.sleep(1.5)
+        return len(calls()) == before
+
+    # The premise of every case below: nothing has been asked of graphify yet.
+    assert not calls() and not out.exists(), "fixture: graphify already called"
+
+    rc = hook(repo)
+    check(rc == 0 and settled() and calls() == [f"{repo.resolve()}|update ."],
+          "a checkout no rebuild has seen starts exactly one `graphify update .` at its top")
+    check(not (repo / ".gitignore").exists() and refresh.fingerprint(repo) == state.read_text().strip(),
+          "the refresh's own files do not move the fingerprint, with no .gitignore to hide them")
+
+    check(refresh.request(repo) is False and hook(repo) == 0 and quiet(1),
+          "a turn that changed nothing starts no rebuild")
+
+    (repo / "lib.rs").write_text("pub fn b() { a(); }\n")
+    check(state.read_text().strip() != refresh.fingerprint(repo),
+          "an edit to a tracked file moves the fingerprint")
+    check(hook(repo) == 0 and settled() and len(calls()) == 2,
+          "an edit to a tracked file starts a rebuild")
+
+    seen = refresh.fingerprint(repo)
+    (repo / "new.rs").write_text("pub fn c() {}\n")
+    check(refresh.fingerprint(repo) != seen, "a new untracked file moves the fingerprint")
+    check(hook(repo) == 0 and settled() and len(calls()) == 3,
+          "a new untracked file starts a rebuild")
+
+    (repo / "lib.rs").write_text("pub fn d() {}\n")
+    check(hook(repo, GRAPHIFY_SKIP_HOOK="1") == 0 and quiet(3),
+          "GRAPHIFY_SKIP_HOOK=1 turns the refresh off")
+    check(subprocess.run(
+        [sys.executable, str(REFRESH)], input="{}", capture_output=True, text=True, cwd=repo,
+        env=dict(env, CLAUDE_PROJECT_DIR=str(repo), PATH="/usr/bin:/bin"), timeout=60,
+    ).returncode == 0 and quiet(3), "without graphify on PATH nothing runs and nothing fails")
+
+    worktree = scratch / "worktree"
+    git(repo, "worktree", "add", "-q", "-b", "side", str(worktree))
+    (worktree / "lib.rs").write_text("pub fn e() {}\n")
+    check(refresh.primary_checkout(worktree) is None and hook(worktree) == 0 and quiet(3),
+          "a linked worktree leaves the graph to the primary checkout")
+
+    with open(out / "claude-refresh.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        pending.unlink(missing_ok=True)
+        rc = subprocess.run(
+            [sys.executable, str(REFRESH), "--rebuild", str(repo)],
+            capture_output=True, text=True, env=env, timeout=60,
+        ).returncode
+        check(rc == 0 and pending.exists() and len(calls()) == 3,
+              "a request while a rebuild holds the lock is left as a marker, not run alongside")
+
+    for ord_, (edits, expected, name) in enumerate([
+        ("1", 5, "a request filed during a rebuild that moved the checkout makes it go round once more"),
+        ("0", 6, "a request filed during a rebuild that left the checkout as it was is not run twice"),
+    ]):
+        (repo / "lib.rs").write_text(f"pub fn f{ord_}() {{}}\n")
+        rc = hook(repo, FAKE_GRAPHIFY_ONCE=str(scratch / f"once-{ord_}"), FAKE_GRAPHIFY_EDIT=edits)
+        check(rc == 0 and settled() and quiet(expected) and len(calls()) == expected, name)
+
+    for where, label in [(scratch, "a directory outside any checkout"), (scratch / "empty", "a checkout with no commit")]:
+        if label.endswith("no commit"):
+            where.mkdir()
+            git(where, "init", "-q")
+        check(hook(where) == 0, f"the refresh never fails a turn, even in {label}")
+
+    return failures
 
 
 if __name__ == "__main__":

@@ -69,7 +69,14 @@ __pycache__/
 # the host to 100% and `$CLAUDE_CODE_TMPDIR` had to move onto a filesystem
 # with room — which happened to be this one.
 /.claude/tmp/
+
+# graphify's knowledge graph: graph.json alone is about 110 MB, and the whole
+# folder, with its cache and the refresh hook's state and log, is derived
+# from the tree and rebuilt in place by .claude/hooks/graphify-refresh.py.
 graphify-out/
+# The backup graphify's own installers leave beside a settings file they
+# rewrite, should anyone run `graphify claude install --project` here.
+*.graphify-bak
 
 # Personal Claude Code overrides (permission rules), never shared
 .claude/settings.local.json
