@@ -18,8 +18,6 @@ is left to build.
 | `SPEC.md`, `OUTLINES.txt` | The template every entry follows, and the sections of the earlier editions the crosswalk is checked against |
 | `tools/assemble.py` | Checks every part against the template and the tree, then writes `volumes/` and `volumes/REPORT.txt` |
 | `tools/check_part.py` | The same checks for one part file |
-| `tools/land.py`, `tools/land_all.py` | Written to land v15.0 as an edition of its own. Do not run them: ADR 0769 refuses that, and the number they use is taken |
-| `decision-record-draft.md` | The record that landing would have needed. It has no number |
 
 ```
 python3 docs/blueprint/drafts/v15/tools/assemble.py
@@ -27,8 +25,15 @@ python3 docs/blueprint/drafts/v15/tools/assemble.py
 
 ## What a status word in it is worth
 
-The entries say what the tree held on 2026-12-29 and 2026-12-30, before pull
-request 370. Names and paths are checked by the tool on every run. Whether a
+The entries say what the tree held on 2026-12-29, corrected on 2026-12-31 where pull
+request 370 changed it. Names and paths are checked by the tool on every run. Whether a
 running path calls a function was checked by hand only for the layers called
 built and tested. The live record is the register under
 `docs/blueprint/assessment/` and the pages under `docs/blueprint/components/`.
+
+## What was taken out
+
+Two scripts that would have landed this text as an edition of its own, and the
+decision record written for that, were removed on 2026-12-31. ADR 0769 refuses a new
+edition, and the record carried a number that a merged record now holds. They are in
+this branch's history at `a771e9ad0`, should the owner supersede ADR 0769.

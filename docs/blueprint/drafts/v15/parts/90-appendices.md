@@ -30,7 +30,7 @@ bets for two standard errors on an even-money contract, `(2 / Sharpe)^2` years,
 `2c - c^2` of maximum growth and `0.5^(2/c - 1)` chance of ever halving at a
 fraction `c` of the Kelly size.
 
-This edition adds no outside claim of its own. Every other figure is either a
+This text adds no outside claim of its own. Every other figure is either a
 measurement of the tree, with its command, or a starting value chosen by
 judgement.
 
@@ -39,8 +39,8 @@ judgement.
 No system can do these, by law or by design. A test lists every place where the
 system waits for a person, and that list must match this one (Part 17.7).
 
-1. Accept or decline ADR 0768 and ADR 0769, and each of the four doors, in
-   writing. Reopen a door that closed itself.
+1. Accept or decline ADR 0768, say what this text becomes (Part 18.9, D2), and
+   decide each of the four doors, in writing. Reopen a door that closed itself.
 2. Amend `CLAUDE.md` and the rules files that repeat an old rule: other languages
    and packages, self-release, who may change autonomy, customers at Door 1, and
    live orders at Door 3. Part 18.9 lists each.
@@ -52,7 +52,8 @@ system waits for a person, and that list must match this one (Part 17.7).
 6. Set the numbers of Part 17.3: the loss number, the monthly cost cap, the share
    paid out, the payout account, the review count for first orders and the
    check-in period. Decide whether to put any money in. The loss number can be $0
-   of outside money.
+   of outside money. Turn billing on for the cloud project under that cost cap: while
+   it is off, every image push is refused.
 7. Hold the hardware key, and use it to sign any change to the kernel, a lock, a
    ceiling or the payout account.
 8. Sign tax returns and any contract that needs a signature.
@@ -120,19 +121,24 @@ framing text.
 | W1 to W13 | The ways to earn (Part 13) |
 | Zone | Reader, Builder, Money or Kernel: what a process may touch (PL7) |
 
-## Appendix E. What earlier editions held that this one retires
+## Appendix E. What earlier editions held that reads differently here
 
-| Retired | Where it was | Why | In its place |
+ADR 0769 keeps every engine and capability of the earlier editions in scope. Cost,
+difficulty or lack of an early use can move one later. It cannot remove one. So this
+table removes nothing: it says what comes later, what takes another form, and what
+this text would change in v14.0 if the owner agrees.
+
+| Item | Where it was | Here | Why |
 |---|---|---|---|
-| Managing other people's money: an investor portal, customer mandates, fee schedules, money state for each user | v10.1 sections 1 and 40. v13.0 section 34.7, where it was already blocked | It needs a licence, and it puts other people's capital behind a system with no record | The system trades only what the legal person owns and sells products and services (Part 13). The owner's page replaces the portal (PL11) |
-| A daily profit target, with reviews of days that missed it and a daily quota of exploration | v13.0 section 43 | One day is mostly noise. A quota pushes a system into trades on days that offer none | A daily report of what W did and why (MN4). The daily close and the conduct rules stay |
-| An approval queue for each action | v10.1 section 39. v13.0 sections 34 and 38 | Approval does not scale, and the owner's attention is the scarcest resource in the design | Doors, locks and the owner's numbers. Signed corridors for payments stay (MN6) |
-| Rust as the only language for every application | v10.1 section 2.1 | The money core gains from one audited language. A scraper or a notebook does not | Rust for the money core, any language behind a tested boundary elsewhere, once the owner accepts it (GR8, decision D9) |
-| A credential vault inside the kernel | v14.0 section 70 | A kernel that holds credentials is larger, and it becomes the one prize worth stealing | The cloud secret store, credentials as files, used only in the Money zone (MN7) |
-| Quantum as a plane of its own and a profit centre | v10.1 sections 23 and 24. v12.0 section 11. v13.0 section 36 | No measured benefit has been shown. A plane that everything routes through would make the system depend on it | An optional bench in L4 with a classical baseline every run (DE4) |
-| A service plane on Kubernetes in every region, from the first day | GCP v3.0 section 8 | The tree already chose otherwise: warm binaries on Cloud Run, one execution node for each region on Compute Engine, and one cluster that runs only the GitOps control plane. At small capital even that waits | One small runtime first, regional cells when income pays for them (PL1) |
-| The label "financial superintelligence" | The title of v12.0 | It names an aspiration. Nothing can be built or tested against it | The scoreboard of Part 17.6 |
-| Speeds S1 to S6, and the IDs P1 to P13 used twice | v14.0 sections 47, 65 and 71 | Two names for one thing, and one name for two things | Lanes L0 to L5, ways W1 to W13, perception layers PE1 to PE11 |
+| Managing other people's money: an investor portal, customer mandates, fee schedules, money state for each user | v10.1 sections 1 and 40. v13.0 section 34.7, where it was already blocked | **Later.** No layer designs it yet. Until then the system trades only what the legal person owns and sells products and services (Part 13) | It needs a licence, and it puts other people's capital behind a system with no record |
+| A service plane on Kubernetes in every region | GCP v3.0 section 8 | **Later.** One small runtime first, regional cells when income pays for them (PL1) | The tree already chose warm binaries on Cloud Run, one execution node for each region on Compute Engine, and one cluster that runs only the GitOps control plane. At small capital even that waits |
+| Quantum as a plane of its own and a profit centre | v10.1 sections 23 and 24. v12.0 section 11. v13.0 section 36 | **Another form.** One of the eight engines, held by DE4 in L4 with a classical baseline every run | No measured benefit has been shown. A plane that everything routes through would make the system depend on it |
+| A daily profit target, with reviews of days that missed it and a daily quota of exploration | v13.0 section 43 | **Another form, as v14.0 decided.** A daily report of what W did and why (MN4). The daily close and the conduct rules stay | One day is mostly noise. A quota pushes a system into trades on days that offer none |
+| An approval queue for each action | v10.1 section 39. v13.0 sections 34 and 38 | **Another form, as v14.0 decided.** Doors, switches, locks and the owner's numbers. Signed corridors for payments stay (MN6) | Approval does not scale, and the owner's attention is the scarcest resource in the design |
+| Rust as the only language for every application | v10.1 section 2.1 | **Another form, as v14.0 decided.** Rust for the money core, any language behind a tested boundary elsewhere, once the owner accepts it (GR8, D9) | The money core gains from one audited language. A scraper or a notebook does not |
+| A credential vault inside the kernel | v14.0 section 70 | **A proposed change to v14.0 (D15).** The cloud secret store, credentials as files, used only in the Money zone (MN7) | A kernel that holds credentials is larger, and it becomes the one prize worth stealing |
+| The label "financial superintelligence" | The title of v12.0 | **Another name.** v14.0 section 73.1 says what the platform is, and Part 17.6 scores it | It names an aspiration. Nothing can be built or tested against it |
+| Speeds S1 to S6, and the IDs P1 to P13 used twice | v14.0 sections 47, 65 and 71 | **Another name.** Lanes L0 to L5, ways W1 to W13, perception layers PE1 to PE11 | Two names for one thing, and one name for two things |
 
-Nothing else is retired. A requirement of an earlier edition that this file does
-not mention still stands, in the order Part 18.3 gives.
+A requirement of an earlier edition that this text does not mention still stands, in
+the order Part 18.3 gives.

@@ -154,7 +154,7 @@ pub struct SettledCross { pub legs: Vec<CrossLeg>, pub price: Decimal }
 |---|---|
 | Lane | L0 for send, cancel, expiry and the message budget |
 | Takes | A `NetIntent` or cycle leg that passed RK0 (EX3, EX6); the strategy's pricing policy; venue rate limits (EX7); halts (RK8); execution reports from the venue adapter |
-| Gives | `OpenOrder` records, confirmed fills and journaled decisions to EX8, MN1 and CO6; budget, expiry and mass-cancel series to PL8 |
+| Gives | `OpenOrder` records, and confirmed fills and decisions as `LedgerEvent`s, to EX8, MN1 and CO6; budget, expiry and mass-cancel series to PL8 |
 | Waits on | Door 3 for a real venue. Until then every order goes to the simulator, and a venue that does not report itself simulated is refused twice (EX1) |
 | Sources | v10.1 §29; v12.0 §16; v14.0 §48, §71 |
 | In the tree | built and tested. `backend/crates/edge/qip-edge/src/cell.rs` (`OpenOrder`, `PricingPolicy`, `withdraw_expired`, `mass_cancel`), `backend/crates/edge/qip-edge/src/quoting.rs` (`QuoteBudget`, `admit_requote`), `backend/crates/services/qip-execution-engine/src/conduct.rs` (`ConductWatch`) |

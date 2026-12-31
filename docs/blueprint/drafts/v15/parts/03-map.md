@@ -38,12 +38,27 @@ version, an entry in the books.
 | EX | Execution | Doing it at a venue | EX1 to EX10 | 10 |
 | RK | Risk | What could go wrong, and stopping it | RK0 to RK8 | 11 |
 | MN | Money | Where every dollar is, and whose | MN1 to MN9 | 12 |
-| BZ | Business | Earning by useful work | BZ1 to BZ11 | 13 |
+| BZ | Business | Earning by useful work, and buying businesses that do | BZ1 to BZ12 | 13 |
 | GR | Growth | How the system gets better at all of the above | GR1 to GR10 | 14 |
 | PL | Platform | Where and how it runs | PL1 to PL12 | 15, 16 |
 
 Two planes cut across the others. Risk sits at every speed and in front of every
 order. Growth watches every layer's score and changes the layers themselves.
+
+**The eight engines.** v14.0 section 73.2 names eight engines and keeps all of them in
+scope. A plane is where a thing is built. An engine is what it is for, so most engines
+use several planes.
+
+| Engine | Carried by |
+|---|---|
+| Global data intelligence | PE1 to PE11, and MN7 for accounts and credentials |
+| Artificial intelligence | CO1 to CO12, GR1 to GR7, VS6 |
+| Quantum computing | DE4, measured against DE3 |
+| Global investment intelligence | VS1 to VS8, DE1 to DE7, EX1 to EX10, and BZ8 for physical goods |
+| Business acquisition and private markets | BZ12, with VS1 for values and MN5 for the money |
+| Financial management | MN1 to MN9, RK0 to RK8 |
+| Autonomous platform evolution | GR6, GR8 to GR10, KN3, KN5 |
+| Global platform engineering | PL1 to PL12, KN1, KN2, KN4, KN6, KN7 |
 
 ### 3.3 Layers by lane
 
@@ -80,9 +95,9 @@ them.
 6. A value is put on the thing (VS1). Signals are fused into one
    `FusedOpportunity` that states the edge after every cost, its uncertainty
    and its capacity (VS8).
-7. The opportunity is checked for feasibility at this size (DE1), sized (DE2),
-   fitted into the portfolio (DE3), funded from a grant (DE5) and given a path
-   (DE7).
+7. The opportunity is sized (DE2), fitted into the portfolio (DE3), funded from a
+   grant (DE5) and given a path (DE7). The result is checked for feasibility at
+   that size (DE1).
 8. The risk gate runs before any order exists (RK0, I2). Exposure, tail and stress
    figures are read as aggregates (RK1 to RK3).
 9. The centre signs an envelope: the strategy and model packs, the capital grant
@@ -96,6 +111,21 @@ them.
 12. The decisions that were declined are scored as well (CO6). The self-model and
     the trust weights move (GR1, GR2). Drift is checked (GR3).
 13. The daily close states what W did and why (MN4), on the owner's page (PL11).
+
+**The same path in v14.0's names.** Section 74 of v14.0 names seven steps that every
+engine shares. This text keeps the names the tree uses.
+
+| v14.0 | Here | Layer |
+|---|---|---|
+| `MarketEvent` | `MarketEvent` | PE8 |
+| `RegionalState` | `MarketStatePack`, with the cell's own state | PE10, EX1 |
+| `Opportunity` | `FusedOpportunity` | VS8 |
+| `TradeDecision` | A sized proposal that passed DE1 and RK0. No type has this name in the tree | DE2, DE3 |
+| `OrderPlan` | A `NetIntent` or the legs of a cycle, on the path DE7 chose. No type has this name in the tree | DE7, EX3, EX6 |
+| `ExecutionReport` | Confirmed fills and breaks | EX4, EX8 |
+| `LearningRecord` | `Episode` and scored outcomes | CO2, CO6 |
+
+Its rule that a step may be skipped only by refusing holds for every layer here.
 
 **One dollar of income.** A need is found with evidence (BZ1). An offer is priced
 (BZ2) and built through the factory (BZ3, GR8, KN3). It reaches people honestly

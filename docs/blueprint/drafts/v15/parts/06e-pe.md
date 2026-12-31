@@ -4,7 +4,7 @@
 |---|---|
 | Lane | L0 only emits events to a drain off the decision thread. L2 flushes and seals. L3 replays, backtests and reviews. The order path never reads the lake |
 | Takes | `MarketEvent` and each venue's `Entitlement` from PE8 and PE2; the platform's own outcome records from MN1; pass markers and control positions from EX1 |
-| Gives | Sealed segments and a `Manifest` per input set; `ReplayManifest` per replayed pass; recorded history to PE10, GR5, KN3 and CO6; rebuilt sessions for incident review to RK8 |
+| Gives | Sealed segments and a `Manifest` per input set; a `ReplayManifest` per replayed pass, to CO9 and KN3; recorded history to PE10, GR5, KN3 and CO6; rebuilt sessions for incident review to RK8 |
 | Waits on | A PE2 retention right for each venue: no right, nothing kept. Venue history at the cell also waits on PE8's real feeds; until then the cell seals the simulated venue only |
 | Sources | v10.1 §22, §44; v12.0 §4, §8; GCP v3.0 §9; v14.0 §51 |
 | In the tree | built and tested. `backend/crates/libs/qip-storage` (`Lake`, `TickLakeWriter`, `RetentionRight`, `pin_market_history`), `backend/crates/libs/qip-contracts/src/replay.rs` (`ReplayManifest`), `backend/crates/apps/qip-edge-node/src/lake_replay.rs` (`replay_history`) |
@@ -155,7 +155,7 @@ node cap does not compile. One embedding and one candidate per venue class.
 |---|---|
 | Lane | L2 routes signals each cycle and window. L3 ranks and launches acquisitions. Nothing here runs in L0 or waits on the order path |
 | Takes | `AmbientSignal` from CO10; gaps and contradictions from PE7, CO3 and GR1; `WorldModelState` expiry from CO1; prices of acquisition from PL12; reputations from GR2 |
-| Gives | `AttentionEvent` to CO8, CO12 and RK7; `InfoRequest` and scout jobs to PE1 and PE3; `CurriculumItem` input to GR4; realised gain to GR2 and CO6 |
+| Gives | An `AttentionEvent` for every routing decision, to CO8, CO12 and RK7; `InfoRequest` and scout jobs to PE1 and PE3; `CurriculumItem` input to GR4; realised gain to GR2 and CO6 |
 | Waits on | Nothing to watch and ask. A paid source waits on Door 4; any sign-up or contact outside waits on Door 1. Until then the request is a draft with its price |
 | Sources | v12.0 §9, §23; v14.0 §51, §65 |
 | In the tree | partial. `backend/crates/libs/qip-contracts/src/ambient.rs` (`AttentionRouter`, `InfoRequest`, `rank_acquisitions`), used by `backend/crates/apps/qip-deepbrain/src/research.rs` (`launch_ranked`) and `acquisition_dispatch.rs` (`dispatch`). Value is in basis points, not dollars |

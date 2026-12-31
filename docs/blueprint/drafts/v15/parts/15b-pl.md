@@ -19,38 +19,38 @@ refused bad input while the derived deserialiser accepted it, so what was read w
 
 | Contract | Producer | Consumer | Lane | In the tree |
 |---|---|---|---|---|
-| `EvidencePacket` | PE7 | CO3, CO7 | L3 | yes, `contracts/evidence_packet.rs` |
-| `BeliefState` | CO3 | DE2, EX1 | L2 to L0 | yes, `contracts/policy.rs` |
-| `ModelPack` | GR7, VS5 | EX1, CO10 | L3 to L0 | yes, `contracts/policy.rs`; two more outside |
-| `StrategyPack` | VS5 | EX2 | L3 to L0 | yes, `contracts/strategy_pack.rs`; no user outside its crate |
-| `CapitalGrant` | DE5 | EX1 | L2 to L0 | yes, `contracts/capital.rs`; a second in `qip-money-engine` |
-| `RiskEnvelope` | RK0 | EX1, DE2 | L2 to L0 | yes, `contracts/risk_envelope.rs`; no cell reads it |
-| `OpportunityToken` | EX6 | EX1 peers | L1 | yes, `contracts/opportunity_token.rs` |
-| `FusedOpportunity` | VS8 | DE1, DE2, DE6 | L2 | no, new in VS8 |
-| `LedgerEvent` | EX4, MN6 | MN1 | L2 | yes, `contracts/ledger.rs`; an enum in `qip-financial` |
-| `Episode` | CO2 | CO4, CO6 | L3 | yes, `contracts/episode.rs`; two more outside |
-| `MarketEvent` | PE8 | PE9, PE10, EX1 | L0 | yes, `contracts/market_event.rs`; a second in discovery |
-| `MarketStatePack` | PE10 | CO1, CO4 | L2 | yes, `contracts/market_state.rs` |
+| `EvidencePacket` | PE7 | CO1, CO3, CO8, BZ4 | L3 | yes, `contracts/evidence_packet.rs` |
+| `BeliefState` | CO3 | CO4, CO8, DE2, DE3, RK5, VS8, EX1 | L2 to L0 | yes, `contracts/policy.rs` |
+| `ModelPack` | VS5 | EX1, EX2, VS6, KN3 | L3 to L0 | yes, `contracts/policy.rs`; two more outside |
+| `StrategyPack` | VS5 | EX1, EX2, VS6, KN3 | L3 to L0 | yes, `contracts/strategy_pack.rs`; no user outside its crate |
+| `CapitalGrant` | DE5 | EX1, EX6, EX10, RK0 | L2 to L0 | yes, `contracts/capital.rs`; a second in `qip-money-engine` |
+| `RiskEnvelope` | DE5, from RK0, RK3, RK4, RK5, RK8 | EX1, PE8, RK0 | L2 to L0 | yes, `contracts/risk_envelope.rs`; no cell reads it |
+| `OpportunityToken` | EX6 | EX6 in peer cells | L1 | yes, `contracts/opportunity_token.rs` |
+| `FusedOpportunity` | VS8 | DE2 | L2 | no, new in VS8 |
+| `LedgerEvent` | every layer that books or decides: EX4, RK0, MN6, MN7, BZ5, KN1, KN3, KN4, KN6, KN7 | KN2, MN1, CO6 | L2 | yes, `contracts/ledger.rs`; an enum in `qip-financial` |
+| `Episode` | CO2 | CO3, CO4, CO8, GR5 | L3 | yes, `contracts/episode.rs`; two more outside |
+| `MarketEvent` | PE8 | PE9, and from its record CO1, CO9, CO12 | L0 | yes, `contracts/market_event.rs`; a second in discovery |
+| `MarketStatePack` | PE10 | CO3, RK5 | L2 | yes, `contracts/market_state.rs` |
 | `ReplayManifest` | PE9 | CO9, KN3 | L3 | yes, `contracts/replay.rs` |
-| `MicrostructureDelta` | EX8 | GR3, GR4 | L2 | yes, `contracts/microstructure_delta.rs` |
-| `WorldModelState` | CO1 | CO3, CO12 | L3 | yes, `contracts/world_model.rs` |
-| `ModelDisagreement` | CO1 | CO8, RK4 | L3 | yes, `contracts/world_model.rs` |
-| `SymbolicDerivation` | CO8 | CO3, KN3 | L3 | yes, `contracts/symbolic.rs`; a second in the kernel |
-| `AmbientSignal` | CO10 | PE11 | L2 | yes, `contracts/ambient.rs` |
-| `AttentionEvent` | PE11 | CO12 | L2 | yes, `contracts/ambient.rs` |
-| `GoalSpec` | CO12 | CO11 | L3 | yes, `contracts/expansion.rs` |
-| `InterventionPlan` | CO11 | KN4, BZ3 | L3 | yes, `contracts/expansion.rs`; a second in `qip-agency` |
-| `ActionIntent` | CO11 | KN4, KN5 | L2 | yes, `contracts/action_intent.rs` and `action.rs` |
-| `EffectAttribution` | CO11 | CO5, GR5 | L3 | yes, `contracts/expansion.rs` |
-| `GapSignal` | GR1 | GR4, GR6 | L3 | yes, `contracts/expansion.rs` |
-| `CurriculumItem` | GR4 | GR6, GR7 | L5 | yes, `contracts/expansion.rs` |
-| `BrainSpec` | GR6 | CO10, VS6 | L5 | yes, `contracts/expansion.rs` |
-| `ToolSpec` | GR6 | CO8 | L3 | yes, `backend/crates/libs/qip-agents/src/tools.rs` only |
-| `KnowledgeDelta` | PE3 | CO1, CO2 | L3 | yes, `contracts/knowledge_delta.rs`; two more outside |
+| `MicrostructureDelta` | GR6 | CO9 | L2 | yes, `contracts/microstructure_delta.rs` |
+| `WorldModelState` | CO1 | CO3, CO7, CO9, CO10, CO12, PE11 | L3 | yes, `contracts/world_model.rs` |
+| `ModelDisagreement` | CO1 | CO7, CO10, RK4 | L3 | yes, `contracts/world_model.rs` |
+| `SymbolicDerivation` | CO8 | CO3 | L3 | yes, `contracts/symbolic.rs`; a second in the kernel |
+| `AmbientSignal` | CO10 | PE11, GR4 | L2 | yes, `contracts/ambient.rs` |
+| `AttentionEvent` | PE11 | CO8, CO12, RK7 | L2 | yes, `contracts/ambient.rs` |
+| `GoalSpec` | CO11 | CO12 | L3 | yes, `contracts/expansion.rs` |
+| `InterventionPlan` | CO11 | CO12 | L3 | yes, `contracts/expansion.rs`; a second in `qip-agency` |
+| `ActionIntent` | CO11 | KN7 | L2 | yes, `contracts/action_intent.rs` and `action.rs` |
+| `EffectAttribution` | CO11 | CO1, CO5, GR2, GR10 | L3 | yes, `contracts/expansion.rs` |
+| `GapSignal` | GR4 | GR6, PE1, PE6 | L3 | yes, `contracts/expansion.rs` |
+| `CurriculumItem` | GR4 | GR5, GR6 | L5 | yes, `contracts/expansion.rs` |
+| `BrainSpec` | GR6 | GR8, KN3 | L5 | yes, `contracts/expansion.rs` |
+| `ToolSpec` | GR6 | GR8, KN3 | L3 | yes, `backend/crates/libs/qip-agents/src/tools.rs` only |
+| `KnowledgeDelta` | PE7, GR6 | CO1, CO2, CO3, CO8 | L3 | yes, `contracts/knowledge_delta.rs`; two more outside |
 | `FabricEnvelope` | PL3 | every subscriber | L1 to L3 | yes, `qip-events/src/event_fabric/envelope.rs` |
 | `StreamPolicy` | PL3 | PL3 | L2 | yes, `qip-events/src/event_fabric/policy.rs` |
-| `ControlPackAnnouncement` | GR7, PL3 | EX1 | L2 to L0 | yes, `contracts/control_pack.rs` |
-| `MirrorCheckpoint` | PL3 | PL6, PL10 | L2 | yes, `contracts/mirror_checkpoint.rs`; a second in `qip-streaming` |
+| `ControlPackAnnouncement` | VS5, KN1 | EX1, through PL3 | L2 to L0 | yes, `contracts/control_pack.rs` |
+| `MirrorCheckpoint` | PL3 | PL10 | L2 | yes, `contracts/mirror_checkpoint.rs`; a second in `qip-streaming` |
 
 Every contract follows six rules. (1) It states `schema_version`; an unknown version or field is
 refused, and an older one is read only where the contract names it. (2) Absence is an enum arm,

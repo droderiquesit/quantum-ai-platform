@@ -74,8 +74,8 @@ proposals, oldest out and counted. The event log is the archive; the ledger resu
 | | |
 |---|---|
 | Lane | L3 for the panel, the review and the derivation. L2 for the REASON stage, which places each question on a rung and applies the veto (CO12) |
-| Takes | One ranked question a cycle from VS8 and CO7; `BeliefState` from CO3; forecasts from CO4; causal edges from CO5; precedents from CO2; the rung from VS6 |
-| Gives | A reviewed `Hypothesis` with computed confidence, named dissent and named gaps; a `SymbolicDerivation`; the routing record and its bill. One scored input to DE1 and DE2 (I3); a belief update to CO3; scored calls to GR2 |
+| Takes | One ranked question a cycle from VS8 and CO7; an `AttentionEvent` from PE11; evidence from PE7; `BeliefState` from CO3; forecasts from CO4; causal edges from CO5; precedents from CO2; the rung from VS6 |
+| Gives | A reviewed `Hypothesis` with computed confidence, named dissent and named gaps; the routing record and its bill. One scored input to CO4's blend (I3); a belief update to CO3, with its `SymbolicDerivation`; scored calls to GR2 |
 | Waits on | VS6, for the rung. No door: the layer reads, reasons and writes records |
 | Sources | v10.1 §14; v12.0 §9; v13.0 §37; v14.0 §52, §57, §62, §65 |
 | In the tree | built and tested. `backend/crates/services/qip-reasoning-engine` (`ReasoningEngine::reason_weighing`, which the kernel calls and `reason` wraps; `RedTeam`); `backend/crates/agents/qip-investment-agents` (`Organisation::dispatch_panel`); `backend/crates/services/qip-cost-router` (`Router::select`, `Router::assess`); `backend/crates/runtime/qip-kernel/src/symbolic_stage.rs` |
@@ -109,7 +109,8 @@ panel convened for every question costs more than most questions are worth.
 ```rust
 // exists: qip_cost_router::router. Cost and latency are refused before capability is asked
 pub enum TierVerdict { Usable, Unaffordable { cost: Decimal, affordable: Decimal },
-    TooSlow { needs: Duration, budget: Duration }, Incapable { reaches_f64: f64, required_f64: f64 } }
+    TooSlow { needs: Duration, budget: Duration },
+    Incapable { reaches_f64: f64, required_f64: f64 } }
 // exists: qip_contracts::symbolic. check() refuses a step citing a rule or fact never declared
 pub struct SymbolicDerivationFields { pub goal: String, pub conclusion: String,
     pub rules: Vec<String>, pub evidence: Vec<String>, pub result: ProofResult,

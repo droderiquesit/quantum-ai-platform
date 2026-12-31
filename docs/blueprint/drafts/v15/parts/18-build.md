@@ -6,20 +6,20 @@ how many sessions can work at once without colliding, and what waits.
 
 ### 18.1 Where the tree stands
 
-Measured on 2026-12-29 on `main`. Every figure here will drift. Run the command
+Measured on 2026-12-30 on `main`, after pull request 370. Every figure here will drift. Run the command
 before quoting one.
 
 | Fact | Figure | Command |
 |---|---|---|
-| Crates in the workspace | 78 | `ls -d backend/crates/*/* \| wc -l` |
+| Crates in the workspace | 79 | `ls -d backend/crates/*/* \| wc -l` |
 | Lines of Rust | about 1.4 million | `git ls-files 'backend/crates/*.rs' \| xargs cat \| wc -l` |
-| Cross-cutting acceptance suites | 331 | `ls backend/crates/tests/qip-acceptance/tests/*.rs \| wc -l` |
-| Decision records | 335 | `ls docs/adr/ \| grep -c '^0[0-9][0-9][0-9]-'` |
+| Cross-cutting acceptance suites | 332 | `ls backend/crates/tests/qip-acceptance/tests/*.rs \| wc -l` |
+| Decision records | 337 | `ls docs/adr/ \| grep -c '^0[0-9][0-9][0-9]-'` |
 | Third-party packages, all on the allow-list | 42 | `./scripts/check-dependencies.sh` |
 | Deployed for trading | Nothing | `grep -n 'execution_nodes' infrastructure/environments/*/terraform.tfvars` |
 | Real dollars earned or lost | None | The ledger holds simulated money only |
 
-**The layers of this edition, by what exists.**
+**The layers here, by what exists.**
 
 @@TREE_BY_PLANE@@
 
@@ -27,7 +27,7 @@ before quoting one.
 tracks the requirements drawn from v12.0, GCP v3.0 and v13.0. It holds 1,584
 rows. 765 are complete or ready to deploy, 727 partial, 57 missing, 34 blocked by
 a decision and 1 awaiting validation: 819 open. Of all rows, 1,459 have code,
-1,404 have tests, 964 are wired into a running path, 210 are deployable, and 20
+1,404 have tests, 969 are wired into a running path, 210 are deployable, and 22
 are proven end to end. By plane:
 
 @@REGISTER_BY_PLANE@@
@@ -35,7 +35,9 @@ are proven end to end. By plane:
 Read the two tables together. Most of the system exists as code with tests. Far
 less is wired into a binary, and very little is proven end to end. The work that
 remains is mostly wiring, proof and the new kernel, not first drafts. v14.0 and
-this edition have no rows in the register yet: 18.7 says how to write them.
+this text have no rows in the register yet: 18.7 says how to write them. The same
+question by component, rendered from the tree, is in
+`docs/blueprint/components/inventory.md`.
 
 ### 18.2 Questions only evidence can answer
 
@@ -89,6 +91,33 @@ they can run at the same time. Phase 16 should start as early as its door allows
 because the first customer teaches more than any plan. The shadow half of Phase
 19 needs no door either, and it is where Q4, Q6, Q7 and Q10 are answered.
 
+**The owner's delivery phases.** On 2026-12-30 the owner set delivery phases 0 to 18,
+which order the work now (`docs/blueprint/components/delivery-plan.md`). The build
+phases above keep v14.0's numbers and say what each must prove. The two count
+different things: delivery phase 14 is not build phase 14.
+
+| Delivery phase | Layers here |
+|---|---|
+| 0 Reconciliation and one blueprint | Parts 1 to 4 and 18 |
+| 1 Critical defects, security and safety | KN1, KN4, KN7, RK8, EX7, PL7 |
+| 2 Core infrastructure and Rust Fabric | PL1 to PL5, KN2 |
+| 3 Data ingestion and quality | PE1 to PE7 |
+| 4 Regional state and deterministic processing | PE8 to PE10, EX1 |
+| 5 Ledger, treasury and accounting | MN1 to MN3, MN5, MN8 |
+| 6 Risk and capital controls | RK0 to RK8, DE5 |
+| 7 AI, research and training | CO1 to CO12, GR5, GR7, VS6 |
+| 8 Strategy generation and validation | VS1 to VS5, VS7, VS8, DE1 to DE3, KN3 |
+| 9 Paper execution and reconciliation | EX2 to EX10, DE6, DE7, MN4 |
+| 10 Continuous learning | CO6, GR1 to GR4, GR10 |
+| 11 Quantum and hybrid computing | DE4 |
+| 12 Autonomous software evolution | GR6, GR8, GR9, KN3, KN5, PL9 |
+| 13 Business acquisition | BZ12 |
+| 14 Financing and private equity | BZ12, MN5 |
+| 15 Portfolio business operations | BZ1 to BZ11, MN7, MN9 |
+| 16 Global and multi-region expansion | PL3, PL6, EX6 |
+| 17 Advanced economic intelligence | CO1, CO5, CO7, PE11 |
+| 18 Operational readiness | PL8 to PL12, KN6 |
+
 ### 18.4 The first slice
 
 Build this first. It is the thinnest thing that is the whole system in small: it
@@ -104,7 +133,7 @@ almost nothing. It needs no door.
 | 5 | One lawful live source of questions and market prices, read only | PE1 to PE4, PE7 | The catalogue, licence decisions and two-time records exist |
 | 6 | Forecast, write the predicted range, score against the market's price | CO3, CO4 | Scoring against the market's price exists in `qip-prediction` and nothing calls it |
 | 7 | A self-model from those scores, and a frozen copy to beat | GR1, GR5 | A self-model exists. The frozen copy does not |
-| 8 | The lean runtime: one always-on process, scheduled jobs, one database, one file store | PL1, PL2 | The binaries exist. Nothing is deployed |
+| 8 | The lean runtime: one always-on process, scheduled jobs, one database, one file store | PL1, PL2 | The binaries exist. No image has reached the cloud project since 2026-11-14, and its billing is off |
 | 9 | The owner's page with five parts and a stop button, and the weekly letter | PL11, KN6 | A console exists. The page and the letter do not |
 
 It is done when the lock tests pass on every release, the runtime has run 30 days
@@ -130,14 +159,14 @@ its crates. A session edits only what its track owns.
 | 9 | Risk | RK0 to RK8 | `qip-risk-engine`, `qip-risk`, `qip-survival`, `qip-compliance` | Nothing |
 | 10 | Execution, in shadow | EX1 to EX10 | `qip-edge`, `qip-edge-node`, `qip-arbitrage`, `qip-brokers`, `qip-execution-engine`, `qip-peer`, `qip-peer-link`, `qip-confidential` | Door 3 for anything real |
 | 11 | Factory, runner and healing | GR8 to GR10 | `qip-release-assurance`, and new crates for the runner | The owner amending the release rule |
-| 12 | Business, as drafts | BZ1 to BZ11, MN7, MN9 | New adapter crates; `frontend/landing` | Door 1 |
+| 12 | Business, as drafts | BZ1 to BZ12, MN7, MN9 | `qip-private-markets`; new adapter crates; `frontend/landing` | Door 1 |
 | 13 | Treasury and payments, as plans | MN5, MN6 | `qip-treasury` | Door 4 |
 | 14 | Platform | PL1 to PL10, PL12 | `qip-api`, `qip-cli`, `qip-deepbrain`, `qip-fastbrain`, `qip-fabricd`, `qip-core`, `qip-contracts`, `qip-events`, `qip-streaming`, `qip-transport`, `qip-storage`, `qip-tls`, `qip-numerics`, `qip-observability`, `qip-telemetry-drain`; `infrastructure/` | A person, for protected paths |
 | 15 | Owner's page and letter | PL11 | `qip-web`; `frontend/portal` | Nothing |
 | 16 | Quantum bench | DE4 | `qip-quantum`, `qip-quantum-profit` | Nothing. It is last in line for budget |
 | | Shared by all | | `qip-kernel` has one integrator for each round. In `qip-acceptance` each track adds its own suite file and edits no other | |
 
-Every one of the 78 crates appears in exactly one row. A new crate joins the track
+Every one of the 79 crates appears in exactly one row. A new crate joins the track
 of the layer it serves.
 
 Rules that keep parallel work from colliding. Each one comes from a collision
@@ -164,8 +193,9 @@ that already happened in this repository.
 ### 18.6 How one session picks up work
 
 1. Read the layer's entry. Read the rules files its plane names.
-2. Find the layer's first open row in the register (18.7). If the layer has no
-   rows yet, writing them is the task.
+2. Read `docs/blueprint/components/backlog.md` for what comes next, then the
+   layer's first open row in the register (18.7). If the layer has no rows yet,
+   writing them is the task.
 3. Run the commands in the entry's "In the tree" row. The tree may have moved
    since 2026-12-29. Trust the tree.
 4. Create a branch. Build the step. It ends in a test.
@@ -247,26 +277,21 @@ the early build.
 | Its own model weights beyond distillation | Renting is cheaper until volume is proven | GR7 |
 | Tens of thousands of strategies | A handful that pass honest testing come first | EX2, VS4 |
 
-**Retired.** These were in an earlier edition and are not in this design.
-Appendix E gives each with its reason.
+**Changed, not removed.** ADR 0769 keeps every capability of the earlier editions in
+scope: cost or difficulty can move one later and cannot remove it. Appendix E lists
+what takes another form here, what has no layer yet, and the one place where this
+text proposes a change to v14.0.
 
-- Managing other people's money: an investor portal, customer mandates, money
-  state for each user.
-- A daily profit quota, and reviews of days that missed it.
-- An approval queue for each action.
-- Rust as the only language for every application.
-- A credential vault inside the kernel.
+### 18.9 Decisions this plan needs
 
-### 18.9 Decisions this edition needs
-
-This edition is a target. Each row is a decision only the owner can make, the
+This plan is a target. Each row is a decision only the owner can make, the
 record or rule it touches, and the phase that cannot start without it. Nothing in
 this table is decided by publishing this file.
 
 | # | Decision | Touches | Needed before |
 |---|---|---|---|
 | D1 | Accept the direction: real money as the target, through four doors, with five locks | ADR 0768, proposed | Phase 14 |
-| D2 | Accept this edition as the build plan and the single vocabulary | ADR 0769, proposed | Phase 14 |
+| D2 | Say what this text becomes: the detailed design under v14.0, a new governing edition, or a draft that stays off `main` | ADR 0769, decision 1, refuses a new edition. Replacing v14.0 needs a record that supersedes it | Phase 14 |
 | D3 | The kernel becomes a separate small program with its own identity and keys | A new record. `.claude/rules/architecture/00-boundaries.md` | Phase 14 |
 | D4 | A language model's forecast may be one scored input to a blend | ADR 0768 inside change 5. Invariant I3 of v13.0 | Phase 15 |
 | D5 | Raw content may be kept where the licence allows, in a bounded store | ADR 0768 inside change 4. The pass-through rule of GCP v3.0 | Phase 15 |
@@ -279,6 +304,7 @@ this table is decided by publishing this file.
 | D12 | Door 4: pay and transfer by itself | ADR 0021 | Phase 20 |
 | D13 | The numbers of Part 17.3 | The lock policy | The phase each row names |
 | D14 | The second person. `Pilot`, `Scaled`, a model pack and the return of a withdrawn venue each need two different enrolled people, which one owner cannot be. Name one, or record a change to the rule | VS5, VS6, EX7, KN7. A new record if the rule changes | Phase 19 |
+| D15 | Where credentials live. v14.0 section 70 puts a vault in the kernel. This text uses the cloud secret store and keeps the kernel empty | v14.0 section 70 | Phase 14 |
 
 ### 18.10 Done when
 

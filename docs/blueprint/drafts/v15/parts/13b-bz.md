@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Lane | L2 takes and books orders; L3 writes terms and reviews lost sales |
-| Takes | The offer, price and promise from BZ2; a visitor brought by BZ4; the deliverable from BZ3; the legal page from BZ10; door state from KN4 |
+| Takes | The offer, price and promise from BZ2; a visitor brought by BZ4; the deliverable from BZ3; the legal page from MN9; door state from KN4 |
 | Gives | `CustomerOrder` to BZ6 and BZ7; a receipt as `LedgerEvent` to MN1 through KN2, for BZ9; payees of record to MN6 for refunds |
 | Waits on | Door 1 to publish an offer and receive money, and Door 2 for that money to stand in the books as real income. Until then a checkout is a draft page and every order is a fixture, labelled simulated (A2) |
 | Sources | v14.0 §50, §69; v13.0 §34 |
@@ -293,7 +293,7 @@ pub struct LineAccount { pub line: String, pub received: Decimal, pub refunded: 
 
 | | |
 |---|---|
-| Lane | L3 writes and reviews legal pages; L2 checks each outbound message and sale |
+| Lane | L3 reviews drafts against the legal page; L2 checks each outbound message and sale |
 | Takes | The legal page and tax rules from MN9 and MN8; drafts from BZ2, BZ4 and BZ6; the buyer's place |
 | Gives | Allow or refuse, with the rule named, to BZ4, BZ5 and BZ6; open questions to the owner |
 | Waits on | The owner, or a licensed person, for questions the page cannot settle; Door 1 |
@@ -342,7 +342,7 @@ pub fn place_permitted(page: &LegalPage, place: &str, now: Timestamp) -> Result<
 | | |
 |---|---|
 | Lane | L3 tests and judges lines weekly; L2 enforces their budgets |
-| Takes | `LineAccount` from BZ9, retention from BZ7, new ideas from BZ1, attribution from MN4 |
+| Takes | `LineAccount` from BZ9, retention from BZ7, new ideas from BZ1, bought companies from BZ12, attribution from MN4 |
 | Gives | A budget and a verdict per line to BZ1 to BZ8 and DE6; dead lines with their cause to GR4; the weekly letter to PL11 |
 | Waits on | Door 1 for any line to earn. Raising the loss number is the owner's |
 | Sources | v14.0 §47, §69; v13.0 §34 |
@@ -397,3 +397,78 @@ pub fn judge(line: &LineOfBusiness, net_collected: Decimal) -> Result<LineVerdic
 - [x] Per-centre books, expiring grants, loss stops and reinvestment checks (not wired)
 - [ ] `LineOfBusiness` with an open key, and `judge` with the boundary tests at half way
 - [ ] One composition posting simulated sales and costs; the dead-line list and its revival
+
+### BZ12 · Buying businesses
+
+| | |
+|---|---|
+| Lane | L3 finds, values and compares. L2 checks that each rule and price it uses is still in date |
+| Takes | Listings and filings through PE1 to PE7; asset values from VS1; free capital from MN5; lending, fee and tax terms as dated facts from PE4 and MN8; the legal page from MN9 |
+| Gives | A `Screen` that leads with the price at which the answer changes, to PL11; refusals with their rule to CO6; a bought company to BZ11 as one more line, with its own books in BZ9 |
+| Waits on | Nothing to value recorded or invented cases. Contact with a seller, a lender or an investor waits on Door 1. An offer, a deposit or a purchase waits on Door 4, and the owner signs it |
+| Sources | v14.0 §69, §73 |
+| In the tree | partial. `backend/crates/services/qip-private-markets/src/valuation.rs` (`Deal`, `LendingRules`, `Policy`, `Screen`) and `backend/crates/services/qip-private-markets/src/loan.rs` (`monthly_payment`), reached only by `qip deal screen` in `backend/crates/apps/qip-cli/src/deal.rs`. No source of deals, no diligence record, no comparison of structures, no place for a bought company |
+| Register | R12-COMMERCE has no row for it yet. Delivery phases 13 and 14 of `docs/blueprint/components/delivery-plan.md` track it |
+
+**Why it exists.** A business that already earns can add income a small book cannot. The same deal
+can end the system, because its debt is repaid from cash the seller only claimed. A listing quotes a
+multiple of that claim. This layer starts from what is evidenced and asks the lender's question.
+
+**How it works.**
+1. A target is a set of figures: revenue, claimed earnings, adjustments nobody evidenced, market
+   pay for the job the owner does, upkeep, fixed costs, margin on a lost sale, largest customer.
+2. `verified = claimed - unsupported adjustments - market pay for the owner's job`, and
+   `cash = verified - upkeep`, before income tax.
+3. The price is met in five shares that add to one: bank loan, seller note, standby note, the
+   buyer's cash, investors. The loan pays its own fee too, so the fee is solved by repetition.
+4. Seven cases run: as verified; revenue down 10% and 20%; the largest customer leaves; rates up
+   3 points; fixed costs up 8%; revenue down 10% with rates up 2 points.
+5. `cover = cash / yearly debt service`. Four limits written before the deal is seen judge it:
+   cover, cover in the worst case, largest customer share, unsupported share of the claim.
+6. The answer leads with the highest price at which both cover limits hold.
+7. Lending terms carry a source, the day they were checked and a last valid day. Past that day the
+   screen is refused. A second-hand source is named in the answer.
+8. (new) Ways to finance one target are compared by the buyer's cash at risk and worst cover.
+9. (new) Diligence is a list of claims. Each names the document that would prove it and how far the
+   price moves if it fails. An open claim that moves it past step 6 blocks an offer.
+10. (new) A bought company is its own legal entity, with its own books, budget and stop rule.
+11. (new) Matching lenders and investors, mergers, funds, and improving a bought company stay in
+    scope (v14.0 section 73.2). They follow once steps 8 and 9 work on recorded cases.
+
+**Contract.**
+```rust
+// exists: qip_private_markets::valuation, with Deal::screen(&self, today) -> Result<Screen>
+pub struct Deal { pub target: Target, pub structure: Structure,
+    pub lending: LendingRules, pub policy: Policy }
+// new
+pub struct DiligenceItem { pub claim: String, pub proof: SourceRef,
+    pub price_effect: Decimal, pub settled: bool }
+pub fn compare(deal: &Deal, ways: &[Structure], today: Timestamp) -> Result<Vec<Screen>>;
+```
+- The crate depends on `qip-core` and `serde` alone: nowhere in it can contact anyone or pay.
+- A pass means no stated rule refused. It approves nothing.
+- A figure nobody can find is reported as missing. No figure mixes two legal entities.
+
+**State and bounds.** None today: a screen is a function of its file. (new) At most 200 open
+targets, a starting value; a refused one keeps the rule that refused it.
+
+**When it fails.**
+
+| Failure | What the layer does | Who learns |
+|---|---|---|
+| A lending term is past its last day | Refuses the screen and names the source to read again | PE1 |
+| Nothing is borrowed, so no cover exists | Refuses a business that loses cash in any of the seven cases | PL11 |
+
+**Proof.**
+
+| Test | Passes when | Measurable from |
+|---|---|---|
+| The arithmetic is right | `every_figure_matches_the_reference_model_to_the_cent` passes | Now |
+| The stated price is the edge | `a_price_just_under_the_flip_passes_both_cover_rules_and_one_just_over_does_not` passes | Now |
+| Screens predict | Of targets whose later results are known, refused ones did worse than passed ones | 30 resolved cases |
+
+**Build steps.**
+- [x] Value from evidenced cash, seven stress cases, loan arithmetic, `qip deal screen`
+- [ ] `compare` over ways to finance one target; then `DiligenceItem` and its effect on price
+- [ ] Recorded listings through PE1 and PE2 as test cases, with no contact
+- [ ] A bought company as an entity in MN1 and a line in BZ11, on invented cases

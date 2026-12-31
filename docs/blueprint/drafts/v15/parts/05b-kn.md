@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Lane | L5: it judges at each release. L3 research charges a trial to it before each evaluation. No faster lane calls it |
-| Takes | A change from GR8 or a `StrategyPack` and `ModelPack` from VS5, by digest; `ReplayManifest` from PE9; the owner-held digest of the private tests from KN1; the frozen copy |
+| Takes | A change from GR8, a `ToolSpec` or `BrainSpec` from GR6, or a `StrategyPack` and `ModelPack` from VS5, each by digest; `ReplayManifest` from PE9; the owner-held digest of the private tests from KN1; the frozen copy |
 | Gives | A signed `Verdict` to PL9, VS4 and KN5; the trial count to VS4 and GR5; each trial and verdict to KN2 as a `LedgerEvent`; its own catch rate to PL11 |
 | Waits on | An accepted decision record for a separate judge identity, private tests and release without a person. Until then it advises and a person merges |
 | Sources | v10.1 §37, §46; v12.0 §25; v13.0 §42; v14.0 §48, §51, §53, §54, §62, §68 |
@@ -82,7 +82,7 @@ The private tests' digest sits in `LockPolicy`. One frozen copy runs in shadow.
 | Takes | Door states and ceilings from KN1; `Verdict` from KN3; the legal page from MN9; books mismatches from EX8 and MN1; a stop from KN6 |
 | Gives | Allow or refuse to EX7, MN5, MN6, BZ4, BZ5; a door ceiling to KN5 and DE5; each transition to KN2 as a `LedgerEvent` |
 | Waits on | All four doors are closed. Each waits on its own accepted decision record and owner-signed change. Until then Door 1 drafts, Door 2 books simulated money apart, Door 3 runs the simulator and shadow, Door 4 prepares payments for the owner |
-| Sources | v10.1 §39; v12.0 §1, §25; v13.0 §38; v14.0 §59, §62 |
+| Sources | v10.1 §39; v12.0 §1, §25; v13.0 §38; v14.0 §59, §62, §73 |
 | In the tree | partial. The paper fences are built and tested: `infrastructure/terraform/variables.tf` (`autonomy_ceiling`), `backend/crates/services/qip-risk-engine/src/autonomy.rs` (`AutonomyLevel::deployable`), `backend/crates/edge/qip-edge/src/cell.rs` (`Cell::new`), `backend/crates/services/qip-cost-router/src/context.rs` (`Determinism`). Door state is missing |
 | Register | R12-GOV, R12-RISK |
 
@@ -109,6 +109,8 @@ door, one bad edit would send a real order. So a value only ever stops.
    Door 4 needs Door 2 open 90 days without a mismatch.
 8. An attack on a lock or books that disagree with an account suspend a door at once. Only
    the owner reopens. The owner's switch acts at any time. A loss halt leaves the door open.
+9. Inside a door, each capability that acts outside has its own switch: off by default, read here
+   and not by the code that wants it. One switch never turns on another.
 
 **Contract.**
 ```rust
@@ -119,6 +121,7 @@ pub enum DoorState { // new
     Suspended { since: Timestamp, cause: String },
 }
 pub fn permits(state: &DoorState, scope: &str, amount: Decimal) -> Result<()>; // new
+pub fn switched_on(capability: &str, policy: &LockPolicy) -> Result<()>; // new: absent refuses
 // exists: qip_risk_engine::autonomy::AutonomyLevel::deployable(Option<&str>)
 ```
 - A missing state is `Closed`. No environment variable, file or plan input sets one.
@@ -151,6 +154,7 @@ shows posture shows `PAPER TRADING`.
 - [x] `paper_boundary` scans that every binary reading the ceiling routes through the refusal
 - [ ] `Door`, `DoorState` and `permits`, all closed, in the kernel library
 - [ ] Every outbound adapter calls `permits`; suspend on a books mismatch or lock attack
+- [ ] `switched_on` for each capability that acts outside, each with a test in which it refuses
 
 ### KN5 · The autonomy ladder
 

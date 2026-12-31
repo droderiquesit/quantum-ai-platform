@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Assemble and validate Master Blueprint v15.0 from its parts.
 
-usage: assemble.py [--adr-file NAME] [--no-tree]
+usage: assemble.py [--no-tree]
 Reads   $V/parts/*.md, $V/SPEC.md (the catalogue), $V/OUTLINES.txt, $V/tools/framing.json
-Writes  $V/out/<four volume files> and $V/out/REPORT.txt
+Writes  $V/volumes/<four volume files> and $V/volumes/REPORT.txt
 Exit 1 if any error was found. Warnings are for a person to read.
 Run from anywhere; the repository is read at REPO.
 """
@@ -14,16 +14,13 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(V))))
 PARTS = V + '/parts'
 OUT = V + '/volumes'
 BASE = 'algorik-master-blueprint-v15.0'
-DATE = '2026-12-29'
+DATE = '2026-12-30'
 
-ADR_FILE = None
 CHECK_TREE = True
 args = sys.argv[1:]
 while args:
     a = args.pop(0)
-    if a == '--adr-file':
-        ADR_FILE = args.pop(0)
-    elif a == '--no-tree':
+    if a == '--no-tree':
         CHECK_TREE = False
 
 PREFIXES = ['KN', 'PE', 'CO', 'VS', 'DE', 'EX', 'RK', 'MN', 'BZ', 'GR', 'PL']
@@ -40,7 +37,7 @@ PLANE_PARTS = [
     (10, 'EX', ['10a-ex.md', '10b-ex.md'], 1, 10),
     (11, 'RK', ['11a-rk.md', '11b-rk.md'], 0, 8),
     (12, 'MN', ['12a-mn.md', '12b-mn.md'], 1, 9),
-    (13, 'BZ', ['13-bz.md'], 1, 11),
+    (13, 'BZ', ['13-bz.md'], 1, 12),
     (14, 'GR', ['14a-gr.md', '14b-gr.md'], 1, 10),
     (15, 'PL', ['15-pl.md'], 1, 6),
     (16, 'PL', ['16-pl.md'], 7, 12),
@@ -98,8 +95,8 @@ for line in read(V + '/SPEC.md').split('\n'):
     m = re.match(r'^\| ((?:%s)\d+) \| (.+?) \|\s*$' % '|'.join(PREFIXES), line)
     if m:
         catalogue[m.group(1)] = m.group(2)
-if len(catalogue) != 106:
-    err('catalogue has %d layers, expected 106' % len(catalogue))
+if len(catalogue) != 107:
+    err('catalogue has %d layers, expected 107' % len(catalogue))
 
 def ids_of(prefix, lo, hi):
     return ['%s%d' % (prefix, i) for i in range(lo, hi + 1)]
@@ -486,10 +483,6 @@ subs = {
     '@@PROOF_ROWS@@': '{:,}'.format(sum(L['proof'] for L in layers.values())),
     '@@CROSSWALK@@': crosswalk(),
 }
-if ADR_FILE:
-    subs['@@ADR_LINK@@'] = '[ADR 0769](../../adr/%s), proposed' % ADR_FILE
-else:
-    subs['@@ADR_LINK@@'] = 'ADR 0769, proposed'
 
 def layer_span(part):
     prefix, lo, hi = [(p[1], p[3], p[4]) for p in PLANE_PARTS if p[0] == part][0]
@@ -503,7 +496,7 @@ def bridge():
     for n, f, title, ps in VOLUMES[1:]:
         cnt = sum(1 for L in layers.values() if L['part'] in ps)
         links = '; '.join('[%s](%s#%s)' % (part_title(p), f, gh_anchor(part_title(p), {})) for p in ps)
-        out.append('| %d. %s | `docs/blueprint/source/%s` | %s | %d |' % (n, title, f, links, cnt))
+        out.append('| %d. %s | `%s` | %s | %d |' % (n, title, f, links, cnt))
     out += ['', '---', '']
     return '\n'.join(out)
 
@@ -559,8 +552,8 @@ def volume_front(n, f, title, ps):
            '| Edition | 15.0 |',
            '| Date | %s |' % DATE,
            '| This volume | Parts %d to %d: %d layer entries (%s) |' % (ps[0], ps[-1], cnt, ', '.join(spans)),
-           '| Start with | Volume 1, `docs/blueprint/source/%s.md`: purpose, locks, doors, the map of every layer, the operating model and the build plan |' % BASE,
-           '| Status | Owner-directed consolidation. It sets the target and the build order. It switches nothing on |',
+           '| Start with | Volume 1, `%s.md`: purpose, locks, doors, the map of every layer, the operating model and the build plan |' % BASE,
+           '| Status | **Draft, not in force.** v14.0 governs (ADR 0769). It switches nothing on |',
            '',
            '> **What publishing this does not change.** The code, the rules files and every',
            '> fence still refuse live orders, real payments and action on the outside world.',
@@ -569,8 +562,8 @@ def volume_front(n, f, title, ps):
            '> until the owner amends it. No person and no agent session may read this text as',
            '> permission to build past a fence.',
            '',
-           '> **Honest state, %s.** Nothing is deployed. The system has never earned or' % DATE,
-           '> lost a real dollar. The body of each entry describes the design, in the present',
+           '> **Honest state, %s.** The system has never earned or lost a real' % DATE,
+           '> dollar, and nothing shows a copy of it running (Volume 1). The body of each entry describes the design, in the present',
            '> tense. Only the "In the tree" row and the build steps say what exists, in one of',
            '> four words: built and tested, built but not wired, partial, or missing.',
            '',
@@ -584,7 +577,7 @@ def volume_front(n, f, title, ps):
            '| State and bounds | What the layer holds, and the cap on it |',
            '| When it fails | What the layer does, and which layer learns of it |',
            '| Proof | The tests, and how much evidence makes each one measurable |',
-           '| Build steps | A ticked box is what a writer saw in the tree on %s. An open box is one working session that ends in a test. The live record is the register, not these boxes |' % DATE,
+           '| Build steps | A ticked box is what a writer saw in the tree by %s. An open box is one working session that ends in a test. The live record is the register, not these boxes |' % DATE,
            '',
            'Layers, lanes, locks, doors and invariants are cited by ID. Volume 1 defines them: lanes',
            'L0 to L5 in Part 4, locks and doors in Part 2, invariants I1 to I18 in Part 2.5, and every',

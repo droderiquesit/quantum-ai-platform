@@ -6,20 +6,24 @@
 |---|---|
 | Edition | 15.0 |
 | Date | 2026-12-30 |
-| Status | Owner-directed consolidation. It sets the target and the build order. It switches nothing on |
-| Source of record | Four files under `docs/blueprint/source/`: this one, `algorik-master-blueprint-v15.0.md`, and its volumes 2 to 4. The SHA-256 of each is in `docs/blueprint/README.md` |
-| Consolidates | v10.1, v12.0, GCP v3.0, v13.0 and v14.0 with its addendum. Appendix C maps every earlier section to a layer here |
-| Structure | Four volumes. 19 parts, 106 layers in 11 planes, 5 appendices |
-| Decision record | ADR 0769, proposed |
+| Status | **Draft, not in force.** v14.0 governs (ADR 0769). It switches nothing on |
+| Files | This one, `algorik-master-blueprint-v15.0.md`, and its volumes 2 to 4, written by a tool from `docs/blueprint/drafts/v15/parts/` on the draft's own branch |
+| Consolidates | v10.1, v12.0, GCP v3.0, v13.0 and v14.0 with its addenda up to section 76. Appendix C maps every earlier section to a layer here |
+| Structure | Four volumes. 19 parts, 107 layers in 11 planes, 5 appendices |
+| Decision record | None yet. What this text becomes is decision D2 of Part 18.9 |
 
-> **What this edition is.** One edition to build from, in four volumes. This volume
+> **Not in force.** ADR 0769, merged on 2026-12-30, names v14.0 the governing blueprint
+> and says no new edition is started. This text was begun before that record. It keeps
+> v14.0's scope and adds the depth: one entry for every layer. What it becomes is the
+> owner's choice (Part 18.9, D2).
+
+> **What this text is.** One design to build from, in four volumes. This volume
 > holds the purpose, the locks and doors, the map of every layer, the operating
 > model and the build plan. Volumes 2 to 4 hold the layer entries. Five earlier
-> editions each
-> held part of the design: v10.1 the engineering detail, v12.0 the brains and the
-> time lanes, GCP v3.0 the platform, v13.0 the money engine, v14.0 the purpose and
+> editions each held part of the design: v10.1 the engineering detail, v12.0 the
+> brains and the time lanes, GCP v3.0 the platform, v13.0 the money engine, v14.0 the purpose and
 > the locks. They used different names for the same things and disagreed in places.
-> This edition gives every layer one name and one entry, written to the same
+> This text gives every layer one name and one entry, written to the same
 > template, and settles each disagreement in the open (Part 1.5).
 
 > **What publishing this does not change.** The code, the rules files and every
@@ -29,8 +33,11 @@
 > owner amends it. No person and no agent session may read this text as permission
 > to build past a fence.
 
-> **Honest state, 2026-12-30.** Nothing is deployed. The system has never earned or
-> lost a real dollar. Every layer entry says what exists in the tree, in one of
+> **Honest state, 2026-12-30.** The system has never earned or lost a real
+> dollar, and nothing shows a copy of it running. Its images last reached the cloud
+> development project on 2026-11-14. The runs after that stopped at a red test
+> suite. The suite is green again, and the push is now refused because billing is
+> off on that project (Appendix B). Every layer entry says what exists in the tree, in one of
 > four words: built and tested, built but not wired, partial, or missing. Part 18.1
 > gives the totals.
 
@@ -41,8 +48,9 @@
 > listed in Part 17.3.
 
 > **About the checkboxes.** Each layer ends with build steps. A ticked box is what
-> a writer saw in the tree on 2026-12-29: the code and its tests exist. Names and
-> paths were checked against the tree by machine, and which binary links which
+> a writer saw in the tree on 2026-12-29, corrected on 2026-12-30 for pull request
+> 370: the code and its tests exist. Names and paths were checked against the tree
+> by machine, and which binary links which
 > crate was measured. Whether a running path calls a function was checked by hand
 > only for the layers called built and tested, and that check moved two of them to
 > partial. The live record of progress is the requirement register under
@@ -112,7 +120,7 @@ every layer with a link to its entry in Volume 2, 3 or 4.
 **Volume 4. Money, Business, Growth and Platform** (`algorik-master-blueprint-v15.0-volume-4.md`)
 
 - [Part 12. Money (MN)](algorik-master-blueprint-v15.0-volume-4.md#part-12-money-mn): MN1 to MN9
-- [Part 13. Business (BZ)](algorik-master-blueprint-v15.0-volume-4.md#part-13-business-bz): BZ1 to BZ11
+- [Part 13. Business (BZ)](algorik-master-blueprint-v15.0-volume-4.md#part-13-business-bz): BZ1 to BZ12
 - [Part 14. Growth (GR)](algorik-master-blueprint-v15.0-volume-4.md#part-14-growth-gr): GR1 to GR10
 - [Part 15. Platform: runtime and data (PL)](algorik-master-blueprint-v15.0-volume-4.md#part-15-platform-runtime-and-data-pl): PL1 to PL6
 - [Part 16. Platform: operating it (PL)](algorik-master-blueprint-v15.0-volume-4.md#part-16-platform-operating-it-pl): PL7 to PL12
@@ -126,7 +134,7 @@ every layer with a link to its entry in Volume 2, 3 or 4.
 - [Appendix B. What only the owner can do](#appendix-b-what-only-the-owner-can-do)
 - [Appendix C. Where every earlier section went](#appendix-c-where-every-earlier-section-went)
 - [Appendix D. Glossary](#appendix-d-glossary)
-- [Appendix E. What earlier editions held that this one retires](#appendix-e-what-earlier-editions-held-that-this-one-retires)
+- [Appendix E. What earlier editions held that reads differently here](#appendix-e-what-earlier-editions-held-that-reads-differently-here)
 
 ---
 
@@ -138,6 +146,10 @@ ALGORIK is a business that runs itself. What it makes is money: lawful, and coun
 after every cost and tax. What it makes money from is knowledge: what is true, what
 will happen, what people need done, and what each of those is worth. It improves
 because every result, good or bad, changes what it does next.
+
+v14.0 section 73 names it in full: a global, autonomous, self-learning, self-expanding
+and self-improving quantum AI investment and economic intelligence platform. It has
+eight engines, and none is the purpose of the others (Part 3.2).
 
 It is also a machine for finding out quickly, and cheaply, whether it knows
 something the market does not. Most of the time the answer will be no. The design
@@ -209,15 +221,15 @@ its books do not support. It opens accounts only in the real name of the legal
 person that owns it. All of these have looked profitable to someone. They end
 accounts, and one ban can reach every account under the same name.
 
-It does not manage other people's money. It trades only what the legal person
+It does not manage other people's money today. It trades only what the legal person
 owns, and it sells products and services to customers like any other business
-(Part 13).
+(Part 13). Doing more than that needs a licence and a record, and waits (Appendix E).
 
 It does not place a real order, move a real dollar or act on the outside world
 until the owner opens the door for that (Part 2.3). All four doors are closed
 today.
 
-### 1.5 What this edition settles
+### 1.5 What this text settles
 
 The five earlier editions disagreed in places. Each row below is one disagreement
 and the single answer this edition builds from. Where a rule in the repository is
@@ -226,13 +238,15 @@ lists the decision record each change needs.
 
 | Question | Earlier editions | v15.0 |
 |---|---|---|
+| Which text governs | Each edition called itself the target | v14.0, by ADR 0769. This text adds the depth, and is in force only if the owner says so (Part 18.9, D2) |
+| What is in scope | v13.0 and v14.0 each cut something | Everything any edition held (ADR 0769). Order and switches differ. Scope does not (Part 3.2, Appendix E) |
 | Who decides a trade | v10.1: no language model touches a trade, a cycle or a transfer. v13.0: a model never produces a number a decision depends on. v14.0: a model's forecast may be one scored input | Deterministic code holds every veto (RK0). A model's forecast may be one scored input to a calibrated blend (CO4). No model sets a size, a limit or a payment |
 | Approval of each action | v10.1: people approve where money can go, machines decide when. v13.0: outside action is blocked. v14.0: no approval queue | No queue for each action. The owner decides the doors, the locks, the loss number, the payout account and restarting after a halt (KN7). Signed corridors for payments stay, because they are the stricter rule (MN6) |
-| Whose money | v10.1: an investor portal and money state for each user. v13.0: a customer and mandate layer, blocked. v14.0: its own money only | Only the legal person's own money. It sells products and services. Investor portals and customer mandates are retired (Appendix E) |
+| Whose money | v10.1: an investor portal and money state for each user. v13.0: a customer and mandate layer, blocked. v14.0: its own money only | Only the legal person's own money. It sells products and services. Investor portals and customer mandates come later, behind a licence (Appendix E) |
 | Where it runs at the start | v10.1: three regional nodes. v12.0 and GCP v3.0: regional cells with a service plane in each. v14.0: one small runtime | One small runtime first. Regional cells when income pays for them. The design of a cell does not change (PL1, EX1) |
 | A daily profit target | v13.0: a daily mandate with reviews of missed days. v14.0: a report | A report (MN4). The daily close and the conduct rules stay |
 | Raw content from the world | v12.0 and GCP v3.0: it passes through and is not kept, market ticks excepted. v14.0: kept where the licence allows | Kept where the licence allows and a replay needs it, in a bounded store (PE2, PE9) |
-| Where credentials live | v14.0: a vault in the kernel | In the cloud secret store, reaching a process as files, used only in the Money zone. The kernel holds no credential (MN7, KN1) |
+| Where credentials live | v14.0: a vault in the kernel | In the cloud secret store, reaching a process as files, used only in the Money zone. The kernel holds no credential (MN7, KN1). This would change v14.0 and is for the owner to decide (D15) |
 | Quantum | v10.1 and v12.0: a plane and a foundry of its own. v13.0: a profit centre. v14.0: used when it wins | An optional bench in L4. A classical baseline every time. Nothing depends on it (DE4) |
 | Programming languages | v10.1: every application in Rust. v14.0: Rust for the money core, any language behind a tested boundary | As v14.0, and it waits on a decision record. Today the tree is Rust plus the browser layer (GR8) |
 | Who releases a change | The rules files: a person approves every production release. v14.0: the judge approves releases outside the kernel | The target is v14.0's (KN3, GR8). Today's rule holds until the owner amends it |
@@ -360,6 +374,20 @@ purpose. A door is an owner decision that lifts one refusal. All four are closed
 - An agent session that reaches a closed door stops there and works on something
   else.
 
+**Built is not switched on.** A door covers a kind of act. Inside it, each capability
+with an effect outside the process has its own switch (v14.0 section 73.3). A switch is
+off by default, is read by code other than the code that wants it, refuses when its
+setting is missing or unreadable, and never turns on another. So anything may be built
+and tested now, and only the owner turns on what acts.
+
+| State | Meaning | Who moves it here |
+|---|---|---|
+| Designed | An entry says what it must do | Any session |
+| Built, off | Code and tests exist, and its switch refuses | Any session |
+| Local | Runs on simulated or recorded data, with no outside effect | Any session |
+| Shadow or paper | Runs beside the real thing and is scored | Its evidence gate |
+| On | Has an outside effect | The owner, for that capability alone |
+
 **How a door opens** is in KN4. In short: an accepted decision record, a policy
 change signed with the owner's hardware key, and code that passed the judge. A
 configuration value can never open one. Today a live value stops the process.
@@ -471,12 +499,27 @@ version, an entry in the books.
 | EX | Execution | Doing it at a venue | EX1 to EX10 | 10 |
 | RK | Risk | What could go wrong, and stopping it | RK0 to RK8 | 11 |
 | MN | Money | Where every dollar is, and whose | MN1 to MN9 | 12 |
-| BZ | Business | Earning by useful work | BZ1 to BZ11 | 13 |
+| BZ | Business | Earning by useful work, and buying businesses that do | BZ1 to BZ12 | 13 |
 | GR | Growth | How the system gets better at all of the above | GR1 to GR10 | 14 |
 | PL | Platform | Where and how it runs | PL1 to PL12 | 15, 16 |
 
 Two planes cut across the others. Risk sits at every speed and in front of every
 order. Growth watches every layer's score and changes the layers themselves.
+
+**The eight engines.** v14.0 section 73.2 names eight engines and keeps all of them in
+scope. A plane is where a thing is built. An engine is what it is for, so most engines
+use several planes.
+
+| Engine | Carried by |
+|---|---|
+| Global data intelligence | PE1 to PE11, and MN7 for accounts and credentials |
+| Artificial intelligence | CO1 to CO12, GR1 to GR7, VS6 |
+| Quantum computing | DE4, measured against DE3 |
+| Global investment intelligence | VS1 to VS8, DE1 to DE7, EX1 to EX10, and BZ8 for physical goods |
+| Business acquisition and private markets | BZ12, with VS1 for values and MN5 for the money |
+| Financial management | MN1 to MN9, RK0 to RK8 |
+| Autonomous platform evolution | GR6, GR8 to GR10, KN3, KN5 |
+| Global platform engineering | PL1 to PL12, KN1, KN2, KN4, KN6, KN7 |
 
 ### 3.3 Layers by lane
 
@@ -493,7 +536,7 @@ appears more than once. Part 4 defines the lanes.
 | EX | EX1, EX2, EX3, EX4, EX5, EX6, EX7, EX8, EX9 | EX6, EX8 | EX3, EX5, EX8, EX9, EX10 | EX2, EX5, EX6, EX7, EX10 |  |  |
 | RK | RK0, RK1, RK5, RK6, RK8, RK3, RK4 | RK8 | RK0, RK1, RK2, RK5, RK6, RK7, RK8, RK3, RK4 | RK2, RK5, RK6, RK7, RK3, RK4 |  | RK7 |
 | MN | MN1, MN3, MN4, MN9 | MN1, MN3 | MN1, MN2, MN3, MN5, MN6, MN8, MN4, MN9 | MN7, MN4, MN9 |  | MN4 |
-| BZ |  |  | BZ4, BZ5, BZ6, BZ7, BZ8, BZ9, BZ10, BZ11 | BZ1, BZ2, BZ3, BZ4, BZ5, BZ6, BZ7, BZ8, BZ9, BZ10, BZ11 |  | BZ3 |
+| BZ |  |  | BZ4, BZ5, BZ6, BZ7, BZ8, BZ9, BZ10, BZ11, BZ12 | BZ1, BZ2, BZ3, BZ4, BZ5, BZ6, BZ7, BZ8, BZ9, BZ10, BZ11, BZ12 |  | BZ3 |
 | GR | GR1, GR3, GR4, GR5, GR7, GR9 | GR9 | GR1, GR2, GR3, GR4, GR5, GR7, GR9 | GR2, GR3, GR4, GR5, GR6, GR7, GR8, GR9, GR10 |  | GR5, GR6, GR7, GR8, GR9, GR10 |
 | PL | PL1, PL2, PL3, PL4, PL5, PL6, PL7, PL8, PL10, PL11 | PL1, PL2, PL3, PL4, PL5, PL6, PL10 | PL1, PL2, PL3, PL4, PL5, PL6, PL7, PL8, PL10, PL11, PL12 | PL1, PL2, PL3, PL5, PL7, PL8, PL11, PL12 | PL1, PL2 | PL1, PL4, PL5, PL7, PL9, PL10, PL12 |
 
@@ -631,6 +674,7 @@ them.
 | [BZ9](algorik-master-blueprint-v15.0-volume-4.md#bz9--account) | Account | L2, L3 | partial |
 | [BZ10](algorik-master-blueprint-v15.0-volume-4.md#bz10--comply) | Comply | L2, L3 | partial |
 | [BZ11](algorik-master-blueprint-v15.0-volume-4.md#bz11--portfolio-of-businesses) | Portfolio of businesses | L2, L3 | partial |
+| [BZ12](algorik-master-blueprint-v15.0-volume-4.md#bz12--buying-businesses) | Buying businesses | L2, L3 | partial |
 
 **Part 14. Growth (GR).** Volume 4.
 
@@ -689,9 +733,9 @@ them.
 6. A value is put on the thing (VS1). Signals are fused into one
    `FusedOpportunity` that states the edge after every cost, its uncertainty
    and its capacity (VS8).
-7. The opportunity is checked for feasibility at this size (DE1), sized (DE2),
-   fitted into the portfolio (DE3), funded from a grant (DE5) and given a path
-   (DE7).
+7. The opportunity is sized (DE2), fitted into the portfolio (DE3), funded from a
+   grant (DE5) and given a path (DE7). The result is checked for feasibility at
+   that size (DE1).
 8. The risk gate runs before any order exists (RK0, I2). Exposure, tail and stress
    figures are read as aggregates (RK1 to RK3).
 9. The centre signs an envelope: the strategy and model packs, the capital grant
@@ -705,6 +749,21 @@ them.
 12. The decisions that were declined are scored as well (CO6). The self-model and
     the trust weights move (GR1, GR2). Drift is checked (GR3).
 13. The daily close states what W did and why (MN4), on the owner's page (PL11).
+
+**The same path in v14.0's names.** Section 74 of v14.0 names seven steps that every
+engine shares. This text keeps the names the tree uses.
+
+| v14.0 | Here | Layer |
+|---|---|---|
+| `MarketEvent` | `MarketEvent` | PE8 |
+| `RegionalState` | `MarketStatePack`, with the cell's own state | PE10, EX1 |
+| `Opportunity` | `FusedOpportunity` | VS8 |
+| `TradeDecision` | A sized proposal that passed DE1 and RK0. No type has this name in the tree | DE2, DE3 |
+| `OrderPlan` | A `NetIntent` or the legs of a cycle, on the path DE7 chose. No type has this name in the tree | DE7, EX3, EX6 |
+| `ExecutionReport` | Confirmed fills and breaks | EX4, EX8 |
+| `LearningRecord` | `Episode` and scored outcomes | CO2, CO6 |
+
+Its rule that a step may be skipped only by refusing holds for every layer here.
 
 **One dollar of income.** A need is found with evidence (BZ1). An offer is priced
 (BZ2) and built through the factory (BZ3, GR8, KN3). It reaches people honestly
@@ -799,11 +858,11 @@ keep their own names.
 
 | Part | Says | Made by | Read by |
 |---|---|---|---|
-| `StrategyPack` | Which strategies may run, compiled, with their parameters | VS5 | EX2 |
-| `ModelPack` | The small models a cell may evaluate, with their versions | VS5, GR7 | EX1, PE10 |
-| `CapitalGrant` | How much capital this cell, venue and strategy may use, and until when | DE5 | EX1, RK0 |
-| `RiskEnvelope` | The limits that apply, and how they tighten as inputs age | RK0, RK8 | EX1, RK0 |
-| `BeliefState` summary | The beliefs sizing depends on, with their confidence | CO3 | EX2 |
+| `StrategyPack` | Which strategies may run, compiled, with their parameters | VS5 | EX1, EX2 |
+| `ModelPack` | The small models a cell may evaluate, with their versions | VS5 | EX1, EX2 |
+| `CapitalGrant` | How much capital this cell, venue and strategy may use, and until when | DE5 | EX1, EX6, EX10, RK0 |
+| `RiskEnvelope` | The limits that apply, and how they tighten as inputs age | DE5, from RK0, RK3, RK4, RK5 and RK8 | EX1, PE8, RK0 |
+| `BeliefState` summary | The beliefs sizing depends on, with their confidence | CO3 | EX1 |
 | Policy sequence | A number that only rises, so a replay or an older envelope is refused | PL3 | EX1 |
 
 - An envelope is signed. A cell refuses one it cannot verify and keeps the last
@@ -867,9 +926,9 @@ read in a browser. Every entry uses the same template. Part 3.4 links to each on
 
 | Volume | File | Parts | Layers |
 |---|---|---|---|
-| 2. Kernel, Perception and Cognition | `docs/blueprint/source/algorik-master-blueprint-v15.0-volume-2.md` | [Part 5. Kernel and control (KN)](algorik-master-blueprint-v15.0-volume-2.md#part-5-kernel-and-control-kn); [Part 6. Perception (PE)](algorik-master-blueprint-v15.0-volume-2.md#part-6-perception-pe); [Part 7. Cognition (CO)](algorik-master-blueprint-v15.0-volume-2.md#part-7-cognition-co) | 30 |
-| 3. Valuation, Decision, Execution and Risk | `docs/blueprint/source/algorik-master-blueprint-v15.0-volume-3.md` | [Part 8. Valuation and strategy (VS)](algorik-master-blueprint-v15.0-volume-3.md#part-8-valuation-and-strategy-vs); [Part 9. Decision (DE)](algorik-master-blueprint-v15.0-volume-3.md#part-9-decision-de); [Part 10. Execution (EX)](algorik-master-blueprint-v15.0-volume-3.md#part-10-execution-ex); [Part 11. Risk (RK)](algorik-master-blueprint-v15.0-volume-3.md#part-11-risk-rk) | 34 |
-| 4. Money, Business, Growth and Platform | `docs/blueprint/source/algorik-master-blueprint-v15.0-volume-4.md` | [Part 12. Money (MN)](algorik-master-blueprint-v15.0-volume-4.md#part-12-money-mn); [Part 13. Business (BZ)](algorik-master-blueprint-v15.0-volume-4.md#part-13-business-bz); [Part 14. Growth (GR)](algorik-master-blueprint-v15.0-volume-4.md#part-14-growth-gr); [Part 15. Platform: runtime and data (PL)](algorik-master-blueprint-v15.0-volume-4.md#part-15-platform-runtime-and-data-pl); [Part 16. Platform: operating it (PL)](algorik-master-blueprint-v15.0-volume-4.md#part-16-platform-operating-it-pl) | 42 |
+| 2. Kernel, Perception and Cognition | `algorik-master-blueprint-v15.0-volume-2.md` | [Part 5. Kernel and control (KN)](algorik-master-blueprint-v15.0-volume-2.md#part-5-kernel-and-control-kn); [Part 6. Perception (PE)](algorik-master-blueprint-v15.0-volume-2.md#part-6-perception-pe); [Part 7. Cognition (CO)](algorik-master-blueprint-v15.0-volume-2.md#part-7-cognition-co) | 30 |
+| 3. Valuation, Decision, Execution and Risk | `algorik-master-blueprint-v15.0-volume-3.md` | [Part 8. Valuation and strategy (VS)](algorik-master-blueprint-v15.0-volume-3.md#part-8-valuation-and-strategy-vs); [Part 9. Decision (DE)](algorik-master-blueprint-v15.0-volume-3.md#part-9-decision-de); [Part 10. Execution (EX)](algorik-master-blueprint-v15.0-volume-3.md#part-10-execution-ex); [Part 11. Risk (RK)](algorik-master-blueprint-v15.0-volume-3.md#part-11-risk-rk) | 34 |
+| 4. Money, Business, Growth and Platform | `algorik-master-blueprint-v15.0-volume-4.md` | [Part 12. Money (MN)](algorik-master-blueprint-v15.0-volume-4.md#part-12-money-mn); [Part 13. Business (BZ)](algorik-master-blueprint-v15.0-volume-4.md#part-13-business-bz); [Part 14. Growth (GR)](algorik-master-blueprint-v15.0-volume-4.md#part-14-growth-gr); [Part 15. Platform: runtime and data (PL)](algorik-master-blueprint-v15.0-volume-4.md#part-15-platform-runtime-and-data-pl); [Part 16. Platform: operating it (PL)](algorik-master-blueprint-v15.0-volume-4.md#part-16-platform-operating-it-pl) | 43 |
 
 ---
 
@@ -923,7 +982,7 @@ The target is 30 minutes a week. That is a target for a system that has run for
 
 | Stage | What the owner does | Rough time |
 |---|---|---|
-| Before Phase 14 | Reads this edition. Accepts or declines the direction. Sets the first numbers of 17.3. Sets up a hardware key | A few hours, once |
+| Before Phase 14 | Reads this text. Accepts or declines the direction. Sets the first numbers of 17.3. Sets up a hardware key | A few hours, once |
 | Before Door 1 | Forms or confirms the legal person with a licensed professional. Opens accounts in that name and passes the identity checks. Has a qualified professional review the legal page for the first route | Days of elapsed time, mostly waiting on others |
 | First 90 days | Reads the weekly letter. Makes the payments the system prepares. Answers what only the owner can answer | One to two hours a week |
 | After 90 days | Reads the weekly letter. Reviews anything in the second column of 17.2 | 30 minutes a week |
@@ -987,20 +1046,20 @@ how many sessions can work at once without colliding, and what waits.
 
 ### 18.1 Where the tree stands
 
-Measured on 2026-12-29 on `main`. Every figure here will drift. Run the command
+Measured on 2026-12-30 on `main`, after pull request 370. Every figure here will drift. Run the command
 before quoting one.
 
 | Fact | Figure | Command |
 |---|---|---|
-| Crates in the workspace | 78 | `ls -d backend/crates/*/* \| wc -l` |
+| Crates in the workspace | 79 | `ls -d backend/crates/*/* \| wc -l` |
 | Lines of Rust | about 1.4 million | `git ls-files 'backend/crates/*.rs' \| xargs cat \| wc -l` |
-| Cross-cutting acceptance suites | 331 | `ls backend/crates/tests/qip-acceptance/tests/*.rs \| wc -l` |
-| Decision records | 335 | `ls docs/adr/ \| grep -c '^0[0-9][0-9][0-9]-'` |
+| Cross-cutting acceptance suites | 332 | `ls backend/crates/tests/qip-acceptance/tests/*.rs \| wc -l` |
+| Decision records | 337 | `ls docs/adr/ \| grep -c '^0[0-9][0-9][0-9]-'` |
 | Third-party packages, all on the allow-list | 42 | `./scripts/check-dependencies.sh` |
 | Deployed for trading | Nothing | `grep -n 'execution_nodes' infrastructure/environments/*/terraform.tfvars` |
 | Real dollars earned or lost | None | The ledger holds simulated money only |
 
-**The layers of this edition, by what exists.**
+**The layers here, by what exists.**
 
 | Plane | Layers | Built and tested | Built, not wired | Partial | Missing |
 |---|---|---|---|---|---|
@@ -1012,20 +1071,20 @@ before quoting one.
 | Execution (EX) | 10 | 2 | 0 | 8 | 0 |
 | Risk (RK) | 9 | 1 | 0 | 8 | 0 |
 | Money (MN) | 9 | 0 | 0 | 9 | 0 |
-| Business (BZ) | 11 | 0 | 0 | 7 | 4 |
+| Business (BZ) | 12 | 0 | 0 | 8 | 4 |
 | Growth (GR) | 10 | 0 | 0 | 10 | 0 |
 | Platform (PL) | 12 | 1 | 0 | 11 | 0 |
-| **All** | **106** | **12** | **0** | **90** | **4** |
+| **All** | **107** | **12** | **0** | **91** | **4** |
 
 "Built and tested" means code and tests exist and a binary or the decision cycle links
 them. It does not mean deployed, and it does not mean every build step of the layer is
-ticked: the layer entries hold 173 ticked steps and 311 open ones.
+ticked: the layer entries hold 179 ticked steps and 316 open ones.
 
 **The requirement register.** The register under `docs/blueprint/assessment/`
 tracks the requirements drawn from v12.0, GCP v3.0 and v13.0. It holds 1,584
 rows. 765 are complete or ready to deploy, 727 partial, 57 missing, 34 blocked by
 a decision and 1 awaiting validation: 819 open. Of all rows, 1,459 have code,
-1,404 have tests, 964 are wired into a running path, 210 are deployable, and 20
+1,404 have tests, 969 are wired into a running path, 210 are deployable, and 22
 are proven end to end. By plane:
 
 | Plane | Register domains | Rows | Complete or deploy-ready | Partial | Missing | Blocked | Wired into a binary | Proven end to end |
@@ -1044,13 +1103,15 @@ are proven end to end. By plane:
 | **All** | | **1584** | **765** | **727** | **57** | **34** | **969** | **22** |
 
 Each register domain is counted once, under the plane that carries most of it. One row awaits validation and is in no status column. Measured
-2026-12-29 with `python3` over `docs/blueprint/assessment/*.json`; `qip blueprint render` prints the same
+2026-12-30 with `python3` over `docs/blueprint/assessment/*.json`; `qip blueprint render` prints the same
 figures by domain.
 
 Read the two tables together. Most of the system exists as code with tests. Far
 less is wired into a binary, and very little is proven end to end. The work that
 remains is mostly wiring, proof and the new kernel, not first drafts. v14.0 and
-this edition have no rows in the register yet: 18.7 says how to write them.
+this text have no rows in the register yet: 18.7 says how to write them. The same
+question by component, rendered from the tree, is in
+`docs/blueprint/components/inventory.md`.
 
 ### 18.2 Questions only evidence can answer
 
@@ -1104,6 +1165,33 @@ they can run at the same time. Phase 16 should start as early as its door allows
 because the first customer teaches more than any plan. The shadow half of Phase
 19 needs no door either, and it is where Q4, Q6, Q7 and Q10 are answered.
 
+**The owner's delivery phases.** On 2026-12-30 the owner set delivery phases 0 to 18,
+which order the work now (`docs/blueprint/components/delivery-plan.md`). The build
+phases above keep v14.0's numbers and say what each must prove. The two count
+different things: delivery phase 14 is not build phase 14.
+
+| Delivery phase | Layers here |
+|---|---|
+| 0 Reconciliation and one blueprint | Parts 1 to 4 and 18 |
+| 1 Critical defects, security and safety | KN1, KN4, KN7, RK8, EX7, PL7 |
+| 2 Core infrastructure and Rust Fabric | PL1 to PL5, KN2 |
+| 3 Data ingestion and quality | PE1 to PE7 |
+| 4 Regional state and deterministic processing | PE8 to PE10, EX1 |
+| 5 Ledger, treasury and accounting | MN1 to MN3, MN5, MN8 |
+| 6 Risk and capital controls | RK0 to RK8, DE5 |
+| 7 AI, research and training | CO1 to CO12, GR5, GR7, VS6 |
+| 8 Strategy generation and validation | VS1 to VS5, VS7, VS8, DE1 to DE3, KN3 |
+| 9 Paper execution and reconciliation | EX2 to EX10, DE6, DE7, MN4 |
+| 10 Continuous learning | CO6, GR1 to GR4, GR10 |
+| 11 Quantum and hybrid computing | DE4 |
+| 12 Autonomous software evolution | GR6, GR8, GR9, KN3, KN5, PL9 |
+| 13 Business acquisition | BZ12 |
+| 14 Financing and private equity | BZ12, MN5 |
+| 15 Portfolio business operations | BZ1 to BZ11, MN7, MN9 |
+| 16 Global and multi-region expansion | PL3, PL6, EX6 |
+| 17 Advanced economic intelligence | CO1, CO5, CO7, PE11 |
+| 18 Operational readiness | PL8 to PL12, KN6 |
+
 ### 18.4 The first slice
 
 Build this first. It is the thinnest thing that is the whole system in small: it
@@ -1119,7 +1207,7 @@ almost nothing. It needs no door.
 | 5 | One lawful live source of questions and market prices, read only | PE1 to PE4, PE7 | The catalogue, licence decisions and two-time records exist |
 | 6 | Forecast, write the predicted range, score against the market's price | CO3, CO4 | Scoring against the market's price exists in `qip-prediction` and nothing calls it |
 | 7 | A self-model from those scores, and a frozen copy to beat | GR1, GR5 | A self-model exists. The frozen copy does not |
-| 8 | The lean runtime: one always-on process, scheduled jobs, one database, one file store | PL1, PL2 | The binaries exist. Nothing is deployed |
+| 8 | The lean runtime: one always-on process, scheduled jobs, one database, one file store | PL1, PL2 | The binaries exist. No image has reached the cloud project since 2026-11-14, and its billing is off |
 | 9 | The owner's page with five parts and a stop button, and the weekly letter | PL11, KN6 | A console exists. The page and the letter do not |
 
 It is done when the lock tests pass on every release, the runtime has run 30 days
@@ -1145,14 +1233,14 @@ its crates. A session edits only what its track owns.
 | 9 | Risk | RK0 to RK8 | `qip-risk-engine`, `qip-risk`, `qip-survival`, `qip-compliance` | Nothing |
 | 10 | Execution, in shadow | EX1 to EX10 | `qip-edge`, `qip-edge-node`, `qip-arbitrage`, `qip-brokers`, `qip-execution-engine`, `qip-peer`, `qip-peer-link`, `qip-confidential` | Door 3 for anything real |
 | 11 | Factory, runner and healing | GR8 to GR10 | `qip-release-assurance`, and new crates for the runner | The owner amending the release rule |
-| 12 | Business, as drafts | BZ1 to BZ11, MN7, MN9 | New adapter crates; `frontend/landing` | Door 1 |
+| 12 | Business, as drafts | BZ1 to BZ12, MN7, MN9 | `qip-private-markets`; new adapter crates; `frontend/landing` | Door 1 |
 | 13 | Treasury and payments, as plans | MN5, MN6 | `qip-treasury` | Door 4 |
 | 14 | Platform | PL1 to PL10, PL12 | `qip-api`, `qip-cli`, `qip-deepbrain`, `qip-fastbrain`, `qip-fabricd`, `qip-core`, `qip-contracts`, `qip-events`, `qip-streaming`, `qip-transport`, `qip-storage`, `qip-tls`, `qip-numerics`, `qip-observability`, `qip-telemetry-drain`; `infrastructure/` | A person, for protected paths |
 | 15 | Owner's page and letter | PL11 | `qip-web`; `frontend/portal` | Nothing |
 | 16 | Quantum bench | DE4 | `qip-quantum`, `qip-quantum-profit` | Nothing. It is last in line for budget |
 | | Shared by all | | `qip-kernel` has one integrator for each round. In `qip-acceptance` each track adds its own suite file and edits no other | |
 
-Every one of the 78 crates appears in exactly one row. A new crate joins the track
+Every one of the 79 crates appears in exactly one row. A new crate joins the track
 of the layer it serves.
 
 Rules that keep parallel work from colliding. Each one comes from a collision
@@ -1179,8 +1267,9 @@ that already happened in this repository.
 ### 18.6 How one session picks up work
 
 1. Read the layer's entry. Read the rules files its plane names.
-2. Find the layer's first open row in the register (18.7). If the layer has no
-   rows yet, writing them is the task.
+2. Read `docs/blueprint/components/backlog.md` for what comes next, then the
+   layer's first open row in the register (18.7). If the layer has no rows yet,
+   writing them is the task.
 3. Run the commands in the entry's "In the tree" row. The tree may have moved
    since 2026-12-29. Trust the tree.
 4. Create a branch. Build the step. It ends in a test.
@@ -1241,8 +1330,8 @@ knows. The number comes from the plane's block.
 A row is written once and is never reworded to make it pass. A requirement that
 turns out to be wrong is withdrawn with a reason, and the reason stays.
 
-On 2026-12-29 the layer entries hold 311 open build steps,
-173 ticked ones and 372 proof rows. That is the size of the
+On 2026-12-29 the layer entries hold 316 open build steps,
+179 ticked ones and 375 proof rows. That is the size of the
 register this edition needs, before the open rows of the earlier editions that
 still apply.
 
@@ -1262,26 +1351,21 @@ the early build.
 | Its own model weights beyond distillation | Renting is cheaper until volume is proven | GR7 |
 | Tens of thousands of strategies | A handful that pass honest testing come first | EX2, VS4 |
 
-**Retired.** These were in an earlier edition and are not in this design.
-Appendix E gives each with its reason.
+**Changed, not removed.** ADR 0769 keeps every capability of the earlier editions in
+scope: cost or difficulty can move one later and cannot remove it. Appendix E lists
+what takes another form here, what has no layer yet, and the one place where this
+text proposes a change to v14.0.
 
-- Managing other people's money: an investor portal, customer mandates, money
-  state for each user.
-- A daily profit quota, and reviews of days that missed it.
-- An approval queue for each action.
-- Rust as the only language for every application.
-- A credential vault inside the kernel.
+### 18.9 Decisions this plan needs
 
-### 18.9 Decisions this edition needs
-
-This edition is a target. Each row is a decision only the owner can make, the
+This plan is a target. Each row is a decision only the owner can make, the
 record or rule it touches, and the phase that cannot start without it. Nothing in
 this table is decided by publishing this file.
 
 | # | Decision | Touches | Needed before |
 |---|---|---|---|
 | D1 | Accept the direction: real money as the target, through four doors, with five locks | ADR 0768, proposed | Phase 14 |
-| D2 | Accept this edition as the build plan and the single vocabulary | ADR 0769, proposed | Phase 14 |
+| D2 | Say what this text becomes: the detailed design under v14.0, a new governing edition, or a draft that stays off `main` | ADR 0769, decision 1, refuses a new edition. Replacing v14.0 needs a record that supersedes it | Phase 14 |
 | D3 | The kernel becomes a separate small program with its own identity and keys | A new record. `.claude/rules/architecture/00-boundaries.md` | Phase 14 |
 | D4 | A language model's forecast may be one scored input to a blend | ADR 0768 inside change 5. Invariant I3 of v13.0 | Phase 15 |
 | D5 | Raw content may be kept where the licence allows, in a bounded store | ADR 0768 inside change 4. The pass-through rule of GCP v3.0 | Phase 15 |
@@ -1294,6 +1378,7 @@ this table is decided by publishing this file.
 | D12 | Door 4: pay and transfer by itself | ADR 0021 | Phase 20 |
 | D13 | The numbers of Part 17.3 | The lock policy | The phase each row names |
 | D14 | The second person. `Pilot`, `Scaled`, a model pack and the return of a withdrawn venue each need two different enrolled people, which one owner cannot be. Name one, or record a change to the rule | VS5, VS6, EX7, KN7. A new record if the rule changes | Phase 19 |
+| D15 | Where credentials live. v14.0 section 70 puts a vault in the kernel. This text uses the cloud secret store and keeps the kernel empty | v14.0 section 70 | Phase 14 |
 
 ### 18.10 Done when
 
@@ -1422,7 +1507,7 @@ bets for two standard errors on an even-money contract, `(2 / Sharpe)^2` years,
 `2c - c^2` of maximum growth and `0.5^(2/c - 1)` chance of ever halving at a
 fraction `c` of the Kelly size.
 
-This edition adds no outside claim of its own. Every other figure is either a
+This text adds no outside claim of its own. Every other figure is either a
 measurement of the tree, with its command, or a starting value chosen by
 judgement.
 
@@ -1431,8 +1516,8 @@ judgement.
 No system can do these, by law or by design. A test lists every place where the
 system waits for a person, and that list must match this one (Part 17.7).
 
-1. Accept or decline ADR 0768 and ADR 0769, and each of the four doors, in
-   writing. Reopen a door that closed itself.
+1. Accept or decline ADR 0768, say what this text becomes (Part 18.9, D2), and
+   decide each of the four doors, in writing. Reopen a door that closed itself.
 2. Amend `CLAUDE.md` and the rules files that repeat an old rule: other languages
    and packages, self-release, who may change autonomy, customers at Door 1, and
    live orders at Door 3. Part 18.9 lists each.
@@ -1444,7 +1529,8 @@ system waits for a person, and that list must match this one (Part 17.7).
 6. Set the numbers of Part 17.3: the loss number, the monthly cost cap, the share
    paid out, the payout account, the review count for first orders and the
    check-in period. Decide whether to put any money in. The loss number can be $0
-   of outside money.
+   of outside money. Turn billing on for the cloud project under that cost cap: while
+   it is off, every image push is refused.
 7. Hold the hardware key, and use it to sign any change to the kernel, a lock, a
    ceiling or the payout account.
 8. Sign tax returns and any contract that needs a signature.
@@ -1575,7 +1661,7 @@ framing text.
 | §5 | Network and Connectivity Architecture | PL6 |
 | §6 | Regional Reflex Cell - Speed-Critical Execution | PE8, EX1 |
 | §7 | Algorik Rust Event & Control Fabric | EX6, PL3, PL4 |
-| §8 | Regional GKE Service Plane | Retired: see Appendix E. PL1 gives the runtime the tree chose |
+| §8 | Regional GKE Service Plane | Later: see Appendix E. PL1 gives the runtime the tree chose |
 | §9 | World, Tick and Replay Data Platform | PE2, PE3, PE9, PL5 |
 | §10 | Ledger, Capital and Financial State | DE5, MN1 |
 | §11 | Cognitive, Model and Quantum Compute Plane | CO9 |
@@ -1645,10 +1731,14 @@ framing text.
 | §66 | Risk Intelligence | RK0, RK1, RK2, RK3, RK4, RK5, RK6, RK7, RK8 |
 | §67 | The Autonomy Ladder | KN5, MN6 |
 | §68 | Advancing Itself | KN3, GR5, GR10 |
-| §69 | Running a Business by Itself (addendum, 2026-12-29) | BZ1, BZ2, BZ3, BZ4, BZ5, BZ6, BZ7, BZ8, BZ9, BZ10, BZ11 |
+| §69 | Running a Business by Itself (addendum, 2026-12-29) | BZ1, BZ2, BZ3, BZ4, BZ5, BZ6, BZ7, BZ8, BZ9, BZ10, BZ11, BZ12 |
 | §70 | Accounts and Access | EX7, RK6, MN7, MN9, BZ4, BZ8 |
 | §71 | The Nervous System: Fast and Smart | EX1, EX2, EX4, RK8, PL1 |
 | §72 | Sources of Edge | VS7, VS8, EX5, EX6 |
+| §73 | The Whole Platform, Built Before It Is Switched On (addendum, 2026-12-30) | KN4, BZ12. Part 2.3 for the states and switches, Part 3.2 for the eight engines |
+| §74 | The Decision Path That Every Engine Shares (addendum, 2026-12-30) | Part 3.5, which maps its seven names |
+| §75 | What the Review of 2026-12-30 Changed (addendum, 2026-12-30) | The entries it touches: EX7, PL2, MN3, MN4 and PL9 |
+| §76 | Where Progress Lives (addendum, 2026-12-30) | Part 18.1 and 18.6 |
 
 ## Appendix D. Glossary
 
@@ -1696,19 +1786,24 @@ framing text.
 | W1 to W13 | The ways to earn (Part 13) |
 | Zone | Reader, Builder, Money or Kernel: what a process may touch (PL7) |
 
-## Appendix E. What earlier editions held that this one retires
+## Appendix E. What earlier editions held that reads differently here
 
-| Retired | Where it was | Why | In its place |
+ADR 0769 keeps every engine and capability of the earlier editions in scope. Cost,
+difficulty or lack of an early use can move one later. It cannot remove one. So this
+table removes nothing: it says what comes later, what takes another form, and what
+this text would change in v14.0 if the owner agrees.
+
+| Item | Where it was | Here | Why |
 |---|---|---|---|
-| Managing other people's money: an investor portal, customer mandates, fee schedules, money state for each user | v10.1 sections 1 and 40. v13.0 section 34.7, where it was already blocked | It needs a licence, and it puts other people's capital behind a system with no record | The system trades only what the legal person owns and sells products and services (Part 13). The owner's page replaces the portal (PL11) |
-| A daily profit target, with reviews of days that missed it and a daily quota of exploration | v13.0 section 43 | One day is mostly noise. A quota pushes a system into trades on days that offer none | A daily report of what W did and why (MN4). The daily close and the conduct rules stay |
-| An approval queue for each action | v10.1 section 39. v13.0 sections 34 and 38 | Approval does not scale, and the owner's attention is the scarcest resource in the design | Doors, locks and the owner's numbers. Signed corridors for payments stay (MN6) |
-| Rust as the only language for every application | v10.1 section 2.1 | The money core gains from one audited language. A scraper or a notebook does not | Rust for the money core, any language behind a tested boundary elsewhere, once the owner accepts it (GR8, decision D9) |
-| A credential vault inside the kernel | v14.0 section 70 | A kernel that holds credentials is larger, and it becomes the one prize worth stealing | The cloud secret store, credentials as files, used only in the Money zone (MN7) |
-| Quantum as a plane of its own and a profit centre | v10.1 sections 23 and 24. v12.0 section 11. v13.0 section 36 | No measured benefit has been shown. A plane that everything routes through would make the system depend on it | An optional bench in L4 with a classical baseline every run (DE4) |
-| A service plane on Kubernetes in every region, from the first day | GCP v3.0 section 8 | The tree already chose otherwise: warm binaries on Cloud Run, one execution node for each region on Compute Engine, and one cluster that runs only the GitOps control plane. At small capital even that waits | One small runtime first, regional cells when income pays for them (PL1) |
-| The label "financial superintelligence" | The title of v12.0 | It names an aspiration. Nothing can be built or tested against it | The scoreboard of Part 17.6 |
-| Speeds S1 to S6, and the IDs P1 to P13 used twice | v14.0 sections 47, 65 and 71 | Two names for one thing, and one name for two things | Lanes L0 to L5, ways W1 to W13, perception layers PE1 to PE11 |
+| Managing other people's money: an investor portal, customer mandates, fee schedules, money state for each user | v10.1 sections 1 and 40. v13.0 section 34.7, where it was already blocked | **Later.** No layer designs it yet. Until then the system trades only what the legal person owns and sells products and services (Part 13) | It needs a licence, and it puts other people's capital behind a system with no record |
+| A service plane on Kubernetes in every region | GCP v3.0 section 8 | **Later.** One small runtime first, regional cells when income pays for them (PL1) | The tree already chose warm binaries on Cloud Run, one execution node for each region on Compute Engine, and one cluster that runs only the GitOps control plane. At small capital even that waits |
+| Quantum as a plane of its own and a profit centre | v10.1 sections 23 and 24. v12.0 section 11. v13.0 section 36 | **Another form.** One of the eight engines, held by DE4 in L4 with a classical baseline every run | No measured benefit has been shown. A plane that everything routes through would make the system depend on it |
+| A daily profit target, with reviews of days that missed it and a daily quota of exploration | v13.0 section 43 | **Another form, as v14.0 decided.** A daily report of what W did and why (MN4). The daily close and the conduct rules stay | One day is mostly noise. A quota pushes a system into trades on days that offer none |
+| An approval queue for each action | v10.1 section 39. v13.0 sections 34 and 38 | **Another form, as v14.0 decided.** Doors, switches, locks and the owner's numbers. Signed corridors for payments stay (MN6) | Approval does not scale, and the owner's attention is the scarcest resource in the design |
+| Rust as the only language for every application | v10.1 section 2.1 | **Another form, as v14.0 decided.** Rust for the money core, any language behind a tested boundary elsewhere, once the owner accepts it (GR8, D9) | The money core gains from one audited language. A scraper or a notebook does not |
+| A credential vault inside the kernel | v14.0 section 70 | **A proposed change to v14.0 (D15).** The cloud secret store, credentials as files, used only in the Money zone (MN7) | A kernel that holds credentials is larger, and it becomes the one prize worth stealing |
+| The label "financial superintelligence" | The title of v12.0 | **Another name.** v14.0 section 73.1 says what the platform is, and Part 17.6 scores it | It names an aspiration. Nothing can be built or tested against it |
+| Speeds S1 to S6, and the IDs P1 to P13 used twice | v14.0 sections 47, 65 and 71 | **Another name.** Lanes L0 to L5, ways W1 to W13, perception layers PE1 to PE11 | Two names for one thing, and one name for two things |
 
-Nothing else is retired. A requirement of an earlier edition that this file does
-not mention still stands, in the order Part 18.3 gives.
+A requirement of an earlier edition that this text does not mention still stands, in
+the order Part 18.3 gives.

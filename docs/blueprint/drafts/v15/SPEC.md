@@ -30,7 +30,7 @@ and assembles.
 ## 2. Rules for content. These are not negotiable
 
 1. **Target, not state.** The body describes the system as designed, in the present tense. Only
-   the "In the tree" row and "Build steps" talk about what exists. Nothing is deployed. Never
+   the "In the tree" row and "Build steps" talk about what exists. No copy is running. Never
    write that something runs in production, is live, or has earned money.
 2. **This document opens no fence.** The repository is paper-trading only. Terraform refuses a
    live ceiling, the composition roots refuse one (`AutonomyLevel::deployable`), and `qip-edge`'s
@@ -50,9 +50,9 @@ and assembles.
    command that showed it exists (`ls`, `git grep -n`). Cite paths and symbol names, never line
    numbers. If you did not find it, say `missing`. Use `git grep`, not `grep -r` (the build
    directory is huge and `grep -r` hangs).
-6. **Banned phrases.** A repository test refuses these anywhere under `docs/`, even negated:
-   "production ready", "production-ready", "quantum advantage over", "guaranteed profit",
-   "battle tested", "battle-tested". Do not write them.
+6. **Banned phrases.** A repository test refuses a short list of boasts anywhere under `docs/`,
+   even negated or quoted, so they are not repeated here. Read them in
+   `no_document_promises_something_the_platform_does_not_do`, in the `documentation` suite.
 7. **No new outside facts without a link.** Do not invent statistics, prices, dates or vendor
    capabilities. If you need outside evidence, reuse a link from v14.0 Appendix A. A threshold
    with no source is a starting value chosen by judgement; the front matter says so once, so you
@@ -479,6 +479,7 @@ Before you finish, check your own file: every layer has all eight blocks; no ban
 | BZ9 | Account |
 | BZ10 | Comply |
 | BZ11 | Portfolio of businesses |
+| BZ12 | Buying businesses |
 | GR1 | Self-model |
 | GR2 | Trust weighting and meta-learning |
 | GR3 | Drift watch |

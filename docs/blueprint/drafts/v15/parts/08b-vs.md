@@ -82,7 +82,7 @@ pub fn minimum_track_record(d: &DeflatedSharpe, z: f64) -> Result<usize>; // ref
 |---|---|
 | Lane | L3 builds and packages. L5 decides what is rebuilt, replaced or retired. L0 only loads a pack it can verify |
 | Takes | Datasets from PE4 and PE10, fitted models from GR5, students from GR7, `StrategySpec` from VS3, rung and predicted range from VS4 |
-| Gives | `ModelPack` and `StrategyPack` to EX1, EX2 and VS6. Model cards to RK4. `ActivationRecord` to the event log |
+| Gives | `ModelPack` and `StrategyPack` to EX1, EX2, VS6 and KN3, each announced through PL3 by a `ControlPackAnnouncement`. Model cards to RK4. `ActivationRecord` to the event log |
 | Waits on | Nothing to build a pack. Publishing one needs two named people and the signing key, which no running process holds |
 | Sources | v10.1 §20; v12.0 §10; v13.0 §37; v14.0 §52 |
 | In the tree | partial. `backend/crates/libs/qip-contracts/src/policy.rs` (`ModelPack`, `PackProvenance`), `backend/crates/libs/qip-contracts/src/model_activation.rs` (`ActivationRecord`), `backend/crates/libs/qip-contracts/src/strategy_pack.rs`, `backend/crates/libs/qip-ai/src/registry.rs` (`ModelCard`), `backend/crates/apps/qip-cli/src/model_pack.rs`. Nothing writes an `ActivationRecord` yet. `StrategyPack` is defined, unsigned and used by nothing. Rebuild-and-compare: missing |

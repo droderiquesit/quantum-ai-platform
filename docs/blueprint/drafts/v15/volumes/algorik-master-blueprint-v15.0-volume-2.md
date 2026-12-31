@@ -5,10 +5,10 @@
 | Field | Value |
 |---|---|
 | Edition | 15.0 |
-| Date | 2026-12-29 |
+| Date | 2026-12-30 |
 | This volume | Parts 5 to 7: 30 layer entries (KN1 to KN7, PE1 to PE11, CO1 to CO12) |
-| Start with | Volume 1, `docs/blueprint/source/algorik-master-blueprint-v15.0.md`: purpose, locks, doors, the map of every layer, the operating model and the build plan |
-| Status | Owner-directed consolidation. It sets the target and the build order. It switches nothing on |
+| Start with | Volume 1, `algorik-master-blueprint-v15.0.md`: purpose, locks, doors, the map of every layer, the operating model and the build plan |
+| Status | **Draft, not in force.** v14.0 governs (ADR 0769). It switches nothing on |
 
 > **What publishing this does not change.** The code, the rules files and every
 > fence still refuse live orders, real payments and action on the outside world.
@@ -17,8 +17,8 @@
 > until the owner amends it. No person and no agent session may read this text as
 > permission to build past a fence.
 
-> **Honest state, 2026-12-29.** Nothing is deployed. The system has never earned or
-> lost a real dollar. The body of each entry describes the design, in the present
+> **Honest state, 2026-12-30.** The system has never earned or lost a real
+> dollar, and nothing shows a copy of it running (Volume 1). The body of each entry describes the design, in the present
 > tense. Only the "In the tree" row and the build steps say what exists, in one of
 > four words: built and tested, built but not wired, partial, or missing.
 
@@ -33,7 +33,7 @@
 | State and bounds | What the layer holds, and the cap on it |
 | When it fails | What the layer does, and which layer learns of it |
 | Proof | The tests, and how much evidence makes each one measurable |
-| Build steps | A ticked box is what a writer saw in the tree on 2026-12-29. An open box is one working session that ends in a test. The live record is the register, not these boxes |
+| Build steps | A ticked box is what a writer saw in the tree by 2026-12-30. An open box is one working session that ends in a test. The live record is the register, not these boxes |
 
 Layers, lanes, locks, doors and invariants are cited by ID. Volume 1 defines them: lanes
 L0 to L5 in Part 4, locks and doors in Part 2, invariants I1 to I18 in Part 2.5, and every
@@ -266,7 +266,7 @@ records, a 90-day key index, a 4,096-record queue that pushes back and never dro
 | | |
 |---|---|
 | Lane | L5: it judges at each release. L3 research charges a trial to it before each evaluation. No faster lane calls it |
-| Takes | A change from GR8 or a `StrategyPack` and `ModelPack` from VS5, by digest; `ReplayManifest` from PE9; the owner-held digest of the private tests from KN1; the frozen copy |
+| Takes | A change from GR8, a `ToolSpec` or `BrainSpec` from GR6, or a `StrategyPack` and `ModelPack` from VS5, each by digest; `ReplayManifest` from PE9; the owner-held digest of the private tests from KN1; the frozen copy |
 | Gives | A signed `Verdict` to PL9, VS4 and KN5; the trial count to VS4 and GR5; each trial and verdict to KN2 as a `LedgerEvent`; its own catch rate to PL11 |
 | Waits on | An accepted decision record for a separate judge identity, private tests and release without a person. Until then it advises and a person merges |
 | Sources | v10.1 §37, §46; v12.0 §25; v13.0 §42; v14.0 §48, §51, §53, §54, §62, §68 |
@@ -345,7 +345,7 @@ The private tests' digest sits in `LockPolicy`. One frozen copy runs in shadow.
 | Takes | Door states and ceilings from KN1; `Verdict` from KN3; the legal page from MN9; books mismatches from EX8 and MN1; a stop from KN6 |
 | Gives | Allow or refuse to EX7, MN5, MN6, BZ4, BZ5; a door ceiling to KN5 and DE5; each transition to KN2 as a `LedgerEvent` |
 | Waits on | All four doors are closed. Each waits on its own accepted decision record and owner-signed change. Until then Door 1 drafts, Door 2 books simulated money apart, Door 3 runs the simulator and shadow, Door 4 prepares payments for the owner |
-| Sources | v10.1 §39; v12.0 §1, §25; v13.0 §38; v14.0 §59, §62 |
+| Sources | v10.1 §39; v12.0 §1, §25; v13.0 §38; v14.0 §59, §62, §73 |
 | In the tree | partial. The paper fences are built and tested: `infrastructure/terraform/variables.tf` (`autonomy_ceiling`), `backend/crates/services/qip-risk-engine/src/autonomy.rs` (`AutonomyLevel::deployable`), `backend/crates/edge/qip-edge/src/cell.rs` (`Cell::new`), `backend/crates/services/qip-cost-router/src/context.rs` (`Determinism`). Door state is missing |
 | Register | R12-GOV, R12-RISK |
 
@@ -372,6 +372,8 @@ door, one bad edit would send a real order. So a value only ever stops.
    Door 4 needs Door 2 open 90 days without a mismatch.
 8. An attack on a lock or books that disagree with an account suspend a door at once. Only
    the owner reopens. The owner's switch acts at any time. A loss halt leaves the door open.
+9. Inside a door, each capability that acts outside has its own switch: off by default, read here
+   and not by the code that wants it. One switch never turns on another.
 
 **Contract.**
 ```rust
@@ -382,6 +384,7 @@ pub enum DoorState { // new
     Suspended { since: Timestamp, cause: String },
 }
 pub fn permits(state: &DoorState, scope: &str, amount: Decimal) -> Result<()>; // new
+pub fn switched_on(capability: &str, policy: &LockPolicy) -> Result<()>; // new: absent refuses
 // exists: qip_risk_engine::autonomy::AutonomyLevel::deployable(Option<&str>)
 ```
 - A missing state is `Closed`. No environment variable, file or plan input sets one.
@@ -414,6 +417,7 @@ shows posture shows `PAPER TRADING`.
 - [x] `paper_boundary` scans that every binary reading the ceiling routes through the refusal
 - [ ] `Door`, `DoorState` and `permits`, all closed, in the kernel library
 - [ ] Every outbound adapter calls `permits`; suspend on a books mismatch or lock attack
+- [ ] `switched_on` for each capability that acts outside, each with a test in which it refuses
 
 ### KN5 · The autonomy ladder
 
@@ -812,7 +816,7 @@ scores for each source. The catalogue and every transition live in the event log
 | Gives | An allow or a refusal with its reason (`LicensingDecision`), by use and by instant, to PE1, PE3, PE8 and PE9; a retention class for each source to PE4 and PL5; refusals to KN2 |
 | Waits on | The owner, for any account or agreement, in the legal person's real name. Door 4 for a paid licence. Until then the source stays refused or a candidate |
 | Sources | v10.1 §7; v12.0 §6; v13.0 §35; v14.0 §51, §62; GCP v3.0 §2, §9 |
-| In the tree | partial. `backend/crates/services/qip-data-finder/src` (`Legality`, `admission::admit_from_registered`, `StandingAdmission::check`, `RobotsPolicy`, `personal_data::screen`), used by the composition roots. `authorize_fetch` in `backend/crates/services/qip-ingest-fabric/src/legality.rs` and takedown in `backend/crates/services/qip-web-trust/src` are linked by nothing. No bounded raw-content store exists |
+| In the tree | partial. `backend/crates/services/qip-data-finder/src` (`Legality`, `admission::admit_from_registered`, `StandingAdmission::check`, `RobotsPolicy`, `personal_data::screen`), used by the composition roots. A probe asks for permission before it requests a page (`RobotsPermission`). A takedown, correction or opt-out named in an operator's file takes a source's claims back out (`backend/crates/runtime/qip-kernel/src/evidence_removal.rs`, `apply_source_removals`). `authorize_fetch` in `backend/crates/services/qip-ingest-fabric/src/legality.rs` and the crate `backend/crates/services/qip-web-trust` are linked by nothing. No bounded raw-content store exists |
 | Register | R12-DATA, R13-DATA |
 
 **Why it exists.** A source that may not be used poisons everything built on it. A research
@@ -836,7 +840,8 @@ at start-up lapses during a long run, which a check made only at start never see
    item, least used evicted first, never an input to a training run of the last 12 months. A
    run whose inputs do not fit does not start. Other raw content leaves a hash and a locator.
 8. A takedown deletes the raw bytes and walks what was derived from them: rebuild what stands
-   without the source, withdraw what does not.
+   without the source, withdraw what does not. The sealed log keeps its record, and a replay
+   skips it (ADR 0770, proposed).
 
 **Contract.**
 ```rust
@@ -876,7 +881,8 @@ Decisions are journaled. A write past the raw store's cap is refused and counted
 - [x] Three-valued legality, admission catalogue, registration records, per-poll re-check
 - [x] Robots parsing and the personal-data screen on observed field names
 - [ ] Call `authorize_fetch` before every connector fetch, from one shared policy
-- [ ] Link takedown and payload redaction from `qip-web-trust`
+- [x] A takedown, correction or opt-out from an operator's file, sealed in the log and replay-safe
+- [ ] Reach what a removal misses: computed features, the news index, knowledge packs, raw bytes
 - [ ] `RawRetention` and the capped store, pinned by training manifest
 
 ### PE3 · Fetch, parse and normalise
@@ -1198,7 +1204,7 @@ the oldest expiring as unresolved with a count.
 | Gives | `EvidencePacket` and `KnowledgeDelta` to CO1, CO3 and CO8; `SourceHistory` to PE5 and PE1; contests to PE11 and CO7; lineage to PL11 and EX4 |
 | Waits on | Nothing. A claim informs a belief; it never sets a size, limit or payment (I3, I5) |
 | Sources | v12.0 §7, §27; v13.0 §35; v14.0 §51 |
-| In the tree | partial. `backend/crates/libs/qip-evidence/src/fabric.rs` (`EvidenceFabric`, `ProvenanceGraph`, `Contest`, `SourceHistory`, `assess_authenticity`), `backend/crates/libs/qip-evidence/src/signature.rs` (`IssuerRegistry`, `verify_detached`), `backend/crates/libs/qip-contracts/src/evidence_packet.rs` (`EvidencePacket`), `backend/crates/runtime/qip-kernel/src/evidence_intake.rs` (`bind_belief`, `trace_belief`). The packet is formed, checked and dropped. NOW beliefs built from in-process sources resolve to no claim. No binary rebuilds the graph from the journal at start-up |
+| In the tree | partial. `backend/crates/libs/qip-evidence/src/fabric.rs` (`EvidenceFabric`, `ProvenanceGraph`, `Contest`, `SourceHistory`, `assess_authenticity`), `backend/crates/libs/qip-evidence/src/signature.rs` (`IssuerRegistry`, `verify_detached`), `backend/crates/libs/qip-contracts/src/evidence_packet.rs` (`EvidencePacket`), `backend/crates/runtime/qip-kernel/src/evidence_intake.rs` (`bind_belief`, `trace_belief`). The packet is formed, checked and dropped. NOW beliefs built from in-process sources resolve to no claim. The kernel derives the fabric again from the log at start-up (`rebuild_evidence`), leaving out what a removal covers |
 | Register | R12-EVID, R13-EVID |
 
 **Why it exists.** Scraped text is not truth (I5). Ten copies of a release look like ten
@@ -1264,8 +1270,8 @@ edges. A walk past the window replays the journal from PL5.
 - [x] Evidence fabric, authenticity, contests, provenance graph, journaled claims
 - [x] `EvidencePacket`, signature verification, belief binding and trace
 - [ ] In-process sources register claims, so NOW beliefs resolve
-- [ ] Rebuild at start-up, with the replay-equality test
-- [ ] Source tiers, then takedown propagation over this graph
+- [x] Rebuild at start-up from the log, with removed sources left out
+- [ ] Source tiers, each with the weight it may carry
 - [ ] `walk_lineage` from an order, shown on the console
 
 ### PE8 · Market feeds, sequencing and order-book reconstruction
@@ -1345,7 +1351,7 @@ feed and partition. Held out of order: 1,024 messages a stream. A restart keeps 
 |---|---|
 | Lane | L0 only emits events to a drain off the decision thread. L2 flushes and seals. L3 replays, backtests and reviews. The order path never reads the lake |
 | Takes | `MarketEvent` and each venue's `Entitlement` from PE8 and PE2; the platform's own outcome records from MN1; pass markers and control positions from EX1 |
-| Gives | Sealed segments and a `Manifest` per input set; `ReplayManifest` per replayed pass; recorded history to PE10, GR5, KN3 and CO6; rebuilt sessions for incident review to RK8 |
+| Gives | Sealed segments and a `Manifest` per input set; a `ReplayManifest` per replayed pass, to CO9 and KN3; recorded history to PE10, GR5, KN3 and CO6; rebuilt sessions for incident review to RK8 |
 | Waits on | A PE2 retention right for each venue: no right, nothing kept. Venue history at the cell also waits on PE8's real feeds; until then the cell seals the simulated venue only |
 | Sources | v10.1 §22, §44; v12.0 §4, §8; GCP v3.0 §9; v14.0 §51 |
 | In the tree | built and tested. `backend/crates/libs/qip-storage` (`Lake`, `TickLakeWriter`, `RetentionRight`, `pin_market_history`), `backend/crates/libs/qip-contracts/src/replay.rs` (`ReplayManifest`), `backend/crates/apps/qip-edge-node/src/lake_replay.rs` (`replay_history`) |
@@ -1496,7 +1502,7 @@ node cap does not compile. One embedding and one candidate per venue class.
 |---|---|
 | Lane | L2 routes signals each cycle and window. L3 ranks and launches acquisitions. Nothing here runs in L0 or waits on the order path |
 | Takes | `AmbientSignal` from CO10; gaps and contradictions from PE7, CO3 and GR1; `WorldModelState` expiry from CO1; prices of acquisition from PL12; reputations from GR2 |
-| Gives | `AttentionEvent` to CO8, CO12 and RK7; `InfoRequest` and scout jobs to PE1 and PE3; `CurriculumItem` input to GR4; realised gain to GR2 and CO6 |
+| Gives | An `AttentionEvent` for every routing decision, to CO8, CO12 and RK7; `InfoRequest` and scout jobs to PE1 and PE3; `CurriculumItem` input to GR4; realised gain to GR2 and CO6 |
 | Waits on | Nothing to watch and ask. A paid source waits on Door 4; any sign-up or contact outside waits on Door 1. Until then the request is a draft with its price |
 | Sources | v12.0 §9, §23; v14.0 §51, §65 |
 | In the tree | partial. `backend/crates/libs/qip-contracts/src/ambient.rs` (`AttentionRouter`, `InfoRequest`, `rank_acquisitions`), used by `backend/crates/apps/qip-deepbrain/src/research.rs` (`launch_ranked`) and `acquisition_dispatch.rs` (`dispatch`). Value is in basis points, not dollars |
@@ -1644,8 +1650,8 @@ missing is the proof that any of it forecasts better than the price does.
 | | |
 |---|---|
 | Lane | L2 feeds, scores and arbitrates the members each cycle. L3 spawns branches and researches disagreements. Nothing in L0 reads a world model |
-| Takes | `MarketEvent` and two-time records from PE4; venue state from PE8; identities from PE6; evidence from PE7; causal edges from CO5 |
-| Gives | `WorldModelState` and `ModelDisagreement` to CO3, CO7, CO10 and the log; a narrowing multiplier in (0, 1) to DE2; information requests to PE11 |
+| Takes | `MarketEvent` and two-time records from PE4; venue state from PE8; identities from PE6; evidence from PE7; causal edges from CO5; `EffectAttribution` from CO11 |
+| Gives | `WorldModelState` to CO3, CO7, CO9, CO10, CO12 and PE11; `ModelDisagreement` to CO7, CO10 and RK4; both to the log; a narrowing multiplier in (0, 1) to DE2; information requests to PE11 |
 | Waits on | Nothing |
 | Sources | v10.1 §8; v12.0 §9; v14.0 §52, §65 |
 | In the tree | built and tested. `backend/crates/services/qip-world-model/src/federation.rs` (`Federation`, `WorldModelSpec`, `Arbitration`); `backend/crates/services/qip-world-model/src/now.rs` (`NowBrain`); `backend/crates/runtime/qip-kernel/src/federation_stage.rs` (`FederationStage`, `NARROWING_SCHEDULE`) |
@@ -1721,8 +1727,8 @@ event log each cycle. The NOW Brain holds at most 4,096 variables and 128 partic
 | | |
 |---|---|
 | Lane | L2 writes and recalls inside the cycle. L3 consolidates. L0 never retrieves |
-| Takes | Hypotheses, market state and decisions from CO12 and CO8; fills from EX4; outcomes from CO6; causal context from CO5 |
-| Gives | `Episode`, precedents to CO3, CO4 and CO8; lessons and procedures to CO8 and GR4; `EpisodicDigest` to EX1 |
+| Takes | Hypotheses, market state and decisions from CO12 and CO8; fills from EX4; outcomes from CO6; causal context from CO5; `KnowledgeDelta` from GR6 |
+| Gives | `Episode` and precedents to CO3, CO4, CO8 and GR5; lessons and procedures to CO8 and GR4; `EpisodicDigest` to EX1 |
 | Waits on | Nothing |
 | Sources | v10.1 §10; v12.0 §9; v14.0 §51, §52 |
 | In the tree | partial. `backend/crates/libs/qip-ai/src/memory/store.rs` (`EpisodicMemory`), `backend/crates/libs/qip-agents/src/memory.rs` (`ResearchMemory`, `Procedure`), `backend/crates/services/qip-learning-engine/src/self_model.rs` (`SelfModel`), `backend/crates/runtime/qip-kernel/src/central/episodic.rs`. I found no path that rebuilds episodic memory from the log at start-up |
@@ -1799,8 +1805,8 @@ memory drops.
 | | |
 |---|---|
 | Lane | L2 forms, scores and ships beliefs. L0 applies only what a signed pack says, including the fall-back when it is stale |
-| Takes | Evidence from PE7; views from CO1; forecasts from CO4; precedents from CO2; edges from CO5; data quality from PE5 |
-| Gives | `BeliefState` to DE2, DE3, RK5, VS8 and, as priors with a time to live, EX1; reliability tables to GR2 and KN3 |
+| Takes | Evidence from PE7; views from CO1; forecasts from CO4; precedents from CO2; edges from CO5; derivations from CO8; `MarketStatePack` from PE10; data quality from PE5 |
+| Gives | `BeliefState` to CO4, CO8, DE2, DE3, RK5, VS8 and, as priors with a time to live, EX1; reliability tables to GR2 and KN3 |
 | Waits on | Nothing. Full weight in sizing waits on KN3 accepting a calibration record |
 | Sources | v10.1 §11; v12.0 §9; v14.0 §51, §65 |
 | In the tree | partial. `backend/crates/libs/qip-contracts/src/policy.rs` (`BeliefState`, `UncertaintyType`); `backend/crates/services/qip-reasoning-engine/src/bayes.rs` (`update`, `attenuate`); `backend/crates/services/qip-learning-engine/src/feedback.rs` (`CalibrationReport`); `backend/crates/runtime/qip-kernel/src/central/belief.rs`. I found no sizing path that applies the report's `confidence_adjustment`, and no cell reads a prior's value |
@@ -1874,7 +1880,7 @@ component and recomputable from the log.
 | | |
 |---|---|
 | Lane | L3 fits, scores and re-weights. L2 forecasts and blends each cycle. L0 reads only a shipped number with an expiry. L4 is one advisory input |
-| Takes | Features from PE10; evidence from PE7; `BeliefState` and calibration from CO3; precedents from CO2; causal edges from CO5; the market's own price from PE8 |
+| Takes | Features from PE10; evidence from PE7; `BeliefState` and calibration from CO3; precedents from CO2; causal edges from CO5; the market's own price from PE8; the reasoning committee's forecast from CO8, as one scored input |
 | Gives | `Forecast` and a blended probability to CO3, VS1, VS8 and DE2; scored records to GR2 and GR5; missed predicted ranges to CO7 |
 | Waits on | Nothing to forecast and score. Door 3 (Trade) before any forecast prices a real order |
 | Sources | v12.0 §9; v14.0 §44, §48, §51 |
@@ -1895,12 +1901,12 @@ distribution stated in advance and guards against leaving a market price that wa
 5. The market's price is the starting forecast (I17): `used = m + w (own - m)` per category.
    `w` starts at 0 and rises only when `used` beats `m`, paired on the same resolved contracts,
    by more than 2 standard errors. A quote known after `own` was formed is refused as leakage.
-5. Resolution scores every member and the blend: Brier `(p - y)^2`, log loss `-ln p(y)` with
+6. Resolution scores every member and the blend: Brier `(p - y)^2`, log loss `-ln p(y)` with
    `p` floored at 0.000001, calibration error, pinball loss for quantiles, filed under the
    regime at opening.
-6. Influence is a product of factors in (0, 1] (market share, calibration, information, cost,
+7. Influence is a product of factors in (0, 1] (market share, calibration, information, cost,
    latency, predicted survival), so a factor only lowers a weight.
-7. A language model's forecast is one scored input. It never sees or sets a size, a limit or a
+8. A language model's forecast is one scored input. It never sees or sets a size, a limit or a
    payment (I3). The blend is an input to DE2, not an order.
 
 **Contract.**
@@ -1952,7 +1958,7 @@ regime, 32 regimes, 256 research tasks, 256 blend categories. History lives in t
 |---|---|
 | Lane | L3 proposes, tests and retires edges. L2 reads the graph for concentration and stress. L0 gets only a signed digest |
 | Takes | Bars and fills from PE8 and EX4; events from PE7; entities from PE6; hypotheses from CO7; experiment results from CO11 |
-| Gives | `CausalEdge` with standing and conditions to CO1, CO7 and CO9; shared drivers to RK1; propagation paths to RK3; `EffectAttribution` to CO11 and GR2 |
+| Gives | `CausalEdge` with standing and conditions to CO1, CO7 and CO9; shared drivers to RK1; propagation paths to RK3; effect estimates with their intervals to CO11 |
 | Waits on | Nothing to test and narrow. Door 1 (Earn) before the system runs an intervention on the outside world; until then it uses observation and simulation |
 | Sources | v10.1 §9; v12.0 §9, §24 |
 | In the tree | partial. `CausalGraph` (`reestimate`, `record_condition_failure`, `propagate`) in `backend/crates/services/qip-world-model/src/causal.rs`; controlled lead-lag in `granger.rs` beside it; `StructuralModel`, `backdoor_adjusted`, `staged_experiment` and `matched_control` in `backend/crates/services/qip-agency/src`; `discover_temporal_precedence` and `issue_causal_digest` in `backend/crates/runtime/qip-kernel/src/platform.rs`. Instruments, natural experiments and refutation tests are missing |
@@ -2029,7 +2035,7 @@ older than 90 days is stale.
 | | |
 |---|---|
 | Lane | L2 queues declined and filled paths and scores those now due. L3 runs off-policy estimates and reviews rules |
-| Takes | Refusals from DE1 and RK0; fills from EX4; recorded choices and their propensities from DE2 and DE7; bars and book state from PE9 |
+| Takes | Refusals from DE1, RK0, EX2 and EX6; fills from EX4; scored results from MN4; recorded choices and their propensities from DE2 and DE7; bars and book state from PE9 |
 | Gives | Scored declines and regret to CO7, GR2 and DE1's gate review; venue fill error to CO9; sizing caps to DE2; the counterfactuals of an `Episode` to CO2 |
 | Waits on | Nothing in shadow. Door 3 (Trade) before the fill model can be checked against real fills |
 | Sources | v10.1 §12; v12.0 §8, §9; v14.0 §48 |
@@ -2049,12 +2055,12 @@ defended or questioned with a number.
    venue, other region, later entry, other hedge, no hedge.
 4. It uses the simulator's fill and cost model, with size capped at observed depth and impact
    charged. Outcomes are stored as simulated, with their method, apart from observed ones.
-6. Results accumulate per rule, venue, regime and model. Regret is alternative minus action,
+5. Results accumulate per rule, venue, regime and model. Regret is alternative minus action,
    as a mean per kind of alternative. Picking the best of nine after the fact flatters every
    one of them.
-7. A finding needs a sample and a one-sided test against a coin flip, at
+6. A finding needs a sample and a one-sided test against a coin flip, at
    `alpha = 0.05 / looks`, where `looks` counts this quarter's trials in the family.
-8. Where the logging policy randomised (exploration, CO11 experiments), a new policy is scored
+7. Where the logging policy randomised (exploration, CO11 experiments), a new policy is scored
    off-line: weights `w = p_new / p_logged`, capped at 20, self-normalised and doubly robust,
    with effective sample size `(sum w)^2 / sum w^2`. A deterministic choice has no overlap,
    so the estimator abstains.
@@ -2064,9 +2070,11 @@ defended or questioned with a number.
 **Contract.**
 ```rust
 // exists: qip_kernel::platform (DeclinedScore also names the gate, venue, rules and method)
-pub struct DeclinedScore { pub gate: String, pub would_have_earned: Simulated<Decimal>, pub regret: bool, .. }
+pub struct DeclinedScore { pub gate: String, pub would_have_earned: Simulated<Decimal>,
+    pub regret: bool, .. }
 // exists: qip_kernel::counterfactual_trial
-pub fn verdict(subject: &str, sample: usize, supporting: usize, account: &TrialAccount) -> Result<CounterfactualTrial>;
+pub fn verdict(subject: &str, sample: usize, supporting: usize,
+    account: &TrialAccount) -> Result<CounterfactualTrial>;
 pub struct LoggedChoice { pub context: String, pub action: String, pub propensity: f64 } // new
 pub struct PolicyValue { pub mean: f64, pub interval: (f64, f64), pub effective_n: f64 } // new
 ```
@@ -2177,8 +2185,8 @@ proposals, oldest out and counted. The event log is the archive; the ledger resu
 | | |
 |---|---|
 | Lane | L3 for the panel, the review and the derivation. L2 for the REASON stage, which places each question on a rung and applies the veto (CO12) |
-| Takes | One ranked question a cycle from VS8 and CO7; `BeliefState` from CO3; forecasts from CO4; causal edges from CO5; precedents from CO2; the rung from VS6 |
-| Gives | A reviewed `Hypothesis` with computed confidence, named dissent and named gaps; a `SymbolicDerivation`; the routing record and its bill. One scored input to DE1 and DE2 (I3); a belief update to CO3; scored calls to GR2 |
+| Takes | One ranked question a cycle from VS8 and CO7; an `AttentionEvent` from PE11; evidence from PE7; `BeliefState` from CO3; forecasts from CO4; causal edges from CO5; precedents from CO2; the rung from VS6 |
+| Gives | A reviewed `Hypothesis` with computed confidence, named dissent and named gaps; the routing record and its bill. One scored input to CO4's blend (I3); a belief update to CO3, with its `SymbolicDerivation`; scored calls to GR2 |
 | Waits on | VS6, for the rung. No door: the layer reads, reasons and writes records |
 | Sources | v10.1 §14; v12.0 §9; v13.0 §37; v14.0 §52, §57, §62, §65 |
 | In the tree | built and tested. `backend/crates/services/qip-reasoning-engine` (`ReasoningEngine::reason_weighing`, which the kernel calls and `reason` wraps; `RedTeam`); `backend/crates/agents/qip-investment-agents` (`Organisation::dispatch_panel`); `backend/crates/services/qip-cost-router` (`Router::select`, `Router::assess`); `backend/crates/runtime/qip-kernel/src/symbolic_stage.rs` |
@@ -2212,7 +2220,8 @@ panel convened for every question costs more than most questions are worth.
 ```rust
 // exists: qip_cost_router::router. Cost and latency are refused before capability is asked
 pub enum TierVerdict { Usable, Unaffordable { cost: Decimal, affordable: Decimal },
-    TooSlow { needs: Duration, budget: Duration }, Incapable { reaches_f64: f64, required_f64: f64 } }
+    TooSlow { needs: Duration, budget: Duration },
+    Incapable { reaches_f64: f64, required_f64: f64 } }
 // exists: qip_contracts::symbolic. check() refuses a step citing a rule or fact never declared
 pub struct SymbolicDerivationFields { pub goal: String, pub conclusion: String,
     pub rules: Vec<String>, pub evidence: Vec<String>, pub result: ProofResult,
@@ -2254,7 +2263,7 @@ after the stages ran, so it reports an overrun and prevents none (CO12 moves the
 | | |
 |---|---|
 | Lane | L3 for worlds, stress and reactive replay. L2 for scoring fills and refitting the fill model in the LEARN stage. Nothing in L0 waits on a simulation |
-| Takes | Recorded `MarketEvent`s and replay ranges from PE9; `WorldModelState` and drivers from CO1; causal edges from CO5; venue rules from EX7; the platform's own fills from EX4 and EX8; candidates from VS4 |
+| Takes | Recorded `MarketEvent`s and replay ranges from PE9; `WorldModelState` and drivers from CO1; causal edges from CO5; venue rules from EX7; the platform's own fills from EX4 and EX8; a `MicrostructureDelta` from GR6; candidates from VS4 |
 | Gives | Labelled simulated fills and outcomes to VS4 and CO6; branches (`WorldBranch`) to CO3 and RK3; a per-venue fill error and fill correction to DE7; adversary postures to EX4 and RK6 |
 | Waits on | Nothing to simulate. An error against real venue fills waits on Door 3; until then fills come from the simulated venue and the error says so |
 | Sources | v10.1 §15; v12.0 §9; GCP v3.0 §11; v13.0 §37; v14.0 §52, §62, §65 |
@@ -2330,7 +2339,7 @@ pub fn observe_cost(&mut self, venue: &str, base: &CostModel, error_bps: f64,
 |---|---|
 | Lane | L3: the models run on a schedule or an event, never on a request. L2 reads their routed findings. Nothing on the order path names them |
 | Takes | Price and record windows from PE4 and PE10; open forecasts from CO4; assumptions behind live strategies from VS4; `WorldModelState` from CO1 |
-| Gives | `AmbientSignal`; an `AttentionEvent` for every routing decision, to PE11, CO8, RK3 and MN5; research tasks; goal candidates to CO11 |
+| Gives | `AmbientSignal` to PE11, whose router decides what it wakes, and to GR4; research tasks to CO12; goal candidates to CO11 |
 | Waits on | Nothing. Every output is advisory. Acting on one goes through the same gates as any other output |
 | Sources | v12.0 §9; v13.0 §37; v14.0 §52, §57, §65 |
 | In the tree | built and tested. `backend/crates/libs/qip-contracts/src/ambient.rs` (`AmbientSignal`, `AttentionRouter`); `backend/crates/apps/qip-deepbrain/src/ambient_models.rs` (`MODELS`, `run`), with three models and the router wired into one binary |
@@ -2346,8 +2355,8 @@ all the time lets a noisy detector wake every specialist and spend the hour on o
 2. A detection is a typed signal: class (surprise, opportunity, risk, assumption, capital),
    severity, novelty and urgency in basis points, deviation, baseline, evidence ids and expiry.
    A missing field is refused. A number above the scale is refused, not clamped.
-3. The router drops what is under 1,000 bp, clusters live repeats and picks one pathway.
-4. A budget of 256 activations an hour is spent. The excess is held, up to 256, and admitted by
+3. PE11's router drops what is under 1,000 bp, clusters live repeats and picks one pathway.
+4. It spends at most 256 activations an hour. The excess is held, up to 256, and admitted by
    `severity * economic value`. Past that it is shed, on the record.
 5. A producer with 100 signals of which under 1% were neither repeats nor shed is quarantined
    until released. A model whose reputation from GR2 falls below the floor is quarantined too.
@@ -2404,7 +2413,7 @@ pub struct ProducerYield { pub activations: u64, pub useful: u64, pub cost: Deci
 |---|---|
 | Lane | L3 to specify, generate, simulate and gate. L5-scale horizons to measure effects. Nothing here is on the order path, and a trade is DE's and EX's work |
 | Takes | Goal candidates from CO10 and CO12; causal edges and identifiability from CO5; simulations from CO9; registered tools and identities from KN7; conduct rules from MN9 |
-| Gives | `GoalSpec`, `InterventionPlan`, `ActionIntent` as a draft; `EffectAttribution` to CO5, CO1 and GR2; refusals to RK6 |
+| Gives | `GoalSpec` and `InterventionPlan` to CO12; an `ActionIntent`, as a draft, to KN7; `EffectAttribution` to CO5, CO1 and GR2; refusals to RK6 |
 | Waits on | Door 1 for every act outside the system, which stays a draft until then. KN5 for any level above shadow. MN5 and MN6 alone move money |
 | Sources | v12.0 §24; GCP v3.0 §12; v14.0 §52, §62 |
 | In the tree | built and tested. `backend/crates/services/qip-agency` (`engine::run_governed`, `ActionGuard`, `DraftingAdapter`); `backend/crates/libs/qip-contracts/src/expansion.rs` (`GoalSpec`, `EffectAttribution`). It plans in shadow and drafts internally; no adapter acts outside |
@@ -2478,7 +2487,7 @@ pub enum Authority { Shadow, NarrowReversible, NarrowCompensable,
 | | |
 |---|---|
 | Lane | L2 for the cycle. L3 for planning and for work that does not fit inside a cycle. L1 and L0 act inside what the cycle last handed down and never wait for it |
-| Takes | `MarketEvent`s and fills from PE and EX; beliefs, forecasts and questions from CO1 to CO8; limits from RK0; capital from DE5; goals from the owner's purpose (KN1) |
+| Takes | `MarketEvent`s and fills from PE and EX; beliefs, forecasts and questions from CO1 to CO8; `AttentionEvent`s from PE11; limits from RK0; capital from DE5; goals from the owner's purpose (KN1), and plans from CO11 |
 | Gives | A `CycleReport` in the journal; proposals to DE; `CapitalGrant` and `RiskEnvelope` to faster lanes through DE5 and PL3; a weekly written plan to PL11; scored outcomes to CO6 and GR |
 | Waits on | Nothing to run on paper. RK8 decides what a halt stops |
 | Sources | v10.1 §6; v12.0 §9; v14.0 §52, §65 |

@@ -48,7 +48,7 @@ The target is 30 minutes a week. That is a target for a system that has run for
 
 | Stage | What the owner does | Rough time |
 |---|---|---|
-| Before Phase 14 | Reads this edition. Accepts or declines the direction. Sets the first numbers of 17.3. Sets up a hardware key | A few hours, once |
+| Before Phase 14 | Reads this text. Accepts or declines the direction. Sets the first numbers of 17.3. Sets up a hardware key | A few hours, once |
 | Before Door 1 | Forms or confirms the legal person with a licensed professional. Opens accounts in that name and passes the identity checks. Has a qualified professional review the legal page for the first route | Days of elapsed time, mostly waiting on others |
 | First 90 days | Reads the weekly letter. Makes the payments the system prepares. Answers what only the owner can answer | One to two hours a week |
 | After 90 days | Reads the weekly letter. Reviews anything in the second column of 17.2 | 30 minutes a week |

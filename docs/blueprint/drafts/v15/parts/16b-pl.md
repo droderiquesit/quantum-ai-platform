@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Lane | L0 and L1 survive a fault by acting inside their last envelope. L2 takes backups and verifies chains. L5 schedules drills and rebuilds |
-| Takes | The failure domains of PL6; stores and retention from PL5; health and series from PL8; releases by digest from PL9 |
+| Takes | The failure domains of PL6; stores and retention from PL5; the event log and each `MirrorCheckpoint` from PL3; health and series from PL8; releases by digest from PL9 |
 | Gives | A recovery plan per failure domain, a restore verdict, a game-day record with measured recovery time and data loss; gaps to GR9 and RK8 |
 | Waits on | A deployment to measure: nothing is deployed. Restarting trading after a halt is the owner's act |
 | Sources | v10.1 §49; v12.0 §29; GCP v3.0 §17, §25; v13.0 §42; v14.0 §57 |
@@ -144,11 +144,11 @@ pub enum Answer { Recorded { records: Vec<EventId> }, NotRecorded } // new
 | Alerts arrive | Over 99.5% delivered, 99th percentile under 15 s, for 30 days | First deployment |
 
 **Build steps.**
-- [x] Console, stop control, posture label, order-free tests, explanations coverage page
+- [x] Console, stop control, posture label, order-free tests, explanations coverage page, daily result
 - [ ] `GET /owner` with the five parts and their sources; the page over it, with stop and label
 - [ ] The weekly letter as a sealed record, rendered on the page
 - [ ] All seven explanation fields recorded, and a fresh-presence credential to clear a halt
-- [ ] Review sign-up and mandate screens left from the investor portal, and remove what serves it
+- [ ] Mark the sign-up and mandate screens of the investor portal as later work (Appendix E)
 
 ### PL12 · Cost, capacity and FinOps
 

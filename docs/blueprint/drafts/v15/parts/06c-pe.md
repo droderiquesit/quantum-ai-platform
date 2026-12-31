@@ -7,7 +7,7 @@
 | Gives | An allow or a refusal with its reason (`LicensingDecision`), by use and by instant, to PE1, PE3, PE8 and PE9; a retention class for each source to PE4 and PL5; refusals to KN2 |
 | Waits on | The owner, for any account or agreement, in the legal person's real name. Door 4 for a paid licence. Until then the source stays refused or a candidate |
 | Sources | v10.1 §7; v12.0 §6; v13.0 §35; v14.0 §51, §62; GCP v3.0 §2, §9 |
-| In the tree | partial. `backend/crates/services/qip-data-finder/src` (`Legality`, `admission::admit_from_registered`, `StandingAdmission::check`, `RobotsPolicy`, `personal_data::screen`), used by the composition roots. `authorize_fetch` in `backend/crates/services/qip-ingest-fabric/src/legality.rs` and takedown in `backend/crates/services/qip-web-trust/src` are linked by nothing. No bounded raw-content store exists |
+| In the tree | partial. `backend/crates/services/qip-data-finder/src` (`Legality`, `admission::admit_from_registered`, `StandingAdmission::check`, `RobotsPolicy`, `personal_data::screen`), used by the composition roots. A probe asks for permission before it requests a page (`RobotsPermission`). A takedown, correction or opt-out named in an operator's file takes a source's claims back out (`backend/crates/runtime/qip-kernel/src/evidence_removal.rs`, `apply_source_removals`). `authorize_fetch` in `backend/crates/services/qip-ingest-fabric/src/legality.rs` and the crate `backend/crates/services/qip-web-trust` are linked by nothing. No bounded raw-content store exists |
 | Register | R12-DATA, R13-DATA |
 
 **Why it exists.** A source that may not be used poisons everything built on it. A research
@@ -31,7 +31,8 @@ at start-up lapses during a long run, which a check made only at start never see
    item, least used evicted first, never an input to a training run of the last 12 months. A
    run whose inputs do not fit does not start. Other raw content leaves a hash and a locator.
 8. A takedown deletes the raw bytes and walks what was derived from them: rebuild what stands
-   without the source, withdraw what does not.
+   without the source, withdraw what does not. The sealed log keeps its record, and a replay
+   skips it (ADR 0770, proposed).
 
 **Contract.**
 ```rust
@@ -71,7 +72,8 @@ Decisions are journaled. A write past the raw store's cap is refused and counted
 - [x] Three-valued legality, admission catalogue, registration records, per-poll re-check
 - [x] Robots parsing and the personal-data screen on observed field names
 - [ ] Call `authorize_fetch` before every connector fetch, from one shared policy
-- [ ] Link takedown and payload redaction from `qip-web-trust`
+- [x] A takedown, correction or opt-out from an operator's file, sealed in the log and replay-safe
+- [ ] Reach what a removal misses: computed features, the news index, knowledge packs, raw bytes
 - [ ] `RawRetention` and the capped store, pinned by training manifest
 
 ### PE3 · Fetch, parse and normalise

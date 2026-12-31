@@ -91,7 +91,7 @@ decisions live in the event log.
 |---|---|
 | Lane | L2, once each decision cycle. L0 reads only the token and its expiry |
 | Takes | Signals from VS4 strategies, `BeliefState` and forecasts from CO3 and CO4, fair value from VS1, the source tag from VS7, costs from MN3 and venue rules from EX7 |
-| Gives | One `FusedOpportunity` for each idea, with its costed estimate, to DE1, DE2 and DE6. For two legs or more, EX6 mints the `OpportunityToken` that carries it between cells. One ranked question to CO7 and CO8 |
+| Gives | One `FusedOpportunity` for each idea, with its costed estimate, to DE2. For two legs or more, EX6 mints the `OpportunityToken` that carries it between cells. One ranked question to CO7 and CO8 |
 | Waits on | Nothing to fuse and record. Door 3 before an order can follow from it |
 | Sources | v10.1 §19, §20; v12.0 §27; v14.0 §48, §72 |
 | In the tree | partial. `backend/crates/services/qip-opportunity-engine` (`OpportunityEngine::scan`), `backend/crates/libs/qip-contracts/src` (`edge::NetEdge`, `OpportunityToken`), `backend/crates/services/qip-capital/src/capacity.rs` (`CapacityModel`). No fusion of edge estimates, no standard error or half-life on the token: missing |

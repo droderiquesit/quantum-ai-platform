@@ -3,7 +3,8 @@
 # usage: wired.sh qip-prediction [qip-world-model ...]    (run from the repository root)
 set -u
 for c in "$@"; do
-  d=$(ls -d backend/crates/*/"$c" 2>/dev/null | head -1)
+  d=""
+  for p in backend/crates/*/"$c"; do if [ -d "$p" ]; then d=$p; break; fi; done
   if [ -z "$d" ]; then echo "$c: NOT FOUND"; continue; fi
   src=$(find "$d/src" -name '*.rs' 2>/dev/null | wc -l)
   tests=$(find "$d/tests" -name '*.rs' 2>/dev/null | wc -l)

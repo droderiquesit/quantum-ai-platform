@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Lane | L3 detects gaps, queues and runs research. L5 adds, replaces or retires a specialist or tool |
-| Takes | `GapSignal` from GR1, GR3, CO6, EX and RK refusals; the `CurriculumItem` ranking of GR4; scored records from GR2; cost from MN3 |
-| Gives | `ToolSpec` and `BrainSpec` proposals to GR8 and KN3; `KnowledgeDelta` to CO1 and CO2; capability records to GR1; retirements to CO8 and CO10 |
+| Lane | L3 queues and runs research on the gaps GR4 raised. L5 adds, replaces or retires a specialist or tool |
+| Takes | `GapSignal` and the `CurriculumItem` ranking from GR4; scored records from GR2; cost from MN3 |
+| Gives | `ToolSpec` and `BrainSpec` proposals to GR8 and KN3; `KnowledgeDelta` to CO1 and CO2; the `MicrostructureDelta` of a concluded campaign to CO9; capability records to GR1; retirements to CO8 and CO10 |
 | Waits on | KN3 before anything new does work. A person registers a specialist until a decision record replaces ADR 0199 |
 | Sources | v12.0 §23; v14.0 §52 |
 | In the tree | partial. `backend/crates/services/qip-expansion` (`ExpansionDesk`, `ResearchQueue`, `MetaIntelligence`), linked by `qip-deepbrain`; `BrainSpec` in `backend/crates/libs/qip-contracts/src/expansion.rs`; `BrainRegistry` in `backend/crates/apps/qip-deepbrain/src/brains.rs`. No sweep drafts a `BrainSpec` or builds a tool, and no specialist is retired for not paying |
@@ -14,9 +14,9 @@
 Minting agents whenever puzzled is as bad. So capability grows only against a measured gap.
 
 **How it works.**
-1. Detectors turn recorded state into `Observation`s (weak calibration, repeated vetoes, drift,
-   residuals, contradictions, uncovered venues). `raise` makes each one gap with a named class;
-   one that fits no class is refused, never filed under a default.
+1. GR4 turns recorded state (weak calibration, repeated vetoes, drift, residuals, contradictions,
+   uncovered venues) into gaps, each with one named class. This layer starts from those gaps and
+   opens none of its own.
 2. `ResearchQueue::admit` scores a candidate on eleven measured inputs and refuses one missing
    any. A round starts only what its compute and capital `Budget` covers, and the compute market
    grants a unit only above 50 basis points of expected value per unit cost.

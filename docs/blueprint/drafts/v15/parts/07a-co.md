@@ -76,8 +76,8 @@ missing is the proof that any of it forecasts better than the price does.
 | | |
 |---|---|
 | Lane | L2 feeds, scores and arbitrates the members each cycle. L3 spawns branches and researches disagreements. Nothing in L0 reads a world model |
-| Takes | `MarketEvent` and two-time records from PE4; venue state from PE8; identities from PE6; evidence from PE7; causal edges from CO5 |
-| Gives | `WorldModelState` and `ModelDisagreement` to CO3, CO7, CO10 and the log; a narrowing multiplier in (0, 1) to DE2; information requests to PE11 |
+| Takes | `MarketEvent` and two-time records from PE4; venue state from PE8; identities from PE6; evidence from PE7; causal edges from CO5; `EffectAttribution` from CO11 |
+| Gives | `WorldModelState` to CO3, CO7, CO9, CO10, CO12 and PE11; `ModelDisagreement` to CO7, CO10 and RK4; both to the log; a narrowing multiplier in (0, 1) to DE2; information requests to PE11 |
 | Waits on | Nothing |
 | Sources | v10.1 §8; v12.0 §9; v14.0 §52, §65 |
 | In the tree | built and tested. `backend/crates/services/qip-world-model/src/federation.rs` (`Federation`, `WorldModelSpec`, `Arbitration`); `backend/crates/services/qip-world-model/src/now.rs` (`NowBrain`); `backend/crates/runtime/qip-kernel/src/federation_stage.rs` (`FederationStage`, `NARROWING_SCHEDULE`) |
@@ -153,8 +153,8 @@ event log each cycle. The NOW Brain holds at most 4,096 variables and 128 partic
 | | |
 |---|---|
 | Lane | L2 writes and recalls inside the cycle. L3 consolidates. L0 never retrieves |
-| Takes | Hypotheses, market state and decisions from CO12 and CO8; fills from EX4; outcomes from CO6; causal context from CO5 |
-| Gives | `Episode`, precedents to CO3, CO4 and CO8; lessons and procedures to CO8 and GR4; `EpisodicDigest` to EX1 |
+| Takes | Hypotheses, market state and decisions from CO12 and CO8; fills from EX4; outcomes from CO6; causal context from CO5; `KnowledgeDelta` from GR6 |
+| Gives | `Episode` and precedents to CO3, CO4, CO8 and GR5; lessons and procedures to CO8 and GR4; `EpisodicDigest` to EX1 |
 | Waits on | Nothing |
 | Sources | v10.1 §10; v12.0 §9; v14.0 §51, §52 |
 | In the tree | partial. `backend/crates/libs/qip-ai/src/memory/store.rs` (`EpisodicMemory`), `backend/crates/libs/qip-agents/src/memory.rs` (`ResearchMemory`, `Procedure`), `backend/crates/services/qip-learning-engine/src/self_model.rs` (`SelfModel`), `backend/crates/runtime/qip-kernel/src/central/episodic.rs`. I found no path that rebuilds episodic memory from the log at start-up |
@@ -231,8 +231,8 @@ memory drops.
 | | |
 |---|---|
 | Lane | L2 forms, scores and ships beliefs. L0 applies only what a signed pack says, including the fall-back when it is stale |
-| Takes | Evidence from PE7; views from CO1; forecasts from CO4; precedents from CO2; edges from CO5; data quality from PE5 |
-| Gives | `BeliefState` to DE2, DE3, RK5, VS8 and, as priors with a time to live, EX1; reliability tables to GR2 and KN3 |
+| Takes | Evidence from PE7; views from CO1; forecasts from CO4; precedents from CO2; edges from CO5; derivations from CO8; `MarketStatePack` from PE10; data quality from PE5 |
+| Gives | `BeliefState` to CO4, CO8, DE2, DE3, RK5, VS8 and, as priors with a time to live, EX1; reliability tables to GR2 and KN3 |
 | Waits on | Nothing. Full weight in sizing waits on KN3 accepting a calibration record |
 | Sources | v10.1 §11; v12.0 §9; v14.0 §51, §65 |
 | In the tree | partial. `backend/crates/libs/qip-contracts/src/policy.rs` (`BeliefState`, `UncertaintyType`); `backend/crates/services/qip-reasoning-engine/src/bayes.rs` (`update`, `attenuate`); `backend/crates/services/qip-learning-engine/src/feedback.rs` (`CalibrationReport`); `backend/crates/runtime/qip-kernel/src/central/belief.rs`. I found no sizing path that applies the report's `confidence_adjustment`, and no cell reads a prior's value |

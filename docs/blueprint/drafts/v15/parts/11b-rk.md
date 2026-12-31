@@ -143,7 +143,7 @@ per party. Reasons are constants, so the reasons a party can be watched for stay
 | | |
 |---|---|
 | Lane | L2: counts every fire, files every figure it could not compute and withholds sign-off, each cycle. L3: the dormancy review, the second calculation and planted breaches. L5: planted faults in the risk code at each release |
-| Takes | Limit checks and `RiskState` from RK0 to RK3; the schedules of RK4 to RK6; halt records from RK8; order records from MN1; scored refusals from CO6 |
+| Takes | Limit checks and `RiskState` from RK0 to RK3; the schedules of RK4 to RK6; halt records from RK8; order records from MN1; scored refusals from CO6; breaches from PL8; `AttentionEvent`s from PE11 |
 | Gives | No sign-off, so no order for EX4, in a cycle where a control did not run; findings (dormant, defended, too tight) to KN3; series and alert text to PL8; a stop to RK8 when a planted breach passes |
 | Waits on | Nothing to refuse or to record. Its alerts reach no one until something collects the series (PL8) |
 | Sources | v10.1 §33; v12.0 §14; v14.0 §55, §66 |

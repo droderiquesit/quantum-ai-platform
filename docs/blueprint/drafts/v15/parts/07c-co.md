@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Lane | L3 fits, scores and re-weights. L2 forecasts and blends each cycle. L0 reads only a shipped number with an expiry. L4 is one advisory input |
-| Takes | Features from PE10; evidence from PE7; `BeliefState` and calibration from CO3; precedents from CO2; causal edges from CO5; the market's own price from PE8 |
+| Takes | Features from PE10; evidence from PE7; `BeliefState` and calibration from CO3; precedents from CO2; causal edges from CO5; the market's own price from PE8; the reasoning committee's forecast from CO8, as one scored input |
 | Gives | `Forecast` and a blended probability to CO3, VS1, VS8 and DE2; scored records to GR2 and GR5; missed predicted ranges to CO7 |
 | Waits on | Nothing to forecast and score. Door 3 (Trade) before any forecast prices a real order |
 | Sources | v12.0 §9; v14.0 §44, §48, §51 |
@@ -24,12 +24,12 @@ distribution stated in advance and guards against leaving a market price that wa
 5. The market's price is the starting forecast (I17): `used = m + w (own - m)` per category.
    `w` starts at 0 and rises only when `used` beats `m`, paired on the same resolved contracts,
    by more than 2 standard errors. A quote known after `own` was formed is refused as leakage.
-5. Resolution scores every member and the blend: Brier `(p - y)^2`, log loss `-ln p(y)` with
+6. Resolution scores every member and the blend: Brier `(p - y)^2`, log loss `-ln p(y)` with
    `p` floored at 0.000001, calibration error, pinball loss for quantiles, filed under the
    regime at opening.
-6. Influence is a product of factors in (0, 1] (market share, calibration, information, cost,
+7. Influence is a product of factors in (0, 1] (market share, calibration, information, cost,
    latency, predicted survival), so a factor only lowers a weight.
-7. A language model's forecast is one scored input. It never sees or sets a size, a limit or a
+8. A language model's forecast is one scored input. It never sees or sets a size, a limit or a
    payment (I3). The blend is an input to DE2, not an order.
 
 **Contract.**
@@ -81,7 +81,7 @@ regime, 32 regimes, 256 research tasks, 256 blend categories. History lives in t
 |---|---|
 | Lane | L3 proposes, tests and retires edges. L2 reads the graph for concentration and stress. L0 gets only a signed digest |
 | Takes | Bars and fills from PE8 and EX4; events from PE7; entities from PE6; hypotheses from CO7; experiment results from CO11 |
-| Gives | `CausalEdge` with standing and conditions to CO1, CO7 and CO9; shared drivers to RK1; propagation paths to RK3; `EffectAttribution` to CO11 and GR2 |
+| Gives | `CausalEdge` with standing and conditions to CO1, CO7 and CO9; shared drivers to RK1; propagation paths to RK3; effect estimates with their intervals to CO11 |
 | Waits on | Nothing to test and narrow. Door 1 (Earn) before the system runs an intervention on the outside world; until then it uses observation and simulation |
 | Sources | v10.1 §9; v12.0 §9, §24 |
 | In the tree | partial. `CausalGraph` (`reestimate`, `record_condition_failure`, `propagate`) in `backend/crates/services/qip-world-model/src/causal.rs`; controlled lead-lag in `granger.rs` beside it; `StructuralModel`, `backdoor_adjusted`, `staged_experiment` and `matched_control` in `backend/crates/services/qip-agency/src`; `discover_temporal_precedence` and `issue_causal_digest` in `backend/crates/runtime/qip-kernel/src/platform.rs`. Instruments, natural experiments and refutation tests are missing |
@@ -158,7 +158,7 @@ older than 90 days is stale.
 | | |
 |---|---|
 | Lane | L2 queues declined and filled paths and scores those now due. L3 runs off-policy estimates and reviews rules |
-| Takes | Refusals from DE1 and RK0; fills from EX4; recorded choices and their propensities from DE2 and DE7; bars and book state from PE9 |
+| Takes | Refusals from DE1, RK0, EX2 and EX6; fills from EX4; scored results from MN4; recorded choices and their propensities from DE2 and DE7; bars and book state from PE9 |
 | Gives | Scored declines and regret to CO7, GR2 and DE1's gate review; venue fill error to CO9; sizing caps to DE2; the counterfactuals of an `Episode` to CO2 |
 | Waits on | Nothing in shadow. Door 3 (Trade) before the fill model can be checked against real fills |
 | Sources | v10.1 §12; v12.0 §8, §9; v14.0 §48 |
@@ -178,12 +178,12 @@ defended or questioned with a number.
    venue, other region, later entry, other hedge, no hedge.
 4. It uses the simulator's fill and cost model, with size capped at observed depth and impact
    charged. Outcomes are stored as simulated, with their method, apart from observed ones.
-6. Results accumulate per rule, venue, regime and model. Regret is alternative minus action,
+5. Results accumulate per rule, venue, regime and model. Regret is alternative minus action,
    as a mean per kind of alternative. Picking the best of nine after the fact flatters every
    one of them.
-7. A finding needs a sample and a one-sided test against a coin flip, at
+6. A finding needs a sample and a one-sided test against a coin flip, at
    `alpha = 0.05 / looks`, where `looks` counts this quarter's trials in the family.
-8. Where the logging policy randomised (exploration, CO11 experiments), a new policy is scored
+7. Where the logging policy randomised (exploration, CO11 experiments), a new policy is scored
    off-line: weights `w = p_new / p_logged`, capped at 20, self-normalised and doubly robust,
    with effective sample size `(sum w)^2 / sum w^2`. A deterministic choice has no overlap,
    so the estimator abstains.
@@ -193,9 +193,11 @@ defended or questioned with a number.
 **Contract.**
 ```rust
 // exists: qip_kernel::platform (DeclinedScore also names the gate, venue, rules and method)
-pub struct DeclinedScore { pub gate: String, pub would_have_earned: Simulated<Decimal>, pub regret: bool, .. }
+pub struct DeclinedScore { pub gate: String, pub would_have_earned: Simulated<Decimal>,
+    pub regret: bool, .. }
 // exists: qip_kernel::counterfactual_trial
-pub fn verdict(subject: &str, sample: usize, supporting: usize, account: &TrialAccount) -> Result<CounterfactualTrial>;
+pub fn verdict(subject: &str, sample: usize, supporting: usize,
+    account: &TrialAccount) -> Result<CounterfactualTrial>;
 pub struct LoggedChoice { pub context: String, pub action: String, pub propensity: f64 } // new
 pub struct PolicyValue { pub mean: f64, pub interval: (f64, f64), pub effective_n: f64 } // new
 ```

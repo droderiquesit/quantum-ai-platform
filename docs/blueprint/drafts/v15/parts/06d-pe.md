@@ -164,7 +164,7 @@ the oldest expiring as unresolved with a count.
 | Gives | `EvidencePacket` and `KnowledgeDelta` to CO1, CO3 and CO8; `SourceHistory` to PE5 and PE1; contests to PE11 and CO7; lineage to PL11 and EX4 |
 | Waits on | Nothing. A claim informs a belief; it never sets a size, limit or payment (I3, I5) |
 | Sources | v12.0 §7, §27; v13.0 §35; v14.0 §51 |
-| In the tree | partial. `backend/crates/libs/qip-evidence/src/fabric.rs` (`EvidenceFabric`, `ProvenanceGraph`, `Contest`, `SourceHistory`, `assess_authenticity`), `backend/crates/libs/qip-evidence/src/signature.rs` (`IssuerRegistry`, `verify_detached`), `backend/crates/libs/qip-contracts/src/evidence_packet.rs` (`EvidencePacket`), `backend/crates/runtime/qip-kernel/src/evidence_intake.rs` (`bind_belief`, `trace_belief`). The packet is formed, checked and dropped. NOW beliefs built from in-process sources resolve to no claim. No binary rebuilds the graph from the journal at start-up |
+| In the tree | partial. `backend/crates/libs/qip-evidence/src/fabric.rs` (`EvidenceFabric`, `ProvenanceGraph`, `Contest`, `SourceHistory`, `assess_authenticity`), `backend/crates/libs/qip-evidence/src/signature.rs` (`IssuerRegistry`, `verify_detached`), `backend/crates/libs/qip-contracts/src/evidence_packet.rs` (`EvidencePacket`), `backend/crates/runtime/qip-kernel/src/evidence_intake.rs` (`bind_belief`, `trace_belief`). The packet is formed, checked and dropped. NOW beliefs built from in-process sources resolve to no claim. The kernel derives the fabric again from the log at start-up (`rebuild_evidence`), leaving out what a removal covers |
 | Register | R12-EVID, R13-EVID |
 
 **Why it exists.** Scraped text is not truth (I5). Ten copies of a release look like ten
@@ -230,6 +230,6 @@ edges. A walk past the window replays the journal from PL5.
 - [x] Evidence fabric, authenticity, contests, provenance graph, journaled claims
 - [x] `EvidencePacket`, signature verification, belief binding and trace
 - [ ] In-process sources register claims, so NOW beliefs resolve
-- [ ] Rebuild at start-up, with the replay-equality test
-- [ ] Source tiers, then takedown propagation over this graph
+- [x] Rebuild at start-up from the log, with removed sources left out
+- [ ] Source tiers, each with the weight it may carry
 - [ ] `walk_lineage` from an order, shown on the console

@@ -150,7 +150,7 @@ the model is constructed empty at assembly.
 | | |
 |---|---|
 | Lane | L2 weighs each question and settles each outcome. L3 learns which model class works where |
-| Takes | Independent forecasts from CO4 and CO8; outcomes from CO6; competence from GR1; drift from GR3; market prices from PE8; cost from MN3 |
+| Takes | Independent forecasts from CO4 and CO8; outcomes from CO6; `EffectAttribution` from CO11; competence from GR1; drift from GR3; market prices from PE8; cost from MN3 |
 | Gives | Weights to CO3 and CO4; compute shares to VS6; class choice to GR5; promotion findings to KN3; scorecards to PL11 |
 | Waits on | KN3 before a weight that nothing reads today reaches a decision |
 | Sources | v10.1 §15; v12.0 §22; v13.0 §37; v14.0 §52, §65 |
@@ -230,7 +230,7 @@ per regime, 32 regimes and 256 research tasks. Expired forecasters are evicted f
 |---|---|
 | Lane | L2 measures inputs each cycle and narrows at once. L3 compares models, retires and refits. L0 only applies the number it was shipped |
 | Takes | Feature windows from PE10; per-outcome losses from CO6; records from GR1; regime from RK5; data faults from PE5 |
-| Gives | Drift readings to GR1, RK4 and RK5; narrowing multipliers to DE2; rollbacks to VS5; `GapSignal` to GR4 |
+| Gives | Drift readings to GR1, GR2, RK4 and RK5; narrowing multipliers to DE2; rollbacks to VS5; lasting drift to GR4, as a gap |
 | Waits on | Nothing. A tighter protection may act first and be judged after (I14) |
 | Sources | v10.1 §21; v13.0 §37; v14.0 §51, §65 |
 | In the tree | partial. `backend/crates/libs/qip-ai/src/evaluation.rs` (`DriftReport::compare`), `backend/crates/services/qip-training/src/estimators.rs` (`drift_against`, `degraded_models`), `roll_back_degraded` in `backend/crates/apps/qip-deepbrain/src/learning.rs`, `observe_model_drift` in the kernel. CUSUM exists only in discovery: `StructuralBreakDetector` in `backend/crates/services/qip-opportunity-engine/src/detector.rs`. No test of the input-outcome link |

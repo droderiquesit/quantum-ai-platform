@@ -7,7 +7,7 @@
 | Gives | Result by strategy and way, W and the daily report to PL11; verdicts and `RouteRecord`s to DE6, VS4, BZ11 and GR5; budget stops to RK8; scored results to CO6 and GR2; after-cost profit to MN8 |
 | Waits on | Door 2 for real money. Until then it attributes and kills on simulated books (A1), and every figure is labelled simulated. No kill needs a door or a person |
 | Sources | v10.1 §43; v13.0 §34, §43; v14.0 §44, §47, §48, §58 |
-| In the tree | partial. Exact attribution is wired: `backend/crates/runtime/qip-kernel/src/attribution.rs` (`AttributionPass`, `AttributionLineage`) and `backend/crates/services/qip-learning-engine/src/keyed_attribution.rs` (`KeyedAttribution`, `Dimension`, `UNATTRIBUTED`). The stops and closes are linked by nothing: `backend/crates/services/qip-money-engine/src/risk.rs` (`RiskBook`, `KillRecord`, `RetirementRecord`), `backend/crates/services/qip-money-engine/src/close.rs` (`CloseBook`), and `DailyScoreboard` in `backend/crates/services/qip-daily-mandate`. Missing: the ways above eight, a test with a date and a sample size, a cause of death, revival, and W |
+| In the tree | partial. Exact attribution is wired: `backend/crates/runtime/qip-kernel/src/attribution.rs` (`AttributionPass`, `AttributionLineage`) and `backend/crates/services/qip-learning-engine/src/keyed_attribution.rs` (`KeyedAttribution`, `Dimension`, `UNATTRIBUTED`). The stops and closes are linked by nothing: `backend/crates/services/qip-money-engine/src/risk.rs` (`RiskBook`, `KillRecord`, `RetirementRecord`), `backend/crates/services/qip-money-engine/src/close.rs` (`CloseBook`). The day's realised result is wired: `backend/crates/runtime/qip-kernel/src/daily_profit.rs` folds the log, takes off venue fees and the compute bill, refuses unless it equals the live book, and answers `GET /pnl`. Missing: the ways above eight, a test with a date and a sample size, a cause of death, revival, and W |
 | Register | R12-CAPITAL, R13-CAPITAL, R13-LEDGER |
 
 **Why it exists.** A losing way with no written stop keeps its budget on hope, and a gross
@@ -72,6 +72,7 @@ points a strategy. Dead records stay in the log; the revival watch reads at most
 
 **Build steps.**
 - [x] Exact attribution in the kernel's LEARN pass, grouped over seven dimensions
+- [x] The day, 7-day and 30-day realised result at `GET /pnl`, reconciled to the book, on the console
 - [ ] `RiskBook` and the close fed by the running ledger, then `RouteRecord` and revival
 - [ ] A way on every posting, and W from the ledger alone, both replaying to the same value
 
@@ -81,7 +82,7 @@ points a strategy. Dead records stay in the log; the revival watch reads at most
 |---|---|
 | Lane | L3 writes, reviews and rechecks legal pages. Conduct checks run in code where the action leaves: L0 at the cell's send, L2 at the desk and at every outside adapter |
 | Takes | A proposed activity from BZ10, BZ11, EX7 or PE2; provider terms; the legal person's record; a qualified professional's review; orders from EX4, words from BZ4 and BZ5; the owner's signature through KN7 |
-| Gives | A route clearance or a named refusal to KN4, MN7 and BZ10; tax rules with source and confirmer to MN8; conduct refusals to RK8 and, through KN2, to MN1 |
+| Gives | A `LegalPage` for each activity to KN4, BZ2, BZ5, BZ10 and BZ12; a route clearance or a named refusal to KN4, MN7 and BZ10; tax rules with source and confirmer to MN8; conduct refusals to RK8 and, through KN2, to MN1 |
 | Waits on | The owner and a professional's review of each route's page before Door 1 opens for it. A company when earnings begin and a route needs one, and before the first real trade at the latest. Until then pages are drafts (A2) |
 | Sources | v12.0 §13; v13.0 §34, §43; v14.0 §45, §50, §59, §63, §70 |
 | In the tree | partial. Eligibility by jurisdiction is wired: `backend/crates/libs/qip-compliance/src/eligibility.rs` (`EligibilityRegister`, `EligibilityRecord`), read by the kernel's strategy factory. Order conduct is wired: `backend/crates/services/qip-execution-engine/src/conduct.rs` (`ConductWatch`). Linked by nothing: `ConductGate` in `backend/crates/services/qip-daily-mandate` and `check_conduct` in `backend/crates/services/qip-money-engine`. `PreActionGate` in `backend/crates/libs/qip-contracts/src/action.rs` has no caller outside its own module. Missing: the legal person's record, the legal page, route clearance and a retention schedule |

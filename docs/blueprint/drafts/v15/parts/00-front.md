@@ -6,20 +6,24 @@
 |---|---|
 | Edition | 15.0 |
 | Date | 2026-12-30 |
-| Status | Owner-directed consolidation. It sets the target and the build order. It switches nothing on |
-| Source of record | Four files under `docs/blueprint/source/`: this one, `algorik-master-blueprint-v15.0.md`, and its volumes 2 to 4. The SHA-256 of each is in `docs/blueprint/README.md` |
-| Consolidates | v10.1, v12.0, GCP v3.0, v13.0 and v14.0 with its addendum. Appendix C maps every earlier section to a layer here |
+| Status | **Draft, not in force.** v14.0 governs (ADR 0769). It switches nothing on |
+| Files | This one, `algorik-master-blueprint-v15.0.md`, and its volumes 2 to 4, written by a tool from `docs/blueprint/drafts/v15/parts/` on the draft's own branch |
+| Consolidates | v10.1, v12.0, GCP v3.0, v13.0 and v14.0 with its addenda up to section 76. Appendix C maps every earlier section to a layer here |
 | Structure | @@STRUCTURE@@ |
-| Decision record | @@ADR_LINK@@ |
+| Decision record | None yet. What this text becomes is decision D2 of Part 18.9 |
 
-> **What this edition is.** One edition to build from, in four volumes. This volume
+> **Not in force.** ADR 0769, merged on 2026-12-30, names v14.0 the governing blueprint
+> and says no new edition is started. This text was begun before that record. It keeps
+> v14.0's scope and adds the depth: one entry for every layer. What it becomes is the
+> owner's choice (Part 18.9, D2).
+
+> **What this text is.** One design to build from, in four volumes. This volume
 > holds the purpose, the locks and doors, the map of every layer, the operating
 > model and the build plan. Volumes 2 to 4 hold the layer entries. Five earlier
-> editions each
-> held part of the design: v10.1 the engineering detail, v12.0 the brains and the
-> time lanes, GCP v3.0 the platform, v13.0 the money engine, v14.0 the purpose and
+> editions each held part of the design: v10.1 the engineering detail, v12.0 the
+> brains and the time lanes, GCP v3.0 the platform, v13.0 the money engine, v14.0 the purpose and
 > the locks. They used different names for the same things and disagreed in places.
-> This edition gives every layer one name and one entry, written to the same
+> This text gives every layer one name and one entry, written to the same
 > template, and settles each disagreement in the open (Part 1.5).
 
 > **What publishing this does not change.** The code, the rules files and every
@@ -29,8 +33,11 @@
 > owner amends it. No person and no agent session may read this text as permission
 > to build past a fence.
 
-> **Honest state, 2026-12-30.** Nothing is deployed. The system has never earned or
-> lost a real dollar. Every layer entry says what exists in the tree, in one of
+> **Honest state, 2026-12-30.** The system has never earned or lost a real
+> dollar, and nothing shows a copy of it running. Its images last reached the cloud
+> development project on 2026-11-14. The runs after that stopped at a red test
+> suite. The suite is green again, and the push is now refused because billing is
+> off on that project (Appendix B). Every layer entry says what exists in the tree, in one of
 > four words: built and tested, built but not wired, partial, or missing. Part 18.1
 > gives the totals.
 
@@ -41,8 +48,9 @@
 > listed in Part 17.3.
 
 > **About the checkboxes.** Each layer ends with build steps. A ticked box is what
-> a writer saw in the tree on 2026-12-29: the code and its tests exist. Names and
-> paths were checked against the tree by machine, and which binary links which
+> a writer saw in the tree on 2026-12-29, corrected on 2026-12-30 for pull request
+> 370: the code and its tests exist. Names and paths were checked against the tree
+> by machine, and which binary links which
 > crate was measured. Whether a running path calls a function was checked by hand
 > only for the layers called built and tested, and that check moved two of them to
 > partial. The live record of progress is the requirement register under

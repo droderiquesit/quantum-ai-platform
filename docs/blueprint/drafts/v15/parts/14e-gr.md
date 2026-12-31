@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | Lane | L5 specifies, builds, judges and releases. L3 files needs. No lane below L3 waits on it |
-| Takes | `GapSignal` from GR6; faults from GR9; the chosen change from GR10; ideas from CO7 and requests from BZ3; the protected set from KN1 |
+| Takes | `ToolSpec` and `BrainSpec` proposals from GR6; faults from GR9; the chosen change from GR10; ideas from CO7 and requests from BZ3; the protected set from KN1 |
 | Gives | A change record with its evidence bundle to KN3; a release by digest to PL9; a removal and its reason to GR1 |
 | Waits on | A person, for every production release. Self-release waits on KN3 working and on the owner amending the release rule by decision record |
 | Sources | v12.0 §29; GCP v3.0 §13, §14; v13.0 §42; v14.0 §54 |
-| In the tree | partial. Agent boundary: `scripts/agent-guard.mjs`, `scripts/agent-lanes.mjs`, `scripts/agent-policy.json`, `.github/workflows/agent-boundary.yml` and `agent-sandbox.yml`. Evidence bundle: `backend/crates/services/qip-release-assurance` (`validate_bundle`, `MutationEvidence`), linked by nothing. No judge with private tests |
+| In the tree | partial. Agent boundary: `scripts/agent-guard.mjs`, `scripts/agent-lanes.mjs`, `scripts/agent-policy.json`, `.github/workflows/agent-boundary.yml` and `agent-sandbox.yml`. Evidence bundle: `backend/crates/services/qip-release-assurance` (`validate_bundle`, `MutationEvidence`), reached only by `qip release check`, which a person runs. No judge with private tests |
 | Register | R12-CICD, R12-GOV, R12-SEC |
 
 **Why it exists.** A system that only a person can change improves at that person's speed. One
@@ -39,7 +39,8 @@ that changes itself unchecked will one day delete the check that stopped it.
 **Contract.**
 ```rust
 pub enum ChangeClass { Reversible, MoneyOrCustomers, Tighten, Loosen, Fenced } // new
-pub struct ChangeSpec { layer: String, sentence: String, tests: Vec<String>, class: ChangeClass } // new
+pub struct ChangeSpec { layer: String, sentence: String, tests: Vec<String>,
+    class: ChangeClass } // new
 pub fn validate_bundle(candidate: &ReleaseCandidate) -> Result<()>; // exists: qip_release_assurance
 ```
 - The class is computed from the diff, never taken from the builder; in doubt, the stricter.
@@ -151,7 +152,7 @@ and audit records are appended to the hash-chained log.
 | | |
 |---|---|
 | Lane | L5 runs the loop on a schedule. L3 supplies the measurements. Canaries run beside the old version in whatever lane it lives |
-| Takes | Each layer's proof results; `EffectAttribution` from CO5; W after costs and tax from MN3 and MN4; the self-model from GR1; verdicts from KN3 |
+| Takes | Each layer's proof results; `EffectAttribution` from CO11; W after costs and tax from MN3 and MN4; the self-model from GR1; verdicts from KN3 |
 | Gives | A chosen change and its predicted range to GR8; a promote or remove decision to PL9; a scored estimate to GR2 |
 | Waits on | KN3 to judge and, for a production release, a person. Advancing W itself needs real income (Doors 1 and 2); until then it advances shadow measures |
 | Sources | v14.0 §54, §68 |

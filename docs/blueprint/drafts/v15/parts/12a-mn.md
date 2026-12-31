@@ -228,7 +228,7 @@ pub fn shortfall_bps(actual: Amount<Real>, predicted: Amount<Simulated>) -> Resu
 | Gives | Cost postings by strategy and class to MN1 through KN2; the pessimistic estimate table to DE1, DE2, DE7 and VS8; the cost run-rate to MN5; the gap between estimate and actual to MN4 and GR3 |
 | Waits on | Nothing for simulated books: a simulated strategy carries a simulated charge for the compute it burns, so VS4 judges it after costs. Real bills enter the real book after Door 2 |
 | Sources | v10.1 §52; GCP v3.0 §23; v13.0 §34; v14.0 §48, §49, §62 |
-| In the tree | partial. The estimate is wired: `backend/crates/libs/qip-contracts/src/edge.rs` (`NetEdge::require_complete`, `DeductionKind`); `backend/crates/services/qip-cost-router/src/ledger.rs` (`ComputeLedger`). The actual is linked by nothing: `backend/crates/services/qip-money-engine/src/cost.rs` (`CostEstimates::pessimistic`, `CostMeasurement`). Only a reported fee reaches the ledger |
+| In the tree | partial. The estimate is wired: `backend/crates/libs/qip-contracts/src/edge.rs` (`NetEdge::require_complete`, `DeductionKind`); `backend/crates/services/qip-cost-router/src/ledger.rs` (`ComputeLedger`). The actual is linked by nothing: `backend/crates/services/qip-money-engine/src/cost.rs` (`CostEstimates::pessimistic`, `CostMeasurement`). A reported fee reaches the ledger, and the daily result also charges each cycle's compute bill at the router's tariff (`backend/crates/runtime/qip-kernel/src/daily_profit.rs`). Data licences are not charged |
 | Register | R12-FINOPS, R13-FINOPS |
 
 **Why it exists.** A strategy that clears its fees can still lose to its own compute, data and
@@ -288,5 +288,7 @@ actuals per row. One open estimate per unmeasured cost, cleared by its measureme
 - [x] Sent orders and attributed fills are separate records, counters and tests
 - [ ] Move `CostCategory` into `qip-contracts` as `CostClass`, with spread and network fee
 - [ ] Post `CostPosting`s through KN2 as ledger events, with `MoneyEngine` reading them back
+- [x] Each cycle's compute bill subtracted from the daily result, read from the log
+- [ ] Data licence cost subtracted the same way
 - [ ] Record the estimate beside each actual, and emit `CostGap` at the daily close
 

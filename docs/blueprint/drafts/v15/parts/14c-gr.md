@@ -4,7 +4,7 @@
 |---|---|
 | Lane | L3 raises, ranks, budgets and closes. L2 holds back the probe budget each cycle. L0 never waits on any of it |
 | Takes | Gaps and weak spots from GR1, GR3, GR5, CO3, CO6 and RK4; refusals from DE1; residuals from EX4 and EX8; `AmbientSignal` from CO10 |
-| Gives | `GapSignal` and `CurriculumItem`; acquisition work to PE11 and PE1; training work to GR5; tool and specialist work to GR6 and GR8; closure verdicts to GR1 and GR2 |
+| Gives | `GapSignal` to GR6, PE1 and PE6; `CurriculumItem` to GR5 and GR6; acquisition work to PE11 and PE1; training work to GR5; tool and specialist work to GR6 and GR8; closure verdicts to GR1 and GR2 |
 | Waits on | Nothing to rank and research. A probe that needs an order waits on Door 3, and until then is held capital and a recorded question |
 | Sources | v10.1 §13; v12.0 §22, §23, §27; v14.0 §51, §65 |
 | In the tree | partial. `backend/crates/services/qip-expansion` (`raise`, `classify`, `Criteria::score`, `ResearchQueue`, `ExpansionDesk`, `MetaIntelligence`) runs in `backend/crates/apps/qip-deepbrain/src/research.rs`; probes in `backend/crates/runtime/qip-kernel/src/exploration.rs` and `backend/crates/services/qip-capital/src/exploration.rs`. No check shows that a closed item closed its gap, the queue has no saved form, and nothing takes a probe up |

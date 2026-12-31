@@ -5,10 +5,10 @@
 | Field | Value |
 |---|---|
 | Edition | 15.0 |
-| Date | 2026-12-29 |
-| This volume | Parts 12 to 16: 42 layer entries (MN1 to MN9, BZ1 to BZ11, GR1 to GR10, PL1 to PL6, PL7 to PL12) |
-| Start with | Volume 1, `docs/blueprint/source/algorik-master-blueprint-v15.0.md`: purpose, locks, doors, the map of every layer, the operating model and the build plan |
-| Status | Owner-directed consolidation. It sets the target and the build order. It switches nothing on |
+| Date | 2026-12-30 |
+| This volume | Parts 12 to 16: 43 layer entries (MN1 to MN9, BZ1 to BZ12, GR1 to GR10, PL1 to PL6, PL7 to PL12) |
+| Start with | Volume 1, `algorik-master-blueprint-v15.0.md`: purpose, locks, doors, the map of every layer, the operating model and the build plan |
+| Status | **Draft, not in force.** v14.0 governs (ADR 0769). It switches nothing on |
 
 > **What publishing this does not change.** The code, the rules files and every
 > fence still refuse live orders, real payments and action on the outside world.
@@ -17,8 +17,8 @@
 > until the owner amends it. No person and no agent session may read this text as
 > permission to build past a fence.
 
-> **Honest state, 2026-12-29.** Nothing is deployed. The system has never earned or
-> lost a real dollar. The body of each entry describes the design, in the present
+> **Honest state, 2026-12-30.** The system has never earned or lost a real
+> dollar, and nothing shows a copy of it running (Volume 1). The body of each entry describes the design, in the present
 > tense. Only the "In the tree" row and the build steps say what exists, in one of
 > four words: built and tested, built but not wired, partial, or missing.
 
@@ -33,7 +33,7 @@
 | State and bounds | What the layer holds, and the cap on it |
 | When it fails | What the layer does, and which layer learns of it |
 | Proof | The tests, and how much evidence makes each one measurable |
-| Build steps | A ticked box is what a writer saw in the tree on 2026-12-29. An open box is one working session that ends in a test. The live record is the register, not these boxes |
+| Build steps | A ticked box is what a writer saw in the tree by 2026-12-30. An open box is one working session that ends in a test. The live record is the register, not these boxes |
 
 Layers, lanes, locks, doors and invariants are cited by ID. Volume 1 defines them: lanes
 L0 to L5 in Part 4, locks and doors in Part 2, invariants I1 to I18 in Part 2.5, and every
@@ -42,7 +42,7 @@ layer in Part 3.4.
 ### In this volume
 
 - [Part 12. Money (MN)](#part-12-money-mn): MN1 to MN9
-- [Part 13. Business (BZ)](#part-13-business-bz): BZ1 to BZ11
+- [Part 13. Business (BZ)](#part-13-business-bz): BZ1 to BZ12
 - [Part 14. Growth (GR)](#part-14-growth-gr): GR1 to GR10
 - [Part 15. Platform: runtime and data (PL)](#part-15-platform-runtime-and-data-pl): PL1 to PL6
 - [Part 16. Platform: operating it (PL)](#part-16-platform-operating-it-pl): PL7 to PL12
@@ -279,7 +279,7 @@ pub fn shortfall_bps(actual: Amount<Real>, predicted: Amount<Simulated>) -> Resu
 | Gives | Cost postings by strategy and class to MN1 through KN2; the pessimistic estimate table to DE1, DE2, DE7 and VS8; the cost run-rate to MN5; the gap between estimate and actual to MN4 and GR3 |
 | Waits on | Nothing for simulated books: a simulated strategy carries a simulated charge for the compute it burns, so VS4 judges it after costs. Real bills enter the real book after Door 2 |
 | Sources | v10.1 §52; GCP v3.0 §23; v13.0 §34; v14.0 §48, §49, §62 |
-| In the tree | partial. The estimate is wired: `backend/crates/libs/qip-contracts/src/edge.rs` (`NetEdge::require_complete`, `DeductionKind`); `backend/crates/services/qip-cost-router/src/ledger.rs` (`ComputeLedger`). The actual is linked by nothing: `backend/crates/services/qip-money-engine/src/cost.rs` (`CostEstimates::pessimistic`, `CostMeasurement`). Only a reported fee reaches the ledger |
+| In the tree | partial. The estimate is wired: `backend/crates/libs/qip-contracts/src/edge.rs` (`NetEdge::require_complete`, `DeductionKind`); `backend/crates/services/qip-cost-router/src/ledger.rs` (`ComputeLedger`). The actual is linked by nothing: `backend/crates/services/qip-money-engine/src/cost.rs` (`CostEstimates::pessimistic`, `CostMeasurement`). A reported fee reaches the ledger, and the daily result also charges each cycle's compute bill at the router's tariff (`backend/crates/runtime/qip-kernel/src/daily_profit.rs`). Data licences are not charged |
 | Register | R12-FINOPS, R13-FINOPS |
 
 **Why it exists.** A strategy that clears its fees can still lose to its own compute, data and
@@ -339,6 +339,8 @@ actuals per row. One open estimate per unmeasured cost, cleared by its measureme
 - [x] Sent orders and attributed fills are separate records, counters and tests
 - [ ] Move `CostCategory` into `qip-contracts` as `CostClass`, with spread and network fee
 - [ ] Post `CostPosting`s through KN2 as ledger events, with `MoneyEngine` reading them back
+- [x] Each cycle's compute bill subtracted from the daily result, read from the log
+- [ ] Data licence cost subtracted the same way
 - [ ] Record the estimate beside each actual, and emit `CostGap` at the daily close
 
 ### MN4 · Profit attribution and kill rules
@@ -350,7 +352,7 @@ actuals per row. One open estimate per unmeasured cost, cleared by its measureme
 | Gives | Result by strategy and way, W and the daily report to PL11; verdicts and `RouteRecord`s to DE6, VS4, BZ11 and GR5; budget stops to RK8; scored results to CO6 and GR2; after-cost profit to MN8 |
 | Waits on | Door 2 for real money. Until then it attributes and kills on simulated books (A1), and every figure is labelled simulated. No kill needs a door or a person |
 | Sources | v10.1 §43; v13.0 §34, §43; v14.0 §44, §47, §48, §58 |
-| In the tree | partial. Exact attribution is wired: `backend/crates/runtime/qip-kernel/src/attribution.rs` (`AttributionPass`, `AttributionLineage`) and `backend/crates/services/qip-learning-engine/src/keyed_attribution.rs` (`KeyedAttribution`, `Dimension`, `UNATTRIBUTED`). The stops and closes are linked by nothing: `backend/crates/services/qip-money-engine/src/risk.rs` (`RiskBook`, `KillRecord`, `RetirementRecord`), `backend/crates/services/qip-money-engine/src/close.rs` (`CloseBook`), and `DailyScoreboard` in `backend/crates/services/qip-daily-mandate`. Missing: the ways above eight, a test with a date and a sample size, a cause of death, revival, and W |
+| In the tree | partial. Exact attribution is wired: `backend/crates/runtime/qip-kernel/src/attribution.rs` (`AttributionPass`, `AttributionLineage`) and `backend/crates/services/qip-learning-engine/src/keyed_attribution.rs` (`KeyedAttribution`, `Dimension`, `UNATTRIBUTED`). The stops and closes are linked by nothing: `backend/crates/services/qip-money-engine/src/risk.rs` (`RiskBook`, `KillRecord`, `RetirementRecord`), `backend/crates/services/qip-money-engine/src/close.rs` (`CloseBook`). The day's realised result is wired: `backend/crates/runtime/qip-kernel/src/daily_profit.rs` folds the log, takes off venue fees and the compute bill, refuses unless it equals the live book, and answers `GET /pnl`. Missing: the ways above eight, a test with a date and a sample size, a cause of death, revival, and W |
 | Register | R12-CAPITAL, R13-CAPITAL, R13-LEDGER |
 
 **Why it exists.** A losing way with no written stop keeps its budget on hope, and a gross
@@ -415,6 +417,7 @@ points a strategy. Dead records stay in the log; the revival watch reads at most
 
 **Build steps.**
 - [x] Exact attribution in the kernel's LEARN pass, grouped over seven dimensions
+- [x] The day, 7-day and 30-day realised result at `GET /pnl`, reconciled to the book, on the console
 - [ ] `RiskBook` and the close fed by the running ledger, then `RouteRecord` and revival
 - [ ] A way on every posting, and W from the ledger alone, both replaying to the same value
 
@@ -685,7 +688,7 @@ record a day. The lean start has one legal person and one jurisdiction; more bri
 | A close finds a difference of one cent or more | Blocks the close and the daily report, records the break and opens an incident. Nobody edits a booked figure: the cause is booked as its own entry, and then the close runs again | RK8, KN4, PL11 |
 | An event has no recorded rule, or falls under a question the preparer has not answered (how gains on event contracts are taxed is one) | Does not guess and does not read it as zero. It holds the whole gain in the tax reserve and puts the question on the preparer's list | MN5, MN9 |
 | A date is near. In the United States estimated tax is due over four periods when a person expects to owe [$1,000 or more, or a corporation $500 or more](https://www.irs.gov/businesses/small-businesses-self-employed/estimated-taxes), and the mark-to-market election for traders is due by the [due date of the prior year's return](https://www.irs.gov/taxtopics/tc429) | Keeps every date on a calendar built from the recorded rules, drafts a payment 14 days ahead and raises an election to the owner and the preparer 60 days ahead. A missed date is an incident | PL11, MN6 |
-| Built and reached by nothing. This happened here: tax rules, the close and the daily report sit in crates no binary links, and the ledger can book a tax operation that nothing produces | One producer in the running composition, with a test that fails when a booked gain is followed by no `TaxEvent` | MN1, PL2 |
+| Built and reached by nothing. This happened here: tax rules and the close sit in a crate no binary links, the daily report did until 2026-12-30, and the ledger can book a tax operation that nothing produces | One producer in the running composition, with a test that fails when a booked gain is followed by no `TaxEvent` | MN1, PL2 |
 
 **Proof.**
 
@@ -708,7 +711,7 @@ record a day. The lean start has one legal person and one jurisdiction; more bri
 |---|---|
 | Lane | L3 writes, reviews and rechecks legal pages. Conduct checks run in code where the action leaves: L0 at the cell's send, L2 at the desk and at every outside adapter |
 | Takes | A proposed activity from BZ10, BZ11, EX7 or PE2; provider terms; the legal person's record; a qualified professional's review; orders from EX4, words from BZ4 and BZ5; the owner's signature through KN7 |
-| Gives | A route clearance or a named refusal to KN4, MN7 and BZ10; tax rules with source and confirmer to MN8; conduct refusals to RK8 and, through KN2, to MN1 |
+| Gives | A `LegalPage` for each activity to KN4, BZ2, BZ5, BZ10 and BZ12; a route clearance or a named refusal to KN4, MN7 and BZ10; tax rules with source and confirmer to MN8; conduct refusals to RK8 and, through KN2, to MN1 |
 | Waits on | The owner and a professional's review of each route's page before Door 1 opens for it. A company when earnings begin and a route needs one, and before the first real trade at the latest. Until then pages are drafts (A2) |
 | Sources | v12.0 §13; v13.0 §34, §43; v14.0 §45, §50, §59, §63, §70 |
 | In the tree | partial. Eligibility by jurisdiction is wired: `backend/crates/libs/qip-compliance/src/eligibility.rs` (`EligibilityRegister`, `EligibilityRecord`), read by the kernel's strategy factory. Order conduct is wired: `backend/crates/services/qip-execution-engine/src/conduct.rs` (`ConductWatch`). Linked by nothing: `ConductGate` in `backend/crates/services/qip-daily-mandate` and `check_conduct` in `backend/crates/services/qip-money-engine`. `PreActionGate` in `backend/crates/libs/qip-contracts/src/action.rs` has no caller outside its own module. Missing: the legal person's record, the legal page, route clearance and a retention schedule |
@@ -788,9 +791,9 @@ The business plane earns by useful work: it finds a problem someone pays to solv
 product or service, sells it under the legal person's own name, supports it, pays what it costs
 and closes the lines that lose. While the bankroll is small, income moves it more than skill at
 trading does, so without this plane the system has nothing to invest and no way to pay for itself.
-It sells products and services to customers; it never manages other people's money, so the
-investor portal and customer mandates of earlier editions are out of scope and are not designed
-here. The whole plane is a target. Nothing in it reaches the outside world today, the repository's
+It also buys businesses that already earn (BZ12). It does not manage other people's money: the
+investor portal and customer mandates of earlier editions stay in scope for later, behind a licence,
+and have no layer yet (Appendix E). The whole plane is a target. Nothing in it reaches the outside world today, the repository's
 rules name the research and risk desk as the only intended users and not outside customers, and
 every layer stays a draft until the owner opens Door 1 and changes those rules.
 
@@ -809,6 +812,7 @@ every layer stays a draft until the owner opens Door 1 and changes those rules.
 | [BZ9](#bz9--account) | Account | Gives every line of business its own books, cost by cause and tax set aside, through MN8 | L2, L3 | partial |
 | [BZ10](#bz10--comply) | Comply | Refuses any activity without a current legal page, through MN9 | L2, L3 | partial |
 | [BZ11](#bz11--portfolio-of-businesses) | Portfolio of businesses | Starts, doubles and closes whole lines, and moves budget by measured return | L2, L3 | partial |
+| [BZ12](#bz12--buying-businesses) | Buying businesses | Finds a business for sale, values it by the debt its cash can carry, and refuses it by rules stated first | L2, L3 | partial |
 
 ### 13.2 How they connect
 
@@ -825,6 +829,7 @@ PE1 sources, CO4 surprises        KN4 doors          MN9 company and law
                                      |  budget by measured return
                                      v
                       BZ8 supply (MN6 pays; Door 4)     DE6 allocation across ways
+   BZ12 buying businesses --> BZ11, as one more line with its own books (BZ9)
 ```
 
 ### 13.3 What the register says
@@ -931,7 +936,8 @@ show agents that could build and ended with nothing to withdraw, because neither
 
 **Contract.**
 ```rust
-pub enum DemandEvidence { Paid(LedgerRef), Deposit(LedgerRef), Returned(u32), Prize(SourceRef) } // new
+pub enum DemandEvidence { Paid(LedgerRef), Deposit(LedgerRef), Returned(u32),
+    Prize(SourceRef) } // new
 pub struct DemandCase { pub claim: String, pub scarcest: Resource, pub score: f64,
     pub evidence: Vec<DemandEvidence>, pub died_of: Option<CauseOfDeath> } // new
 pub fn may_build(case: &DemandCase, spent: Duration) -> Result<()>; // new
@@ -967,8 +973,8 @@ goes to the event log first. Contact details are kept only for people who opted 
 | | |
 |---|---|
 | Lane | L3 |
-| Takes | `DemandCase` from BZ1; unit cost from MN3; reasons for leaving from BZ7; the legal page from BZ10 |
-| Gives | A versioned offer (`Offer`) to BZ3, BZ4 and BZ5; a verdict to BZ11 |
+| Takes | `DemandCase` from BZ1; unit cost from MN3; reasons for leaving from BZ7; the legal page from MN9 |
+| Gives | A versioned `Offer` to BZ3 and, once published, a `PublishedOffer` to BZ3, BZ4 and BZ5; a verdict to BZ11 |
 | Waits on | Door 1 to publish a price to anyone; Door 2 before a price is paid |
 | Sources | v14.0 §46, §47, §50, §69 |
 | In the tree | missing. No offer, price or promise type exists. The public site has a claim discipline that the offer can reuse: `frontend/landing/lib/claims.mjs` and `frontend/landing/tests/claims.spec.mjs` refuse a figure that reaches a reader without its status |
@@ -1149,7 +1155,7 @@ pub struct OptIn { pub contact: ContactRef, pub given: Timestamp, pub scope: Sco
 | | |
 |---|---|
 | Lane | L2 takes and books orders; L3 writes terms and reviews lost sales |
-| Takes | The offer, price and promise from BZ2; a visitor brought by BZ4; the deliverable from BZ3; the legal page from BZ10; door state from KN4 |
+| Takes | The offer, price and promise from BZ2; a visitor brought by BZ4; the deliverable from BZ3; the legal page from MN9; door state from KN4 |
 | Gives | `CustomerOrder` to BZ6 and BZ7; a receipt as `LedgerEvent` to MN1 through KN2, for BZ9; payees of record to MN6 for refunds |
 | Waits on | Door 1 to publish an offer and receive money, and Door 2 for that money to stand in the books as real income. Until then a checkout is a draft page and every order is a fixture, labelled simulated (A2) |
 | Sources | v14.0 §50, §69; v13.0 §34 |
@@ -1439,7 +1445,7 @@ pub struct LineAccount { pub line: String, pub received: Decimal, pub refunded: 
 
 | | |
 |---|---|
-| Lane | L3 writes and reviews legal pages; L2 checks each outbound message and sale |
+| Lane | L3 reviews drafts against the legal page; L2 checks each outbound message and sale |
 | Takes | The legal page and tax rules from MN9 and MN8; drafts from BZ2, BZ4 and BZ6; the buyer's place |
 | Gives | Allow or refuse, with the rule named, to BZ4, BZ5 and BZ6; open questions to the owner |
 | Waits on | The owner, or a licensed person, for questions the page cannot settle; Door 1 |
@@ -1488,7 +1494,7 @@ pub fn place_permitted(page: &LegalPage, place: &str, now: Timestamp) -> Result<
 | | |
 |---|---|
 | Lane | L3 tests and judges lines weekly; L2 enforces their budgets |
-| Takes | `LineAccount` from BZ9, retention from BZ7, new ideas from BZ1, attribution from MN4 |
+| Takes | `LineAccount` from BZ9, retention from BZ7, new ideas from BZ1, bought companies from BZ12, attribution from MN4 |
 | Gives | A budget and a verdict per line to BZ1 to BZ8 and DE6; dead lines with their cause to GR4; the weekly letter to PL11 |
 | Waits on | Door 1 for any line to earn. Raising the loss number is the owner's |
 | Sources | v14.0 §47, §69; v13.0 §34 |
@@ -1543,6 +1549,81 @@ pub fn judge(line: &LineOfBusiness, net_collected: Decimal) -> Result<LineVerdic
 - [x] Per-centre books, expiring grants, loss stops and reinvestment checks (not wired)
 - [ ] `LineOfBusiness` with an open key, and `judge` with the boundary tests at half way
 - [ ] One composition posting simulated sales and costs; the dead-line list and its revival
+
+### BZ12 · Buying businesses
+
+| | |
+|---|---|
+| Lane | L3 finds, values and compares. L2 checks that each rule and price it uses is still in date |
+| Takes | Listings and filings through PE1 to PE7; asset values from VS1; free capital from MN5; lending, fee and tax terms as dated facts from PE4 and MN8; the legal page from MN9 |
+| Gives | A `Screen` that leads with the price at which the answer changes, to PL11; refusals with their rule to CO6; a bought company to BZ11 as one more line, with its own books in BZ9 |
+| Waits on | Nothing to value recorded or invented cases. Contact with a seller, a lender or an investor waits on Door 1. An offer, a deposit or a purchase waits on Door 4, and the owner signs it |
+| Sources | v14.0 §69, §73 |
+| In the tree | partial. `backend/crates/services/qip-private-markets/src/valuation.rs` (`Deal`, `LendingRules`, `Policy`, `Screen`) and `backend/crates/services/qip-private-markets/src/loan.rs` (`monthly_payment`), reached only by `qip deal screen` in `backend/crates/apps/qip-cli/src/deal.rs`. No source of deals, no diligence record, no comparison of structures, no place for a bought company |
+| Register | R12-COMMERCE has no row for it yet. Delivery phases 13 and 14 of `docs/blueprint/components/delivery-plan.md` track it |
+
+**Why it exists.** A business that already earns can add income a small book cannot. The same deal
+can end the system, because its debt is repaid from cash the seller only claimed. A listing quotes a
+multiple of that claim. This layer starts from what is evidenced and asks the lender's question.
+
+**How it works.**
+1. A target is a set of figures: revenue, claimed earnings, adjustments nobody evidenced, market
+   pay for the job the owner does, upkeep, fixed costs, margin on a lost sale, largest customer.
+2. `verified = claimed - unsupported adjustments - market pay for the owner's job`, and
+   `cash = verified - upkeep`, before income tax.
+3. The price is met in five shares that add to one: bank loan, seller note, standby note, the
+   buyer's cash, investors. The loan pays its own fee too, so the fee is solved by repetition.
+4. Seven cases run: as verified; revenue down 10% and 20%; the largest customer leaves; rates up
+   3 points; fixed costs up 8%; revenue down 10% with rates up 2 points.
+5. `cover = cash / yearly debt service`. Four limits written before the deal is seen judge it:
+   cover, cover in the worst case, largest customer share, unsupported share of the claim.
+6. The answer leads with the highest price at which both cover limits hold.
+7. Lending terms carry a source, the day they were checked and a last valid day. Past that day the
+   screen is refused. A second-hand source is named in the answer.
+8. (new) Ways to finance one target are compared by the buyer's cash at risk and worst cover.
+9. (new) Diligence is a list of claims. Each names the document that would prove it and how far the
+   price moves if it fails. An open claim that moves it past step 6 blocks an offer.
+10. (new) A bought company is its own legal entity, with its own books, budget and stop rule.
+11. (new) Matching lenders and investors, mergers, funds, and improving a bought company stay in
+    scope (v14.0 section 73.2). They follow once steps 8 and 9 work on recorded cases.
+
+**Contract.**
+```rust
+// exists: qip_private_markets::valuation, with Deal::screen(&self, today) -> Result<Screen>
+pub struct Deal { pub target: Target, pub structure: Structure,
+    pub lending: LendingRules, pub policy: Policy }
+// new
+pub struct DiligenceItem { pub claim: String, pub proof: SourceRef,
+    pub price_effect: Decimal, pub settled: bool }
+pub fn compare(deal: &Deal, ways: &[Structure], today: Timestamp) -> Result<Vec<Screen>>;
+```
+- The crate depends on `qip-core` and `serde` alone: nowhere in it can contact anyone or pay.
+- A pass means no stated rule refused. It approves nothing.
+- A figure nobody can find is reported as missing. No figure mixes two legal entities.
+
+**State and bounds.** None today: a screen is a function of its file. (new) At most 200 open
+targets, a starting value; a refused one keeps the rule that refused it.
+
+**When it fails.**
+
+| Failure | What the layer does | Who learns |
+|---|---|---|
+| A lending term is past its last day | Refuses the screen and names the source to read again | PE1 |
+| Nothing is borrowed, so no cover exists | Refuses a business that loses cash in any of the seven cases | PL11 |
+
+**Proof.**
+
+| Test | Passes when | Measurable from |
+|---|---|---|
+| The arithmetic is right | `every_figure_matches_the_reference_model_to_the_cent` passes | Now |
+| The stated price is the edge | `a_price_just_under_the_flip_passes_both_cover_rules_and_one_just_over_does_not` passes | Now |
+| Screens predict | Of targets whose later results are known, refused ones did worse than passed ones | 30 resolved cases |
+
+**Build steps.**
+- [x] Value from evidenced cash, seven stress cases, loan arithmetic, `qip deal screen`
+- [ ] `compare` over ways to finance one target; then `DiligenceItem` and its effect on price
+- [ ] Recorded listings through PE1 and PE2 as test cases, with no contact
+- [ ] A bought company as an entity in MN1 and a line in BZ11, on invented cases
 
 ---
 
@@ -1698,7 +1779,7 @@ the model is constructed empty at assembly.
 | | |
 |---|---|
 | Lane | L2 weighs each question and settles each outcome. L3 learns which model class works where |
-| Takes | Independent forecasts from CO4 and CO8; outcomes from CO6; competence from GR1; drift from GR3; market prices from PE8; cost from MN3 |
+| Takes | Independent forecasts from CO4 and CO8; outcomes from CO6; `EffectAttribution` from CO11; competence from GR1; drift from GR3; market prices from PE8; cost from MN3 |
 | Gives | Weights to CO3 and CO4; compute shares to VS6; class choice to GR5; promotion findings to KN3; scorecards to PL11 |
 | Waits on | KN3 before a weight that nothing reads today reaches a decision |
 | Sources | v10.1 §15; v12.0 §22; v13.0 §37; v14.0 §52, §65 |
@@ -1778,7 +1859,7 @@ per regime, 32 regimes and 256 research tasks. Expired forecasters are evicted f
 |---|---|
 | Lane | L2 measures inputs each cycle and narrows at once. L3 compares models, retires and refits. L0 only applies the number it was shipped |
 | Takes | Feature windows from PE10; per-outcome losses from CO6; records from GR1; regime from RK5; data faults from PE5 |
-| Gives | Drift readings to GR1, RK4 and RK5; narrowing multipliers to DE2; rollbacks to VS5; `GapSignal` to GR4 |
+| Gives | Drift readings to GR1, GR2, RK4 and RK5; narrowing multipliers to DE2; rollbacks to VS5; lasting drift to GR4, as a gap |
 | Waits on | Nothing. A tighter protection may act first and be judged after (I14) |
 | Sources | v10.1 §21; v13.0 §37; v14.0 §51, §65 |
 | In the tree | partial. `backend/crates/libs/qip-ai/src/evaluation.rs` (`DriftReport::compare`), `backend/crates/services/qip-training/src/estimators.rs` (`drift_against`, `degraded_models`), `roll_back_degraded` in `backend/crates/apps/qip-deepbrain/src/learning.rs`, `observe_model_drift` in the kernel. CUSUM exists only in discovery: `StructuralBreakDetector` in `backend/crates/services/qip-opportunity-engine/src/detector.rs`. No test of the input-outcome link |
@@ -1857,7 +1938,7 @@ two running sums per model, and the last alarm with its time. Findings are on th
 |---|---|
 | Lane | L3 raises, ranks, budgets and closes. L2 holds back the probe budget each cycle. L0 never waits on any of it |
 | Takes | Gaps and weak spots from GR1, GR3, GR5, CO3, CO6 and RK4; refusals from DE1; residuals from EX4 and EX8; `AmbientSignal` from CO10 |
-| Gives | `GapSignal` and `CurriculumItem`; acquisition work to PE11 and PE1; training work to GR5; tool and specialist work to GR6 and GR8; closure verdicts to GR1 and GR2 |
+| Gives | `GapSignal` to GR6, PE1 and PE6; `CurriculumItem` to GR5 and GR6; acquisition work to PE11 and PE1; training work to GR5; tool and specialist work to GR6 and GR8; closure verdicts to GR1 and GR2 |
 | Waits on | Nothing to rank and research. A probe that needs an order waits on Door 3, and until then is held capital and a recorded question |
 | Sources | v10.1 §13; v12.0 §22, §23, §27; v14.0 §51, §65 |
 | In the tree | partial. `backend/crates/services/qip-expansion` (`raise`, `classify`, `Criteria::score`, `ResearchQueue`, `ExpansionDesk`, `MetaIntelligence`) runs in `backend/crates/apps/qip-deepbrain/src/research.rs`; probes in `backend/crates/runtime/qip-kernel/src/exploration.rs` and `backend/crates/services/qip-capital/src/exploration.rs`. No check shows that a closed item closed its gap, the queue has no saved form, and nothing takes a probe up |
@@ -2008,9 +2089,9 @@ A run whose inputs would not fit does not start.
 
 | | |
 |---|---|
-| Lane | L3 detects gaps, queues and runs research. L5 adds, replaces or retires a specialist or tool |
-| Takes | `GapSignal` from GR1, GR3, CO6, EX and RK refusals; the `CurriculumItem` ranking of GR4; scored records from GR2; cost from MN3 |
-| Gives | `ToolSpec` and `BrainSpec` proposals to GR8 and KN3; `KnowledgeDelta` to CO1 and CO2; capability records to GR1; retirements to CO8 and CO10 |
+| Lane | L3 queues and runs research on the gaps GR4 raised. L5 adds, replaces or retires a specialist or tool |
+| Takes | `GapSignal` and the `CurriculumItem` ranking from GR4; scored records from GR2; cost from MN3 |
+| Gives | `ToolSpec` and `BrainSpec` proposals to GR8 and KN3; `KnowledgeDelta` to CO1 and CO2; the `MicrostructureDelta` of a concluded campaign to CO9; capability records to GR1; retirements to CO8 and CO10 |
 | Waits on | KN3 before anything new does work. A person registers a specialist until a decision record replaces ADR 0199 |
 | Sources | v12.0 §23; v14.0 §52 |
 | In the tree | partial. `backend/crates/services/qip-expansion` (`ExpansionDesk`, `ResearchQueue`, `MetaIntelligence`), linked by `qip-deepbrain`; `BrainSpec` in `backend/crates/libs/qip-contracts/src/expansion.rs`; `BrainRegistry` in `backend/crates/apps/qip-deepbrain/src/brains.rs`. No sweep drafts a `BrainSpec` or builds a tool, and no specialist is retired for not paying |
@@ -2020,9 +2101,9 @@ A run whose inputs would not fit does not start.
 Minting agents whenever puzzled is as bad. So capability grows only against a measured gap.
 
 **How it works.**
-1. Detectors turn recorded state into `Observation`s (weak calibration, repeated vetoes, drift,
-   residuals, contradictions, uncovered venues). `raise` makes each one gap with a named class;
-   one that fits no class is refused, never filed under a default.
+1. GR4 turns recorded state (weak calibration, repeated vetoes, drift, residuals, contradictions,
+   uncovered venues) into gaps, each with one named class. This layer starts from those gaps and
+   opens none of its own.
 2. `ResearchQueue::admit` scores a candidate on eleven measured inputs and refuses one missing
    any. A round starts only what its compute and capital `Budget` covers, and the compute market
    grants a unit only above 50 basis points of expected value per unit cost.
@@ -2160,11 +2241,11 @@ most 20 new forms enter in a quarter, each a trial in KN3. Superseded forms stay
 | | |
 |---|---|
 | Lane | L5 specifies, builds, judges and releases. L3 files needs. No lane below L3 waits on it |
-| Takes | `GapSignal` from GR6; faults from GR9; the chosen change from GR10; ideas from CO7 and requests from BZ3; the protected set from KN1 |
+| Takes | `ToolSpec` and `BrainSpec` proposals from GR6; faults from GR9; the chosen change from GR10; ideas from CO7 and requests from BZ3; the protected set from KN1 |
 | Gives | A change record with its evidence bundle to KN3; a release by digest to PL9; a removal and its reason to GR1 |
 | Waits on | A person, for every production release. Self-release waits on KN3 working and on the owner amending the release rule by decision record |
 | Sources | v12.0 §29; GCP v3.0 §13, §14; v13.0 §42; v14.0 §54 |
-| In the tree | partial. Agent boundary: `scripts/agent-guard.mjs`, `scripts/agent-lanes.mjs`, `scripts/agent-policy.json`, `.github/workflows/agent-boundary.yml` and `agent-sandbox.yml`. Evidence bundle: `backend/crates/services/qip-release-assurance` (`validate_bundle`, `MutationEvidence`), linked by nothing. No judge with private tests |
+| In the tree | partial. Agent boundary: `scripts/agent-guard.mjs`, `scripts/agent-lanes.mjs`, `scripts/agent-policy.json`, `.github/workflows/agent-boundary.yml` and `agent-sandbox.yml`. Evidence bundle: `backend/crates/services/qip-release-assurance` (`validate_bundle`, `MutationEvidence`), reached only by `qip release check`, which a person runs. No judge with private tests |
 | Register | R12-CICD, R12-GOV, R12-SEC |
 
 **Why it exists.** A system that only a person can change improves at that person's speed. One
@@ -2196,7 +2277,8 @@ that changes itself unchecked will one day delete the check that stopped it.
 **Contract.**
 ```rust
 pub enum ChangeClass { Reversible, MoneyOrCustomers, Tighten, Loosen, Fenced } // new
-pub struct ChangeSpec { layer: String, sentence: String, tests: Vec<String>, class: ChangeClass } // new
+pub struct ChangeSpec { layer: String, sentence: String, tests: Vec<String>,
+    class: ChangeClass } // new
 pub fn validate_bundle(candidate: &ReleaseCandidate) -> Result<()>; // exists: qip_release_assurance
 ```
 - The class is computed from the diff, never taken from the builder; in doubt, the stricter.
@@ -2308,7 +2390,7 @@ and audit records are appended to the hash-chained log.
 | | |
 |---|---|
 | Lane | L5 runs the loop on a schedule. L3 supplies the measurements. Canaries run beside the old version in whatever lane it lives |
-| Takes | Each layer's proof results; `EffectAttribution` from CO5; W after costs and tax from MN3 and MN4; the self-model from GR1; verdicts from KN3 |
+| Takes | Each layer's proof results; `EffectAttribution` from CO11; W after costs and tax from MN3 and MN4; the self-model from GR1; verdicts from KN3 |
 | Gives | A chosen change and its predicted range to GR8; a promote or remove decision to PL9; a scored estimate to GR2 |
 | Waits on | KN3 to judge and, for a production release, a person. Advancing W itself needs real income (Doors 1 and 2); until then it advances shadow measures |
 | Sources | v14.0 §54, §68 |
@@ -2525,7 +2607,7 @@ cell is a fixed unit: one machine, one venue list, one region allocation.
 | Gives | Running processes with health and `/metrics` surfaces to PL8 and one event log each to PL5; a refusal with a named reason when start-up fails |
 | Waits on | Nothing. A live ceiling stops every root that reads one, whatever the doors say |
 | Sources | v10.1 §41; v14.0 §58, §62 |
-| In the tree | built and tested. `backend/crates/apps` holds `qip-api`, `qip-fastbrain`, `qip-deepbrain`, `qip-edge-node`, `qip-fabricd`, `qip-ledgerd`, `qip-cli` and the library `qip-web`; `AutonomyLevel::deployable`, `StorageSettings::preflight`, `choose_root` in `backend/crates/apps/qip-edge-node` |
+| In the tree | built and tested. `backend/crates/apps` holds `qip-api`, `qip-fastbrain`, `qip-deepbrain`, `qip-edge-node`, `qip-fabricd`, `qip-ledgerd`, `qip-cli` and the library `qip-web`; `AutonomyLevel::deployable` in `backend/crates/services/qip-risk-engine/src/autonomy.rs`, called by `qip-api`, `qip-fastbrain` and `qip-deepbrain`; `StorageSettings::preflight` in `backend/crates/libs/qip-storage/src/settings.rs`; `choose_root` in `backend/crates/apps/qip-edge-node`. The deep brain exits 78 when nobody chose where its event log is kept |
 | Register | R12-ARCH |
 
 **Why it exists.** A process that reports healthy and then finds its journal has nowhere to go
@@ -2596,8 +2678,8 @@ pub enum StartStage { Configured, Bound, Trusted, Serving } // new
 | | |
 |---|---|
 | Lane | L1 for control and outcomes, L2 and L3 for journals and research. Never L0: a cell's pass hands a batch to a bounded channel and does not wait |
-| Takes | Fills, cancels and journal entries from EX1 and EX4; grants from DE5; policy and halts from the centre (RK8, KN4); announcements from VS5 and GR5 |
-| Gives | `FabricEnvelope` records to MN1, CO6, PE9; signed policy, `CapitalGrant` and `ControlPackAnnouncement` to cells and regions |
+| Takes | Fills, cancels and journal entries from EX1 and EX4; grants from DE5; policy and halts from the centre (RK8, KN4); announcements from VS5 and KN1 |
+| Gives | `FabricEnvelope` records to MN1, CO6, PE9; signed policy, `CapitalGrant` and `ControlPackAnnouncement` to cells and regions; a `MirrorCheckpoint` for each mirrored stream to PL10 |
 | Waits on | An owner decision on where the broker runs; PL7 for certificates and signing keys |
 | Sources | v12.0 §26, §27; GCP v3.0 §7 |
 | In the tree | partial. `backend/crates/libs/qip-events/src/event_fabric` (`FabricEnvelope`, `StreamPolicy`, `QosClass`, `HlcTimestamp`), `backend/crates/services/qip-streaming/src/event_fabric`, `backend/crates/apps/qip-fabricd`, `backend/crates/libs/qip-contracts/src/control_pack.rs` (`ControlPackAnnouncement`). No broker is declared in any environment, and no cell reads an announcement |
@@ -2688,38 +2770,38 @@ refused bad input while the derived deserialiser accepted it, so what was read w
 
 | Contract | Producer | Consumer | Lane | In the tree |
 |---|---|---|---|---|
-| `EvidencePacket` | PE7 | CO3, CO7 | L3 | yes, `contracts/evidence_packet.rs` |
-| `BeliefState` | CO3 | DE2, EX1 | L2 to L0 | yes, `contracts/policy.rs` |
-| `ModelPack` | GR7, VS5 | EX1, CO10 | L3 to L0 | yes, `contracts/policy.rs`; two more outside |
-| `StrategyPack` | VS5 | EX2 | L3 to L0 | yes, `contracts/strategy_pack.rs`; no user outside its crate |
-| `CapitalGrant` | DE5 | EX1 | L2 to L0 | yes, `contracts/capital.rs`; a second in `qip-money-engine` |
-| `RiskEnvelope` | RK0 | EX1, DE2 | L2 to L0 | yes, `contracts/risk_envelope.rs`; no cell reads it |
-| `OpportunityToken` | EX6 | EX1 peers | L1 | yes, `contracts/opportunity_token.rs` |
-| `FusedOpportunity` | VS8 | DE1, DE2, DE6 | L2 | no, new in VS8 |
-| `LedgerEvent` | EX4, MN6 | MN1 | L2 | yes, `contracts/ledger.rs`; an enum in `qip-financial` |
-| `Episode` | CO2 | CO4, CO6 | L3 | yes, `contracts/episode.rs`; two more outside |
-| `MarketEvent` | PE8 | PE9, PE10, EX1 | L0 | yes, `contracts/market_event.rs`; a second in discovery |
-| `MarketStatePack` | PE10 | CO1, CO4 | L2 | yes, `contracts/market_state.rs` |
+| `EvidencePacket` | PE7 | CO1, CO3, CO8, BZ4 | L3 | yes, `contracts/evidence_packet.rs` |
+| `BeliefState` | CO3 | CO4, CO8, DE2, DE3, RK5, VS8, EX1 | L2 to L0 | yes, `contracts/policy.rs` |
+| `ModelPack` | VS5 | EX1, EX2, VS6, KN3 | L3 to L0 | yes, `contracts/policy.rs`; two more outside |
+| `StrategyPack` | VS5 | EX1, EX2, VS6, KN3 | L3 to L0 | yes, `contracts/strategy_pack.rs`; no user outside its crate |
+| `CapitalGrant` | DE5 | EX1, EX6, EX10, RK0 | L2 to L0 | yes, `contracts/capital.rs`; a second in `qip-money-engine` |
+| `RiskEnvelope` | DE5, from RK0, RK3, RK4, RK5, RK8 | EX1, PE8, RK0 | L2 to L0 | yes, `contracts/risk_envelope.rs`; no cell reads it |
+| `OpportunityToken` | EX6 | EX6 in peer cells | L1 | yes, `contracts/opportunity_token.rs` |
+| `FusedOpportunity` | VS8 | DE2 | L2 | no, new in VS8 |
+| `LedgerEvent` | every layer that books or decides: EX4, RK0, MN6, MN7, BZ5, KN1, KN3, KN4, KN6, KN7 | KN2, MN1, CO6 | L2 | yes, `contracts/ledger.rs`; an enum in `qip-financial` |
+| `Episode` | CO2 | CO3, CO4, CO8, GR5 | L3 | yes, `contracts/episode.rs`; two more outside |
+| `MarketEvent` | PE8 | PE9, and from its record CO1, CO9, CO12 | L0 | yes, `contracts/market_event.rs`; a second in discovery |
+| `MarketStatePack` | PE10 | CO3, RK5 | L2 | yes, `contracts/market_state.rs` |
 | `ReplayManifest` | PE9 | CO9, KN3 | L3 | yes, `contracts/replay.rs` |
-| `MicrostructureDelta` | EX8 | GR3, GR4 | L2 | yes, `contracts/microstructure_delta.rs` |
-| `WorldModelState` | CO1 | CO3, CO12 | L3 | yes, `contracts/world_model.rs` |
-| `ModelDisagreement` | CO1 | CO8, RK4 | L3 | yes, `contracts/world_model.rs` |
-| `SymbolicDerivation` | CO8 | CO3, KN3 | L3 | yes, `contracts/symbolic.rs`; a second in the kernel |
-| `AmbientSignal` | CO10 | PE11 | L2 | yes, `contracts/ambient.rs` |
-| `AttentionEvent` | PE11 | CO12 | L2 | yes, `contracts/ambient.rs` |
-| `GoalSpec` | CO12 | CO11 | L3 | yes, `contracts/expansion.rs` |
-| `InterventionPlan` | CO11 | KN4, BZ3 | L3 | yes, `contracts/expansion.rs`; a second in `qip-agency` |
-| `ActionIntent` | CO11 | KN4, KN5 | L2 | yes, `contracts/action_intent.rs` and `action.rs` |
-| `EffectAttribution` | CO11 | CO5, GR5 | L3 | yes, `contracts/expansion.rs` |
-| `GapSignal` | GR1 | GR4, GR6 | L3 | yes, `contracts/expansion.rs` |
-| `CurriculumItem` | GR4 | GR6, GR7 | L5 | yes, `contracts/expansion.rs` |
-| `BrainSpec` | GR6 | CO10, VS6 | L5 | yes, `contracts/expansion.rs` |
-| `ToolSpec` | GR6 | CO8 | L3 | yes, `backend/crates/libs/qip-agents/src/tools.rs` only |
-| `KnowledgeDelta` | PE3 | CO1, CO2 | L3 | yes, `contracts/knowledge_delta.rs`; two more outside |
+| `MicrostructureDelta` | GR6 | CO9 | L2 | yes, `contracts/microstructure_delta.rs` |
+| `WorldModelState` | CO1 | CO3, CO7, CO9, CO10, CO12, PE11 | L3 | yes, `contracts/world_model.rs` |
+| `ModelDisagreement` | CO1 | CO7, CO10, RK4 | L3 | yes, `contracts/world_model.rs` |
+| `SymbolicDerivation` | CO8 | CO3 | L3 | yes, `contracts/symbolic.rs`; a second in the kernel |
+| `AmbientSignal` | CO10 | PE11, GR4 | L2 | yes, `contracts/ambient.rs` |
+| `AttentionEvent` | PE11 | CO8, CO12, RK7 | L2 | yes, `contracts/ambient.rs` |
+| `GoalSpec` | CO11 | CO12 | L3 | yes, `contracts/expansion.rs` |
+| `InterventionPlan` | CO11 | CO12 | L3 | yes, `contracts/expansion.rs`; a second in `qip-agency` |
+| `ActionIntent` | CO11 | KN7 | L2 | yes, `contracts/action_intent.rs` and `action.rs` |
+| `EffectAttribution` | CO11 | CO1, CO5, GR2, GR10 | L3 | yes, `contracts/expansion.rs` |
+| `GapSignal` | GR4 | GR6, PE1, PE6 | L3 | yes, `contracts/expansion.rs` |
+| `CurriculumItem` | GR4 | GR5, GR6 | L5 | yes, `contracts/expansion.rs` |
+| `BrainSpec` | GR6 | GR8, KN3 | L5 | yes, `contracts/expansion.rs` |
+| `ToolSpec` | GR6 | GR8, KN3 | L3 | yes, `backend/crates/libs/qip-agents/src/tools.rs` only |
+| `KnowledgeDelta` | PE7, GR6 | CO1, CO2, CO3, CO8 | L3 | yes, `contracts/knowledge_delta.rs`; two more outside |
 | `FabricEnvelope` | PL3 | every subscriber | L1 to L3 | yes, `qip-events/src/event_fabric/envelope.rs` |
 | `StreamPolicy` | PL3 | PL3 | L2 | yes, `qip-events/src/event_fabric/policy.rs` |
-| `ControlPackAnnouncement` | GR7, PL3 | EX1 | L2 to L0 | yes, `contracts/control_pack.rs` |
-| `MirrorCheckpoint` | PL3 | PL6, PL10 | L2 | yes, `contracts/mirror_checkpoint.rs`; a second in `qip-streaming` |
+| `ControlPackAnnouncement` | VS5, KN1 | EX1, through PL3 | L2 to L0 | yes, `contracts/control_pack.rs` |
+| `MirrorCheckpoint` | PL3 | PL10 | L2 | yes, `contracts/mirror_checkpoint.rs`; a second in `qip-streaming` |
 
 Every contract follows six rules. (1) It states `schema_version`; an unknown version or field is
 refused, and an older one is read only where the contract names it. (2) Absence is an enum arm,
@@ -2979,7 +3061,7 @@ door or put a model on an order path. Each makes another plane's promise checkab
 
 Measured 2026-12-29. Of 265 rows, 147 are complete as code and 141 are wired into a binary, but
 only one is proven end to end. The 14 rows that came from v13.0 are complete and wired into
-nothing. Nothing is deployed, so these layers are configuration and code, not a running service.
+nothing. Nothing shows a copy running, so these layers are configuration and code, not a service.
 
 ### 16.4 Done when
 
@@ -3076,7 +3158,7 @@ one secret version per credential with rotation, and audit records under a reten
 |---|---|
 | Lane | L0 records into memory and never waits. L2 serves, pushes and evaluates. L3 correlates signals into incidents and reviews objectives |
 | Takes | Facts from the layer that learns them: cycle and stage outcomes, refusals from RK0 and DE1, fills and breaks from EX8, halts from RK8, costs from MN3 |
-| Gives | Metrics, logs and traces; breaches and incidents to RK7, GR9 and KN6; release standing to PL9; readings to GR1 and PL11 |
+| Gives | Metrics, logs and traces; breaches and incidents to RK7, GR9 and KN5; release standing to PL9; readings to GR1 and PL11 |
 | Waits on | A first deployment, and proof that something ingests what the processes emit |
 | Sources | v10.1 §47, §49; GCP v3.0 §16; v12.0 §29; v13.0 §42 |
 | In the tree | partial. `backend/crates/libs/qip-observability` (`Telemetry`, `Metrics`, `Slo`, `release_gate`, `Remediator`); `CellMetrics` in `backend/crates/edge/qip-edge`; `backend/crates/services/qip-telemetry-drain`. Both planes emit and can be scraped. Nothing is shown to collect, and every alert policy is switched off. The platform is not to be described as observable |
@@ -3155,7 +3237,7 @@ ring of spans and log lines that drops when full. Audit records outlive the proc
 | Gives | Signed, attested image digests to PL1 and PL2; admission evidence to PL7; a release evidence bundle to PL11 and KN3 |
 | Waits on | A person's approval for every production release. `prod` is refused by the workflows, and lifting that needs a recorded decision |
 | Sources | v10.1 §48; GCP v3.0 §14, §27; v12.0 §29; v13.0 §42 |
-| In the tree | partial. `.github/workflows/ci.yml`, `.github/workflows/deploy.yml`, `.github/workflows/infra.yml`, `.github/workflows/drift.yml`; `scripts/check-dependencies.sh`, `scripts/check-secrets.sh`, `scripts/agent-guard.mjs`; `infrastructure/terraform/modules/binaryauthorization`. `backend/crates/services/qip-release-assurance` (`validate_ready_to_release`) is linked by nothing. No production release exists |
+| In the tree | partial. `.github/workflows/ci.yml`, `.github/workflows/deploy.yml`, `.github/workflows/infra.yml`, `.github/workflows/drift.yml`; `scripts/check-dependencies.sh`, `scripts/check-secrets.sh`, `scripts/agent-guard.mjs`; `infrastructure/terraform/modules/binaryauthorization`. `backend/crates/services/qip-release-assurance` (`validate_ready_to_release`) is reached by `qip release check` in `backend/crates/apps/qip-cli/src/release.rs`, which compares a candidate with the register and the tree. No workflow runs it. No production release exists |
 | Register | R12-CICD, R13-CICD |
 
 **Why it exists.** The pipeline holds the key that makes an image runnable. A build of a
@@ -3219,7 +3301,8 @@ derived from the committed environment files.
 **Build steps.**
 - [x] CI gates, allow-list and secret scan, keyless build, sign and attest workflow
 - [x] Agent boundary, `prod` refusal, daily drift plan
-- [x] Evidence-bundle and release-gate validation in `qip-release-assurance`, not linked
+- [x] Evidence-bundle and release-gate validation, run by hand as `qip release check`
+- [ ] `qip release check` as a step of the deploy workflow
 - [ ] Run the bundle validation as a CI job on every candidate
 - [ ] Make the agent boundary a required check (an owner's branch setting)
 - [ ] A query that traces a running digest back to its commit and approver
@@ -3229,7 +3312,7 @@ derived from the committed environment files.
 | | |
 |---|---|
 | Lane | L0 and L1 survive a fault by acting inside their last envelope. L2 takes backups and verifies chains. L5 schedules drills and rebuilds |
-| Takes | The failure domains of PL6; stores and retention from PL5; health and series from PL8; releases by digest from PL9 |
+| Takes | The failure domains of PL6; stores and retention from PL5; the event log and each `MirrorCheckpoint` from PL3; health and series from PL8; releases by digest from PL9 |
 | Gives | A recovery plan per failure domain, a restore verdict, a game-day record with measured recovery time and data loss; gaps to GR9 and RK8 |
 | Waits on | A deployment to measure: nothing is deployed. Restarting trading after a halt is the owner's act |
 | Sources | v10.1 §49; v12.0 §29; GCP v3.0 §17, §25; v13.0 §42; v14.0 §57 |
@@ -3370,11 +3453,11 @@ pub enum Answer { Recorded { records: Vec<EventId> }, NotRecorded } // new
 | Alerts arrive | Over 99.5% delivered, 99th percentile under 15 s, for 30 days | First deployment |
 
 **Build steps.**
-- [x] Console, stop control, posture label, order-free tests, explanations coverage page
+- [x] Console, stop control, posture label, order-free tests, explanations coverage page, daily result
 - [ ] `GET /owner` with the five parts and their sources; the page over it, with stop and label
 - [ ] The weekly letter as a sealed record, rendered on the page
 - [ ] All seven explanation fields recorded, and a fresh-presence credential to clear a halt
-- [ ] Review sign-up and mandate screens left from the investor portal, and remove what serves it
+- [ ] Mark the sign-up and mandate screens of the investor portal as later work (Appendix E)
 
 ### PL12 · Cost, capacity and FinOps
 

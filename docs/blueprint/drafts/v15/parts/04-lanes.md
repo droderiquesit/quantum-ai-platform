@@ -50,11 +50,11 @@ keep their own names.
 
 | Part | Says | Made by | Read by |
 |---|---|---|---|
-| `StrategyPack` | Which strategies may run, compiled, with their parameters | VS5 | EX2 |
-| `ModelPack` | The small models a cell may evaluate, with their versions | VS5, GR7 | EX1, PE10 |
-| `CapitalGrant` | How much capital this cell, venue and strategy may use, and until when | DE5 | EX1, RK0 |
-| `RiskEnvelope` | The limits that apply, and how they tighten as inputs age | RK0, RK8 | EX1, RK0 |
-| `BeliefState` summary | The beliefs sizing depends on, with their confidence | CO3 | EX2 |
+| `StrategyPack` | Which strategies may run, compiled, with their parameters | VS5 | EX1, EX2 |
+| `ModelPack` | The small models a cell may evaluate, with their versions | VS5 | EX1, EX2 |
+| `CapitalGrant` | How much capital this cell, venue and strategy may use, and until when | DE5 | EX1, EX6, EX10, RK0 |
+| `RiskEnvelope` | The limits that apply, and how they tighten as inputs age | DE5, from RK0, RK3, RK4, RK5 and RK8 | EX1, PE8, RK0 |
+| `BeliefState` summary | The beliefs sizing depends on, with their confidence | CO3 | EX1 |
 | Policy sequence | A number that only rises, so a replay or an older envelope is refused | PL3 | EX1 |
 
 - An envelope is signed. A cell refuses one it cannot verify and keeps the last

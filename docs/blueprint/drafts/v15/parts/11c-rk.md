@@ -77,8 +77,8 @@ pub struct ReverseStress { pub loss_to_halt: Decimal, pub move_by_factor: BTreeM
 | | |
 |---|---|
 | Lane | L2 applies the contraction at each construction. L3 measures drift and calibration and runs the challenger. L0 only honours model and data health requirements it was shipped |
-| Takes | `ModelPack` from VS5; resolved claims from CO6; `ModelDisagreement` from CO3 and CO8; drift from GR3; quality and poisoning findings from PE5; belief age from GR1 |
-| Gives | A size multiplier in (0, 1] to DE2 and DE5; eligibility refusals to VS6; demotions to VS4; health requirements in the `RiskEnvelope` to RK0; withdrawn theses to CO3; findings to RK7 |
+| Takes | `ModelPack` from VS5; resolved claims from CO6; `ModelDisagreement` from CO1; drift from GR3; quality and poisoning findings from PE5; belief age from GR1 |
+| Gives | A size multiplier in (0, 1] to DE2 and DE5; eligibility refusals to VS6; demotions to VS4; health requirements in the `RiskEnvelope` DE5 issues; withdrawn theses to CO3; findings to RK7 |
 | Waits on | Nothing. A contraction acts first and is judged after |
 | Sources | v12.0 §14; v13.0 §35, §37; v14.0 §66 |
 | In the tree | partial. `ModelRegistry` and `ModelCard` in `backend/crates/libs/qip-ai/src/registry.rs`; `ConfidenceSignals` in `backend/crates/services/qip-survival/src/confidence.rs`; poisoning by `evidence_poisoning` in `backend/crates/runtime/qip-kernel/src/evidence_intake.rs`. `ModelRiskRegister` in `backend/crates/libs/qip-compliance/src/model_risk.rs` has no production caller, and no cell reads `HealthRequirement` (`backend/crates/libs/qip-contracts/src/risk_envelope.rs`). No inventory spans every model; calibration is pooled |

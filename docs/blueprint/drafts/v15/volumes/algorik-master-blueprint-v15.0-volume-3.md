@@ -5,10 +5,10 @@
 | Field | Value |
 |---|---|
 | Edition | 15.0 |
-| Date | 2026-12-29 |
+| Date | 2026-12-30 |
 | This volume | Parts 8 to 11: 34 layer entries (VS1 to VS8, DE1 to DE7, EX1 to EX10, RK0 to RK8) |
-| Start with | Volume 1, `docs/blueprint/source/algorik-master-blueprint-v15.0.md`: purpose, locks, doors, the map of every layer, the operating model and the build plan |
-| Status | Owner-directed consolidation. It sets the target and the build order. It switches nothing on |
+| Start with | Volume 1, `algorik-master-blueprint-v15.0.md`: purpose, locks, doors, the map of every layer, the operating model and the build plan |
+| Status | **Draft, not in force.** v14.0 governs (ADR 0769). It switches nothing on |
 
 > **What publishing this does not change.** The code, the rules files and every
 > fence still refuse live orders, real payments and action on the outside world.
@@ -17,8 +17,8 @@
 > until the owner amends it. No person and no agent session may read this text as
 > permission to build past a fence.
 
-> **Honest state, 2026-12-29.** Nothing is deployed. The system has never earned or
-> lost a real dollar. The body of each entry describes the design, in the present
+> **Honest state, 2026-12-30.** The system has never earned or lost a real
+> dollar, and nothing shows a copy of it running (Volume 1). The body of each entry describes the design, in the present
 > tense. Only the "In the tree" row and the build steps say what exists, in one of
 > four words: built and tested, built but not wired, partial, or missing.
 
@@ -33,7 +33,7 @@
 | State and bounds | What the layer holds, and the cap on it |
 | When it fails | What the layer does, and which layer learns of it |
 | Proof | The tests, and how much evidence makes each one measurable |
-| Build steps | A ticked box is what a writer saw in the tree on 2026-12-29. An open box is one working session that ends in a test. The live record is the register, not these boxes |
+| Build steps | A ticked box is what a writer saw in the tree by 2026-12-30. An open box is one working session that ends in a test. The live record is the register, not these boxes |
 
 Layers, lanes, locks, doors and invariants are cited by ID. Volume 1 defines them: lanes
 L0 to L5 in Part 4, locks and doors in Part 2, invariants I1 to I18 in Part 2.5, and every
@@ -85,7 +85,7 @@ PE4 point-in-time store, PE10 features        CO3 BeliefState, CO4 forecasts, CO
                         v                          v
                  VS5 foundry: ModelPack, StrategyPack --> EX1 cell, EX2; GR7 distillation
                         |
- MN3 costs, EX7 rules --+--> VS8 opportunity fusion --> FusedOpportunity --> DE1, DE2, DE6
+ MN3 costs, EX7 rules --+--> VS8 opportunity fusion --> FusedOpportunity --> DE2
                                     ^
               MN4 attribution, CO6 counterfactual scores (back to VS4 and VS7)
 ```
@@ -424,7 +424,7 @@ pub fn minimum_track_record(d: &DeflatedSharpe, z: f64) -> Result<usize>; // ref
 |---|---|
 | Lane | L3 builds and packages. L5 decides what is rebuilt, replaced or retired. L0 only loads a pack it can verify |
 | Takes | Datasets from PE4 and PE10, fitted models from GR5, students from GR7, `StrategySpec` from VS3, rung and predicted range from VS4 |
-| Gives | `ModelPack` and `StrategyPack` to EX1, EX2 and VS6. Model cards to RK4. `ActivationRecord` to the event log |
+| Gives | `ModelPack` and `StrategyPack` to EX1, EX2, VS6 and KN3, each announced through PL3 by a `ControlPackAnnouncement`. Model cards to RK4. `ActivationRecord` to the event log |
 | Waits on | Nothing to build a pack. Publishing one needs two named people and the signing key, which no running process holds |
 | Sources | v10.1 §20; v12.0 §10; v13.0 §37; v14.0 §52 |
 | In the tree | partial. `backend/crates/libs/qip-contracts/src/policy.rs` (`ModelPack`, `PackProvenance`), `backend/crates/libs/qip-contracts/src/model_activation.rs` (`ActivationRecord`), `backend/crates/libs/qip-contracts/src/strategy_pack.rs`, `backend/crates/libs/qip-ai/src/registry.rs` (`ModelCard`), `backend/crates/apps/qip-cli/src/model_pack.rs`. Nothing writes an `ActivationRecord` yet. `StrategyPack` is defined, unsigned and used by nothing. Rebuild-and-compare: missing |
@@ -663,7 +663,7 @@ decisions live in the event log.
 |---|---|
 | Lane | L2, once each decision cycle. L0 reads only the token and its expiry |
 | Takes | Signals from VS4 strategies, `BeliefState` and forecasts from CO3 and CO4, fair value from VS1, the source tag from VS7, costs from MN3 and venue rules from EX7 |
-| Gives | One `FusedOpportunity` for each idea, with its costed estimate, to DE1, DE2 and DE6. For two legs or more, EX6 mints the `OpportunityToken` that carries it between cells. One ranked question to CO7 and CO8 |
+| Gives | One `FusedOpportunity` for each idea, with its costed estimate, to DE2. For two legs or more, EX6 mints the `OpportunityToken` that carries it between cells. One ranked question to CO7 and CO8 |
 | Waits on | Nothing to fuse and record. Door 3 before an order can follow from it |
 | Sources | v10.1 §19, §20; v12.0 §27; v14.0 §48, §72 |
 | In the tree | partial. `backend/crates/services/qip-opportunity-engine` (`OpportunityEngine::scan`), `backend/crates/libs/qip-contracts/src` (`edge::NetEdge`, `OpportunityToken`), `backend/crates/services/qip-capital/src/capacity.rs` (`CapacityModel`). No fusion of edge estimates, no standard error or half-life on the token: missing |
@@ -881,7 +881,7 @@ payload. One refusal window: 256 entries, oldest out first. The withdrawn set re
 | | |
 |---|---|
 | Lane | L2, once for each decision. The sizes it sets are part of the envelope L0 and L1 act inside |
-| Takes | `FusedOpportunity` and the calibrated forecast (VS8, CO4); bankroll and reserves (MN5); drawdown from the ledger (MN1); caps from VS4, DE5 and DE6; depth (PE8); scored fills (CO6) |
+| Takes | `FusedOpportunity`, the calibrated forecast and the belief behind it (VS8, CO4, CO3); a narrowing multiplier (CO1); bankroll and reserves (MN5); drawdown from the ledger (MN1); caps from VS4, DE5 and DE6; depth (PE8); scored fills (CO6) |
 | Gives | A `SizingDecision`: one size with every factor that shaped it named, to DE3 and DE5. A refusal goes to GR5 |
 | Waits on | Door 3 for real money. Until then every size is a shadow or simulator size |
 | Sources | v10.1 §25; v12.0 §13; v14.0 §48 |
@@ -903,7 +903,8 @@ alternative: a stale return was once sized exactly like a fresh, measured one.
 3. Growth-optimal share of bankroll: `f* = e_L / (1 - p)` for a contract bought at price `p` that
    pays 1 or 0, `e_L / p` when it is sold, and `mu_L / variance` for a return. Take `0.25 x f*`.
 4. Multiply by every contraction in force, each in [0, 1]: drawdown (0.75 at 5% below the peak,
-   0.50 at 10%, 0.25 at 15%, 0 at 20%), the confidence governor, degradation (RK8), scored regret.
+   0.50 at 10%, 0.25 at 15%, 0 at 20%), the confidence governor, disagreement between the world
+   models (CO1), degradation (RK8), scored regret.
 5. Take the smallest cap: proof stage (VS4: 1% of bankroll at pilot, 5% at scaled), depth, venue,
    DE6 budget, DE5 grant, survival release, and group: bets that lose together count as one bet.
 6. Floor to the venue's lot; below the minimum position the size is zero. RK0 still checks the
@@ -1095,7 +1096,7 @@ pub struct EntryTestVerdict { pub quarter: String, pub beat_baseline: bool, pub 
 | | |
 |---|---|
 | Lane | L2 at the centre, which issues and takes back. L1 across the cells of a region, which share one bound. L0 in the cell, which checks each order against what it already holds |
-| Takes | Capital and reserves from the ledger (MN1, MN5); the allocation plan (DE6) and sizes (DE2); each strategy's stage (VS4); the limits in force (RK0); who may sign (KN7) |
+| Takes | Capital and reserves from the ledger (MN1, MN5); the allocation plan (DE6) and sizes (DE2); each strategy's stage (VS4); the limits in force (RK0), narrowed by RK3, RK4, RK5 and RK8; who may sign (KN7) |
 | Gives | `CapitalGrant` and `RiskEnvelope` to EX1; holds to EX4; a region share for each cell; recalls; every issue, refusal and expiry to MN1 |
 | Waits on | Door 3 for real money: a grant's only mode is paper. Issue also waits on a personal credential for each signer (KN7); until one exists the route refuses every request |
 | Sources | v10.1 §25; v12.0 §13; GCP v3.0 §10; v14.0 §48 |
@@ -1404,11 +1405,11 @@ fees. The plane's gap is deployment and proof, not missing code.
 | | |
 |---|---|
 | Lane | L0 for the pass: memory and arithmetic only, no I/O, no remote call. Lean start: one cell process beside the centre at one simulated venue. Scaled shape: the same binary once per region, configured with that region's venues |
-| Takes | Venue bytes and books (PE8); features (PE10); a compiled `StrategyPack` (VS5); one `VerifiedEnvelope` per strategy, the tree's checked form of `CapitalGrant` (DE5); a `VerifiedPolicy`, the signed payload with its freshness slots, and the `RiskEnvelope` (RK0, RK8); halt wires (RK8) |
+| Takes | Venue bytes and books (PE8); features (PE10); a compiled `StrategyPack` (VS5); one `VerifiedEnvelope` per strategy, the tree's checked form of `CapitalGrant` (DE5); a `VerifiedPolicy`, the signed payload with its freshness slots, and the `RiskEnvelope` (DE5); halt wires (RK8); belief priors and an `EpisodicDigest`, each with a time to live (CO3, CO2) |
 | Gives | Orders to EX7 through one `Placer` seam; a `WorkReport` and a hash-chained journal of `Decision` records to MN1, EX8 and CO6; a `CellStateDelta` to the centre; pass and refusal series to PL8 |
 | Waits on | Door 3 for any venue that is not a simulator or a sandbox. Until then the node accepts one feed value, `simulated`: unset runs no pass, and any other value stops the process (I12). A cell in a second region waits on income (PL1) |
 | Sources | v10.1 §36; v12.0 §4, §16; GCP v3.0 §6; v14.0 §48, §58, §71 |
-| In the tree | built and tested. `backend/crates/edge/qip-edge/src/cell.rs` (`Cell::new`, `Cell::work`, `Placer`); `backend/crates/apps/qip-edge-node/src/pass.rs` (`run_pass`) and `feed.rs` (`FEED_VARIABLE`). A one-second timer drives the pass. Nothing is deployed |
+| In the tree | built and tested. `backend/crates/edge/qip-edge/src/cell.rs` (`Cell::new`, `Cell::work`, `Placer`); `backend/crates/apps/qip-edge-node/src/pass.rs` (`run_pass`) and `feed.rs` (`FEED_VARIABLE`). A one-second timer drives the pass. Nothing shows a copy running |
 | Register | R12-REFLEX, R12-EXEC |
 
 **Why it exists.** The live book is at the venue, and a decision that needs it cannot wait for a
@@ -1423,7 +1424,8 @@ how much it may risk: cut off, it can spend what was already approved until its 
 3. Venue class. A gateway that does not report itself simulated ends the pass under `live_venue`.
    A restarted cell forms no order until every venue's own account matches its record (EX8).
 4. Freshness. Size multiplier = policy rows x journal pressure x clock x custody: read once,
-   compounding, never above one. A policy outside its validity window ends the pass.
+   compounding, never above one. A policy outside its validity window ends the pass. (new) A
+   prior or digest past its time to live is not read.
 5. Collect. Retired strategies' unwinds, then every strategy in id order; each signal passes its
    gates and becomes an `Intent` (EX2). EX6 scans cycles, DE1 judges every intent, EX3 nets.
 6. Send. Each net passes self-trade, conduct, capacity, pricing, quote budget and justification
@@ -1626,7 +1628,7 @@ pub struct SettledCross { pub legs: Vec<CrossLeg>, pub price: Decimal }
 |---|---|
 | Lane | L0 for send, cancel, expiry and the message budget |
 | Takes | A `NetIntent` or cycle leg that passed RK0 (EX3, EX6); the strategy's pricing policy; venue rate limits (EX7); halts (RK8); execution reports from the venue adapter |
-| Gives | `OpenOrder` records, confirmed fills and journaled decisions to EX8, MN1 and CO6; budget, expiry and mass-cancel series to PL8 |
+| Gives | `OpenOrder` records, and confirmed fills and decisions as `LedgerEvent`s, to EX8, MN1 and CO6; budget, expiry and mass-cancel series to PL8 |
 | Waits on | Door 3 for a real venue. Until then every order goes to the simulator, and a venue that does not report itself simulated is refused twice (EX1) |
 | Sources | v10.1 §29; v12.0 §16; v14.0 §48, §71 |
 | In the tree | built and tested. `backend/crates/edge/qip-edge/src/cell.rs` (`OpenOrder`, `PricingPolicy`, `withdraw_expired`, `mass_cancel`), `backend/crates/edge/qip-edge/src/quoting.rs` (`QuoteBudget`, `admit_requote`), `backend/crates/services/qip-execution-engine/src/conduct.rs` (`ConductWatch`) |
@@ -1892,8 +1894,8 @@ pub const VENUE_PROMOTION_CEILING: GateStage = GateStage::Paper;
 pub struct VenueAcceptance { pub venue: VenueId, pub legal_page: String, pub expires_at: Timestamp }
 ```
 - Order entry needs a `ReadyTicket`; cancelling does not. The adapter stamps fills simulated.
-- A class is not proof of a host: the REST adapter cannot tell a sandbox host from any other.
-  A committed sandbox list is the missing check.
+- The REST adapter refuses any address off the loopback proxy, before its credential is read. It
+  cannot see where a hand-set listener forwards to: a committed sandbox list is the missing check.
 - A credential reaches the process as a file and never appears in a record or log (MN7).
 
 **State and bounds.** One session and rule table per venue. 512 fills and 256 kB per response.
@@ -1917,6 +1919,7 @@ pub struct VenueAcceptance { pub venue: VenueId, pub legal_page: String, pub exp
 **Build steps.**
 - [x] Adapter trait, simulated exchange and pool venue, REST order entry, conformance and safety
 - [x] Ladder capped at `Paper`; withdrawal on refusal evidence with two-person return
+- [x] A venue address off the loopback proxy is refused at every ceiling, before the credential
 - [ ] Committed sandbox host list; refuse any endpoint not on it (EX1 reads the same list)
 - [ ] `VenueAcceptance` record: no rung above observed without an unexpired legal page
 - [ ] Certify one provider sandbox against the step 4 scripts
@@ -2478,8 +2481,8 @@ pub struct ReverseStress { pub loss_to_halt: Decimal, pub move_by_factor: BTreeM
 | | |
 |---|---|
 | Lane | L2 applies the contraction at each construction. L3 measures drift and calibration and runs the challenger. L0 only honours model and data health requirements it was shipped |
-| Takes | `ModelPack` from VS5; resolved claims from CO6; `ModelDisagreement` from CO3 and CO8; drift from GR3; quality and poisoning findings from PE5; belief age from GR1 |
-| Gives | A size multiplier in (0, 1] to DE2 and DE5; eligibility refusals to VS6; demotions to VS4; health requirements in the `RiskEnvelope` to RK0; withdrawn theses to CO3; findings to RK7 |
+| Takes | `ModelPack` from VS5; resolved claims from CO6; `ModelDisagreement` from CO1; drift from GR3; quality and poisoning findings from PE5; belief age from GR1 |
+| Gives | A size multiplier in (0, 1] to DE2 and DE5; eligibility refusals to VS6; demotions to VS4; health requirements in the `RiskEnvelope` DE5 issues; withdrawn theses to CO3; findings to RK7 |
 | Waits on | Nothing. A contraction acts first and is judged after |
 | Sources | v12.0 §14; v13.0 §35, §37; v14.0 §66 |
 | In the tree | partial. `ModelRegistry` and `ModelCard` in `backend/crates/libs/qip-ai/src/registry.rs`; `ConfidenceSignals` in `backend/crates/services/qip-survival/src/confidence.rs`; poisoning by `evidence_poisoning` in `backend/crates/runtime/qip-kernel/src/evidence_intake.rs`. `ModelRiskRegister` in `backend/crates/libs/qip-compliance/src/model_risk.rs` has no production caller, and no cell reads `HealthRequirement` (`backend/crates/libs/qip-contracts/src/risk_envelope.rs`). No inventory spans every model; calibration is pooled |
@@ -2693,7 +2696,7 @@ per party. Reasons are constants, so the reasons a party can be watched for stay
 | | |
 |---|---|
 | Lane | L2: counts every fire, files every figure it could not compute and withholds sign-off, each cycle. L3: the dormancy review, the second calculation and planted breaches. L5: planted faults in the risk code at each release |
-| Takes | Limit checks and `RiskState` from RK0 to RK3; the schedules of RK4 to RK6; halt records from RK8; order records from MN1; scored refusals from CO6 |
+| Takes | Limit checks and `RiskState` from RK0 to RK3; the schedules of RK4 to RK6; halt records from RK8; order records from MN1; scored refusals from CO6; breaches from PL8; `AttentionEvent`s from PE11 |
 | Gives | No sign-off, so no order for EX4, in a cycle where a control did not run; findings (dormant, defended, too tight) to KN3; series and alert text to PL8; a stop to RK8 when a planted breach passes |
 | Waits on | Nothing to refuse or to record. Its alerts reach no one until something collects the series (PL8) |
 | Sources | v10.1 §33; v12.0 §14; v14.0 §55, §66 |

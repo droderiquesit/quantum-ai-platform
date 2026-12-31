@@ -121,8 +121,8 @@ pub const VENUE_PROMOTION_CEILING: GateStage = GateStage::Paper;
 pub struct VenueAcceptance { pub venue: VenueId, pub legal_page: String, pub expires_at: Timestamp }
 ```
 - Order entry needs a `ReadyTicket`; cancelling does not. The adapter stamps fills simulated.
-- A class is not proof of a host: the REST adapter cannot tell a sandbox host from any other.
-  A committed sandbox list is the missing check.
+- The REST adapter refuses any address off the loopback proxy, before its credential is read. It
+  cannot see where a hand-set listener forwards to: a committed sandbox list is the missing check.
 - A credential reaches the process as a file and never appears in a record or log (MN7).
 
 **State and bounds.** One session and rule table per venue. 512 fills and 256 kB per response.
@@ -146,6 +146,7 @@ pub struct VenueAcceptance { pub venue: VenueId, pub legal_page: String, pub exp
 **Build steps.**
 - [x] Adapter trait, simulated exchange and pool venue, REST order entry, conformance and safety
 - [x] Ladder capped at `Paper`; withdrawal on refusal evidence with two-person return
+- [x] A venue address off the loopback proxy is refused at every ceiling, before the credential
 - [ ] Committed sandbox host list; refuse any endpoint not on it (EX1 reads the same list)
 - [ ] `VenueAcceptance` record: no rung above observed without an unexpired legal page
 - [ ] Certify one provider sandbox against the step 4 scripts

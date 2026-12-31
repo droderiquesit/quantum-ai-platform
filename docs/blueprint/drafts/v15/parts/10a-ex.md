@@ -78,11 +78,11 @@ fees. The plane's gap is deployment and proof, not missing code.
 | | |
 |---|---|
 | Lane | L0 for the pass: memory and arithmetic only, no I/O, no remote call. Lean start: one cell process beside the centre at one simulated venue. Scaled shape: the same binary once per region, configured with that region's venues |
-| Takes | Venue bytes and books (PE8); features (PE10); a compiled `StrategyPack` (VS5); one `VerifiedEnvelope` per strategy, the tree's checked form of `CapitalGrant` (DE5); a `VerifiedPolicy`, the signed payload with its freshness slots, and the `RiskEnvelope` (RK0, RK8); halt wires (RK8) |
+| Takes | Venue bytes and books (PE8); features (PE10); a compiled `StrategyPack` (VS5); one `VerifiedEnvelope` per strategy, the tree's checked form of `CapitalGrant` (DE5); a `VerifiedPolicy`, the signed payload with its freshness slots, and the `RiskEnvelope` (DE5); halt wires (RK8); belief priors and an `EpisodicDigest`, each with a time to live (CO3, CO2) |
 | Gives | Orders to EX7 through one `Placer` seam; a `WorkReport` and a hash-chained journal of `Decision` records to MN1, EX8 and CO6; a `CellStateDelta` to the centre; pass and refusal series to PL8 |
 | Waits on | Door 3 for any venue that is not a simulator or a sandbox. Until then the node accepts one feed value, `simulated`: unset runs no pass, and any other value stops the process (I12). A cell in a second region waits on income (PL1) |
 | Sources | v10.1 §36; v12.0 §4, §16; GCP v3.0 §6; v14.0 §48, §58, §71 |
-| In the tree | built and tested. `backend/crates/edge/qip-edge/src/cell.rs` (`Cell::new`, `Cell::work`, `Placer`); `backend/crates/apps/qip-edge-node/src/pass.rs` (`run_pass`) and `feed.rs` (`FEED_VARIABLE`). A one-second timer drives the pass. Nothing is deployed |
+| In the tree | built and tested. `backend/crates/edge/qip-edge/src/cell.rs` (`Cell::new`, `Cell::work`, `Placer`); `backend/crates/apps/qip-edge-node/src/pass.rs` (`run_pass`) and `feed.rs` (`FEED_VARIABLE`). A one-second timer drives the pass. Nothing shows a copy running |
 | Register | R12-REFLEX, R12-EXEC |
 
 **Why it exists.** The live book is at the venue, and a decision that needs it cannot wait for a
@@ -97,7 +97,8 @@ how much it may risk: cut off, it can spend what was already approved until its 
 3. Venue class. A gateway that does not report itself simulated ends the pass under `live_venue`.
    A restarted cell forms no order until every venue's own account matches its record (EX8).
 4. Freshness. Size multiplier = policy rows x journal pressure x clock x custody: read once,
-   compounding, never above one. A policy outside its validity window ends the pass.
+   compounding, never above one. A policy outside its validity window ends the pass. (new) A
+   prior or digest past its time to live is not read.
 5. Collect. Retired strategies' unwinds, then every strategy in id order; each signal passes its
    gates and becomes an `Intent` (EX2). EX6 scans cycles, DE1 judges every intent, EX3 nets.
 6. Send. Each net passes self-trade, conduct, capacity, pricing, quote budget and justification

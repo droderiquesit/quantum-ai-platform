@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Lane | L3 for worlds, stress and reactive replay. L2 for scoring fills and refitting the fill model in the LEARN stage. Nothing in L0 waits on a simulation |
-| Takes | Recorded `MarketEvent`s and replay ranges from PE9; `WorldModelState` and drivers from CO1; causal edges from CO5; venue rules from EX7; the platform's own fills from EX4 and EX8; candidates from VS4 |
+| Takes | Recorded `MarketEvent`s and replay ranges from PE9; `WorldModelState` and drivers from CO1; causal edges from CO5; venue rules from EX7; the platform's own fills from EX4 and EX8; a `MicrostructureDelta` from GR6; candidates from VS4 |
 | Gives | Labelled simulated fills and outcomes to VS4 and CO6; branches (`WorldBranch`) to CO3 and RK3; a per-venue fill error and fill correction to DE7; adversary postures to EX4 and RK6 |
 | Waits on | Nothing to simulate. An error against real venue fills waits on Door 3; until then fills come from the simulated venue and the error says so |
 | Sources | v10.1 §15; v12.0 §9; GCP v3.0 §11; v13.0 §37; v14.0 §52, §62, §65 |
@@ -79,7 +79,7 @@ pub fn observe_cost(&mut self, venue: &str, base: &CostModel, error_bps: f64,
 |---|---|
 | Lane | L3: the models run on a schedule or an event, never on a request. L2 reads their routed findings. Nothing on the order path names them |
 | Takes | Price and record windows from PE4 and PE10; open forecasts from CO4; assumptions behind live strategies from VS4; `WorldModelState` from CO1 |
-| Gives | `AmbientSignal`; an `AttentionEvent` for every routing decision, to PE11, CO8, RK3 and MN5; research tasks; goal candidates to CO11 |
+| Gives | `AmbientSignal` to PE11, whose router decides what it wakes, and to GR4; research tasks to CO12; goal candidates to CO11 |
 | Waits on | Nothing. Every output is advisory. Acting on one goes through the same gates as any other output |
 | Sources | v12.0 §9; v13.0 §37; v14.0 §52, §57, §65 |
 | In the tree | built and tested. `backend/crates/libs/qip-contracts/src/ambient.rs` (`AmbientSignal`, `AttentionRouter`); `backend/crates/apps/qip-deepbrain/src/ambient_models.rs` (`MODELS`, `run`), with three models and the router wired into one binary |
@@ -95,8 +95,8 @@ all the time lets a noisy detector wake every specialist and spend the hour on o
 2. A detection is a typed signal: class (surprise, opportunity, risk, assumption, capital),
    severity, novelty and urgency in basis points, deviation, baseline, evidence ids and expiry.
    A missing field is refused. A number above the scale is refused, not clamped.
-3. The router drops what is under 1,000 bp, clusters live repeats and picks one pathway.
-4. A budget of 256 activations an hour is spent. The excess is held, up to 256, and admitted by
+3. PE11's router drops what is under 1,000 bp, clusters live repeats and picks one pathway.
+4. It spends at most 256 activations an hour. The excess is held, up to 256, and admitted by
    `severity * economic value`. Past that it is shed, on the record.
 5. A producer with 100 signals of which under 1% were neither repeats nor shed is quarantined
    until released. A model whose reputation from GR2 falls below the floor is quarantined too.
@@ -153,7 +153,7 @@ pub struct ProducerYield { pub activations: u64, pub useful: u64, pub cost: Deci
 |---|---|
 | Lane | L3 to specify, generate, simulate and gate. L5-scale horizons to measure effects. Nothing here is on the order path, and a trade is DE's and EX's work |
 | Takes | Goal candidates from CO10 and CO12; causal edges and identifiability from CO5; simulations from CO9; registered tools and identities from KN7; conduct rules from MN9 |
-| Gives | `GoalSpec`, `InterventionPlan`, `ActionIntent` as a draft; `EffectAttribution` to CO5, CO1 and GR2; refusals to RK6 |
+| Gives | `GoalSpec` and `InterventionPlan` to CO12; an `ActionIntent`, as a draft, to KN7; `EffectAttribution` to CO5, CO1 and GR2; refusals to RK6 |
 | Waits on | Door 1 for every act outside the system, which stays a draft until then. KN5 for any level above shadow. MN5 and MN6 alone move money |
 | Sources | v12.0 §24; GCP v3.0 §12; v14.0 §52, §62 |
 | In the tree | built and tested. `backend/crates/services/qip-agency` (`engine::run_governed`, `ActionGuard`, `DraftingAdapter`); `backend/crates/libs/qip-contracts/src/expansion.rs` (`GoalSpec`, `EffectAttribution`). It plans in shadow and drafts internally; no adapter acts outside |
@@ -227,7 +227,7 @@ pub enum Authority { Shadow, NarrowReversible, NarrowCompensable,
 | | |
 |---|---|
 | Lane | L2 for the cycle. L3 for planning and for work that does not fit inside a cycle. L1 and L0 act inside what the cycle last handed down and never wait for it |
-| Takes | `MarketEvent`s and fills from PE and EX; beliefs, forecasts and questions from CO1 to CO8; limits from RK0; capital from DE5; goals from the owner's purpose (KN1) |
+| Takes | `MarketEvent`s and fills from PE and EX; beliefs, forecasts and questions from CO1 to CO8; `AttentionEvent`s from PE11; limits from RK0; capital from DE5; goals from the owner's purpose (KN1), and plans from CO11 |
 | Gives | A `CycleReport` in the journal; proposals to DE; `CapitalGrant` and `RiskEnvelope` to faster lanes through DE5 and PL3; a weekly written plan to PL11; scored outcomes to CO6 and GR |
 | Waits on | Nothing to run on paper. RK8 decides what a halt stops |
 | Sources | v10.1 §6; v12.0 §9; v14.0 §52, §65 |

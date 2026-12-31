@@ -94,6 +94,20 @@ purpose. A door is an owner decision that lifts one refusal. All four are closed
 - An agent session that reaches a closed door stops there and works on something
   else.
 
+**Built is not switched on.** A door covers a kind of act. Inside it, each capability
+with an effect outside the process has its own switch (v14.0 section 73.3). A switch is
+off by default, is read by code other than the code that wants it, refuses when its
+setting is missing or unreadable, and never turns on another. So anything may be built
+and tested now, and only the owner turns on what acts.
+
+| State | Meaning | Who moves it here |
+|---|---|---|
+| Designed | An entry says what it must do | Any session |
+| Built, off | Code and tests exist, and its switch refuses | Any session |
+| Local | Runs on simulated or recorded data, with no outside effect | Any session |
+| Shadow or paper | Runs beside the real thing and is scored | Its evidence gate |
+| On | Has an outside effect | The owner, for that capability alone |
+
 **How a door opens** is in KN4. In short: an accepted decision record, a policy
 change signed with the owner's hardware key, and code that passed the judge. A
 configuration value can never open one. Today a live value stops the process.
