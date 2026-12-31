@@ -19,7 +19,7 @@ gh api -X POST repos/<owner>/<repo>/rulesets --input .github/rulesets/main-revie
 - **`main-integrity.json`** refuses deleting `main`, force-pushing to it,
   and merging anything whose required checks have not passed. It has **no
   bypass actor**, so the owner is held to it too. The required checks are
-  job names from `algorik-ci.yml` and `algorik-boundary.yml`, and
+  job names from `algorik-ci.yml`, and
   `qip-acceptance`'s `branch_rules` suite fails if one of them stops being
   a job name, because a required check nobody runs blocks every merge.
 - **`main-review.json`** requires a pull request with a code owner's

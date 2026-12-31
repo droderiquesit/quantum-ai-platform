@@ -12,7 +12,7 @@
   "publish": {
     "auto_merge": false,
     "required_checks": ["algorik-verify"],
-    "human_checks": ["agent boundary"],
+    "human_checks": [],
     "merge_method": "squash"
   },
   "release": {

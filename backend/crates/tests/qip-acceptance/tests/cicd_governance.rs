@@ -54,20 +54,20 @@ fn a_pull_request_that_changes_a_rule_must_name_it_and_ci_refuses_one_that_does_
         "PR template must carry the '**Rule changed:** none' line the rule-citation job reads"
     );
 
-    let boundary = workflow("algorik-boundary.yml");
+    let rules = workflow("algorik-rules.yml");
     assert!(
-        trigger_block(&boundary).contains(&"  pull_request:"),
+        trigger_block(&rules).contains(&"  pull_request:"),
         "the citation check is not bound to pull requests, the only event with a body"
     );
-    let commands: Vec<&str> = boundary.lines().map(str::trim).collect();
+    let commands: Vec<&str> = rules.lines().map(str::trim).collect();
     assert!(
         commands.contains(
-            &"run: node scripts/rule-citation.mjs --event \"$GITHUB_EVENT_PATH\" --changed \"$RUNNER_TEMP/boundary/changed.txt\""
+            &"run: node scripts/rule-citation.mjs --event \"$GITHUB_EVENT_PATH\" --changed \"$RUNNER_TEMP/changed.txt\""
         ),
-        "algorik-boundary.yml does not judge the event's body against the changed paths"
+        "algorik-rules.yml does not judge the event's body against the changed paths"
     );
     assert!(
-        !boundary.contains("github.event.pull_request.body"),
+        !rules.contains("github.event.pull_request.body"),
         "the body is pasted into the job as an expression; it is a stranger's text and is \
          read from the event file only"
     );
@@ -124,7 +124,7 @@ fn the_human_release_pipeline_never_depends_on_the_autonomous_development_plane(
 
     for file in [
         "algorik-ci.yml",
-        "algorik-boundary.yml",
+        "algorik-rules.yml",
         "algorik-integration.yml",
         "algorik-delivery.yml",
         "algorik-comprehensive.yml",

@@ -5,8 +5,8 @@
 //! GitOps inside a sandbox with budgets". The owner's ruling (decision 10,
 //! 2026-10-31) keeps ADR 0102's fleet at its eight roles, with no security,
 //! merge or release role in it: the seven roles are the development agents
-//! under `.claude/agents`, each acting only through a pull request that `ci`
-//! and `agent boundary` gate, and a release is a person's dispatch of
+//! under `.claude/agents`, each acting only through a pull request that
+//! `algorik-verify` gates and a person merges, and a release is a person's dispatch of
 //! `deploy.yml`, because no agent merges or deploys (GOV-9067). This test
 //! holds that shape, so a change that hands the fleet a release role or lets
 //! an agent dispatch a deploy fails here.

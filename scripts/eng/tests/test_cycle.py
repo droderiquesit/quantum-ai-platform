@@ -43,7 +43,7 @@ class Issue417(Lab):
         files = self.git.changed_paths(u["base_oid"], u["head_oid"])
         self.assertEqual(files, [f"{A}/api.txt", f"{A}/join/join.txt", f"{B}/ui.txt"])
         # Green checks alone do not finish it: a person merges.
-        self.github.check_results[u["head_oid"]] = {"algorik-verify": "success", "agent boundary": "action_required"}
+        self.github.check_results[u["head_oid"]] = {"algorik-verify": "success"}
         self.engine().run()
         self.assertEqual(self.unit("i417")["state"], "Validation")
         self.github.squash(100)

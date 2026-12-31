@@ -201,7 +201,7 @@ class Workflows(unittest.TestCase):
         pushed = {f: o["push"]["branches"] for f, o in on.items() if isinstance(o, dict) and "push" in o}
         self.assertEqual(pushed["algorik-ci.yml"], ["chore/autonomous-ai-engineering-environment"])
         self.assertEqual(pushed["algorik-integration.yml"], ["main"])
-        self.assertEqual(sum("pull_request" in o for o in on.values() if isinstance(o, dict)), 2, "ci and the agent boundary")
+        self.assertEqual(sum("pull_request" in o for o in on.values() if isinstance(o, dict)), 2, "ci and the rule citation")
 
     def test_a_job_that_reads_a_secret_opens_the_environment_that_holds_it(self):
         """Without it the secret reads as empty: `start` said the credential

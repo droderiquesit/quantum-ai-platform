@@ -1,0 +1,44 @@
+# A pull request that changes a rule file names it in its description, so the
+# change is seen for what it is. It needs no approval and blocks nobody else.
+#
+# The script is read from the default branch, so a pull request cannot rewrite
+# the check it is judged by. No code from the branch is checked out.
+name: algorik-rules
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: algorik-rules-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  rules:
+    name: changed rules are named
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: list the changed paths, a renamed file's old one included
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/changed.txt"
+          test -s "$RUNNER_TEMP/changed.txt"
+      - name: a changed rule is named in the description
+        run: node scripts/rule-citation.mjs --event "$GITHUB_EVENT_PATH" --changed "$RUNNER_TEMP/changed.txt"

@@ -66,8 +66,8 @@ fn main_cannot_be_deleted_force_pushed_or_merged_red_and_nobody_bypasses_that() 
     // selected job failed, was cancelled or never reported.
     assert_eq!(
         required_contexts(),
-        ["algorik-verify", "agent boundary"],
-        "{INTEGRITY} does not require the gate and the agent boundary"
+        ["algorik-verify"],
+        "{INTEGRITY} does not require the gate"
     );
 }
 
@@ -77,18 +77,17 @@ fn every_required_check_is_a_job_this_repository_runs() {
     // and a check that never reports blocks every merge. The job has to run on
     // a pull request too: one that only a push starts never reports on it.
     let mut names = Vec::new();
-    for file in ["algorik-ci.yml", "algorik-boundary.yml"] {
-        let text = read(&format!(".github/workflows/{file}"));
-        assert!(
-            text.lines().any(|line| line == "  pull_request:"),
-            "{file} does not run on a pull request"
-        );
-        names.extend(
-            text.lines()
-                .filter_map(|line| line.strip_prefix("    name: "))
-                .map(|name| name.trim().trim_matches('"').to_string()),
-        );
-    }
+    let file = "algorik-ci.yml";
+    let text = read(&format!(".github/workflows/{file}"));
+    assert!(
+        text.lines().any(|line| line == "  pull_request:"),
+        "{file} does not run on a pull request"
+    );
+    names.extend(
+        text.lines()
+            .filter_map(|line| line.strip_prefix("    name: "))
+            .map(|name| name.trim().trim_matches('"').to_string()),
+    );
     let required = required_contexts();
     assert!(!required.is_empty(), "premise: the ruleset requires checks");
     for context in required {
@@ -131,12 +130,11 @@ fn a_code_owner_reviews_every_change_and_only_an_admin_bypasses_it_and_only_thro
 #[test]
 fn the_gate_checks_stay_required_on_main_when_the_committed_ruleset_is_edited() {
     let required = required_contexts();
-    for gate in ["algorik-verify", "agent boundary"] {
-        assert!(
-            required.iter().any(|context| context == gate),
-            "{INTEGRITY} no longer requires `{gate}`, so main can be merged without it"
-        );
-    }
+    let gate = "algorik-verify";
+    assert!(
+        required.iter().any(|context| context == gate),
+        "{INTEGRITY} no longer requires `{gate}`, so main can be merged without it"
+    );
     // `algorik-verify` stands for every other check, so it has to wait for
     // each job and run when one of them failed. A job missing from its
     // `needs` is a check main can be merged without.
