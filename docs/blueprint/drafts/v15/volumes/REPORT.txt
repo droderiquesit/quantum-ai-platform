@@ -1,0 +1,35 @@
+MASTER BLUEPRINT v15.0: assembly report
+layers written: 107 of 107
+status: built and tested 12, built, not wired 0, partial 91, missing 4
+build steps: 179 ticked, 316 open; proof rows: 375
+entry length: min 46, median 74, max 99 lines
+entries over 85 lines: PL4 99, VS7 86
+total bytes: 764635
+algorik-master-blueprint-v15.0.md: 1809 lines, 132924 bytes
+algorik-master-blueprint-v15.0-volume-2.md: 2559 lines, 179606 bytes
+algorik-master-blueprint-v15.0-volume-3.md: 2838 lines, 208000 bytes
+algorik-master-blueprint-v15.0-volume-4.md: 3537 lines, 244105 bytes
+
+ERRORS: 0
+
+WARNINGS: 2
+  W algorik-master-blueprint-v15.0-volume-4.md:504: symbol 'PaymentIntent' not found anywhere under backend/crates (MN6)
+  W algorik-master-blueprint-v15.0-volume-4.md:646: symbol 'TaxEvent' not found anywhere under backend/crates (MN8)
+
+SYMBOLS FOUND ELSEWHERE (read): 9
+  ~ algorik-master-blueprint-v15.0-volume-2.md:1207: 'rebuild_evidence' is in the workspace but not in a path this row names (PE7)
+  ~ algorik-master-blueprint-v15.0-volume-3.md:1103: 'RiskEnvelope' is in the workspace but not in a path this row names (DE5)
+  ~ algorik-master-blueprint-v15.0-volume-3.md:1103: 'RiskEnvelope' is in the workspace but not in a path this row names (DE5)
+  ~ algorik-master-blueprint-v15.0-volume-3.md:1412: 'FEED_VARIABLE' is in the workspace but not in a path this row names (EX1)
+  ~ algorik-master-blueprint-v15.0-volume-3.md:2354: 'record_equity' is in the workspace but not in a path this row names (RK2)
+  ~ algorik-master-blueprint-v15.0-volume-3.md:2563: 'RegimeState' is in the workspace but not in a path this row names (RK5)
+  ~ algorik-master-blueprint-v15.0-volume-3.md:2773: 'MonitorPolicy' is in the workspace but not in a path this row names (RK8)
+  ~ algorik-master-blueprint-v15.0-volume-4.md:575: 'no_service_account_key_exists_anywhere_in_the_terraform' is in the workspace but not in a path this row names (MN7)
+  ~ algorik-master-blueprint-v15.0-volume-4.md:575: 'no_secret_this_repository_deploys_reaches_a_process_as_an_environment_value' is in the workspace but not in a path this row names (MN7)
+
+STATE-WORD HITS TO READ: 5
+  S algorik-master-blueprint-v15.0.md:323: | **2. Loss floor** | It can lose what it has earned plus what the owner put in on purpose. Never more: no deb
+  S algorik-master-blueprint-v15.0.md:1157: | 17 Factory and healing | The runner, a stronger judge, the canary, the archive, the repair loop, drills | GR
+  S algorik-master-blueprint-v15.0-volume-3.md:974: when none has earned weight, minimum variance when the regime is marked uncertain, and
+  S algorik-master-blueprint-v15.0-volume-3.md:2499: 2. A card decides only if it is in production, not retired, passed an evaluation still inside
+  S algorik-master-blueprint-v15.0-volume-4.md:1833: | Nobody has earned influence on a question | Equal weights, and the record says nothing was earned | CO3 |

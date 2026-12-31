@@ -1,0 +1,611 @@
+=== docs/architecture/algorik-blueprint-v10.1-source.md
+43:1. Executive Summary
+128:1.2 The Seven Planes
+153:1.3 An Honest Word on Capital
+167:2. The Constraints
+168:2.1 Technology Rules
+179:2.2 Architectural Rules
+210:3. Design Principles
+250:4. Architecture Overview
+283:4.1 Why Cognition Is Its Own Plane
+286:4.2 What Exists Once Versus Per Region
+309:5. Domains by Plane
+311:5.1 Ingestion
+332:5.2 Cognition
+365:5.3 Valuation
+394:5.4 Intelligence
+423:5.5 Optimisation
+440:5.6 Execution
+481:5.7 Ledger, Experience and Platform
+495:6. The Cognitive Loop
+533:6.1 The Three Return Paths
+540:6.2 Degradation Order
+558:7. Information Ingestion
+560:7.1 Sources
+601:7.2 Ingestion Is Also Pass-Through
+616:7.3 Ingestion Pipeline
+686:7.5 The Dark Web, and the Hard Line
+822:8. The World Model
+824:8.1 What It Holds
+846:8.2 Why the Graph Structure Earns Its Place
+860:8.3 Size and Storage
+863:9. Causal Inference
+865:9.1 What Is Modelled
+884:9.2 How Edges Are Established
+907:9.3 What the Causal Graph Is Used For
+920:9.4 Honest Limits
+931:10. Episodic Memory
+933:10.1 What an Episode Is
+944:10.2 What Gets Stored
+957:10.3 Retrieval and Use
+977:11. Belief State and Uncertainty
+979:11.1 What a Belief Is
+1009:11.2 Confidence Drives Size
+1026:11.3 Propagation to Regions
+1028:12. Counterfactual Learning
+1030:12.1 What Gets Shadow-Executed
+1047:12.2 How It Is Scored
+1056:12.3 What It Changes
+1072:12.4 Guardrails
+1083:13. Self-Model and Active Learning
+1085:13.1 What the Self-Model Tracks
+1102:13.2 The Exploration Budget
+1135:14. Hypothesis Generation
+1137:14.1 What a Hypothesis Is
+1147:14.2 Sources
+1163:14.3 The Path from Hypothesis to Capital
+1178:15. Meta-Learning, Adversaries and Simulation
+1179:15.1 Meta-Learning
+1199:15.2 Adversarial Modelling
+1224:15.3 Market Simulation
+1257:16. The Valuation Plane
+1259:16.1 Six Engines
+1282:16.2 Valuation Carries Method and Confidence
+1293:16.3 Illiquid Valuation Methods
+1319:16.4 Commitments and Capital Calls
+1336:17. Asset Class Coverage
+1338:17.1 Continuously Priced
+1366:17.2 Event and Information Driven
+1385:17.3 Illiquid and Private
+1407:17.4 Physical
+1420:17.5 Private Markets Are a Second Operating Mode
+1444:17.6 Out of Scope, and Why
+1455:17.7 The Asset Class Registry
+1488:17.8 Settlement Calendars
+1503:18. Feasibility and Small Capital
+1505:18.1 The Feasibility Gate
+1532:18.2 The Arithmetic, Stated Plainly
+1552:18.3 Where Small Capital Genuinely Wins
+1572:18.4 Compounding Policy
+1586:19. The Strategy Universe
+1643:19.1 How Ten Thousand Is Reached
+1646:19.2 Evaluation Tiers
+1678:20. Strategy Lifecycle at Scale
+1680:20.1 The Statistical Gate
+1705:20.2 The Promotion Pipeline
+1740:20.3 Decay and Retirement
+1756:21. AI Training
+1813:21.1 Training Without an Archive
+1833:21.2 The Pipeline
+1875:22.1 Retention Classes
+1917:22.2 Sufficient Statistics
+1942:22.3 Data References
+1955:22.4 Fetch-on-Demand for Research
+1971:23. The Optimisation Plane
+2001:23.1 Allocation Across Ten Thousand Strategies
+2006:23.2 Hardware
+2026:23.3 Regime-Conditional Allocation
+2042:23.4 Multi-Horizon Reconciliation
+2063:23.5 The Hybrid Pattern
+2070:23.6 Adaptive Cadence and Sequencing
+2084:23.7 Scenario and Stress
+2095:24. IBM Quantum From Rust
+2126:25. Capital, Risk and Tax
+2127:25.1 The Decision Chain
+2161:25.2 The Capital Engine
+2176:25.3 The Risk Envelope
+2222:25.4 The Liquidity Ladder
+2266:25.6 The Cross-Margin Model
+2283:26. Strategy Execution at Scale
+2285:26.1 A Strategy Is a Specification
+2289:26.2 Compilation
+2310:26.3 The Loop and Budget
+2333:26.4 Why the Budget Holds
+2346:27. Intent Netting
+2369:27.1 Internal Crossing
+2381:27.2 Rules Across Venues and Cycles
+2394:28. Hierarchical Risk Aggregation
+2401:28.1 Correlated Exposure
+2415:29. Market Making and Market Creation
+2416:29.1 The Quote Loop
+2439:29.2 Quote Rate Management
+2454:29.3 Market Creation
+2515:30.1 Detection
+2535:30.2 Path Router
+2555:31. The Eight Execution Paths
+2627:31.2 Saga Semantics
+2643:31.3 Leg Ordering
+2659:31.4 The Cross-Class Hedge Map
+2676:32. Dispersion and Settlement
+2677:32.1 Fill-Time Dispersion
+2695:32.2 Settlement Stages and Bridges
+2726:33. The Unified Risk Gate
+2767:33.1 Path Extensions
+2787:34. Venue Onboarding
+2789:34.1 What an Adapter Must Provide
+2810:34.2 Venue Types
+2830:34.3 Decentralised Venues Need Their Own Model
+2845:34.4 Promotion, Sim to Production
+2861:35. Position Lifecycle and Divestment
+2863:35.1 A Position Has a Lifecycle
+2885:35.2 The Three Questions Version 9 Left Open
+2894:35.3 Unwind Ordering
+2909:36. Regions
+2936:36.1 Identical Everywhere, Configured Per Region
+2953:36.2 What Arrives Versus What Only the Region Has
+2969:36.3 Failure Isolation
+2991:37. Treasury and Autonomous Capital Movement
+2999:37.1 Corridor Lifecycle
+3024:37.2 Delay Applies to Destinations, Not Caps
+3041:37.3 Transfer Gate
+3058:37.4 Custody
+3078:38. The Wallet
+3080:38.1 Read and Write Are Separate Systems
+3102:38.2 Adapters
+3130:38.3 Reconciliation
+3149:38.4 Destination Registry
+3169:39. Decision Authority
+3219:39.1 Where AI, Quantum and Language Models Sit
+3263:40. Experience, Identity and Explanation
+3265:40.1 What a User Controls
+3294:40.2 Explanation
+3312:40.3 Identity and Access
+3331:40.4 Web and Mobile
+3381:40.5 Experience Architecture
+3399:40.6 Public Website
+3401:40.7 Investor Portal
+3433:40.8 Mobile Experience
+3435:40.9 Application and API Layer
+3477:40.10 Wallet Experience
+3479:40.11 Investment Experience
+3502:40.12 Capital Movement
+3519:40.13 Entitlement Model
+3537:40.14 Frontend Security Boundary
+3551:41. Application Architecture
+3552:41.1 Workspace
+3619:41.3 Thread and Core Assignment
+3653:41.4 Node Configuration
+3670:41.5 The Shipping Payload
+3711:41.6 Service Catalog
+3755:42. The Rust Stack
+3856:43. Canonical Data Model
+3858:43.1 World and Cognition
+3889:43.2 Valuation
+3912:43.3 Execution, Capital and Ledger
+3985:43.4 The Attribution Chain
+3997:44. Storage
+4034:44.1 Deliberately Not Built
+4049:44.2 Bounded State
+4071:45. Google Cloud and IBM
+4072:45.1 Google Cloud
+4167:45.3 The C3 Trade-off
+4178:46. Security
+4179:46.1 Trust Zones
+4223:46.2 Controls
+4256:47. Observability
+4291:48. DevOps and Platform Engineering
+4327:49. Reliability and Failure Modes
+4406:49.1 Targets
+4437:50. Feasibility Assessment
+4438:50.1 Practical Now
+4469:50.2 Advanced But Achievable
+4492:50.3 Experimental
+4509:50.4 Not Feasible, and Why That Is Fine
+4532:51. Implementation Roadmap
+4618:51.1 The Gates
+4635:51.2 Why This Order
+4650:52. Cost Model
+4733:53. End-to-End Walkthrough
+4844:54. Closed Decisions
+4846:54.1 Architecture and Scale
+4895:54.2 Data and Memory
+4936:54.3 Valuation and Capital
+4977:54.4 Quantum, Interfaces and Deployment
+5062:55. Empirical Questions the Roadmap Answers
+5109:56. Implementation Rules
+5111:56.1 Language, Money and Memory
+5128:56.2 Strategies, Netting and Risk
+5163:56.3 Statistics and Promotion
+5182:56.4 Data
+5215:56.5 Cognition
+5244:56.6 Valuation, Capital and Money
+5265:56.7 Quantum, Interfaces and Platform
+5288:57. Summary
+=== docs/blueprint/source/algorik-master-blueprint-v12.0.txt
+29:1. Executive Summary
+80:1.1 Product Identity
+114:1.2 Non-Negotiable Safety/Correctness Boundary
+266:3. Full Capability Map
+431:4. Time-Lane Architecture
+522:5. End-to-End System Path
+604:6. Global Scout & Data Acquisition Fabric
+610:6.1 Source Universe
+625:6.2 Discovery Agent Loop
+627:6.3 Pass-Through Acquisition and Knowledge Distillation
+650:7. Evidence, Provenance & Truth Fabric
+685:8. Market Intelligence & Tick Learning Fabric
+701:8.1 Tick and Market-Event Universe
+715:8.2 Tick Data Pipeline and Storage
+754:8.3 Market Replay, Counterfactual Execution and Synthetic Experience
+774:8.4 World + Market Intelligence Fusion
+789:8.5 Data Correctness and Training Guardrails
+804:9. Financial Superintelligence / Cognitive Core
+814:9.1 Specialist Brain Society
+883:9.2 Memory & Self Model
+892:9.3 World Model Federation
+915:9.4 Symbolic & Neuro-Symbolic Reasoning Fabric
+944:9.5 Proactive Ambient Model Mesh
+967:9.6 Global State Estimation Engine - NOW Brain
+985:9.7 Temporal Forecast Lattice
+1009:9.8 Predictive World Swarm & Model Tournament
+1022:9.9 Future-State Tree, Synthetic Worlds & Digital Twins
+1040:9.10 Active Sensing, Curiosity & Value-of-Information
+1051:9.11 Adversarial Intelligence & Independent Verification Society
+1056:9.12 Meta-Intelligence Brain & Cognitive Attention Market
+1066:9.13 Recursive Model Evolution & Cognitive Compiler
+1073:9.14 Forecast Contract, Calibration & Uncertainty Decomposition
+1091:10. Model & Strategy Foundry
+1169:10.1 Training Lifecycle
+1182:11. Quantum Foundry
+1272:11.1 Quantum-Classical Cognitive Compute Fabric
+1284:11.2 Problem Compiler & Hybrid Compute Router
+1295:11.3 Expanded Quantum Research Surface
+1326:11.4 Quantum-Classical Ensemble Learning
+1331:11.5 Hardware Evolution Boundary
+1350:12. Asset Management Brain
+1361:13. Capital Brain & Capital Bank
+1375:13.1 Capital Intelligence Society
+1385:13.2 Capital Survival Kernel
+1394:13.3 Shadow Portfolio Universe
+1400:14. Risk Brain + Deterministic Risk Gate
+1442:14.1 Autonomous Hedge Brain
+1453:14.2 Confidence Governor & Model-Risk Brain
+1458:14.3 Tail Universe & Survival Scenarios
+1465:15. Ledger, Accounting & State of Truth
+1479:16. Regional Reflex Nodes
+1528:17. Global Reflex Mesh & 3-20-Leg Arbitrage
+1539:17.1 Arbitrage Graph
+1545:17.2 Cross-Region Execution Protocol
+1571:18. Execution, Market Making & Market Creation
+1577:18.1 Market Making
+1584:18.2 Market Creation / Market Factory
+1590:19. Prediction, Event & Regulated Wagering Markets
+1604:20. Physical Commerce & Product Arbitrage
+1636:21. Asset & Market Coverage
+1678:22. Continuous Learning & Evaluation Brain
+1701:22.1 Forecast Scoreboard, Internal Prediction Market & Economic Attribution
+1709:23. Intelligence Expansion Engine - Open-Ended Learning
+1847:23.1 Recursive Intelligence Expansion Loop
+1867:23.2 Registries That Prevent Intelligence From Becoming Fixed
+1885:23.3 Self-Generated Curriculum and Curiosity
+1910:23.4 Controlled Self-Improvement and Promotion
+1936:24. Causal Agency & Intervention Intelligence
+1947:24.1 Desired Outcomes, Utility and Constraints
+1956:24.2 Action-Affordance & Causal Lever Graph
+1965:24.3 Intervention Planner
+1973:24.4 Authorized Action Surfaces
+1997:24.5 Communications Integrity & Anti-Manipulation Boundary
+2007:24.6 Experimentation and Causal Effect Attribution
+2017:24.7 Ambient Agency Loop
+2026:24.8 What the System Learns About Agency
+2032:24.9 Superintelligence Control Contracts
+2068:25. Governance, Legal Isolation & Authority
+2092:26. Platform & Deployment Architecture
+2193:26.1 Native Rust Event & Control Fabric
+2270:27. Core Contracts Between Brains
+2406:28. Failure and Degradation Model
+2511:29. Autonomous Platform Operations / AIOps
+2534:30. Build Order
+2616:31. Capability Completeness Checklist
+2750:32. Technology Reality Notes (2026)
+2771:33. Final Definition of Algorik
+=== docs/blueprint/source/algorik-gcp-platform-blueprint-v3.0.txt
+25:1. Executive Architecture
+77:2. Non-Negotiable Architecture Rules
+78:2.1 World Data Pass-Through / Knowledge Persistence Invariant
+157:3. Global Region and Failure-Domain Strategy
+173:4. GCP Organization, Folder and Project Model
+221:5. Network and Connectivity Architecture
+262:6. Regional Reflex Cell - Speed-Critical Execution
+289:7. Algorik Rust Event & Control Fabric
+338:7.1 Wire, ordering and delivery semantics
+356:7.2 Fabric topic classes
+380:7.3 Fabric placement on GCP
+401:8. Regional GKE Service Plane
+447:9. World, Tick and Replay Data Platform
+448:9.1 Pass-Through World Sensing Pipeline
+462:9.2 Durable Knowledge Tiers
+514:10. Ledger, Capital and Financial State
+533:11. Cognitive, Model and Quantum Compute Plane
+575:11.1 Superintelligence Service Topology
+588:11.2 Global State Estimation / NOW Services
+610:11.3 Temporal Forecast Lattice Services
+640:11.4 Predictive Model & Agent Society
+672:11.5 Synthetic Future & Digital Twin Fabric
+698:11.6 Hybrid CPU/GPU/TPU/QPU Compute Fabric
+738:11.7 Capital, Hedge & Survival Intelligence Services
+764:11.8 Superintelligence Memory Boundaries
+775:12. Edge, Portal, API and Causal Action Plane
+788:13. Autonomous Development and AI Engineering
+844:13.1 Autonomous Development at Superintelligence Scale
+860:14. CI/CD, Supply Chain and GitOps
+861:14.1 Repository model
+894:14.2 Source-to-production flow
+916:14.3 Component-specific release mechanics
+943:15. Security and Trust Architecture
+992:16. Observability, SRE and AIOps
+1039:17. Availability, Resilience and Disaster Recovery
+1094:18. Scaling and Performance Model
+1137:19. Complete GCP Service Catalog for This Platform
+1458:19.1 Deliberately not used as core internal messaging
+1477:20. Critical Service-to-Service Connection Matrix
+1556:20.1 Superintelligence Connection Matrix
+1605:21. End-to-End Platform Flows
+1606:21.1 Tick to order and learning
+1620:21.2 World event to cognitive response
+1631:21.3 Multi-region arbitrage
+1640:21.4 Autonomous development change
+1649:21.5 Superintelligence Forecast-to-Capital Flow
+1671:22. Dependency Degradation Contracts
+1704:23. FinOps and Capacity Governance
+1723:24. Environment and Promotion Topology
+1753:25. Resilience Testing and Game Days
+1770:26. Recommended Build Order
+1845:27. Architecture Acceptance Criteria
+1873:27.1 Superintelligence Acceptance Criteria
+1889:28. Explicit Anti-Patterns
+1906:29. Current GCP Capability Validation Notes (2026)
+1933:29.1 Current Capability Validation - v3 Additions (2026)
+1945:30. Reference Documentation
+1963:31. Final Platform Definition
+=== docs/blueprint/source/algorik-master-blueprint-v13.0.md
+3:## Financial Money Engine, Worldwide Data Ingestion, Quantum and Frontier AI
+31:## 0. Relation to v12.0
+33:### 0.1 Additive rule
+52:### 0.2 Why v13.0 exists: the gaps it closes
+79:### 0.3 What stays unchanged
+99:### 0.4 Register
+110:## 34. The Money Engine
+117:### 34.1 Profit mandate and measurable outcomes
+138:### 34.2 The profit centres
+160:### 34.3 The profit pipeline
+188:### 34.4 Cost-to-edge accounting
+205:### 34.5 Profit attribution and kill rules
+222:### 34.6 Compounding and reinvestment
+233:### 34.7 Customer, mandate and revenue layer (target, blocked)
+244:### 34.8 Conduct and anti-goals
+255:### 34.9 Money Engine completeness targets
+266:## 35. Worldwide Data Ingestion Fabric
+280:### 35.1 Coverage matrix
+309:### 35.2 Crawler fleet and isolated scout zone
+329:### 35.3 Lawful acquisition before every fetch
+350:### 35.4 Fetch, parse, normalise, evidence
+369:### 35.5 Evidence and corroboration of scraped claims
+382:### 35.6 Data quality, poisoning and synthetic content defence
+394:### 35.7 Freshness, throughput and cost
+414:### 35.8 Compliance, records and takedown
+423:### 35.9 Worldwide ingestion completeness targets
+436:## 36. Quantum for Profit
+438:### 36.1 Current state and honest claim
+447:### 36.2 Eligible workload portfolio
+467:### 36.3 Provider qualification and benchmark protocol
+481:### 36.4 Asynchronous job lifecycle and routing
+493:### 36.5 Quantum machine learning experiments
+501:### 36.6 Post-quantum cryptography readiness
+508:### 36.7 Quantum completeness targets
+518:## 37. Frontier AI and Agentic Intelligence
+520:### 37.1 Model portfolio
+537:### 37.2 Model admission and registry
+551:### 37.3 Provider-neutral model gateway
+559:### 37.4 Agentic AI controls
+572:### 37.5 Grounding, citations and contradiction
+581:### 37.6 Distillation and the Cognitive Compiler
+589:### 37.7 Continuous independent evaluation
+597:### 37.8 Frontier AI completeness targets
+610:## 38. Binding Invariants for v13.0
+630:## 39. Build Order Additions
+646:## 40. v13.0 Completeness Targets
+683:## 41. Final Definition of Algorik v13
+712:## 42. Release Readiness and Operational Assurance
+720:### 42.1 Ready to release: the evidence bundle
+739:### 42.2 Release gates (paper only)
+758:### 42.3 Service-level objectives and alerts
+773:### 42.4 Runbooks, drills and recovery
+789:### 42.5 Security, privacy and assurance
+808:### 42.6 Accounting close and jurisdictional tax
+820:### 42.7 Release-readiness completeness targets
+834:## 43. Daily Profit Mandate
+843:### 43.1 One purpose: net-positive paper profit every day
+864:### 43.2 The daily clock and the daily close
+881:### 43.3 The daily hunt
+907:### 43.4 Flat days and missed days
+922:### 43.5 Daily risk, honesty and conduct limits
+940:### 43.6 Daily profit completeness targets
+=== docs/blueprint/source/algorik-master-blueprint-v14.0.md
+3:## A Self-Running, Self-Building System That Makes Real Money
+33:### The system in ten lines
+58:## 44. Purpose
+60:### 44.1 What it is
+67:### 44.2 The one number
+105:### 44.3 What this edition replaces
+127:### 44.4 Words used
+142:## 45. No Guardrails, Five Locks
+147:### 45.1 What is removed
+166:### 45.2 What stays
+193:### 45.3 How the locks are held
+207:### 45.4 Done when
+220:## 46. From Zero Dollars to First Capital
+222:### 46.1 The rule of zero
+238:### 46.2 The stages
+252:### 46.3 First routes, in order
+269:### 46.4 Demand before product
+281:### 46.5 Creating resources
+305:### 46.6 Done when
+314:## 47. Every Lawful Way to Earn
+316:### 47.1 The ways
+338:### 47.2 How it picks
+353:### 47.3 Test, double, kill
+371:### 47.4 Inventing new ways
+390:### 47.5 What it does not do
+397:### 47.6 Done when
+406:## 48. Trading and Investing With Real Money
+408:### 48.1 Where a small, slow, well-read system can win
+443:### 48.2 Order of markets
+460:### 48.3 How a forecast becomes a bet
+479:### 48.4 The proof ladder
+500:### 48.5 Not fooling itself
+519:### 48.6 Size and stops
+535:### 48.7 Placing orders
+543:### 48.8 Long-term holdings
+549:### 48.9 Done when
+562:## 49. Treasury
+564:### 49.1 Accounts
+570:### 49.2 Where each dollar goes
+581:### 49.3 Moving money by itself
+604:### 49.4 Costs
+610:### 49.5 Done when
+619:## 50. Company, Law and Taxes
+621:### 50.1 A legal person
+634:### 50.2 The legal page
+651:### 50.3 Taxes
+676:### 50.4 Done when
+684:## 51. Learning the World
+686:### 51.1 Old data and new data
+700:### 51.2 It finds its own sources
+713:### 51.3 What it keeps
+725:### 51.4 Learning clocks
+735:### 51.5 Test, then train
+741:### 51.6 Noticing change
+751:### 51.7 Not forgetting
+759:### 51.8 Training itself
+774:### 51.9 Proof that it learns
+781:### 51.10 Done when
+792:## 52. Its Own Intelligence
+794:### 52.1 What "its own" means
+803:### 52.2 The loop
+817:### 52.3 Four memories
+829:### 52.4 Many specialists
+840:### 52.5 Its own weights
+850:### 52.6 Its own goals
+856:### 52.7 Done when
+864:## 53. Its Own Language
+866:### 53.1 Why it needs one
+872:### 53.2 Four kinds of sentence
+896:### 53.3 How it grows
+913:### 53.4 Rules
+923:### 53.5 Done when
+933:## 54. Building Itself
+935:### 54.1 The factory
+955:### 54.2 The judge
+965:### 54.3 Four kinds of change
+974:### 54.4 Improving the improver
+985:### 54.5 Outside code
+992:### 54.6 Removing
+997:### 54.7 Done when
+1007:## 55. Healing Itself
+1009:### 55.1 The loop
+1014:### 55.2 Rules
+1022:### 55.3 First moves
+1035:### 55.4 Safe state and drills
+1046:### 55.5 Done when
+1055:## 56. Quantum
+1057:### 56.1 Honest state
+1071:### 56.2 Where it could pay
+1076:### 56.3 The entry test
+1087:### 56.4 Budget
+1095:### 56.5 Meanwhile
+1102:### 56.6 Done when
+1111:## 57. Running Itself
+1113:### 57.1 Rhythm
+1125:### 57.2 Who decides
+1131:### 57.3 Trust grows by skill
+1138:### 57.4 What the owner sees
+1144:### 57.5 Done when
+1152:## 58. Architecture
+1154:### 58.1 Shape
+1171:### 58.2 What exists and what is missing
+1188:### 58.3 A lean start
+1201:### 58.4 Four zones
+1210:### 58.5 New records the build needs
+1228:### 58.6 Done when
+1236:## 59. The Four Doors
+1241:### 59.1 Accepting the direction
+1258:### 59.2 The doors
+1275:### 59.3 Two proposed changes to the trading preconditions
+1292:### 59.4 How a door closes
+1303:## 60. Build Order
+1305:### 60.1 Phases
+1325:### 60.2 Tracks for many sessions
+1347:### 60.3 What waits
+1356:## 61. Scoreboard
+1378:## 62. Invariants
+1408:## 63. Honest Odds, and What Makes Us Stop
+1436:## 64. Final Definition of Algorik v14
+1455:## 65. The Intelligence Stack (addendum, 2026-12-29)
+1461:### 65.1 The rule of layers
+1468:### 65.2 Perception: what is out there
+1478:### 65.3 Cognition: what it means
+1489:### 65.4 Decision: what to do
+1498:### 65.5 Metacognition: what it knows about itself
+1508:### 65.6 Parallel by design
+1522:### 65.7 Done when
+1531:## 66. Risk Intelligence
+1536:### 66.1 The levels
+1549:### 66.2 Rules
+1560:### 66.3 Done when
+1569:## 67. The Autonomy Ladder
+1574:### 67.1 Levels
+1585:### 67.2 Rules
+1595:### 67.3 Done when
+1602:## 68. Advancing Itself
+1604:### 68.1 The loop
+1619:### 68.2 What stops it fooling itself
+1628:### 68.3 What it never advances
+1633:### 68.4 Done when
+1642:## 69. Running a Business by Itself (addendum, 2026-12-29)
+1649:### 69.1 The business layers
+1665:### 69.2 One business, many at once
+1672:### 69.3 What it may not do to win
+1678:### 69.4 Done when
+1686:## 70. Accounts and Access
+1691:### 70.1 Three kinds of account
+1699:### 70.2 Rules
+1722:### 70.3 Done when
+1730:## 71. The Nervous System: Fast and Smart
+1736:### 71.1 Six speeds
+1750:### 71.2 How the speeds work together
+1766:### 71.3 Speed where it pays
+1773:### 71.4 Done when
+1782:## 72. Sources of Edge
+1789:### 72.1 Information most do not read
+1798:### 72.2 Market structure
+1808:### 72.3 Behaviour
+1816:### 72.4 The shape of the portfolio
+1825:### 72.5 Where to start
+1831:### 72.6 What it leaves alone
+1841:### 72.7 Rules
+1851:### 72.8 Done when
+1859:## 73. The Whole Platform, Built Before It Is Switched On (addendum, 2026-12-30)
+1865:### 73.1 What the platform is
+1871:### 73.2 Eight engines
+1886:### 73.3 Built is not switched on
+1901:### 73.4 Business acquisition and private markets
+1910:### 73.5 What the platform may never do to itself
+1916:### 73.6 Done when
+1924:## 74. The Decision Path That Every Engine Shares (addendum, 2026-12-30)
+1931:### 74.1 Rules of the path
+1942:### 74.2 What the tree has today
+1953:## 75. What the Review of 2026-12-30 Changed (addendum, 2026-12-30)
+1974:## 76. Where Progress Lives (addendum, 2026-12-30)
+1859:## Appendix A. Evidence
+1889:## Appendix B. What Only the Owner Can Do
