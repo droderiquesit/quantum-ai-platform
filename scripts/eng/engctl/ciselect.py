@@ -21,9 +21,10 @@ JOBS = ("eng", "policy", "rust_lint", "rust_test", "acceptance", "portal", "land
 # A change here can alter what every other check means, so all of them run.
 EVERYTHING = ["backend/Cargo.toml", "backend/Cargo.lock", "backend/rust-toolchain.toml", "backend/clippy.toml", "backend/deny.toml", "backend/.cargo/**", "backend/.config/**",
               ".github/workflows/algorik-ci.yml", "scripts/eng/engctl/ciselect.py", "scripts/eng/engctl/core.py", "scripts/eng/engctl/git.py",
-              "scripts/eng/engctl/cli.py", "eng", "Makefile", "scripts/validate.sh"]
+              "scripts/eng/engctl/cli.py", "scripts/eng/engctl/verify.py", "scripts/eng/schema-gate.sh", "eng", "Makefile", "scripts/validate.sh"]
 PATH_JOBS = [
     (["eng", "scripts/eng/**", ".claude/**", "CLAUDE.md", ".specify/**", ".github/**", "scripts/agent-policy.json", ".gitignore", ".graphifyignore"], ["eng", "scripts"]),
+    (["scripts/check-manifests.py", "scripts/validate-attestations.sh", "scripts/check-terraform-providers.sh"], ["infra", "scripts"]),
     (["scripts/**"], ["scripts"]),
     (["infrastructure/**/*.tf", "infrastructure/**/*.tfvars", "infrastructure/**/*.hcl", "infrastructure/**"], ["infra"]),
     (["frontend/landing/**"], ["landing"]),

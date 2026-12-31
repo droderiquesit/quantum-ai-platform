@@ -9,7 +9,7 @@ import unittest
 
 import yaml
 
-from engctl import ciselect, doctor
+from engctl import ciselect, doctor, verify
 from engctl.core import ROOT
 from engctl.git import Git
 from tests.support import write
@@ -202,6 +202,25 @@ class Workflows(unittest.TestCase):
         self.assertEqual(pushed["algorik-ci.yml"], ["chore/autonomous-ai-engineering-environment"])
         self.assertEqual(pushed["algorik-integration.yml"], ["main"])
         self.assertEqual(sum("pull_request" in o for o in on.values() if isinstance(o, dict)), 2, "ci and the agent boundary")
+
+    def test_a_job_that_reads_a_secret_opens_the_environment_that_holds_it(self):
+        """Without it the secret reads as empty: `start` said the credential
+        was missing to an owner who had just stored it."""
+        readers = [(f, n, j) for f, wf in self.files.items() for n, j in wf["jobs"].items() if "{{ secrets." in json.dumps(j)]
+        self.assertEqual({n for _, n, _ in readers}, {"command", "project", "work"})
+        for file, name, job in readers:
+            self.assertEqual(job.get("environment"), "algorik-engine", f"{file}/{name}")
+
+    def test_every_script_a_job_runs_is_executable_and_a_change_to_it_selects_that_job(self):
+        """validate-attestations.sh was added to a job without its execute bit,
+        in a push that skipped the job, so the run was green."""
+        full = {"full": True, "crates": [], "suites": [], "paths": None}
+        ran = {(job, s.command[0][2:]) for job in ciselect.JOBS for s in verify.commands(ROOT, job, full) if s.command[0].startswith("./")}
+        self.assertIn(("infra", "scripts/validate-attestations.sh"), ran)
+        for job, script in ran:
+            self.assertTrue(os.access(ROOT / script, os.X_OK), script)
+            self.assertTrue(ciselect.select(ROOT, [script])["jobs"][job], f"{script} does not select {job}")
+        self.assertTrue(ciselect.select(ROOT, ["scripts/eng/engctl/verify.py"])["full"])
 
     def test_a_stop_never_waits_behind_a_running_cycle(self):
         jobs = self.files["algorik-control.yml"]["jobs"]

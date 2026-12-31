@@ -78,6 +78,8 @@ jobs:
       && !startsWith(inputs.command, 'project-') && inputs.command != 'stop' && inputs.command != 'cycle'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Only to say whether the credential exists; the value never reaches a step.
+    environment: algorik-engine
     permissions:
       contents: write
       pull-requests: read
