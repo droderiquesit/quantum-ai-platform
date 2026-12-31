@@ -31,8 +31,11 @@ Found while checking, still true on 2026-12-31, and in no layer entry:
 - `qip-fastbrain` and `qip-deepbrain` bind the health port before they read the autonomy
   ceiling. A live ceiling still stops them; the order differs from the one
   `.claude/rules/architecture/00-boundaries.md` states.
-- `Platform::authorise_joint_tail_reserve` and `replay_joint_tail_reserve_authorised` are called
-  by tests alone, so an operator has no way to apply the joint tail world.
+- No deployed program applies the joint tail reserve (R12-RISK-4116), so the survival reserve
+  leaves that loss out. The comments on `Platform::set_joint_tail_reserve_applied` and
+  `tail::joint_world` say three programs do, and name a test that is not in the tree. Both are in
+  `docs/blueprint/lanes/wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch`, which waits
+  on the owner accepting ADR 0685.
 
 Found and recorded in an entry, worth doing early:
 
