@@ -74,6 +74,7 @@
       "Read(~/.ssh/**)",
       "Read(~/.aws/**)",
       "Read(~/.kube/config)",
+      "Read(./**/docs/archive/**)",
       "Edit(./**/*.tfstate)",
       "Edit(./.git/**)"
     ]
