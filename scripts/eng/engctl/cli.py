@@ -1,0 +1,559 @@
+"""The command surface. Every command takes --json and --help.
+
+Exit codes: 0 ok, 1 failed, 2 usage, 3 denied, 4 blocked, 5 automation paused.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import pathlib
+import sys
+
+from . import ciselect, doctor, handoff, intake, project, providers, release, scheduler, syncstate, verify, view
+from .branches import Branches
+from .core import FAILED, HERE, OK, PAUSED, ROOT, Blocked, Denied, EngError, Invalid, Policy, load_json, state_home
+from .cycle import Engine
+from .git import Git
+from .github import GitHub
+from .registry import Registry
+from .store import Store
+from .worker import ClaudeWorker
+
+REMOTE = "origin"
+
+
+class Session:
+    """What a command needs, built once from this checkout's own policy."""
+
+    def __init__(self, shared: bool = False):
+        self.policy = Policy.load(ROOT)
+        self.home = state_home()
+        self.git = Git(ROOT)
+        self.github = GitHub(self.policy)
+        self._store = self._registry = None
+        self.shared = shared
+        self.ref = syncstate.StateRef(self.git, REMOTE)
+
+    @property
+    def store(self) -> Store:
+        if self._store is None:
+            self._store = Store(self.home / "state.db")
+            if self.shared:
+                syncstate.pull(self._store, self.ref)
+        return self._store
+
+    @property
+    def registry(self) -> Registry:
+        if self._registry is None:
+            models = load_json(HERE / "models.json")
+            for row in self.store.all("select key, value from controls where key like 'qualified:%'"):
+                models["qualified"][row["key"].split(":", 1)[1]] = json.loads(row["value"])
+            self._registry = Registry(ROOT, models=models)
+        return self._registry
+
+    def share(self, why: str) -> None:
+        if self.shared:
+            syncstate.push(self.store, self.ref, why)
+
+    def actor(self) -> intake.Actor:
+        return intake.Actor.current(self.github)
+
+    def branches(self) -> Branches:
+        return Branches(self.store, self.policy, self.git, REMOTE, self.home / "worktrees")
+
+    def engine(self, publishing: bool = True, share: bool = True) -> Engine:
+        if publishing:
+            self.git.verify_remote(REMOTE, self.policy.repository["full_name"], self.policy.repository["remote_hosts"])
+        remote = (lambda: syncstate.remote_control(self.git, REMOTE)) if self.shared else (lambda: None)
+        return Engine(self.store, self.policy, self.registry, self.git, REMOTE, self.github, ClaudeWorker(self.registry, self.policy, self.home / "workers"),
+                      verify.candidate_checks(self.home / "logs"), self.home / "worktrees", publishing=publishing, external_control=remote,
+                      share=self.share if share else (lambda why: None))
+
+    def preflight(self) -> list[str]:
+        """What still prevents unattended work from here. A run on this machine
+        does not need the hosted trigger."""
+        found = doctor.check(ROOT, self.policy, self.registry, self.store, self.github, "unattended", False)["blocking"]
+        if not self.shared:
+            found = [b for b in found if not b.startswith("unattended trigger")]
+        else:
+            try:
+                syncstate.StateRef(self.git, REMOTE, syncstate.CONTROL).read()
+            except EngError as error:
+                found.append(f"the shared stop switch cannot be read: {error}")
+        return found
+
+
+def emit(args, data, text: str | None = None) -> None:
+    print(json.dumps(data, indent=1, default=str) if args.json or text is None else text)
+
+
+# --- read-only ------------------------------------------------------------------
+
+
+def cmd_doctor(args, s: Session) -> int:
+    result = doctor.check(ROOT, s.policy, s.registry, s.store, s.github, args.mode, args.offline)
+    emit(args, result, doctor.render(result))
+    return OK if result["ready"] else Blocked.code
+
+
+def cmd_status(args, s: Session) -> int:
+    data = view.status(s.store, s.policy)
+    emit(args, data, view.compact(data))
+    return OK
+
+
+def cmd_capacity(args, s: Session) -> int:
+    data = view.capacity_view(s.store, s.policy, args.by_worker)
+    emit(args, data, view.capacity_text(data))
+    return OK
+
+
+def cmd_agents(args, s: Session) -> int:
+    rows = [{k: r[k] for k in ("function", "agent_name", "route", "writes", "checker", "trigger", "problems")} | {"skills": [x["name"] for x in r["skills"]]} for r in s.registry.report()]
+    emit(args, rows, "\n".join(f"{r['function']:<22} {r['agent_name'] or '(no model)':<26} {r['route']:<14} {'write' if r['writes'] else 'read':<6} {', '.join(r['skills'])}"
+                               + (f"  PROBLEM: {'; '.join(r['problems'])}" if r["problems"] else "") for r in rows))
+    return FAILED if any(r["problems"] for r in rows) else OK
+
+
+def cmd_models(args, s: Session) -> int:
+    if args.action == "qualify":
+        s.actor().require(s.policy, "spend model tokens on a qualification run")
+        route = s.registry.models["routes"].get(args.route or "")
+        if not route or route["provider"] != "claude":
+            raise Invalid("name a Claude route: small, standard, review or strong")
+        worker = ClaudeWorker(s.registry, s.policy, s.home / "workers")
+        evidence = worker.qualify(s.store, route, s.home / "qualify")
+        s.store.set_control(f"qualified:{route['model']}", json.dumps(evidence, sort_keys=True), "qualification")
+        s.share(f"qualify {route['model']}")
+        emit(args, evidence)
+        return OK
+    known = s.registry.models["qualified"]
+    rows = [{"route": n, "requested": r["model"], "provider": r["provider"], "enabled": r.get("enabled", True), "qualified": known.get(r["model"])} for n, r in s.registry.models["routes"].items()]
+    emit(args, rows, "\n".join(f"{r['route']:<16} {r['provider']:<11} {r['requested'] or '-':<22} " + ("disabled" if not r["enabled"] else "needs no model" if r["provider"] == "none" else "no local model configured" if not r["requested"]
+                               else f"qualified {r['qualified']['at']}" if r["qualified"] else "NOT qualified: ./eng models qualify --route " + r["route"]) for r in rows))
+    return OK
+
+
+def cmd_statusline(args, s: Session) -> int:
+    try:
+        print(view.statusline(s.store, s.policy, json.load(sys.stdin)))
+    except (ValueError, EngError):
+        print("eng: no status")
+    return OK
+
+
+def cmd_swarm(args, s: Session) -> int:
+    data = intake.read_input(pathlib.Path(args.input)) if args.input else None
+    if data is None and args.issue is None:
+        raise Invalid("give --issue or --input")
+    emit(args, view.swarm(s.store, s.policy, args.issue, data))
+    return OK
+
+
+def cmd_graph(args, s: Session) -> int:
+    import subprocess
+    if args.action == "check":
+        graph = ROOT / "graphify-out/graph.json"
+        emit(args, {"graph": str(graph), "exists": graph.is_file(), "bytes": graph.stat().st_size if graph.is_file() else 0})
+        return OK if graph.is_file() else Blocked.code
+    return subprocess.run(["graphify", "update", "."], cwd=ROOT).returncode
+
+
+# --- validation -------------------------------------------------------------------
+
+
+def cmd_verify(args, s: Session) -> int:
+    import subprocess
+    if args.what == "quick":
+        return subprocess.run(["./scripts/validate.sh", "quick"], cwd=ROOT).returncode
+    if args.what == "select":
+        return _select(args, s)
+    if args.what == "gate":
+        verdict = ciselect.gate(os.environ.get("ALGORIK_PLAN", ""), os.environ.get("ALGORIK_NEEDS", ""), args.head or "")
+        table = "| check | expected | result | why |\n|---|---|---|---|\n" + "\n".join(f"| {r['job']} | {r['expected']} | {'' if r['ok'] else '**'}{r['result']}{'' if r['ok'] else '**'} | {r['why']} |" for r in verdict["rows"])
+        _summary(table + "\n\n" + ("\n".join(f"- {p}" for p in verdict["problems"]) or "every selected check passed on this commit"))
+        emit(args, verdict)
+        return OK if verdict["ok"] else FAILED
+    if args.what == "compare":
+        return _compare(args, s)
+    if args.what == "job":
+        plan = json.loads(os.environ["ALGORIK_PLAN"]) if os.environ.get("ALGORIK_PLAN") else ciselect.select(ROOT, None, "asked for one job in full")
+        if not args.name:
+            raise Invalid(f"name a job: {', '.join(ciselect.JOBS)}")
+        r = verify.run_job(ROOT, args.name, plan, strict=os.environ.get("GITHUB_ACTIONS") == "true")
+        text = "\n".join(f"{x['outcome']:<8} {x['seconds']:>7}s  {x['command'][:140]}" + (f"  ({x['reason']})" if x.get("reason") else "") for x in r["steps"])
+        cache = {None: "", "": "; no cache was restored", "true": "; cache: exact", "false": "; cache: partial"}.get(os.environ.get("ALGORIK_CACHE"), "")
+        _summary(f"### {args.name}: {r['outcome']} in {r['seconds']}s{cache}\n\n```\n{text}\n```")
+        emit(args, r, f"{text}\n{args.name}: {r['outcome']} in {r['seconds']}s")
+        return OK if r["outcome"] == "passed" else FAILED if r["outcome"] == "failed" else Blocked.code
+    if args.what == "affected":
+        changed, why = ciselect.local_changes(s.git, args.base)
+        plan = ciselect.select(ROOT, changed, why, s.git.local_oid("HEAD"))
+    else:
+        plan = ciselect.select(ROOT, None, f"{args.what} was asked for")
+    results = []
+    for job, on in plan["jobs"].items():
+        print(f"{'run ' if on else 'skip'} {job:<11} {'; '.join(plan['reasons'][job])[:150]}", flush=True)
+    logs = s.home / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    for job in (j for j, on in plan["jobs"].items() if on and not args.list):
+        log = logs / f"verify-{job}.log"
+        log.unlink(missing_ok=True)
+        r = verify.run_job(ROOT, job, plan, log=log)
+        results.append(r)
+        print(f"{r['outcome']:<8} {job:<11} {r['seconds']}s  log {log}" + "".join(f"\n         {x['outcome']}: {x['command'][:110]} {x.get('reason', '')}" for x in r["steps"] if x["outcome"] != "passed"), flush=True)
+    if args.what == "release" and not args.list:
+        code = subprocess.run(["cargo", "build", "--workspace", "--release", "--locked"], cwd=ROOT / "backend").returncode
+        results.append({"job": "release build", "outcome": "passed" if code == 0 else "failed"})
+        print(f"{results[-1]['outcome']:<8} release build")
+    if args.json:
+        print(json.dumps(results, indent=1))
+    bad, partial = [r for r in results if r["outcome"] == "failed"], [r for r in results if r["outcome"] == "partial"]
+    if partial:
+        print(f"not complete: {', '.join(r['job'] for r in partial)} could not run every step here")
+    return FAILED if bad else Blocked.code if partial else OK
+
+
+def _select(args, s: Session) -> int:
+    """CI's first job: the plan for the exact commit under test."""
+    name = os.environ.get("GITHUB_EVENT_NAME", "")
+    event = load_json(pathlib.Path(os.environ["GITHUB_EVENT_PATH"])) if os.environ.get("GITHUB_EVENT_PATH") else {}
+    changed, why, head = ciselect.changed_for(s.git, event, name)
+    if name == "pull_request":
+        # Checked out is the merge of the head into its base, so what is
+        # tested is what would land. The plan names that commit.
+        head = os.environ["GITHUB_SHA"]
+    plan = ciselect.select(ROOT, changed, why, head)
+    if plan["paths"] is not None and len(json.dumps(plan)) > 100_000:  # one environment variable holds at most 128 KiB
+        plan = ciselect.select(ROOT, None, "the change is too large to pass between jobs", head)
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+            f.write(f"plan={json.dumps(plan, separators=(',', ':'))}\n")
+            f.writelines(f"{job}={str(on).lower()}\n" for job, on in plan["jobs"].items())
+    _summary(f"Selection for `{head}` ({name}), {plan['changed'] if plan['changed'] is not None else 'unknown'} changed paths\n\n"
+             + "\n".join(f"- **{'run' if on else 'skip'}** {job}: {'; '.join(plan['reasons'][job])}" for job, on in plan["jobs"].items())
+             + (f"\n\ncrates: {', '.join(plan['crates'])}" if plan["crates"] else "") + (f"\n\nsuites: {', '.join(plan['suites'])}" if plan["suites"] else ""))
+    emit(args, plan)
+    return OK
+
+
+def _compare(args, s: Session) -> int:
+    """The full run beside what each of the last day's commits would have run."""
+    jobs = s.github.call(f"repos/{s.github.repo}/actions/runs/{int(args.run_id)}/jobs?per_page=100")["jobs"]
+    failed = {j["name"].rsplit(" / ", 1)[-1] for j in jobs if j["conclusion"] in ("failure", "timed_out")}
+    recent = s.git.out("log", "--first-parent", "--since=26 hours ago", "--format=%H", "HEAD").split()
+    picked = [ciselect.select(ROOT, s.git.changed_paths(f"{c}^1", c), head=c) for c in recent]
+    missed = ciselect.escapes(picked, failed)
+    text = f"{len(recent)} commits in the window; failed in the full run: {', '.join(sorted(failed & set(ciselect.JOBS))) or 'none'}; missed by every selection: {', '.join(missed) or 'none'}"
+    _summary(text)
+    emit(args, {"commits": recent, "failed": sorted(failed), "missed": missed}, text)
+    return FAILED if missed else OK
+
+
+def _summary(text: str) -> None:
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(text + "\n")
+
+
+# --- project, branches, release -------------------------------------------------------
+
+
+def cmd_project(args, s: Session) -> int:
+    if args.apply:
+        s.actor().require(s.policy, "change the Project")
+    p = project.Project(project.Transport(), s.policy)
+    result = p.reconcile(args.apply)
+    result["actions"] += project.reconcile_labels(s.github, p.spec, args.apply)
+    if result["project"]:
+        result["actions"] += project.sync_items(p, s.store, lambda n: s.github.issue(n)["node_id"], args.apply)
+    result["applied"] = args.apply
+    emit(args, result)
+    return OK
+
+
+def cmd_branches(args, s: Session) -> int:
+    if args.action == "recover":
+        s.actor().require(s.policy, "recover a branch")
+        if not args.oid or not args.name:
+            raise Invalid("recover needs --oid and --name")
+        emit(args, {"branch": s.branches().recover(args.oid, args.name), "pushed": False})
+        return OK
+    data = s.branches().audit()
+    emit(args, data, "\n".join([f"owned: {len(data['owned'])}"] + [f"  {o['ref']} {o['state']}{'' if o['matches'] else ' MOVED'}{' stale' if o['stale'] else ''}" for o in data["owned"]]
+                               + [f"in ai/ but not ours: {len(data['unowned_in_namespace'])}"] + [f"  {r}" for r in data["unowned_in_namespace"]]
+                               + [f"everyone else's, never touched: {len(data['other'])}"] + [f"  {r}" for r in data["other"]]))
+    return OK
+
+
+def cmd_cleanup(args, s: Session) -> int:
+    if args.action:
+        result = intake.cleanup_mode(s.store, s.policy, s.actor(), args.action == "enable")
+        s.share(f"cleanup {args.action}")
+        emit(args, result)
+        return OK
+    result = s.branches().cleanup(s.github, apply=args.apply and not args.dry_run)
+    if args.apply:
+        s.share("cleanup pass")
+    emit(args, result)
+    return OK
+
+
+def cmd_release(args, s: Session) -> int:
+    """Judge evidence, then rehearse it against the simulation adapter."""
+    if args.action == "manifest":
+        files = [f for f in pathlib.Path(args.input or ".").iterdir() if f.is_file()]
+        run = {k: os.environ.get(f"GITHUB_{k.upper()}") for k in ("run_id", "run_attempt", "workflow", "event_name")}
+        emit(args, release.manifest(files, os.environ.get("GITHUB_SHA") or s.git.local_oid("HEAD"), os.environ.get("GITHUB_REF", "local"), run, s.policy.repository["id"]))
+        return OK
+    if not args.dry_run:
+        raise Denied("live delivery is disabled; add --dry-run")
+    if args.run_id:
+        actor = s.actor()
+        approval = None
+        if args.approve_sha:
+            actor.require(s.policy, "approve a promotion")
+            approval = {"environment": args.environment, "sha": args.approve_sha, "actor": actor.login, "kind": "person"}
+        evidence = release.gather(s.policy, s.github, pathlib.Path(args.input or "."), args.run_id, approval)
+        result = release.promote(s.policy, evidence, args.environment, release.Simulated(), None)
+        _summary(f"### Rehearsal for {args.environment}: {result['outcome']}\n\n" + "\n".join(f"- {r}" for r in result["reasons"]) + "\n\nSimulation only. Nothing was deployed.")
+        emit(args, result)
+        return OK if result["outcome"] == "promoted" else Blocked.code
+    result = release.rehearse(s.policy)
+    emit(args, result, "\n".join(f"{'ok  ' if r['ok'] else 'FAIL'} {r['case']}: {r['outcome']}" for r in result["cases"]) + "\nsimulation only; nothing was deployed")
+    return OK if result["ok"] else FAILED
+
+
+def cmd_offload(args, s: Session) -> int:
+    if args.action == "probe":
+        try:
+            found = providers.Ollama().discover()
+        except EngError as error:
+            emit(args, {"ollama": "unavailable", "reason": str(error), "fallback": "deterministic or included routes"})
+            return OK
+        emit(args, {"ollama": found})
+        return OK
+    if not args.input or not args.output:
+        raise Invalid("export needs --input and --output")
+    providers.export_exercise(pathlib.Path(args.input).read_text(encoding="utf-8"), pathlib.Path(args.output))
+    emit(args, {"written": args.output, "note": "a person starts and watches Freebuff there; nothing returns automatically"})
+    return OK
+
+
+# --- controls -----------------------------------------------------------------------------
+
+
+def cmd_objective(args, s: Session) -> int:
+    actor = s.actor()
+    if args.issue:
+        issue = s.github.issue(args.issue)
+        # Anyone can open an issue on a public repository. Only its own
+        # trusted author makes its text an objective.
+        if issue["author"] not in s.policy.data["trusted_actors"]:
+            raise Denied(f"issue #{args.issue} was written by {issue['author']}; copy what you accept into your own issue")
+        data = intake.parse_input(issue["body"] or issue["title"], f"issue:{args.issue}", title=issue["title"])
+        for unit in data.get("units", [])[:1]:
+            unit.setdefault("issue", args.issue)
+    elif args.input:
+        data = intake.read_input(pathlib.Path(args.input))
+    else:
+        raise Invalid("give --input or --issue")
+    result = intake.submit(s.store, s.policy, actor, args.scope, data)
+    s.share(f"submit {result['id']}")
+    emit(args, result)
+    return OK
+
+
+def cmd_start(args, s: Session) -> int:
+    actor = s.actor()
+    if s.shared and syncstate.remote_control(s.git, REMOTE) == "stopped":
+        raise Denied("the shared stop switch is set; `./eng resume --shared` after checking why")
+    if (not args.record_only or os.environ.get("ALGORIK_HOSTED_CREDENTIAL")) and (blocking := s.preflight()):
+        raise Blocked("not started: " + "; ".join(blocking))
+    if not s.shared and s.git.remote_oid(REMOTE, syncstate.STATE):
+        raise Blocked("a shared run state exists on GitHub; add --shared so two machines do not work on one item")
+    result = intake.start(s.store, s.policy, actor, args.objective, "until-complete" if args.until_complete else "once", args.hold_cleanup)
+    s.share(f"start {args.objective}")
+    if args.record_only:
+        emit(args, {"started": result, "note": "recorded; the next scheduled cycle picks it up"})
+        return OK
+    report = s.engine().run(args.objective)
+    if not args.until_complete:
+        with s.store.tx() as db:
+            db.execute("update objectives set status='paused' where id=? and status='active'", (args.objective,))
+            if not s.store.one("select 1 from objectives where status='active'"):
+                s.store.set_control("automation", "paused", "single cycle ended")
+    s.share("cycle ended")
+    emit(args, {"started": result, "cycle": report})
+    return OK
+
+
+def cmd_cycle(args, s: Session) -> int:
+    """One turn of the hosted loop, in the pieces its jobs run."""
+    if args.action == "due":
+        # On a copy: nothing is claimed, saved or sent, and no model runs.
+        remote = syncstate.remote_control(s.git, REMOTE) if s.shared else None
+        ready = []
+        if s.store.control("automation") in ("running", "draining") and remote not in ("paused", "stopped"):
+            scheduler.expire(s.store, s.policy)
+            scheduler.reconcile_blocks(s.store)
+            ready = [u["id"] for u in scheduler.eligible(s.store)]
+        if os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                f.write(f"work={str(bool(ready)).lower()}\n")
+        text = f"automation {remote or s.store.control('automation')}; {len(ready)} units ready"
+        _summary(text)
+        emit(args, {"work": bool(ready), "ready": ready}, text)
+        return OK
+    if args.action == "work":
+        report = s.engine(publishing=False, share=False).run()
+        emit(args, {"cycle": report, **handoff.pack(s.git, s.store, pathlib.Path(args.folder))})
+        return OK
+    engine = s.engine()
+    if args.action == "reconcile":
+        # Reads GitHub and updates our own record; it publishes nothing.
+        engine.follow_up()
+        s.share("reconcile")
+        emit(args, {"events": engine.events, "status": view.status(s.store, s.policy)})
+        return OK
+    if engine.control() in ("paused", "stopped"):
+        emit(args, {"ended": f"automation is {engine.control()}"})
+        return PAUSED
+    refs = handoff.accept(s.store, s.policy, s.git, pathlib.Path(args.folder))
+    s.share("accept cycle")
+    report = engine.publish_ready()
+    with s.store.tx() as db:
+        # `--once` meant one cycle. Its pull request is still followed.
+        db.execute("update objectives set status='paused' where status='active' and mode='once'")
+        if not s.store.one("select 1 from objectives where status='active'"):
+            s.store.set_control("automation", "paused", "single cycle ended")
+    s.share("publish")
+    emit(args, {"accepted": refs, "cycle": report})
+    return OK
+
+
+def cmd_control(args, s: Session) -> int:
+    actor = s.actor()
+    if args.command == "pause":
+        result = intake.pause(s.store, s.policy, actor, args.objective)
+    elif args.command == "drain":
+        result = intake.set_mode(s.store, s.policy, actor, "draining")
+    elif args.command == "stop":
+        if not args.all:
+            raise Invalid("stop needs --all; to stop one objective use `pause --objective`")
+        actor.require(s.policy, "stop the engine")
+        if s.shared:
+            # The switch first: a running cycle polls it, and the state ref
+            # may be busy.
+            syncstate.set_remote_control(s.git, REMOTE, "stopped", actor.login, s.store.clock.now())
+        result = intake.set_mode(s.store, s.policy, actor, "stopped")
+    else:
+        result = intake.resume(s.store, s.policy, actor, args.objective, s.preflight)
+        if s.shared:
+            syncstate.set_remote_control(s.git, REMOTE, "running", actor.login, s.store.clock.now())
+    s.share(args.command)
+    emit(args, result)
+    return OK
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="./eng", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--json", action="store_true", help="machine-readable output")
+    common.add_argument("--shared", action="store_true", default=os.environ.get("ALGORIK_ENG_SHARED") == "1", help="use the run state on GitHub (refs/algorik/state)")
+    sub = p.add_subparsers(dest="command", required=True, metavar="command")
+
+    def add(name: str, fn, text: str):
+        c = sub.add_parser(name, help=text, description=text, parents=[common])
+        c.set_defaults(fn=fn)
+        return c
+
+    c = add("doctor", cmd_doctor, "check the setup without changing anything")
+    c.add_argument("--mode", choices=["setup", "unattended"], default="setup")
+    c.add_argument("--offline", action="store_true", help="skip GitHub")
+    c = add("status", cmd_status, "what is running, blocked and next")
+    c.add_argument("--compact", action="store_true", help="the default text form")
+    add("capacity", cmd_capacity, "allowance, account windows, context and paid spend").add_argument("--by-worker", action="store_true")
+    add("agents", cmd_agents, "resolve every role to its agent and skills").add_argument("action", choices=["list"])
+    c = add("models", cmd_models, "model routes and their qualification evidence")
+    c.add_argument("action", choices=["verify", "qualify"])
+    c.add_argument("--offline", action="store_true", help="verify never calls a model; accepted for clarity")
+    c.add_argument("--route")
+    add("statusline", cmd_statusline, "read Claude Code's status line JSON on stdin")
+    add("graph", cmd_graph, "the local code graph").add_argument("action", choices=["refresh", "check"])
+    c = add("swarm", cmd_swarm, "how a unit would be split, without starting it")
+    c.add_argument("action", choices=["plan"])
+    c.add_argument("--issue", type=int)
+    c.add_argument("--input")
+    c = add("verify", cmd_verify, "run checks: quick, affected, full or release")
+    c.add_argument("what", choices=["quick", "affected", "full", "release", "select", "job", "gate", "compare"])
+    c.add_argument("name", nargs="?", help="job name for `verify job`")
+    c.add_argument("--base", default="origin/main")
+    c.add_argument("--head", help="the commit `verify gate` must hold evidence for")
+    c.add_argument("--list", action="store_true", help="show the selection only")
+    c.add_argument("--run-id", type=int, help="the full run `verify compare` reads")
+    c = add("project", cmd_project, "compare the GitHub Project with project.json")
+    c.add_argument("action", choices=["reconcile"])
+    g = c.add_mutually_exclusive_group()
+    g.add_argument("--dry-run", action="store_true", help="the default")
+    g.add_argument("--apply", action="store_true")
+    c = add("branches", cmd_branches, "list ownership, or restore a commit to a local recovery branch")
+    c.add_argument("action", choices=["audit", "recover"])
+    c.add_argument("--oid")
+    c.add_argument("--name")
+    c = add("cleanup", cmd_cleanup, "preview or run retirement of owned, merged branches")
+    c.add_argument("action", nargs="?", choices=["enable", "disable"])
+    c.add_argument("--owned-merged-only", action="store_true", help="the only scope there is")
+    c.add_argument("--dry-run", action="store_true", help="the default")
+    c.add_argument("--apply", action="store_true", help="delete, if cleanup is enabled")
+    c = add("release", cmd_release, "check delivery evidence and rehearse a promotion")
+    c.add_argument("action", choices=["verify", "manifest"])
+    c.add_argument("--dry-run", action="store_true")
+    c.add_argument("--input")
+    c.add_argument("--environment", default="dev")
+    c.add_argument("--run-id", type=int, help="judge the artifacts of this integration run, downloaded into --input")
+    c.add_argument("--approve-sha", help="the commit a person approves for this environment")
+    c = add("offload", cmd_offload, "local model probe, or a sanitized export for a person")
+    c.add_argument("action", choices=["probe", "export"])
+    c.add_argument("--input")
+    c.add_argument("--output")
+    c = add("objective", cmd_objective, "record an authorized objective; starts nothing")
+    c.add_argument("action", choices=["submit"])
+    c.add_argument("--scope", choices=intake.SCOPES, required=True)
+    c.add_argument("--input")
+    c.add_argument("--issue", type=int)
+    c = add("start", cmd_start, "work on a submitted objective")
+    c.add_argument("--objective", required=True)
+    g = c.add_mutually_exclusive_group()
+    g.add_argument("--once", action="store_true", help="one cycle (the default)")
+    g.add_argument("--until-complete", action="store_true", help="keep it active for later scheduled cycles")
+    c.add_argument("--hold-cleanup", action="store_true", help="do not turn on cleanup with a delivery objective")
+    c.add_argument("--record-only", action="store_true", help="activate without running a cycle here")
+    c = add("cycle", cmd_cycle, "one piece of a hosted cycle (used by algorik-control.yml)")
+    c.add_argument("action", choices=["due", "work", "publish", "reconcile"])
+    c.add_argument("--folder", default="cycle")
+    for name, text in (("pause", "claim nothing new and stop workers"), ("drain", "finish what is claimed, claim nothing new"),
+                       ("resume", "continue after a pause or stop, once readiness passes"), ("stop", "stop workers and refuse every external write")):
+        c = add(name, cmd_control, text)
+        if name in ("pause", "resume"):
+            c.add_argument("--objective", required=name == "resume")
+        if name == "stop":
+            c.add_argument("--all", action="store_true")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    try:
+        return args.fn(args, Session(args.shared))
+    except EngError as error:
+        kind = type(error).__name__.lower()
+        if args.json:
+            print(json.dumps({"error": kind, "message": str(error)}))
+        print(f"{kind}: {error}", file=sys.stderr)
+        return error.code
+
+

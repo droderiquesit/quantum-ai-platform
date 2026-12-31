@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "title": "Algorik Engineering",
+  "readme": "Owner view of autonomous engineering work. The controller (./eng) holds run state; this board is a view of it. An item is worked on only when it is enrolled with the eng:enrolled label by a trusted actor and Automation is Eligible.",
+  "fields": {
+    "Status": ["Backlog", "Requirements", "Specification", "Ready", "In Progress", "Review", "Validation", "Blocked", "Done"],
+    "Priority": ["P0 Critical", "P1 High", "P2 Normal", "P3 Low"],
+    "Risk": ["Low", "Standard", "High", "Restricted"],
+    "Domain": ["Core Rust", "Risk and execution", "Data and streaming", "Edge cells", "AI and quantum", "Frontend", "Infrastructure", "Engineering system"],
+    "Automation": ["Unassigned", "Eligible", "Claimed", "Paused", "Blocked"]
+  },
+  "text_fields": ["Blueprint ref", "Spec ref"],
+  "views": [
+    { "name": "Owner overview", "layout": "table", "filter": "-status:Done", "sort_by": ["Priority"], "group_by": "Status" },
+    { "name": "Autonomous queue", "layout": "table", "filter": "status:Ready automation:Eligible", "sort_by": ["Priority"] },
+    { "name": "Delivery board", "layout": "board", "filter": "status:\"In Progress\",Review,Validation", "columns": "Status" },
+    { "name": "Blocked and failed", "layout": "table", "filter": "status:Blocked", "sort_by": ["Priority"] },
+    { "name": "Review and releases", "layout": "table", "filter": "status:Review,Validation", "sort_by": ["Priority"] }
+  ],
+  "labels": {
+    "eng:enrolled": ["1d76db", "A trusted actor enrolled this issue for autonomous work"],
+    "eng:hold": ["d93f0b", "Automation must leave this issue and its branch alone"]
+  },
+  "not_available_through_the_api": [
+    "built-in project workflows (auto-add, auto-close, Item closed -> Done) can be read but not created or edited: in the Project's Workflows tab turn OFF 'Item closed', 'Pull request merged' and 'Auto-add to project'"
+  ]
+}

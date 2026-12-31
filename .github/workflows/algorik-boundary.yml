@@ -1,0 +1,51 @@
+# Who may make this change. Separate from algorik-verify because a person's
+# review turns it green, and a check that tests code should not wait for one.
+#
+# The rules and the judge are read from the default branch, so a pull request
+# cannot rewrite the rule it is judged by. No code from the branch is checked
+# out. A ruleset may require `agent boundary`; this file cannot.
+name: algorik-boundary
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  pull_request_review:
+    types: [submitted, dismissed, edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: algorik-boundary-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  boundary:
+    name: agent boundary
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: read the change and its reviews from GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: ./scripts/eng/boundary-inputs.sh "$PR" "$RUNNER_TEMP/boundary"
+      - name: judge it against the agent policy
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          in="$RUNNER_TEMP/boundary"
+          node scripts/agent-guard.mjs change --policy scripts/agent-policy.json \
+            --head-ref "$HEAD_REF" --head-sha "$HEAD_SHA" \
+            --files "$in/files.json" --commits "$in/commits.json" \
+            --reviews "$in/reviews.json" --permissions "$in/permissions.json"
+      - name: a changed rule is named in the description
+        if: ${{ !cancelled() }}
+        run: node scripts/rule-citation.mjs --event "$GITHUB_EVENT_PATH" --changed "$RUNNER_TEMP/boundary/changed.txt"

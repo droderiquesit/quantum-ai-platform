@@ -1,0 +1,60 @@
+# Whether a build may be promoted, and a rehearsal of doing it.
+#
+# LIVE DELIVERY IS OFF. This judges the artifacts of one integration run and
+# drives an in-memory environment through promote, smoke test and rollback. It
+# holds no cloud identity and no registry credential, so it cannot do more.
+# Kargo promotes and Argo CD applies; a live adapter would hand a verified
+# digest to that path, and `release.live` in scripts/eng/policy.json refuses to
+# load as true until that is reviewed. prod is not offered here at all.
+name: algorik-delivery
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: the algorik-integration run whose build to judge
+        required: true
+        type: string
+      environment:
+        type: choice
+        options: [dev, test, stage]
+        default: dev
+      approve_sha:
+        description: the full commit you approve (stage needs it)
+        type: string
+
+permissions: {}
+
+# A promotion in progress is never cancelled by a newer one.
+concurrency:
+  group: algorik-delivery-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  rehearse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: rehearse every outcome
+        run: ./eng release verify --dry-run
+      - name: judge this build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          TARGET: ${{ inputs.environment }}
+          APPROVE_SHA: ${{ inputs.approve_sha }}
+        run: |
+          set -euo pipefail
+          case "$RUN_ID" in ''|*[!0-9]*) echo "run_id is a number" >&2; exit 2 ;; esac
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'release-*' --dir "$RUNNER_TEMP/in"
+          set -- "$RUNNER_TEMP"/in/release-*
+          [ "$#" -eq 1 ] && [ -d "$1" ] || { echo "expected one release folder in run $RUN_ID" >&2; exit 1; }
+          ./eng release verify --dry-run --environment "$TARGET" --input "$1" --run-id "$RUN_ID" ${APPROVE_SHA:+--approve-sha "$APPROVE_SHA"}

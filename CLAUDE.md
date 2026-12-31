@@ -32,7 +32,7 @@ being able to say precisely why it did what it did is.
   `backend/crates/{libs,services,runtime,apps,edge,tests}`.
 - **Next.js + TypeScript** in `frontend/`, **Google Cloud** by Terraform in
   `infrastructure/` (each has its own `CLAUDE.md`), **GitHub Actions** in
-  `.github/workflows/` (`ci.yml` is the gate).
+  `.github/workflows/` (`algorik-verify` in `algorik-ci.yml` is the gate).
 - **Quantum path**: QAOA against `SimulatedProvider`; no job goes to a vendor.
 
 ## Commands
@@ -46,6 +46,16 @@ cd backend && cargo clippy --workspace --all-targets  # must be zero warnings
 ./scripts/check-dependencies.sh           # must say "all permitted"
 ./scripts/check-secrets.sh                # must say "nothing found"
 ```
+
+## The engineering engine
+
+`./eng` runs unattended development: queue, leases, workers, review, publish,
+cleanup, release rehearsal. `./eng --help` lists it; `scripts/eng/policy.json`
+holds every limit. It ships paused, with cleanup in preview and live delivery
+off. A session may read and dry-run it (`status`, `doctor`, `verify affected`);
+starting work, spending tokens or enabling cleanup is the owner's call. Give
+each parallel Spec Kit session its own `SPECIFY_FEATURE_DIRECTORY` and set
+`SPECIFY_FEATURE_NO_PERSIST=1`; the constitution is not written yet.
 
 ## Principles
 

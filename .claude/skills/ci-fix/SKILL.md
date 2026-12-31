@@ -16,7 +16,7 @@ The request, if one was typed after the command: $ARGUMENTS
 ## Steps
 
 1. List the failed check runs and the failed step of each with `gh api`. Read the job log filtered to the error, not the whole log.
-2. Run the same command the job runs (`.github/workflows/ci.yml` states it). `./scripts/bootstrap-cloud.sh` installs the pinned tools the job uses.
+2. Run the same command the job runs (`.github/workflows/algorik-ci.yml` states it). `./scripts/bootstrap-cloud.sh` installs the pinned tools the job uses.
 3. Find the cause with the `incident-diagnosis` skill when it is not plain from the error.
 4. Fix the cause, then run the command again and quote its result line.
 5. `agent boundary` is red on any agent change to a protected path until a person approves it; that is the check working. `a changed rule is cited` reads the pull request body.

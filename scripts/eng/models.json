@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "comment": "Requested roles, not version guarantees. `actual` is filled from what a run reports, never assumed. A route runs unattended only when `qualified` holds a dated result for that exact model; `./eng models verify` says which do not.",
+  "routes": {
+    "deterministic": { "provider": "none", "model": null, "data": ["public", "synthetic", "private"], "usd": 0 },
+    "local": { "provider": "ollama", "model": null, "candidates": ["qwen2.5-coder:7b"], "digest": null, "data": ["public", "synthetic", "private"], "usd": 0 },
+    "small": { "provider": "claude", "alias": "haiku", "model": "claude-haiku-5-5", "effort": "low", "data": ["public", "synthetic", "private"], "fallback": "standard" },
+    "standard": { "provider": "claude", "alias": "sonnet", "model": "claude-sonnet-5-6", "effort": "medium", "data": ["public", "synthetic", "private"], "fallback": null },
+    "review": { "provider": "claude", "alias": "sonnet", "model": "claude-sonnet-5-6", "effort": "high", "data": ["public", "synthetic", "private"], "fallback": "strong" },
+    "strong": { "provider": "claude", "alias": "opus", "model": "claude-opus-5-6", "effort": "high", "data": ["public", "synthetic", "private"], "fallback": null },
+    "free-api": { "provider": "openrouter", "model": null, "enabled": false, "data": ["public", "synthetic"], "usd": 0 },
+    "attended-export": { "provider": "freebuff", "model": null, "enabled": false, "attended_only": true, "data": ["public", "synthetic"], "usd": 0 }
+  },
+  "qualified": {}
+}

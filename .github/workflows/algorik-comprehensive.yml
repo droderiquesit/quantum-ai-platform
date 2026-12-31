@@ -1,0 +1,83 @@
+# Everything, whatever changed: the nightly answer to "did the selection in
+# algorik-ci.yml miss something", plus the checks too slow or too noisy for
+# each pull request. A finding here blocks no merge; `compare` fails when a
+# red check was one the day's changes had been allowed to skip.
+name: algorik-comprehensive
+
+on:
+  schedule:
+    - cron: "43 2 * * *"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: run every check
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: algorik-comprehensive-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    uses: ./.github/workflows/algorik-ci.yml
+
+  compare:
+    needs: validate
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: ./eng verify compare --run-id "$GITHUB_RUN_ID"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  supply_chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: install the pinned toolchain
+        working-directory: backend
+        run: rustup show active-toolchain || rustup toolchain install
+      - run: ./scripts/eng/ci-tools.sh cargo-deny
+      - run: cargo deny check
+        working-directory: backend
+      - name: every line any commit ever added
+        if: ${{ !cancelled() }}
+        run: git fetch --unshallow --quiet && ./scripts/check-secrets.sh --history
+
+  performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: free disk for the build
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - name: install the pinned toolchain
+        working-directory: backend
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        id: cache
+        with:
+          workspaces: backend
+          cache-on-failure: true
+      # One thread: each test times a stage on an idle core.
+      - run: cargo test --locked --release --no-fail-fast -p qip-acceptance --test performance --test m5_performance -- --test-threads=1
+        working-directory: backend

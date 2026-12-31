@@ -1,0 +1,49 @@
+# After a merge, and once a day: bring our record level with GitHub, then
+# retire branches this engine made whose merge is verified.
+#
+# Cleanup is in PREVIEW until someone enables it, and then touches only
+# branches the registry lists, at the commit it recorded, one at a time. Every
+# other branch is listed and left. The controller comes from the default
+# branch, and no pull request's code is checked out here.
+name: algorik-maintenance
+
+on:
+  schedule:
+    - cron: "37 4 * * *"
+  workflow_run:
+    workflows: [algorik-integration]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+# Named, because GitHub's unnamed default has no pipefail and `| tee` would
+# hide a refused command behind a green step.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: algorik-maintenance
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: read
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ALGORIK_ENG_SHARED: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: true
+      - run: ./eng cycle reconcile | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: ./eng cleanup --owned-merged-only --apply | tee -a "$GITHUB_STEP_SUMMARY"
