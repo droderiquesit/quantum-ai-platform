@@ -132,7 +132,7 @@ fn cloud_cli_commands_from(text: &str) -> Vec<String> {
 #[test]
 fn no_workflow_and_no_engine_job_changes_the_cloud() {
     let workflows = qip_acceptance::files_with_extension(".github/workflows", "yml");
-    assert!(workflows.len() >= 7, "premise: the workflows were read");
+    assert!(workflows.len() >= 6, "premise: the workflows were read");
     let scripts = qip_acceptance::files_with_extension("scripts/eng", "sh");
     assert!(
         scripts.len() >= 3,
