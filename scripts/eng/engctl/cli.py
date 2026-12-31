@@ -412,6 +412,10 @@ def cmd_cycle(args, s: Session) -> int:
     if args.action == "work":
         s.store  # reads the shared state, and so the commit it came from
         base = s.ref.seen
+        # Written first, so a cycle killed halfway still hands something over
+        # and the next job can tell that it ran.
+        pathlib.Path(args.folder).mkdir(parents=True, exist_ok=True)
+        (pathlib.Path(args.folder) / "base").write_text(base or "", encoding="utf-8")
         try:
             report = s.engine(publishing=False, share=False).run()
         finally:
@@ -430,8 +434,12 @@ def cmd_cycle(args, s: Session) -> int:
     s.store
     base = s.ref.seen
     try:
-        if handoff.merge_spend(s.store, folder):
-            s.share("cycle spend")
+        try:
+            handoff.merge_spend(s.store, folder)
+        except (Denied, Invalid):
+            handoff.charge_unknown(s.store, s.policy)
+            raise
+        s.share("cycle spend")
         if engine.control() in ("paused", "stopped"):
             emit(args, {"ended": f"automation is {engine.control()}"})
             return PAUSED

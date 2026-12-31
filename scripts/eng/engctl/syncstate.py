@@ -53,10 +53,14 @@ class StateRef:
         blob = self.git.run("hash-object", "-w", "--stdin", stdin=guard(text)).stdout.strip()
         tree = self.git.run("mktree", stdin=f"100644 blob {blob}\tstate.json\n").stdout.strip()
         parent = ["-p", self.seen] if self.seen else []
-        commit = self.git.out("commit-tree", tree, *parent, "-m", message)
         current = self.git.remote_oid(self.remote, self.ref)
         if current != self.seen:
             raise Blocked(f"{self.ref} changed since it was read; reload and try again")
+        if self.seen and self.git.out("rev-parse", f"{self.seen}^{{tree}}") == tree:
+            # A new commit for the same text would make a cycle in progress
+            # look like it started from something older.
+            return self.seen
+        commit = self.git.out("commit-tree", tree, *parent, "-m", message)
         lease = [f"--force-with-lease={self.ref}:"] if self.seen is None else []
         done = self.git.run("push", "--porcelain", *lease, self.remote, f"{commit}:{self.ref}", check=False)
         if self.git.remote_oid(self.remote, self.ref) != commit:

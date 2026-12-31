@@ -10,6 +10,9 @@ integration branch.
 One thing it cannot recompute is the review: that ran where the model ran. A
 forged approval can therefore open a pull request, inside the unit's scope and
 marked as an agent's. It cannot merge one.
+
+Another is spend. Code that took the model credential can use it and leave no
+row here; only the account's own limits bound that.
 """
 
 from __future__ import annotations
@@ -18,7 +21,6 @@ import base64
 import json
 import os
 import pathlib
-import sqlite3
 
 from .core import ROOT, Blocked, Clock, Denied, Invalid, Policy, matches, norm_scope
 from .git import Git
@@ -75,11 +77,21 @@ def merge_spend(trusted: Store, folder: pathlib.Path) -> int:
     return len(new)
 
 
+def charge_unknown(trusted: Store, policy: Policy) -> None:
+    """The cycle left no readable record, so it is billed its whole limit."""
+    now = trusted.clock.now()
+    with trusted.tx() as db:
+        db.execute("insert or ignore into ledger(id, provider, model, input, cache_read, cache_create, output, measured, at) values(?,'claude','unknown',?,0,0,0,0,?)",
+                   (f"unreadable:{now}", policy.limits["cycle_tokens"], now))
+
+
 def _load(folder: pathlib.Path) -> Store:
     claimed = Store(":memory:", Clock())
     try:
         claimed.load((folder / "state.json").read_text(encoding="utf-8"))
-    except (sqlite3.DatabaseError, KeyError, TypeError, ValueError, AttributeError) as error:
+    except Exception as error:
+        # Hostile text fails in more ways than a list of types foresees, and
+        # each must reach the caller as a refusal: nesting, huge integers.
         raise Invalid(f"the cycle's snapshot does not load: {error}") from error
     return claimed
 
@@ -105,6 +117,8 @@ def accept(trusted: Store, policy: Policy, git: Git, folder: pathlib.Path, base:
     units = {u["id"]: u for u in trusted.all("select * from units")}
     for u in claimed.all("select * from units"):
         old = units[u["id"]]
+        if old["state"] == "Done" != u["state"] or u["attempts"] < old["attempts"]:
+            raise Denied(f"{u['id']}: the cycle undid recorded work")
         if u["state"] == "Done" != old["state"]:
             raise Denied(f"{u['id']} is marked Done by a job that cannot merge")
         if u["pr"] != old["pr"] and u["pr"] is not None or u["pr"] and u["head_oid"] != old["head_oid"]:

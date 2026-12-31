@@ -299,6 +299,7 @@ class Shared(Lab):
         with self.assertRaises(Blocked):
             second.write(self.store.export(), "two")
         self.assertIsNotNone(second.read())
+        self.store.set_control("automation", "draining", OWNER)
         second.write(self.store.export(), "two")
         with self.assertRaises(Blocked):
             first.write(self.store.export(), "stale")
@@ -441,6 +442,7 @@ class Hosted(Lab):
         forgeries = {
             "a second cycle": ("changed objectives", "update objectives set mode='until-complete', status='active', title='x'"),
             "a new acceptance list": ("changed units", "update units set acceptance='[]'"),
+            "a forgotten attempt": ("undid recorded work", "update units set attempts=-1"),
             "a finished unit": ("marked Done", "update units set state='Done'"),
             "a pull request of its choice": ("its pull request changed", "update units set pr=381"),
             "a pull request on an unchanged head": ("its pull request changed", "update units set pr=381, head_oid=null"),
@@ -522,6 +524,37 @@ class Hosted(Lab):
             cli.cmd_cycle(mock.Mock(action="publish", folder=str(self.dir / "cycle")), session)
         self.assertEqual(self.store.control("automation"), "paused")
         self.assertEqual(shared, ["cycle spend", "refused cycle"])
+
+    def test_an_unreadable_result_is_charged_in_full_and_pauses(self):
+        """Any other ending would let the schedule pay for the same crash."""
+        self.work()
+        good = json.loads((self.dir / "cycle/state.json").read_text())
+        huge = copy.deepcopy(good)
+        huge["tables"]["ledger"][0]["input"] = 2 ** 70
+        negative = copy.deepcopy(good)
+        negative["tables"]["ledger"][0]["input"] = -5
+        for name, text in {"huge": json.dumps(huge), "negative": json.dumps(negative), "nested": "[" * 200_000, "missing": None}.items():
+            with self.subTest(name):
+                self.store.set_control("automation", "running", OWNER)
+                with self.store.tx() as db:
+                    db.execute("delete from ledger")
+                path = self.dir / "cycle/state.json"
+                path.unlink(missing_ok=True) if text is None else path.write_text(text)
+                session = mock.Mock(store=self.store, policy=self.policy, git=self.git, engine=lambda **kw: self.engine())
+                session.ref.seen = None
+                with self.assertRaisesRegex(Denied, "refused and automation paused"):
+                    cli.cmd_cycle(mock.Mock(action="publish", folder=str(self.dir / "cycle")), session)
+                self.assertEqual(self.store.control("automation"), "paused")
+                self.assertEqual(self.store.one("select sum(input) t from ledger")["t"], self.policy.limits["cycle_tokens"])
+
+    def test_saving_an_unchanged_state_moves_nothing(self):
+        """A reconcile that found nothing must not outdate a running cycle."""
+        ref = syncstate.StateRef(self.git, "origin")
+        ref.read()
+        first = syncstate.push(self.store, ref, "one")
+        self.assertEqual(syncstate.push(self.store, ref, "two"), first)
+        self.store.set_control("automation", "paused", OWNER)
+        self.assertNotEqual(syncstate.push(self.store, ref, "three"), first)
 
     def test_a_cycle_that_holds_its_own_token_is_not_handed_over(self):
         self.work()
