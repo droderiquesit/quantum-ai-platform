@@ -106,58 +106,6 @@ fn not_live(source: &str, name: &str) -> Option<String> {
     None
 }
 
-/// The crates ci.yml's `test` job runs, read from its matrix: every `-p`
-/// crate of a named partition, plus — for the one `--workspace` partition —
-/// each of `candidates` it does not `--exclude`. `None` when the job no
-/// longer feeds its one nextest line from the matrix, because then the
-/// matrix says nothing about what runs.
-fn crates_ci_tests(workflow: &str, candidates: &[&str]) -> Option<BTreeSet<String>> {
-    let job: Vec<&str> = workflow
-        .lines()
-        .skip_while(|line| line.trim_end() != "  test:")
-        .skip(1)
-        .take_while(|line| {
-            !(line.starts_with("  ") && !line.starts_with("   ") && !line.trim().starts_with('#'))
-        })
-        .map(str::trim)
-        .collect();
-    let runs_the_matrix = job.iter().any(|line| {
-        *line == "run: cargo nextest run ${{ matrix.packages }} --all-features --no-fail-fast"
-    });
-    if !runs_the_matrix {
-        return None;
-    }
-    let mut tested = BTreeSet::new();
-    for packages in job
-        .iter()
-        .filter_map(|line| line.strip_prefix("packages: "))
-        .map(|value| value.trim_matches('"'))
-    {
-        let words: Vec<&str> = packages.split_whitespace().collect();
-        if words.first() == Some(&"--workspace") {
-            let excluded: BTreeSet<&str> = words
-                .windows(2)
-                .filter(|pair| pair[0] == "--exclude")
-                .map(|pair| pair[1])
-                .collect();
-            tested.extend(
-                candidates
-                    .iter()
-                    .filter(|krate| !excluded.contains(*krate))
-                    .map(|krate| (*krate).to_string()),
-            );
-        } else {
-            tested.extend(
-                words
-                    .windows(2)
-                    .filter(|pair| pair[0] == "-p")
-                    .map(|pair| pair[1].to_string()),
-            );
-        }
-    }
-    Some(tested)
-}
-
 /// Every fuzz test of the gate exists, under the name CI's log shows, as a
 /// live `#[test]` in the crate the table says holds it. Mutations, each
 /// fired: put an `ignore` attribute above the peer-frame test; delete the lake-codec
@@ -190,23 +138,41 @@ fn each_of_the_four_fuzz_tests_exists_and_is_a_live_test_in_its_crate() {
     }
 }
 
+/// The candidates a full `rust_test` run tests, read from the command it runs:
+/// the workspace less what the command excludes. `None` when no command runs
+/// nextest over the workspace.
+fn crates_ci_tests(commands: &[String], candidates: &[&str]) -> Option<BTreeSet<String>> {
+    let run = commands
+        .iter()
+        .find(|command| command.starts_with("backend: cargo nextest run --workspace "))?;
+    let words: Vec<&str> = run.split_whitespace().collect();
+    let excluded: BTreeSet<&str> = words
+        .windows(2)
+        .filter(|pair| pair[0] == "--exclude")
+        .map(|pair| pair[1])
+        .collect();
+    Some(
+        candidates
+            .iter()
+            .filter(|krate| !excluded.contains(*krate))
+            .map(|krate| (*krate).to_string())
+            .collect(),
+    )
+}
+
 /// ci.yml's `test` job still runs each crate holding a fuzz test, and the
 /// nextest profile filters none out. Premise first: the job is found and
 /// feeds its run line from the matrix, so the crate set describes what runs.
 #[test]
 fn the_ci_test_job_runs_every_crate_that_holds_a_fuzz_test() {
-    let workflow = read(".github/workflows/ci.yml");
-    assert!(
-        workflow.lines().any(|l| l.trim() == "pull_request:"),
-        "premise: ci.yml runs on pull requests"
-    );
+    let commands = qip_acceptance::eng_job_commands("rust_test");
     let candidates: Vec<&str> = FUZZ_TESTS.iter().map(|(k, _, _)| *k).collect();
-    let tested = crates_ci_tests(&workflow, &candidates)
-        .expect("ci.yml's test job no longer runs nextest over `matrix.packages`");
+    let tested = crates_ci_tests(&commands, &candidates)
+        .expect("the rust_test job no longer runs nextest over the workspace");
     for krate in &candidates {
         assert!(
             tested.contains(*krate),
-            "ci.yml's test job no longer runs {krate}, which holds a fuzz test: {tested:?}"
+            "the rust_test job no longer runs {krate}, which holds a fuzz test: {tested:?}"
         );
     }
     // A default filter in the nextest profile would leave the crate in the
@@ -272,22 +238,24 @@ fn the_gate_readers_refuse_an_ignored_renamed_or_compiled_out_test_and_an_exclud
         "a compiled-out file was admitted"
     );
 
-    let workflow = read(".github/workflows/ci.yml");
+    let commands = qip_acceptance::eng_job_commands("rust_test");
     let candidates = ["qip-peer"];
-    let tested = crates_ci_tests(&workflow, &candidates).unwrap();
+    let tested = crates_ci_tests(&commands, &candidates).unwrap();
     assert!(tested.contains("qip-peer"), "premise: qip-peer runs today");
-    let excluded = workflow.replacen(
-        "packages: \"--workspace ",
-        "packages: \"--workspace --exclude qip-peer ",
-        1,
-    );
-    assert_ne!(excluded, workflow, "premise: the core partition was found");
+    let swap = |from: &str, to: &str| -> Vec<String> {
+        commands
+            .iter()
+            .map(|command| command.replace(from, to))
+            .collect()
+    };
+    let excluded = swap("--workspace ", "--workspace --exclude qip-peer ");
+    assert_ne!(excluded, commands, "premise: the workspace run was found");
     assert!(
         !crates_ci_tests(&excluded, &candidates)
             .unwrap()
             .contains("qip-peer"),
-        "a partition excluding qip-peer was read as running it"
+        "a run excluding qip-peer was read as running it"
     );
-    let unfed = workflow.replacen("${{ matrix.packages }}", "-p qip-api", 1);
-    assert_eq!(crates_ci_tests(&unfed, &candidates), None);
+    let narrowed = swap("run --workspace ", "run -p qip-api ");
+    assert_eq!(crates_ci_tests(&narrowed, &candidates), None);
 }

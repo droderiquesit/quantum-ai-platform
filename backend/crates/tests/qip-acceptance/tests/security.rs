@@ -1384,7 +1384,7 @@ fn the_threat_model_names_every_threat_and_states_what_does_not_stop_it() {
     // structural half of that claim: every threat the target names has a
     // section, and every section says what does not stop it as well as what
     // does.
-    let model = read("docs/security/threat-model.md");
+    let model = read("docs/archive/security/threat-model.md");
     for threat in [
         "Credential theft",
         "Malicious feed injection",

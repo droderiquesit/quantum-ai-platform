@@ -1,0 +1,6 @@
+{
+  "name": "algorik-worker-cli",
+  "private": true,
+  "description": "The hosted worker's Claude Code, installed by lockfile so its digest is reviewed. It is handed the model credential.",
+  "dependencies": { "@anthropic-ai/claude-code": "2.1.358" }
+}

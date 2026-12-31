@@ -273,7 +273,7 @@ mod tests {
     fn the_nine_retention_classes_each_state_their_own_policy() {
         let blueprint = std::fs::read_to_string(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../../../docs/architecture/algorik-blueprint-v10.1-source.md"
+            "/../../../../docs/archive/architecture/algorik-blueprint-v10.1-source.md"
         ))
         .expect("the blueprint source is checked in beside this workspace");
         let lines: Vec<&str> = blueprint.lines().collect();

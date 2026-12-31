@@ -105,7 +105,7 @@ infrastructure/
   kubernetes/    manifests, default-deny network policy
 vendor/
   templates/     licensed template packages (reference assets)
-docs/            documentation map in docs/README.md
+docs/            documentation map in docs/archive/README.md
   blueprint/     blueprint of record, register and analysis
   architecture/  how it fits together
   adr/           why it is the way it is
@@ -140,15 +140,15 @@ QIP_TOKEN_OPERATOR=$(head -c 32 /dev/urandom | base64) cargo run -p qip-api
 
 ## Documentation
 
-Start at the [documentation map](docs/README.md).
+Start at the [documentation map](docs/archive/README.md).
 
-* [Blueprint](docs/blueprint/README.md) — the blueprint of record, its sources,
+* [Blueprint](docs/archive/blueprint/README.md) — the blueprint of record, its sources,
   hashes, register and rendered views
-* [Architecture](docs/architecture/README.md) — how the pieces fit together
-* [Decisions](docs/adr/README.md) — why they fit together that way
-* [Operations](docs/operations/README.md) — runbooks, including what to do when
+* [Architecture](docs/archive/architecture/README.md) — how the pieces fit together
+* [Decisions](docs/archive/adr/README.md) — why they fit together that way
+* [Operations](docs/archive/operations/README.md) — runbooks, including what to do when
   the kill switch trips
-* [Development](docs/developer/README.md) — conventions and how to add a stage
+* [Development](docs/archive/developer/README.md) — conventions and how to add a stage
 
 `backend/crates/tests/qip-acceptance/tests/documentation.rs` checks that what these
 claim matches what the code does. Documentation that has drifted from the code

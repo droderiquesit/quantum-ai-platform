@@ -1,0 +1,319 @@
+# The check for one change. `algorik-verify` is the only name a ruleset needs:
+# it passes when every check this change selects ran and passed on this commit.
+#
+# `./eng verify select` compares the change with its own base and says what to
+# run and why; when it cannot tell, it runs everything. Each job then runs
+# `./eng verify job <name>`, the same command a person runs, so CI and a laptop
+# cannot mean different things by "tested". `./eng verify gate` fails on a
+# failed, cancelled or missing result, and on a plan for another commit.
+#
+# Read-only, with no secret. A pull request's code runs here and nowhere that
+# holds one.
+name: algorik-ci
+
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+  push:
+    # This branch only, so its own checks run before the files are on main.
+    # Remove the push trigger once they are: main is algorik-integration.yml's.
+    branches: [chore/autonomous-ai-engineering-environment]
+  workflow_dispatch:
+    # A pull request opened with the Actions token starts no run of its own,
+    # so the publisher dispatches one on its branch.
+    inputs:
+      full:
+        description: run every check, not only what the change selects
+        type: boolean
+        default: false
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Grouped by head branch, so a push and the pull request for it leave one run.
+# A run on main finishes: its result is what a release is judged by.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref_name != github.event.repository.default_branch }}
+
+# The one place each tool is pinned. ci-tools.sh and bootstrap-cloud.sh read
+# these lines, and both refuse a download with another digest.
+env:
+  NEXTEST_VERSION: "0.9.146"
+  NEXTEST_SHA256: "682c21b777c333e96fd532e114d3a5a894e0729ab88d94c0a9f20f8419695428"
+  ACTIONLINT_VERSION: "1.7.10"
+  ACTIONLINT_SHA256: "f4c76b71db5755a713e6055cbb0857ed07e103e028bda117817660ebadb4386f"
+  SHELLCHECK_VERSION: "0.11.0"
+  SHELLCHECK_SHA256: "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198"
+  CARGO_DENY_VERSION: "0.21.0"
+  CARGO_DENY_SHA256: "a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903"
+
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      plan: ${{ steps.select.outputs.plan }}
+      eng: ${{ steps.select.outputs.eng }}
+      policy: ${{ steps.select.outputs.policy }}
+      rust_lint: ${{ steps.select.outputs.rust_lint }}
+      rust_test: ${{ steps.select.outputs.rust_test }}
+      acceptance: ${{ steps.select.outputs.acceptance }}
+      portal: ${{ steps.select.outputs.portal }}
+      landing: ${{ steps.select.outputs.landing }}
+      infra: ${{ steps.select.outputs.infra }}
+      scripts: ${{ steps.select.outputs.scripts }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: select
+        run: ./eng verify select
+
+  eng:
+    needs: select
+    if: needs.select.outputs.eng == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ALGORIK_PLAN: ${{ needs.select.outputs.plan }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python3 -c 'import yaml' 2>/dev/null || sudo apt-get install -y -qq python3-yaml
+      - run: ./scripts/eng/ci-tools.sh actionlint
+      - run: ./eng verify job eng
+
+  policy:
+    needs: select
+    if: needs.select.outputs.policy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ALGORIK_PLAN: ${{ needs.select.outputs.plan }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: install the pinned toolchain
+        working-directory: backend
+        run: rustup show active-toolchain || rustup toolchain install
+      - run: ./eng verify job policy
+      # The description is asked for, not taken from the event, so a re-run after
+      # an edit reads the new one. The script and its rules are the base's: a
+      # change cannot rewrite the check it is judged by.
+      - name: a changed rule file is named in the description
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq '{pull_request: {body: .body}}' > "$RUNNER_TEMP/pr.json"
+          git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+          git show HEAD^1:scripts/rule-citation.mjs > "$RUNNER_TEMP/rule-citation.mjs"
+          env -u GH_TOKEN node "$RUNNER_TEMP/rule-citation.mjs" --event "$RUNNER_TEMP/pr.json" --changed "$RUNNER_TEMP/changed.txt"
+
+  rust_lint:
+    needs: select
+    if: needs.select.outputs.rust_lint == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ALGORIK_PLAN: ${{ needs.select.outputs.plan }}
+      RUSTFLAGS: "-D warnings"
+      CARGO_TERM_COLOR: always
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: install the pinned toolchain
+        working-directory: backend
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        id: cache
+        with:
+          workspaces: backend
+          cache-on-failure: true
+      - run: ./eng verify job rust_lint
+        env:
+          ALGORIK_CACHE: ${{ steps.cache.outputs.cache-hit }}
+
+  rust_test:
+    needs: select
+    if: needs.select.outputs.rust_test == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      ALGORIK_PLAN: ${{ needs.select.outputs.plan }}
+      RUSTFLAGS: "-D warnings"
+      CARGO_TERM_COLOR: always
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: free disk for the build
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - name: install the pinned toolchain
+        working-directory: backend
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        id: cache
+        with:
+          workspaces: backend
+          cache-on-failure: true
+      - run: ./scripts/eng/ci-tools.sh nextest
+      - run: ./eng verify job rust_test
+        env:
+          ALGORIK_CACHE: ${{ steps.cache.outputs.cache-hit }}
+
+  acceptance:
+    needs: select
+    if: needs.select.outputs.acceptance == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      ALGORIK_PLAN: ${{ needs.select.outputs.plan }}
+      RUSTFLAGS: "-D warnings"
+      CARGO_TERM_COLOR: always
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: free disk for the build
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - name: install the pinned toolchain
+        working-directory: backend
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        id: cache
+        with:
+          workspaces: backend
+          cache-on-failure: true
+      - run: ./scripts/eng/ci-tools.sh nextest
+      - run: ./eng verify job acceptance
+        env:
+          ALGORIK_CACHE: ${{ steps.cache.outputs.cache-hit }}
+
+  portal:
+    # The committed Playwright has no browser build for the image
+    # `ubuntu-latest` names today. Raise both together.
+    needs: select
+    if: needs.select.outputs.portal == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      ALGORIK_PLAN: ${{ needs.select.outputs.plan }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: install the browser
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund && cd portal && npx playwright install --with-deps chromium
+      - run: ./eng verify job portal
+
+  landing:
+    needs: select
+    if: needs.select.outputs.landing == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ALGORIK_PLAN: ${{ needs.select.outputs.plan }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/landing/package-lock.json
+      - name: install the browser
+        working-directory: frontend/landing
+        run: npm ci --no-audit --no-fund && npx playwright install --with-deps chromium
+      - run: ./eng verify job landing
+
+  infra:
+    needs: select
+    if: needs.select.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ALGORIK_PLAN: ${{ needs.select.outputs.plan }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python3 -c 'import yaml' 2>/dev/null || sudo apt-get install -y -qq python3-yaml
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+      - run: ./eng verify job infra
+
+  scripts:
+    needs: select
+    if: needs.select.outputs.scripts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ALGORIK_PLAN: ${{ needs.select.outputs.plan }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: python3 -c 'import yaml' 2>/dev/null || sudo apt-get install -y -qq python3-yaml
+      - run: ./scripts/eng/ci-tools.sh actionlint shellcheck
+      # The sign-up tests start a real browser from this path and no other.
+      - run: sudo mkdir -p /opt/pw-browsers && sudo ln -s "$(command -v google-chrome)" /opt/pw-browsers/chromium
+      - run: ./eng verify job scripts
+
+  verify:
+    name: algorik-verify
+    needs: [select, eng, policy, rust_lint, rust_test, acceptance, portal, landing, infra, scripts]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - run: ./eng verify gate --head "$GITHUB_SHA"
+        env:
+          ALGORIK_PLAN: ${{ needs.select.outputs.plan }}
+          ALGORIK_NEEDS: ${{ toJSON(needs) }}

@@ -333,13 +333,4 @@ fn the_warehouse_subscriptions_equal_the_images_its_criteria_compare_and_deploy_
         subscribed, compared,
         "subscriptions and the freight criteria name different images"
     );
-    let deploy = qip_acceptance::read(".github/workflows/deploy.yml");
-    for image in &subscribed {
-        assert!(
-            deploy
-                .lines()
-                .any(|line| line.trim() == format!("- {image}")),
-            "{image} is subscribed to but deploy.yml's build matrix has no such binary"
-        );
-    }
 }

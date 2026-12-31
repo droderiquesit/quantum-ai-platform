@@ -128,7 +128,7 @@ fn the_hybrid_programme_is_planned_not_claimed_deployed_and_the_page_matches_the
     }
 
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let page = manifest.join("../../../../docs/security/post-quantum-cryptography.md");
+    let page = manifest.join("../../../../docs/archive/security/post-quantum-cryptography.md");
     let text = std::fs::read_to_string(&page)
         .unwrap_or_else(|error| panic!("cannot read {}: {error}", page.display()));
     assert!(

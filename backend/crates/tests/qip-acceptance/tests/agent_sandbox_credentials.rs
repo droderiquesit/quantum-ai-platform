@@ -1,118 +1,141 @@
-//! R12-SEC-9068: the coder agent's sandbox holds the contents:read token and
-//! nothing else. `scripts/agent-guard.mjs sandbox` already refuses a sandbox
-//! workflow that gains a secret, an OIDC token, an environment or a write, but
-//! it is a node script a change to the same pull request could loosen. This
-//! is the second, independent reader of the same file, in the Rust gate, so a
-//! credential reaching an agent run is refused by two gates that share no code.
+//! R12-SEC-9068: a job that runs a change's own code holds the contents:read
+//! token and nothing else, and the job an agent works in holds that and its
+//! model credential.
+//!
+//! The subject was `agent-sandbox.yml`, now archived. Two workflows took its
+//! place: `algorik-ci.yml` runs whatever a pull request contains, and
+//! `algorik-control.yml`'s `work` job runs the agents. A credential reaching
+//! either is refused here, in the Rust gate, by a reader that shares no code
+//! with the engine's own checks.
 
-use std::path::Path;
+#![allow(clippy::panic)]
 
-fn sandbox() -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../../.github/workflows/agent-sandbox.yml");
-    match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(e) => panic!("agent-sandbox.yml must exist at .github/workflows: {e}"),
-    }
+fn read(name: &str) -> String {
+    qip_acceptance::read(&format!(".github/workflows/{name}"))
 }
 
-/// Non-comment lines, trimmed, with their 1-based numbers.
-fn code_lines(text: &str) -> Vec<(usize, String)> {
+/// Non-comment, non-empty lines.
+fn code_lines(text: &str) -> Vec<&str> {
     text.lines()
-        .enumerate()
-        .map(|(n, l)| (n + 1, l.trim().to_string()))
-        .filter(|(_, l)| !l.is_empty() && !l.starts_with('#'))
+        .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
         .collect()
 }
 
-#[test]
-fn the_agent_sandbox_workflow_grants_contents_read_and_nothing_else() {
-    let lines = code_lines(&sandbox());
-    // Premise: the file has code and a permissions block to judge.
-    assert!(
-        lines.iter().any(|(_, l)| l == "permissions:"),
-        "premise: agent-sandbox.yml declares a permissions block"
-    );
-    // Every key under a `permissions:` line is `contents: read`: a second
-    // key (id-token, pull-requests, packages) or a write is a new credential.
-    let raw: Vec<&str> = sandbox_static();
-    let mut grants = Vec::new();
-    for (i, line) in raw.iter().enumerate() {
-        if line.trim() == "permissions:" {
-            let mut j = i + 1;
-            while j < raw.len() && raw[j].starts_with(' ') && !raw[j].trim_start().starts_with('#')
-            {
-                grants.push(raw[j].trim().to_string());
-                j += 1;
+/// The lines of one job.
+fn job<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
+    let key = format!("  {name}:");
+    let lines: Vec<&str> = code_lines(text)
+        .into_iter()
+        .skip_while(|l| *l != key)
+        .skip(1)
+        .take_while(|l| l.starts_with("    "))
+        .collect();
+    assert!(!lines.is_empty(), "premise: there is a `{name}` job");
+    lines
+}
+
+/// Every key under every `permissions:` line.
+fn grants(lines: &[&str]) -> Vec<String> {
+    let indent = |l: &str| l.len() - l.trim_start().len();
+    let mut found = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        if let Some(inline) = line.trim().strip_prefix("permissions:") {
+            if !inline.trim().is_empty() {
+                found.push(inline.trim().to_string());
             }
+            found.extend(
+                lines[i + 1..]
+                    .iter()
+                    .take_while(|l| indent(l) > indent(line))
+                    .map(|l| l.trim().to_string()),
+            );
         }
     }
-    assert!(!grants.is_empty(), "premise: a permissions block has keys");
-    for grant in &grants {
-        assert_eq!(
-            grant, "contents: read",
-            "the sandbox may hold contents: read and no other permission, found `{grant}`"
-        );
-    }
+    found
 }
 
-fn sandbox_static() -> Vec<&'static str> {
-    // Leaked once per test process: a test-only convenience to hand out
-    // borrowed lines without threading the String through.
-    let text: &'static str = Box::leak(sandbox().into_boxed_str());
-    text.lines().collect()
-}
-
+/// Mutation: add `issues: write` to the `work` job, or a `permissions:` block
+/// with `id-token: write` to a job of algorik-ci.yml.
 #[test]
-fn the_agent_sandbox_workflow_names_no_secret_oidc_token_or_environment() {
-    let lines = code_lines(&sandbox());
+fn the_jobs_that_run_a_changes_own_code_are_granted_reads_and_nothing_else() {
+    let ci = read("algorik-ci.yml");
+    assert_eq!(
+        grants(&code_lines(&ci)),
+        ["contents: read"],
+        "algorik-ci.yml runs a pull request's code and may hold contents: read alone"
+    );
+    let control = read("algorik-control.yml");
+    assert_eq!(
+        grants(&job(&control, "work")),
+        ["contents: read", "pull-requests: read", "checks: read"],
+        "the job agents work in may read and may not write; `publish` writes, and runs no agent"
+    );
+}
+
+/// Mutation: name a secret in algorik-ci.yml, or a second one in the `work`
+/// job.
+#[test]
+fn a_pull_requests_code_meets_no_secret_and_an_agent_meets_only_its_own_credential() {
+    let ci = read("algorik-ci.yml");
+    let lines = code_lines(&ci);
     assert!(
-        lines.iter().any(|(_, l)| l.starts_with("runs-on:")),
+        lines.iter().any(|l| l.trim().starts_with("runs-on:")),
         "premise: the file has jobs to judge"
     );
-    for (n, line) in &lines {
-        assert!(
-            !line.contains("secrets."),
-            "agent-sandbox.yml:{n} references a secret: {line}"
-        );
-        assert!(
-            !line.starts_with("id-token:"),
-            "agent-sandbox.yml:{n} requests an OIDC token: {line}"
-        );
-        assert!(
-            !line.starts_with("environment:"),
-            "agent-sandbox.yml:{n} binds an environment, and with it secrets: {line}"
-        );
-        assert!(
-            !line.starts_with("secrets:"),
-            "agent-sandbox.yml:{n} passes secrets: {line}"
-        );
+    for line in lines {
+        for credential in ["secrets.", "secrets:", "id-token", "environment:"] {
+            assert!(
+                !line.contains(credential),
+                "algorik-ci.yml reaches a credential (`{credential}`): {line}"
+            );
+        }
     }
+    let control = read("algorik-control.yml");
+    let work = job(&control, "work");
+    let named: Vec<&str> = work
+        .iter()
+        .flat_map(|l| l.split("secrets.").skip(1))
+        .map(|rest| {
+            let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));
+            &rest[..end.unwrap_or(rest.len())]
+        })
+        .collect();
+    assert_eq!(
+        named,
+        ["CLAUDE_CODE_OAUTH_TOKEN"],
+        "an agent's job names a secret other than the model credential, once"
+    );
+    assert!(
+        !work.iter().any(|l| l.contains("id-token")),
+        "an agent's job can sign in as the repository"
+    );
 }
 
+/// Mutation: set `persist-credentials: true` on one checkout.
 #[test]
-fn every_checkout_in_the_agent_sandbox_drops_the_repository_token() {
-    let lines = code_lines(&sandbox());
-    let checkouts: Vec<usize> = lines
-        .iter()
-        .enumerate()
-        .filter(|(_, (_, l))| l.starts_with("- uses: actions/checkout@"))
-        .map(|(i, _)| i)
-        .collect();
-    assert!(
-        !checkouts.is_empty(),
-        "premise: the sandbox checks code out"
-    );
-    for i in checkouts {
-        let window = &lines[i + 1..(i + 6).min(lines.len())];
-        let kept = window
-            .iter()
-            .take_while(|(_, l)| !l.starts_with("- "))
-            .any(|(_, l)| l == "persist-credentials: false");
-        assert!(
-            kept,
-            "the checkout at agent-sandbox.yml:{} keeps the token, so lane code could push",
-            lines[i].0
-        );
+fn every_checkout_beside_a_changes_own_code_drops_the_repository_token() {
+    let (ci, control) = (read("algorik-ci.yml"), read("algorik-control.yml"));
+    let mut checkouts = 0;
+    for (name, lines) in [
+        ("algorik-ci.yml", code_lines(&ci)),
+        ("algorik-control.yml's work job", job(&control, "work")),
+    ] {
+        for (i, line) in lines.iter().enumerate() {
+            if !line.trim().starts_with("- uses: actions/checkout@") {
+                continue;
+            }
+            checkouts += 1;
+            assert!(
+                lines[i + 1..]
+                    .iter()
+                    .take_while(|l| !l.trim().starts_with("- "))
+                    .any(|l| l.trim() == "persist-credentials: false"),
+                "a checkout in {name} keeps the token, so the code beside it could push"
+            );
+        }
     }
+    assert!(
+        checkouts >= 12,
+        "premise: only {checkouts} checkouts were read"
+    );
 }

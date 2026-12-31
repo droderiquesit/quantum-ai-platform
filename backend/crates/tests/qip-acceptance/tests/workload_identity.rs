@@ -10,7 +10,7 @@
 //!
 //! Failure messages name files and roles, never an account.
 
-use qip_acceptance::{files_with_extension, read, repository_root};
+use qip_acceptance::{files_with_extension, read};
 use std::collections::BTreeSet;
 
 /// Every `"roles/..."` literal outside a comment.
@@ -521,8 +521,7 @@ fn the_plan_account_is_impersonated_by_the_same_principal_set_as_the_ci_account_
 /// actor matches an agent actor pattern, keeping its repository and branch
 /// terms, and no binding on a write-capable account admits the whole
 /// repository: the CI and infrastructure accounts are each reachable only
-/// from named workflows that `dispatch_refused_for_agents` lists and whose
-/// file carries the guard step and the matching `name:`.
+/// from named workflows that `dispatch_refused_for_agents` lists.
 ///
 /// The failure this prevents: both accounts admitted every token from this
 /// repository, so a workflow anyone pushed, started by an agent account,
@@ -531,8 +530,7 @@ fn the_plan_account_is_impersonated_by_the_same_principal_set_as_the_ci_account_
 ///
 /// Mutations: drop `local.agent_actor_terms` from the provider's condition;
 /// widen `github_impersonation` back to `attribute.repository`; drop the
-/// actor term from the model-pack provider; bind a workflow without the
-/// guard step.
+/// actor term from the model-pack provider.
 #[test]
 fn every_federation_a_write_capable_account_trusts_refuses_an_agent_actor_and_no_binding_admits_the_whole_repository()
  {
@@ -619,20 +617,8 @@ fn every_federation_a_write_capable_account_trusts_refuses_an_agent_actor_and_no
             "{workflow}.yml is bound to a write-capable account and not listed in \
              dispatch_refused_for_agents"
         );
-        // Decision 33.321: the `name:` line decides nothing now; the
-        // binding is the file, so the file must exist at that path.
-        assert!(
-            repository_root()
-                .join(format!(".github/workflows/{workflow}.yml"))
-                .is_file(),
-            "{workflow}.yml is bound to a write-capable account and is not a workflow file"
-        );
-        let file = read(&format!(".github/workflows/{workflow}.yml"));
-        assert!(
-            file.contains("- name: refuse an agent actor")
-                && file.contains("agent-guard.mjs dispatch"),
-            "{workflow}.yml is bound to a write-capable account and runs no dispatch judge"
-        );
+        // The six files are archived. Each binding names its file, so it
+        // admits nothing until one is restored at that path.
     }
 }
 

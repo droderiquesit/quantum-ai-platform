@@ -21,9 +21,9 @@ impl Root {
             std::env::temp_dir().join(format!("qip-blueprint-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         for directory in [
-            "docs/blueprint/requirements",
-            "docs/blueprint/assessment",
-            "docs/architecture",
+            "docs/archive/blueprint/requirements",
+            "docs/archive/blueprint/assessment",
+            "docs/archive/architecture",
         ] {
             std::fs::create_dir_all(path.join(directory)).expect("create fixture directories");
         }
@@ -53,7 +53,7 @@ fn requirement(id: &str, priority: &str) -> String {
 
 fn three_requirements(root: &Root) {
     root.put(
-        "docs/blueprint/requirements/LEDGER.json",
+        "docs/archive/blueprint/requirements/LEDGER.json",
         &format!(
             "[{},{},{}]",
             requirement("LEDGER-001", "P0"),
@@ -115,7 +115,7 @@ fn completion_counts_only_rows_whose_status_is_complete_not_rows_that_merely_cla
     let root = Root::new("complete");
     three_requirements(&root);
     root.put(
-        "docs/blueprint/assessment/LEDGER.json",
+        "docs/archive/blueprint/assessment/LEDGER.json",
         r#"[{"id":"LEDGER-001","status":"COMPLETE","implemented":true,"tested":true,"integrated":true},
             {"id":"LEDGER-002","status":"PARTIAL","implemented":true,"tested":true,"integrated":true}]"#,
     );
@@ -137,7 +137,7 @@ fn an_obsolete_requirement_leaves_the_denominator_and_nothing_else_does() {
     let root = Root::new("obsolete");
     three_requirements(&root);
     root.put(
-        "docs/blueprint/assessment/LEDGER.json",
+        "docs/archive/blueprint/assessment/LEDGER.json",
         r#"[{"id":"LEDGER-001","status":"COMPLETE"},{"id":"LEDGER-002","status":"OBSOLETE"},{"id":"LEDGER-003","status":"BLOCKED"}]"#,
     );
     let matrix = matrix(&root);
@@ -175,7 +175,9 @@ fn a_view_edited_by_hand_is_reported_stale_and_a_render_restores_it() {
         "nothing is stale right after a render"
     );
 
-    let matrix_path = root.path().join("docs/blueprint/traceability-matrix.md");
+    let matrix_path = root
+        .path()
+        .join("docs/archive/blueprint/traceability-matrix.md");
     let edited = std::fs::read_to_string(&matrix_path)
         .expect("read matrix")
         .replace("| UNASSESSED | 3 |", "| COMPLETE | 3 |");
@@ -183,7 +185,7 @@ fn a_view_edited_by_hand_is_reported_stale_and_a_render_restores_it() {
 
     assert_eq!(
         stale(root.path(), &views),
-        vec!["docs/blueprint/traceability-matrix.md"]
+        vec!["docs/archive/blueprint/traceability-matrix.md"]
     );
     write(root.path(), &views).expect("re-render");
     assert!(stale(root.path(), &views).is_empty());
@@ -196,7 +198,7 @@ fn a_source_that_is_not_an_array_is_refused_rather_than_skipped() {
     let root = Root::new("malformed");
     three_requirements(&root);
     root.put(
-        "docs/blueprint/requirements/RISK.json",
+        "docs/archive/blueprint/requirements/RISK.json",
         r#"{"id":"RISK-001"}"#,
     );
     let error = load(root.path()).expect_err("a non-array source must be refused");
@@ -209,7 +211,7 @@ fn a_source_that_is_not_an_array_is_refused_rather_than_skipped() {
 
 // --- ARCH-074: the v12.0 completeness targets --------------------------------
 
-const TARGETS: &str = "docs/blueprint/v12-completeness-targets.json";
+const TARGETS: &str = "docs/archive/blueprint/v12-completeness-targets.json";
 
 /// The rendered targets view's rows, as `(cited cell, scored cell)` in order.
 fn target_rows(root: &Root) -> Vec<(String, String)> {
@@ -238,7 +240,7 @@ fn a_completeness_target_is_scored_complete_only_when_every_requirement_it_cites
     let root = Root::new("targets");
     three_requirements(&root);
     root.put(
-        "docs/blueprint/assessment/LEDGER.json",
+        "docs/archive/blueprint/assessment/LEDGER.json",
         r#"[{"id":"LEDGER-001","status":"COMPLETE","tested":true},
             {"id":"LEDGER-002","status":"COMPLETE","tested":false},
             {"id":"LEDGER-003","status":"PARTIAL","tested":true}]"#,
@@ -320,7 +322,7 @@ fn cells(line: &str) -> Vec<&str> {
 /// counted anything.
 fn one_deploy_ready_row(root: &Root) {
     root.put(
-        "docs/blueprint/requirements/LEDGER.json",
+        "docs/archive/blueprint/requirements/LEDGER.json",
         &format!(
             "[{},{},{},{}]",
             requirement("LEDGER-001", "P0"),
@@ -330,7 +332,7 @@ fn one_deploy_ready_row(root: &Root) {
         ),
     );
     root.put(
-        "docs/blueprint/assessment/LEDGER.json",
+        "docs/archive/blueprint/assessment/LEDGER.json",
         r#"[{"id":"LEDGER-001","status":"COMPLETE","implemented":true,"tested":true,"integrated":true,"deployable":true},
             {"id":"LEDGER-002","status":"DEPLOY-READY","implemented":true,"tested":true,"integrated":true,"deployable":false},
             {"id":"LEDGER-003","status":"PARTIAL","implemented":true,"tested":false},
@@ -471,7 +473,7 @@ fn a_register_with_a_row_at_a_misspelt_status_is_refused_naming_the_row_and_the_
     three_requirements(&root);
     let assess = |status: &str| {
         root.put(
-            "docs/blueprint/assessment/LEDGER.json",
+            "docs/archive/blueprint/assessment/LEDGER.json",
             &format!(
                 r#"[{{"id":"LEDGER-001","status":"COMPLETE"}},
                     {{"id":"LEDGER-002","status":"{status}"}},

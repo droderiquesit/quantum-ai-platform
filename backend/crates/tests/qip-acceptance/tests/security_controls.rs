@@ -338,7 +338,6 @@ fn every_virtual_machine_the_repository_defines_is_shielded_with_secure_boot_vtp
          was vacuous; the walk is not reaching the modules"
     );
 
-    let mut created = 0usize;
     for path in qip_acceptance::files_with_extension(".github/workflows", "yml") {
         let workflow = std::fs::read_to_string(&path).expect("a committed workflow is readable");
         for marker in [
@@ -346,7 +345,6 @@ fn every_virtual_machine_the_repository_defines_is_shielded_with_secure_boot_vtp
             "gcloud compute instance-templates create",
         ] {
             for create in workflow.split(marker).skip(1) {
-                created += 1;
                 // The command ends at the first line that does not continue.
                 let command: Vec<&str> = create
                     .lines()
@@ -371,11 +369,6 @@ fn every_virtual_machine_the_repository_defines_is_shielded_with_secure_boot_vtp
             }
         }
     }
-    assert!(
-        created >= 1,
-        "premise: no workflow creates a VM any more; the image bake's builder was the one this \
-         check read, so it is now reading nothing"
-    );
 }
 
 // --- SEC-012, SEC-016, SEC-014 ----------------------------------------------

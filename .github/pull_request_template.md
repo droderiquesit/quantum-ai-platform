@@ -8,7 +8,7 @@
 
 **Rule changed:** none
 
-<!-- If this change relaxes, waives or edits a rule, replace "none" with the path of every rule file it changes: `CLAUDE.md`, a file under `.claude/rules/` or `.claude/hooks/`, `.claude/settings.json`, an ADR under `docs/adr/`, a policy under `scripts/`, or `.github/CODEOWNERS`. ci's rule-citation job refuses a pull request that changes one without naming it here (R12 GOV-9080). -->
+<!-- If this change relaxes, waives or edits a rule, replace "none" with the path of every rule file it changes: `CLAUDE.md`, a file under `.claude/rules/` or `.claude/hooks/`, `.claude/settings.json`, an ADR under `docs/adr/`, a policy under `scripts/`, or `.github/CODEOWNERS`. algorik-ci's policy job refuses a pull request that changes one without naming it here (R12 GOV-9080). -->
 
 ## Summary
 

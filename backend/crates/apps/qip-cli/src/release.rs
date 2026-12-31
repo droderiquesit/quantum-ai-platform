@@ -18,7 +18,7 @@ use qip_release_assurance::{
 use std::path::Path;
 
 /// The candidate read when none is named.
-pub const DEFAULT_CANDIDATE: &str = "docs/blueprint/release-candidates/v13.0-rc1.json";
+pub const DEFAULT_CANDIDATE: &str = "docs/archive/blueprint/release-candidates/v13.0-rc1.json";
 /// The exit code when the candidate is not fit to release: three, as for
 /// every verdict here.
 pub const NOT_READY: u8 = 3;
@@ -40,6 +40,19 @@ impl Verdict {
     pub fn is_ready(&self) -> bool {
         self.drifted.is_empty() && self.unready.is_empty() && self.unreached.is_empty()
     }
+}
+
+/// Whether the file a candidate row names is in the tree.
+///
+/// The bundle is a sealed record, so its rows keep the paths they were written
+/// with. The documents moved whole from `docs/` to `docs/archive/` on
+/// 2026-12-31, and a row naming one of them has not lost its evidence. Only
+/// documents moved: code is looked for where the row says and nowhere else.
+fn evidence_exists(root: &Path, path: &str) -> bool {
+    root.join(path).exists()
+        || path
+            .strip_prefix("docs/")
+            .is_some_and(|rest| root.join("docs/archive").join(rest).exists())
 }
 
 /// Judge the candidate at `path`, relative to the repository `root`.
@@ -82,7 +95,7 @@ pub fn check(root: &Path, path: &str) -> Result<Verdict> {
             verdict.unready.push(format!("{id}: {claimed}, {blocker}"));
             continue;
         }
-        if !root.join(&row.code_path).exists() {
+        if !evidence_exists(root, &row.code_path) {
             verdict
                 .drifted
                 .push(format!("{id}: {} is not there", row.code_path));

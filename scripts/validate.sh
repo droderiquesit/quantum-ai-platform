@@ -258,11 +258,11 @@ fi
 # scripts/agent-guard.test.mjs reads every agent file and every pending
 # release patch; on 2026-12-30 it was the test that refused an agent file
 # with no row in the policy, and this gate had skipped it because no .mjs
-# file had changed. `full` runs the list CI's scripts job runs, read from
-# ci.yml so that the list is written once.
+# file had changed. `full` runs every one, by the same patterns as
+# `./eng verify job scripts`, which is what CI runs.
 mapfile -t node_tests < <({
   if [[ "${mode}" == "full" ]]; then
-    grep -m1 -oE 'node --test [^#]*' .github/workflows/ci.yml | tr ' ' '\n' | grep -E '\.mjs$'
+    git ls-files 'scripts/*.test.mjs' 'scripts/*.spec.mjs' 'scripts/**/*.test.mjs' 'scripts/**/*.spec.mjs'
   else
     grep -E '^scripts/.*\.mjs$' <<<"${changed}" | sed -E 's/\.(test|spec)\.mjs$/.mjs/' \
       | while IFS= read -r f; do

@@ -13,22 +13,28 @@ use qip_acceptance::repository_root;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const NODE_ENABLE: &str = "docs/blueprint/lanes/node-enable-newyork-1-protected.patch";
-const EXEC_5075: &str = "docs/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch";
-const FABRIC_BROKER: &str =
-    "docs/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch";
+const NODE_ENABLE: &str = "docs/archive/blueprint/lanes/node-enable-newyork-1-protected.patch";
+const EXEC_5075: &str = "docs/archive/blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch";
+const FABRIC_BROKER: &str = "docs/archive/blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch";
 const NODE_PLAN: &str =
-    "docs/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch";
-const PEER_MESH: &str = "docs/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch";
+const PEER_MESH: &str =
+    "docs/archive/blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch";
 const VENUE_TAPE: &str =
-    "docs/blueprint/lanes/wave1204-B136-R12-MESH-1166-venue-tape-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B136-R12-MESH-1166-venue-tape-protected.patch";
 const CLOCK_BOUND: &str =
-    "docs/blueprint/lanes/wave1204-B136-R12-MESH-1166-clock-bound-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B136-R12-MESH-1166-clock-bound-protected.patch";
 const DEV: &str = "infrastructure/environments/dev/terraform.tfvars";
 
 fn git(dir: &Path, args: &[&str]) -> bool {
+    let archived = match (args.first(), args.last()) {
+        (Some(&"apply"), Some(patch)) => qip_acceptance::without_archived_hunks(patch),
+        _ => Vec::new(),
+    };
     Command::new("git")
-        .args(args)
+        .args(args.iter().take(1))
+        .args(archived)
+        .args(args.iter().skip(1))
         .current_dir(dir)
         .output()
         .map(|output| output.status.success())
@@ -58,7 +64,7 @@ fn release(patches: &[&str]) -> PathBuf {
                 if target.exists() {
                     continue;
                 }
-                let source = root.join(path);
+                let source = qip_acceptance::patch_source(&root, path);
                 if !source.exists() {
                     continue;
                 }

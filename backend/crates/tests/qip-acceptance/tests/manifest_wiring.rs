@@ -4919,7 +4919,7 @@ fn service_inventory_records_statelessness_role_and_cold_start_budgets() {
     // and contains the required sections for each Cloud Run service:
     // statelessness classification, role description, and cold-start/latency budgets.
 
-    let inventory_content = read("docs/api-service-inventory.md");
+    let inventory_content = read("docs/archive/api-service-inventory.md");
 
     // Verify the three Cloud Run services are documented
     let required_services = vec!["qip-api", "qip-fastbrain", "qip-deepbrain"];

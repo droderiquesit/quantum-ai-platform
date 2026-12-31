@@ -22,7 +22,7 @@
 use serde_json::{Map, Value};
 
 pub(crate) const SCHEMA_FILE: &str =
-    "docs/blueprint/lanes/wave1204-B131-R12-CICD-10088-containeranalysis-v1-schema.json";
+    "docs/archive/blueprint/lanes/wave1204-B131-R12-CICD-10088-containeranalysis-v1-schema.json";
 
 /// The sha256 of the committed copy, recorded when it was fetched and trimmed
 /// (source URL and read date are inside the file: the document is

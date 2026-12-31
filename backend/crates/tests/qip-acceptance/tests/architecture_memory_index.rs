@@ -16,7 +16,7 @@ use std::path::PathBuf;
 #[test]
 fn architecture_decision_records_are_numbered_and_indexed() {
     let root = qip_acceptance::repository_root();
-    let adr_dir = root.join("docs/adr");
+    let adr_dir = root.join("docs/archive/adr");
 
     // Premise: the ADR directory exists and is readable.
     assert!(adr_dir.is_dir(), "docs/adr/ is the ADR directory");
@@ -69,7 +69,7 @@ fn architecture_decision_records_are_numbered_and_indexed() {
 #[test]
 fn every_blueprint_source_is_listed_once_and_has_the_hash_the_readme_records() {
     let root = qip_acceptance::repository_root();
-    let readme = qip_acceptance::read("docs/blueprint/README.md");
+    let readme = qip_acceptance::read("docs/archive/blueprint/README.md");
 
     let mut listed: BTreeSet<String> = BTreeSet::new();
     for line in readme.lines() {
@@ -86,8 +86,8 @@ fn every_blueprint_source_is_listed_once_and_has_the_hash_the_readme_records() {
             continue;
         };
         let recorded = cells[4].trim_matches('`');
-        let bytes =
-            std::fs::read(root.join("docs/blueprint/source").join(file)).unwrap_or_else(|error| {
+        let bytes = std::fs::read(root.join("docs/archive/blueprint/source").join(file))
+            .unwrap_or_else(|error| {
                 panic!("the README lists source/{file}, which is not there: {error}")
             });
         assert_eq!(
@@ -113,7 +113,7 @@ fn every_blueprint_source_is_listed_once_and_has_the_hash_the_readme_records() {
         );
     }
 
-    let on_disk: BTreeSet<String> = std::fs::read_dir(root.join("docs/blueprint/source"))
+    let on_disk: BTreeSet<String> = std::fs::read_dir(root.join("docs/archive/blueprint/source"))
         .expect("docs/blueprint/source is readable")
         .map(|entry| {
             entry
@@ -155,7 +155,7 @@ fn service_catalogue_enumerates_the_deployable_binaries() {
 #[test]
 fn operations_runbooks_and_remediation_guides_exist() {
     let root = qip_acceptance::repository_root();
-    let ops_dir = root.join("docs/ops");
+    let ops_dir = root.join("docs/archive/ops");
 
     assert!(
         ops_dir.is_dir(),
@@ -220,11 +220,11 @@ fn no_document_class_claimed_by_claude_md_is_missing() {
     // Verify the key claims: docs/adr, the blueprint of record,
     // infrastructure/terraform/catalogue.tf, docs/ops all exist.
     let paths = [
-        "docs/adr/README.md",
-        "docs/blueprint/source/algorik-master-blueprint-v12.0.txt",
-        "docs/blueprint/source/algorik-gcp-platform-blueprint-v3.0.txt",
+        "docs/archive/adr/README.md",
+        "docs/archive/blueprint/source/algorik-master-blueprint-v12.0.txt",
+        "docs/archive/blueprint/source/algorik-gcp-platform-blueprint-v3.0.txt",
         "infrastructure/terraform/catalogue.tf",
-        "docs/ops",
+        "docs/archive/ops",
     ];
 
     for path in paths {
@@ -258,10 +258,10 @@ fn indexed_adrs(readme: &str) -> Vec<String> {
 /// every row with a file.
 #[test]
 fn every_numbered_adr_has_exactly_one_index_row_and_every_row_names_a_file() {
-    let readme = qip_acceptance::read("docs/adr/README.md");
+    let readme = qip_acceptance::read("docs/archive/adr/README.md");
     let rows = indexed_adrs(&readme);
     let files: BTreeSet<String> =
-        std::fs::read_dir(qip_acceptance::repository_root().join("docs/adr"))
+        std::fs::read_dir(qip_acceptance::repository_root().join("docs/archive/adr"))
             .expect("the ADR directory is readable")
             .flatten()
             .filter_map(|entry| entry.file_name().into_string().ok())
@@ -370,7 +370,7 @@ fn every_binary_under_apps_is_catalogued_where_it_is_deployed_or_named_as_not_de
         "only {declared} binaries have a declared home"
     );
     // Every binary, deployed or not, appears in the per-binary runbook.
-    let binaries = qip_acceptance::read("docs/ops/runbooks/binaries.md");
+    let binaries = qip_acceptance::read("docs/archive/ops/runbooks/binaries.md");
     for (binary, _) in BINARY_HOMES {
         // The CLI's binary is `qip`, and its page is headed by that name.
         let heading = if binary == "qip-cli" {
@@ -387,9 +387,9 @@ fn every_binary_under_apps_is_catalogued_where_it_is_deployed_or_named_as_not_de
 
 #[test]
 fn every_operations_page_is_listed_in_the_ops_index() {
-    let index = qip_acceptance::read("docs/ops/README.md");
+    let index = qip_acceptance::read("docs/archive/ops/README.md");
     let mut pages = Vec::new();
-    for directory in ["docs/ops", "docs/ops/runbooks"] {
+    for directory in ["docs/archive/ops", "docs/archive/ops/runbooks"] {
         for file in qip_acceptance::files_with_extension(directory, "md") {
             let relative = file
                 .strip_prefix(qip_acceptance::repository_root())
@@ -402,11 +402,11 @@ fn every_operations_page_is_listed_in_the_ops_index() {
                 .unwrap_or_default();
             // Only this directory's own pages, not nested directories' (those
             // have their own README), and not the index itself.
-            if parent != directory || relative.ends_with("docs/ops/README.md") {
+            if parent != directory || relative.ends_with("docs/archive/ops/README.md") {
                 continue;
             }
             let name = relative
-                .strip_prefix("docs/ops/")
+                .strip_prefix("docs/archive/ops/")
                 .expect("under docs/ops")
                 .to_string();
             pages.push(name);

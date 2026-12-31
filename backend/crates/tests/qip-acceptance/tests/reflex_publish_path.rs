@@ -18,9 +18,9 @@ fn read(relative: &str) -> String {
     std::fs::read_to_string(root.join(relative)).unwrap_or_else(|e| panic!("{relative}: {e}"))
 }
 
-const T504: &str = "docs/blueprint/lanes/t5-04-R12-REASON-7203.patch";
+const T504: &str = "docs/archive/blueprint/lanes/t5-04-R12-REASON-7203.patch";
 const COMPANION: &str =
-    "docs/blueprint/lanes/wave1204-B133-R12-REASON-7203-reflex-path-protected.patch";
+    "docs/archive/blueprint/lanes/wave1204-B133-R12-REASON-7203-reflex-path-protected.patch";
 
 /// The path check as the companion leaves it: the workflow hunk's context and
 /// added lines, from the `kind` branch to the second `fi`, unindented.

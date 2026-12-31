@@ -352,7 +352,7 @@ fn the_dev_perimeter_hunks_plan_exactly_the_values_the_root_harness_proves() {
     // (or a plan run edited without its hunk) fails here rather than at the
     // first apply.
     let root = repository_root();
-    let lanes = root.join("docs/blueprint/lanes");
+    let lanes = root.join("docs/archive/blueprint/lanes");
     let dev = "infrastructure/environments/dev/terraform.tfvars";
     let scratch = std::env::temp_dir().join(format!("qip-9129-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&scratch);
@@ -503,7 +503,7 @@ fn the_foundation_editors_patch_sets_only_perimeter_editors_ready_true() {
     // and nothing else: a patch that also widened another foundation input
     // would ride into the owner's re-apply unreviewed.
     let root = repository_root();
-    let name = "docs/blueprint/lanes/wave1204-B83-R12-SEC-9129-foundation-editors.patch";
+    let name = "docs/archive/blueprint/lanes/wave1204-B83-R12-SEC-9129-foundation-editors.patch";
     let patch = root.join(name);
     let text = std::fs::read_to_string(&patch).expect("premise: the editors patch exists");
     let touched: Vec<&str> = text

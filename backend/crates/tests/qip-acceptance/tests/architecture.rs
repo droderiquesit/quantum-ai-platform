@@ -2220,7 +2220,7 @@ fn the_decision_core_named_by_adr_0009_is_the_set_actually_held_to_two() {
     // A crate added to the decision core in prose is a crate this test starts
     // checking; a crate quietly dropped from the prose to let a dependency in
     // is a diff a reviewer sees.
-    let adr = qip_acceptance::read("docs/adr/0009-tiered-dependency-policy.md");
+    let adr = qip_acceptance::read("docs/archive/adr/0009-tiered-dependency-policy.md");
     let core: BTreeSet<String> = adr
         .split("```")
         .nth(1)

@@ -13,7 +13,7 @@
 
 use qip_acceptance::read;
 
-const RUNBOOK: &str = "docs/ops/runbooks/break-glass.md";
+const RUNBOOK: &str = "docs/archive/ops/runbooks/break-glass.md";
 
 /// Markdown with its fenced code removed, so a command shown as an example
 /// of what *not* to run is not read as the runbook recommending it.
@@ -109,7 +109,7 @@ fn the_break_glass_runbook_names_who_acts_what_is_recorded_and_how_the_change_is
 /// Mutation: remove the link from `incidents.md` — the assertion fires.
 #[test]
 fn the_break_glass_runbook_is_linked_from_the_incident_playbooks() {
-    let incidents = read("docs/ops/runbooks/incidents.md");
+    let incidents = read("docs/archive/ops/runbooks/incidents.md");
     assert!(
         incidents.contains("](break-glass.md"),
         "docs/ops/runbooks/incidents.md does not link break-glass.md; the procedure exists \

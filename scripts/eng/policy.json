@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "comment": "The one policy file for ./eng. Loaded from the controller's own checkout, never from a worker's. Everything here is a ceiling: runtime controls (./eng start, pause, stop) can only be stricter. scripts/agent-policy.json still decides who may edit which path; this file does not repeat it.",
+  "repository": {
+    "id": 1342429845,
+    "full_name": "droderiquesit/quantum-ai-platform",
+    "default_branch": "main",
+    "owner": "droderiquesit",
+    "remote_hosts": ["github.com"]
+  },
+  "trusted_actors": ["droderiquesit"],
+  "publish": {
+    "auto_merge": false,
+    "required_checks": ["algorik-verify"],
+    "human_checks": [],
+    "merge_method": "squash"
+  },
+  "release": {
+    "live": false,
+    "environments": ["dev", "test", "stage", "prod"],
+    "approval_required": ["stage", "prod"],
+    "refused": ["prod"],
+    "promoter": "kargo"
+  },
+  "cleanup": { "default": "preview", "namespace": "refs/heads/ai/", "stale_days": 7 },
+  "limits": {
+    "issues_in_progress": 2,
+    "model_calls": 2,
+    "writers": 2,
+    "verification_slots": 1,
+    "heartbeat_seconds": 60,
+    "lease_seconds": 300,
+    "cycle_minutes": 20,
+    "worker_turns": 12,
+    "worker_minutes": 15,
+    "repair_attempts": 2,
+    "escalations": 1,
+    "cycle_tokens": 100000,
+    "verification_reserve_percent": 15,
+    "daily_tokens": 300000,
+    "objective_tokens": 300000,
+    "incremental_api_usd": 0,
+    "part_tokens": 40000,
+    "review_tokens": 15000,
+    "parallel_gain_percent": 20,
+    "capacity_fresh_seconds": 300,
+    "retry_seconds": [15, 60]
+  },
+  "context_thresholds": { "stop_loading": 60, "checkpoint": 75, "handoff": 85 },
+  "allowance_thresholds": { "reduce_fanout_below": 20, "protect_review_below": 10 },
+  "shared_assets": {
+    "comment": "Semantic resources with one owner at a time, whichever files the edits land in.",
+    "cargo-manifests": ["backend/Cargo.toml", "backend/Cargo.lock", "backend/crates/*/*/Cargo.toml", "scripts/dependency-allowlist.txt"],
+    "npm-manifests": ["frontend/**/package.json", "frontend/**/package-lock.json"],
+    "event-schemas": ["backend/crates/libs/qip-events/schemas.lock.json", "backend/crates/libs/qip-events/**"],
+    "shared-contracts": ["backend/crates/libs/qip-contracts/**", "frontend/packages/shared-types/**", "frontend/packages/api-client/**"],
+    "adr-numbers": ["docs/adr/**"],
+    "terraform-state": ["infrastructure/terraform/**", "infrastructure/environments/**"],
+    "gitops": ["infrastructure/gitops/**"]
+  },
+  "never_autonomous_paths": {
+    "comment": "No unattended worker may change these, whatever its role: they decide what every other check means, and hooks or settings changed here would run in the next session. agent-policy.json's protected paths are added to this list at load.",
+    "globs": ["eng", "scripts/eng/**", ".specify/**", ".github/**", ".claude/**", "**/CLAUDE.md", "CLAUDE.md", ".mcp.json"]
+  },
+  "docs_scopes": {
+    "requirements": ["docs/product/**"],
+    "specification": ["docs/product/**", "docs/architecture/**"]
+  }
+}

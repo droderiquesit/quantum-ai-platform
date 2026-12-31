@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "comment": "Which existing agent and skills perform each controller function. `./eng agents list` resolves every name against .claude/ and fails on a missing agent, a missing skill, or a user-only skill bound to an unattended step. `route` names a tier in models.json.",
+  "functions": {
+    "coordinator": {
+      "agent": null, "skills": [], "route": "deterministic", "writes": false, "model_fallback": "standard",
+      "trigger": "a cycle starts", "not_for": "explaining a design", "checker": "scheduler tests", "escalation": null, "turns": 0,
+      "output": "assignments and blocking reasons"
+    },
+    "scout": {
+      "agent": "Explore", "builtin": true, "skills": [], "route": "small", "writes": false,
+      "trigger": "a bounded lookup of paths, symbols, callers or tests", "not_for": "changing a file or judging a design", "checker": "referenced paths must exist", "escalation": "standard", "turns": 6,
+      "output": "paths, symbols, callers, tests, uncertainty"
+    },
+    "requirements": {
+      "agent": "product-manager", "skills": ["vision-to-plan"], "spec_skills": ["speckit-specify", "speckit-clarify"], "route": "standard", "writes": true,
+      "trigger": "an authorized requirements or specification objective", "not_for": "implementing it", "checker": "reviewer", "escalation": "strong", "turns": 12,
+      "output": "acceptance criteria with stable IDs"
+    },
+    "architect": {
+      "agent": "solution-architect", "skills": ["architecture-review"], "spec_skills": ["speckit-plan"], "route": "standard", "writes": true,
+      "trigger": "a shared contract, schema or crate boundary changes", "not_for": "a one-crate fix", "checker": "reviewer", "escalation": "strong", "turns": 12,
+      "output": "a frozen contract revision and its owner"
+    },
+    "implementer-backend": {
+      "agent": "backend-engineer", "skills": ["implement-slice"], "route": "standard", "writes": true,
+      "trigger": "an authorized part with acceptance IDs, a pinned base and Rust paths", "not_for": "merging, publishing or explaining a design", "checker": "reviewer", "escalation": "strong", "turns": 12,
+      "output": "a local commit, tests and open questions"
+    },
+    "implementer-frontend": {
+      "agent": "frontend-engineer", "skills": ["implement-slice"], "route": "standard", "writes": true,
+      "trigger": "an authorized part with frontend paths", "not_for": "backend contracts", "checker": "reviewer", "escalation": "strong", "turns": 12,
+      "output": "a local commit, tests and open questions"
+    },
+    "implementer-data": {
+      "agent": "data-ai-engineer", "skills": ["implement-slice"], "route": "standard", "writes": true,
+      "trigger": "an authorized part in ingestion, world model, training or the quantum path", "not_for": "risk limits", "checker": "reviewer", "escalation": "strong", "turns": 12,
+      "output": "a local commit, tests and open questions"
+    },
+    "implementer-platform": {
+      "agent": "cloud-platform-engineer", "skills": ["implement-slice"], "route": "standard", "writes": true,
+      "trigger": "an authorized part with infrastructure paths", "not_for": "applying a plan", "checker": "reviewer", "escalation": "strong", "turns": 12,
+      "output": "a local commit, a validate result and open questions"
+    },
+    "implementer-docs": {
+      "agent": "technical-writer", "skills": ["documentation-update"], "route": "standard", "writes": true,
+      "trigger": "an authorized documentation part", "not_for": "code", "checker": "reviewer", "escalation": "strong", "turns": 12,
+      "output": "a local commit"
+    },
+    "tester": {
+      "agent": "test-engineer", "skills": ["test-change"], "route": "standard", "writes": true,
+      "trigger": "acceptance IDs with no failing-first check", "not_for": "fixing the code under test", "checker": "reviewer", "escalation": "strong", "turns": 12,
+      "output": "tests with their mutation evidence"
+    },
+    "reviewer": {
+      "agent": "code-reviewer", "skills": ["architecture-review"], "route": "review", "writes": false,
+      "trigger": "a combined candidate with an exact SHA", "not_for": "a candidate this session wrote", "checker": "verdict schema and SHA pin", "escalation": "strong", "turns": 12,
+      "output": "findings with location, severity, condition and suggested test"
+    },
+    "security-reviewer": {
+      "agent": "security-engineer", "skills": ["security-review"], "route": "strong", "writes": false,
+      "trigger": "a High or Restricted candidate", "not_for": "routine style review", "checker": "verdict schema and SHA pin", "escalation": null, "turns": 12,
+      "output": "findings with location, severity, condition and suggested test"
+    },
+    "ci-repair": {
+      "agent": "sre-release-engineer", "skills": ["incident-diagnosis"], "route": "standard", "writes": true,
+      "trigger": "a classified deterministic CI failure", "not_for": "an outage or a flake", "checker": "reviewer", "escalation": "strong", "turns": 12,
+      "output": "a minimal fix or an infrastructure blocker"
+    },
+    "integrator": {
+      "agent": null, "skills": [], "route": "deterministic", "writes": false, "evidence_skill": "release-readiness",
+      "trigger": "verified part results", "not_for": "any model session", "checker": "branch and merge tests", "escalation": null, "turns": 0,
+      "output": "the canonical branch, the pull request, the merge evidence"
+    },
+    "maintenance": {
+      "agent": null, "skills": [], "route": "deterministic", "writes": false,
+      "trigger": "a verified merge or the daily pass", "not_for": "any model session", "checker": "cleanup tests", "escalation": null, "turns": 0,
+      "output": "cleanup counts"
+    }
+  },
+  "path_functions": [
+    ["backend/crates/services/qip-market-ingestion/**", "implementer-data"],
+    ["backend/crates/services/qip-data-finder/**", "implementer-data"],
+    ["backend/crates/services/qip-world-model/**", "implementer-data"],
+    ["backend/crates/services/qip-training/**", "implementer-data"],
+    ["backend/crates/libs/qip-quantum/**", "implementer-data"],
+    ["backend/**", "implementer-backend"],
+    ["frontend/**", "implementer-frontend"],
+    ["infrastructure/**", "implementer-platform"],
+    ["docs/**", "implementer-docs"],
+    ["**/*.md", "implementer-docs"]
+  ]
+}

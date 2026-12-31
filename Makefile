@@ -1,6 +1,6 @@
 # The gates, runnable locally.
 #
-# Every target here has a counterpart job in .github/workflows/ci.yml, and the
+# Every target here has a counterpart job in .github/workflows/algorik-ci.yml, and the
 # command is the same command. That is the whole point: a contributor who runs
 # `make` and sees green should not then be surprised by CI, and a CI failure
 # should be reproducible in one line rather than by reading YAML.

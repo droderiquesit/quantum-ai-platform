@@ -5,8 +5,8 @@
 //! GitOps inside a sandbox with budgets". The owner's ruling (decision 10,
 //! 2026-10-31) keeps ADR 0102's fleet at its eight roles, with no security,
 //! merge or release role in it: the seven roles are the development agents
-//! under `.claude/agents`, each acting only through a pull request that `ci`
-//! and `agent boundary` gate, and a release is a person's dispatch of
+//! under `.claude/agents`, each acting only through a pull request that
+//! `algorik-verify` gates and a person merges, and a release is a person's dispatch of
 //! `deploy.yml`, because no agent merges or deploys (GOV-9067). This test
 //! holds that shape, so a change that hands the fleet a release role or lets
 //! an agent dispatch a deploy fails here.
@@ -58,8 +58,8 @@ fn phase_9_roles_are_development_agents_that_act_only_through_ci() {
 
     // The sandbox and the budget ceiling exist.
     assert!(
-        root.join(".github/workflows/agent-sandbox.yml").is_file(),
-        "the agent sandbox workflow is gone"
+        read(".github/workflows/algorik-control.yml").contains("bubblewrap"),
+        "the workflow agents run in no longer installs their sandbox"
     );
     let dispatch = read("scripts/fleet/dispatch.mjs");
     assert!(

@@ -376,9 +376,10 @@ fn a_destinations_file_without_the_forbidden_address_is_refused() {
 ///   no longer declares.
 #[test]
 fn the_release_register_carries_the_crawler_probe_section_with_its_precondition_and_ceiling() {
-    let register =
-        std::fs::read_to_string(root().join("docs/blueprint/lanes/wave1210-release-step.md"))
-            .unwrap();
+    let register = std::fs::read_to_string(
+        root().join("docs/archive/blueprint/lanes/wave1210-release-step.md"),
+    )
+    .unwrap();
     let heading = "## R12-SEC-10013: ";
     let section: String = register
         .lines()
@@ -425,9 +426,10 @@ fn the_release_register_carries_the_crawler_probe_section_with_its_precondition_
 /// Mutation: delete the row; the table names no 33.352.
 #[test]
 fn the_cost_table_carries_the_crawler_probe_ceiling_under_decision_33_352() {
-    let register =
-        std::fs::read_to_string(root().join("docs/blueprint/lanes/wave1210-release-step.md"))
-            .unwrap();
+    let register = std::fs::read_to_string(
+        root().join("docs/archive/blueprint/lanes/wave1210-release-step.md"),
+    )
+    .unwrap();
     let table: Vec<&str> = register
         .lines()
         .skip_while(|line| !line.starts_with("## Cost ceilings"))
@@ -677,9 +679,10 @@ fn a_sidecar_in_flow_reordered_or_quoted_form_is_discovered_and_a_prefixed_decoy
 ///   condition.
 #[test]
 fn the_crawler_probe_section_needs_no_hand_api_enable_because_terraform_enables_it() {
-    let register =
-        std::fs::read_to_string(root().join("docs/blueprint/lanes/wave1210-release-step.md"))
-            .unwrap();
+    let register = std::fs::read_to_string(
+        root().join("docs/archive/blueprint/lanes/wave1210-release-step.md"),
+    )
+    .unwrap();
     let section: String = register
         .lines()
         .skip_while(|line| !line.starts_with("## R12-SEC-10013: "))

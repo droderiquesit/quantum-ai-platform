@@ -1,0 +1,63 @@
+# What lands on main: validated again, then built once.
+#
+# The release folder is the only build a promotion may use. It holds the
+# binaries, their checksums, the dependency inventory, the supply-chain scan
+# and the run that made them. Nothing here publishes it: no registry, no cloud
+# identity, no secret.
+name: algorik-integration
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: algorik-integration
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    uses: ./.github/workflows/algorik-ci.yml
+
+  build:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: "-D warnings"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: free disk for the build
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - name: install the pinned toolchain
+        working-directory: backend
+        run: rustup show active-toolchain || rustup toolchain install
+      - run: ./scripts/eng/ci-tools.sh cargo-deny
+      # No cache is restored: what is released comes from this commit alone.
+      - name: scan the dependencies, then build once
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/release"
+          mkdir -p "$out"
+          cargo deny check 2>&1 | tee "$out/dependency-scan.txt"
+          cargo metadata --locked --format-version 1 > "$out/dependency-inventory.json"
+          cargo build --workspace --release --locked
+          find target/release -maxdepth 1 -type f -executable -exec cp -t "$out" {} +
+      - name: record what was built, from what, and by which run
+        run: |
+          set -euo pipefail
+          ./eng release manifest --json --input "$RUNNER_TEMP/release" > "$RUNNER_TEMP/manifest.json"
+          mv "$RUNNER_TEMP/manifest.json" "$RUNNER_TEMP/release/manifest.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-${{ github.sha }}
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 30

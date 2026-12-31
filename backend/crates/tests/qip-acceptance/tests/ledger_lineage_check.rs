@@ -27,7 +27,7 @@ const SPEC: &str = "scripts/game-day/ledger-lineage-check.spec.mjs";
 const VARIABLES: &str = "infrastructure/terraform/modules/execution-node/variables.tf";
 const STARTUP: &str = "infrastructure/terraform/modules/execution-node/templates/startup.sh.tftpl";
 const NODE_LEDGER_READ: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch";
+    "docs/archive/blueprint/lanes/wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch";
 
 const NODE_LESS_TEST: &str =
     "a ledger read without its node coordinates falls back to nothing and spawns nothing";

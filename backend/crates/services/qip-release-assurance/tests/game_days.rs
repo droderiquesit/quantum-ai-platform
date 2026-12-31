@@ -11,7 +11,7 @@ use std::path::PathBuf;
 fn records_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../../..")
-        .join("docs/ops/game-days")
+        .join("docs/archive/ops/game-days")
 }
 
 #[test]

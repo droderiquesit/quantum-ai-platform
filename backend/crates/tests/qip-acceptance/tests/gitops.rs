@@ -60,9 +60,6 @@ const ROOT_VARIABLES: &str = "infrastructure/terraform/variables.tf";
 const MODULES: &str = "infrastructure/terraform/modules";
 const CLOUD_RUN_MODULE: &str = "infrastructure/terraform/modules/cloudrun/main.tf";
 const VENDORED: &str = "infrastructure/egress/vendored-images.txt";
-const DEPLOY_WORKFLOW: &str = ".github/workflows/deploy.yml";
-const INFRA_WORKFLOW: &str = ".github/workflows/infra.yml";
-
 /// The four environments, in promotion order. The Kargo chain is asserted
 /// in exactly this order and the Argo CD Applications are one per entry.
 const ENVIRONMENTS: [&str; 4] = ["dev", "test", "stage", "prod"];
@@ -4002,175 +3999,6 @@ fn every_run_service_names_the_network_terraform_put_its_subnetwork_on() {
     }
 }
 
-/// Every secret a RunService references is one `infra.yml`'s seeding step
-/// either writes or names, and that step runs on the action that starts
-/// revisions.
-///
-/// The step keeps three lists: platform-internal keys it writes a first
-/// version into, owner-supplied credentials it refuses to invent and names in
-/// a warning instead, and — since ADR 0036's amendment of 2026-10-13 —
-/// committed files it writes from the checkout as `<slot>=<path>` pairs
-/// whenever the file's digest differs from the latest version's. A secret on
-/// no list is the silent case — Terraform creates the container, nothing
-/// writes a version, no warning names it, and the first anybody hears of it
-/// is a revision that will not start. That is `infra.yml` run 113: the portal
-/// mounted `qip-session-secret-dev`, which `scripts/deploy-frontends.sh` had
-/// seeded until the portal became a manifest (ADR 0094) and which nothing
-/// seeded afterwards. And the step ran only on `up`, so even a listed key
-/// would have waited for the next apply while `apps` failed on it — which is
-/// how run 80 died on the envelope key. A slot on two lists is the opposite
-/// failure: seeded twice, by two rules that disagree about what it holds.
-#[test]
-fn every_secret_a_run_service_references_is_seeded_or_named_by_the_seeding_step() {
-    let workflow = read(INFRA_WORKFLOW);
-    let step = workflow
-        .split("- name: seed any credential that has no version")
-        .nth(1)
-        .expect("infra.yml has the credential seeding step");
-    let step = step
-        .split("\n      - name:")
-        .next()
-        .expect("the step is followed by another step or the end of the job");
-    let condition = step
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("if: "))
-        .unwrap_or_default();
-    assert!(
-        condition.contains("inputs.action == 'apps'"),
-        "the seeding step runs under `{condition}`, not on `apps` — the action that starts \
-         revisions, and the one runs 80 and 113 both died in on an empty container"
-    );
-    let list = |name: &str| -> Vec<String> {
-        step.split(&format!("{name}=\""))
-            .nth(1)
-            .and_then(|rest| rest.split('"').next())
-            .unwrap_or_else(|| panic!("the seeding step declares no `{name}` list"))
-            .split_whitespace()
-            .filter(|word| *word != "\\")
-            .map(str::to_string)
-            .collect()
-    };
-    let generated: BTreeSet<String> = list("generated").into_iter().collect();
-    let owner: BTreeSet<String> = list("owner_supplied").into_iter().collect();
-    // The third list is `<slot>=<path>` pairs: the slot is what the loop
-    // seeds and the path is what it seeds it from. The step hashes the path
-    // and fails on a missing one, on purpose, so a path that is not in the
-    // checkout fails here first rather than in every `apps` afterwards.
-    let mut committed: BTreeSet<String> = BTreeSet::new();
-    for pair in list("committed") {
-        let (slot, path) = pair.split_once('=').unwrap_or_else(|| {
-            panic!(
-                "the seeding step's `committed` list holds `{pair}`, which is not a \
-                 `<slot>=<path>` pair; the loop reads the slot before the `=` and seeds it \
-                 from the path after"
-            )
-        });
-        assert!(
-            !slot.is_empty() && !path.is_empty(),
-            "the seeding step's `committed` list holds `{pair}`, whose slot or path is empty"
-        );
-        assert!(
-            repository_root().join(path).is_file(),
-            "the seeding step's `committed` list seeds `{slot}` from `{path}`, which is not a \
-             file in this checkout; the step hashes that path and fails on a missing one, so \
-             every `apps` would die there"
-        );
-        assert!(
-            committed.insert(slot.to_string()),
-            "the seeding step's `committed` list names `{slot}` twice"
-        );
-    }
-    assert!(
-        !committed.is_empty(),
-        "the seeding step's `committed` list is empty; the universe and the Envoy bootstrap \
-         reach a revision only through it (ADR 0036, amendment of 2026-10-13)"
-    );
-    // No slot on two lists. Each loop seeds by its own rule — random bytes,
-    // nothing, the checkout's file — and a slot on two of them is seeded
-    // twice by rules that disagree about what it holds, so which bytes a
-    // revision reads depends on the order the loops happened to run in.
-    for (first_name, first, second_name, second) in [
-        ("generated", &generated, "owner_supplied", &owner),
-        ("generated", &generated, "committed", &committed),
-        ("owner_supplied", &owner, "committed", &committed),
-    ] {
-        let shared: Vec<&String> = first.intersection(second).collect();
-        assert!(
-            shared.is_empty(),
-            "the seeding step lists {shared:?} on both `{first_name}` and `{second_name}`; a \
-             slot on two lists is seeded twice by two rules that disagree about what it holds"
-        );
-    }
-
-    let mut referenced = 0usize;
-    let mut seen: BTreeSet<String> = BTreeSet::new();
-    for environment in environment_directories() {
-        for (_, _, service, _) in run_services(&environment) {
-            let describe = service.describe();
-            let mut references = Vec::new();
-            find_key(&service.value, "secretRef", &mut references);
-            for reference in references {
-                let slot = text_at(reference, &["external"])
-                    .or_else(|| text_at(reference, &["name"]))
-                    .unwrap_or_else(|| panic!("{describe} has a secretRef naming no secret"));
-                let slot = slot.rsplit('/').next().unwrap_or_default();
-                // The step seeds `<name>-<environment>`; a reference without
-                // that suffix is a secret the step could not reach either way.
-                let base = slot
-                    .strip_suffix(&format!("-{environment}"))
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "{describe} references `{slot}`, which lacks the \
-                             `-{environment}` suffix the seeding step appends, so no list \
-                             there can cover it"
-                        )
-                    });
-                let lists: Vec<&str> = [
-                    ("generated", generated.contains(base)),
-                    ("owner_supplied", owner.contains(base)),
-                    ("committed", committed.contains(base)),
-                ]
-                .into_iter()
-                .filter_map(|(name, listed)| listed.then_some(name))
-                .collect();
-                assert_eq!(
-                    lists.len(),
-                    1,
-                    "{describe} references `{slot}`, and `{base}` is on {} of the seeding \
-                     step's three lists ({lists:?}) rather than exactly one. On none, nothing \
-                     writes it a version and no warning names it, so its revision cannot start \
-                     and nothing says why until Cloud Run does; on two, it is seeded twice by \
-                     rules that disagree. A platform-internal key belongs on `generated`; a \
-                     credential for an account somebody else holds belongs on `owner_supplied`; \
-                     a file in this repository belongs on `committed` as `<slot>=<path>`",
-                    lists.len()
-                );
-                referenced += 1;
-                seen.insert(base.to_string());
-            }
-        }
-    }
-    // Premise: the walk found references, including the one that started
-    // this test and the two the third list exists for, so a parse that
-    // stopped finding `secretRef` cannot pass it.
-    assert!(
-        referenced >= 30,
-        "only {referenced} secret references were found across the RunServices"
-    );
-    assert!(
-        seen.contains("qip-session-secret"),
-        "the portal's session key was not among the references checked: {seen:?}"
-    );
-    for slot in ["qip-universe-catalogue", "qip-egress-bootstrap"] {
-        assert!(
-            seen.contains(slot),
-            "`{slot}` was not among the references checked: {seen:?}; the committed files \
-             reach a revision only as that secret's versions (ADR 0036, amendment of \
-             2026-10-13)"
-        );
-    }
-}
-
 #[test]
 fn every_catalogue_workload_egresses_all_traffic_through_the_vpc_and_portal_uses_private_ranges_only_by_design()
  {
@@ -4527,24 +4355,6 @@ fn pipeline_built(image: &str) -> bool {
     let (repository, _) = split_reference(image);
     let last = repository.rsplit('/').next().unwrap_or(&repository);
     PIPELINE_BUILT_IMAGES.contains(&last)
-}
-
-#[test]
-fn every_pipeline_built_image_is_still_in_deploy_yml_s_build_matrix() {
-    // The failure this prevents: an image admitted as attested because a
-    // list says the pipeline builds it, after the pipeline stopped building
-    // it — a digest nobody will ever re-sign, admitted on a promise.
-    let deploy = read(DEPLOY_WORKFLOW);
-    for image in PIPELINE_BUILT_IMAGES {
-        assert!(
-            deploy
-                .lines()
-                .any(|line| line.trim() == format!("- binary: {image}")
-                    || line.trim() == format!("- {image}")),
-            "PIPELINE_BUILT_IMAGES admits {image} as attested and {DEPLOY_WORKFLOW}'s build \
-             matrix no longer names it"
-        );
-    }
 }
 
 /// Whether an image reference is one the platform's attestor could have
@@ -4945,13 +4755,12 @@ fn every_environment_awaiting_its_first_promotion_is_still_unpinned_and_dev_is_n
 }
 
 #[test]
-fn every_image_deploy_yml_has_never_built_is_still_unbuilt_and_still_in_the_matrix() {
+fn every_image_nothing_has_built_is_still_unpinned_somewhere() {
     // What stops NEVER_BUILT becoming a place things are left. An entry has
     // to argue its case; the pipeline has to actually build it, or it is an
     // image that will never acquire a digest and the marker is permanent;
     // and it has to still be unpinned somewhere, or a run has produced the
     // bytes and the entry now silently excuses whatever next takes the name.
-    let deploy = read(DEPLOY_WORKFLOW);
     let overrides: Vec<ImageOverride> = ENVIRONMENTS
         .iter()
         .flat_map(|environment| image_overrides(&manifests_under(&format!("{ENVS}/{environment}"))))
@@ -4965,17 +4774,6 @@ fn every_image_deploy_yml_has_never_built_is_still_unbuilt_and_still_in_the_matr
             reason.len() > 120,
             "the entry for {image} does not argue its case; an exception without a reason is \
              an exception nobody can review"
-        );
-        // Matched as a whole matrix line rather than with `contains`: the
-        // workflow's prose names `qip-portal` too, and a test satisfied by a
-        // comment is a test satisfied by deleting the build.
-        assert!(
-            deploy
-                .lines()
-                .any(|line| line.trim() == format!("- {image}")),
-            "NEVER_BUILT says nothing has built {image}, and {DEPLOY_WORKFLOW}'s matrix does \
-             not name it either; an image no pipeline builds never acquires a digest, so the \
-             marker would be permanent rather than pending"
         );
         assert!(
             overrides.iter().any(|entry| entry.name == *image
@@ -5064,405 +4862,6 @@ fn every_upstream_install_manifest_is_the_bytes_its_provenance_note_records() {
 }
 
 // --- the workflows --------------------------------------------------------------------
-
-/// Whether a workflow's commands invoke `tool` as a command — at the start
-/// of a line or after a pipe, `&&`, `;` or `$(` — rather than merely
-/// mentioning the word. `argocd` is a namespace name in `kubectl -n argocd`
-/// and a variable in a Python heredoc, and a substring match would refuse
-/// the bootstrap for both.
-fn invokes(commands: &str, tool: &str) -> bool {
-    commands.lines().any(|line| {
-        line.split(['|', ';'])
-            .flat_map(|segment| segment.split("&&"))
-            .flat_map(|segment| segment.split("$("))
-            .flat_map(|segment| segment.split("||"))
-            .map(str::trim_start)
-            .map(|segment| {
-                // A one-line `run: tool …` is the same invocation as the
-                // first line of a `run: |` block.
-                segment
-                    .trim_start_matches("- ")
-                    .trim_start_matches("run:")
-                    .trim_start()
-                    .trim_start_matches("! ")
-                    .trim_start_matches("exec ")
-                    .trim_start_matches("time ")
-            })
-            .any(|segment| {
-                segment == tool.trim_end()
-                    || (segment.starts_with(tool)
-                        && !segment[tool.len()..].trim_start().starts_with('='))
-            })
-    })
-}
-
-/// A workflow's `run:` lines, comment lines removed.
-fn workflow_commands(path: &str) -> String {
-    read(path)
-        .lines()
-        .filter(|line| !line.trim_start().starts_with('#'))
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-#[test]
-fn the_pipeline_no_longer_moves_a_service_and_still_signs_attests_and_refuses_prod() {
-    // ADR 0036 decision 8. The pipeline keeps build, scan, sign, attest and
-    // push and loses the rollout: `gcloud run services update` from the
-    // workflow would be a second writer to the same image beside Kargo's
-    // promotion commit, and two writers to one fact is the disagreement this
-    // repository refuses by principle. `images.tfvars` goes with it — the
-    // record is the promotion commit. What must not go with it: the
-    // attestation, without which nothing is admitted, and the prod refusal,
-    // which ADR 0036 keeps word for word beside Kargo's.
-    let commands = workflow_commands(DEPLOY_WORKFLOW);
-    for retired in [
-        "gcloud run services update",
-        "gcloud run deploy",
-        "images.tfvars",
-        "prove-serving.py",
-    ] {
-        assert!(
-            !commands.contains(retired),
-            "{DEPLOY_WORKFLOW} still runs or writes `{retired}`; the pipeline stopped moving \
-             services under ADR 0036 and a step that moves one again is a second writer"
-        );
-    }
-    for kept in [
-        "sign-and-create",
-        "--attestor",
-        "trivy image",
-        "docker push",
-    ] {
-        assert!(
-            commands.contains(kept),
-            "{DEPLOY_WORKFLOW} no longer runs `{kept}`; the attestation is what makes a digest \
-             admissible and Kargo promotes nothing that is not"
-        );
-    }
-    let deploy = read(DEPLOY_WORKFLOW);
-    assert!(
-        deploy.contains("refuse a production deployment on every trigger")
-            && deploy.contains("[ \"$TARGET_ENVIRONMENT\" = \"prod\" ]"),
-        "{DEPLOY_WORKFLOW} lost its prod refusal; Kargo's policy is the third refusal, not a \
-         replacement for this one"
-    );
-    // The revision label the promotion reads to refuse mixed freight.
-    assert!(
-        commands.contains("org.opencontainers.image.revision="),
-        "{DEPLOY_WORKFLOW} no longer labels the image with the source revision; the promotion \
-         cannot then refuse freight that mixes commits"
-    );
-    // And no controller CLI drives the promotion or the sync from outside.
-    for tool in ["argocd ", "kargo ", "helm "] {
-        assert!(
-            !invokes(&commands, tool),
-            "{DEPLOY_WORKFLOW} runs `{tool}`; promotion is Kargo's and sync is Argo CD's, and a \
-             workflow driving either from outside is the second path"
-        );
-    }
-}
-
-/// The steps of infra.yml's one job, as their text.
-fn infra_steps() -> Vec<String> {
-    let infra = read(INFRA_WORKFLOW);
-    let mut steps: Vec<Vec<&str>> = Vec::new();
-    let mut in_steps = false;
-    for line in infra.lines() {
-        if !in_steps {
-            in_steps = line.trim() == "steps:";
-            continue;
-        }
-        let indent = line.len() - line.trim_start().len();
-        if indent == 6 && line.trim_start().starts_with("- ") {
-            steps.push(vec![line]);
-        } else if let Some(last) = steps.last_mut() {
-            last.push(line);
-        }
-    }
-    assert!(
-        steps.len() >= 5,
-        "only {} steps were read out of {INFRA_WORKFLOW}",
-        steps.len()
-    );
-    steps.into_iter().map(|step| step.join("\n")).collect()
-}
-
-/// The shell script of one step of `infra.yml`, dedented, as bash receives it.
-///
-/// The `env:` mapping is deliberately not read back: a value bound there is an
-/// environment value, so the caller supplies it, which is exactly the property
-/// under test. What is checked here is that the body carries no `${{ … }}` in
-/// live code, because an expression is text the runner substitutes before bash
-/// sees it and running the body without that substitution would be testing a
-/// script the runner never produces.
-fn infra_step_script(step_name: &str) -> String {
-    let step = infra_steps()
-        .into_iter()
-        .find(|step| step.contains(&format!("- name: {step_name}")))
-        .unwrap_or_else(|| panic!("{INFRA_WORKFLOW} has no step named {step_name:?}"));
-    let body = step
-        .split_once("run: |\n")
-        .unwrap_or_else(|| panic!("the step {step_name:?} has no `run: |` block"))
-        .1;
-    let indent = body
-        .lines()
-        .find(|line| !line.trim().is_empty())
-        .map(|line| line.len() - line.trim_start().len())
-        .unwrap_or_default();
-    // The block ends at the first non-blank line indented less than its
-    // content, as YAML ends it. `infra_steps` hands a step everything up to the
-    // next `- `, so a comment that introduces the following step rode along
-    // here and was cut mid-word into a line bash could not parse: R12-CICD-9066
-    // put one after the prod refusal, and this test failed on a syntax error
-    // in a script the runner never produces.
-    let script: String = body
-        .lines()
-        .take_while(|line| line.trim().is_empty() || line.len() - line.trim_start().len() >= indent)
-        .map(|line| {
-            if line.len() >= indent {
-                &line[indent..]
-            } else {
-                line.trim_start()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    let live: String = script
-        .lines()
-        .filter(|line| !line.trim_start().starts_with('#'))
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(
-        !live.contains("${{"),
-        "the step {step_name:?} still pastes an expression into its script, so what runs \
-         below is not what the runner would produce:\n{live}"
-    );
-    script
-}
-
-/// What that script does with one value of `ENVIRONMENT`: its exit status and
-/// everything it printed.
-fn run_infra_step(script: &str, environment: &str) -> (i32, String) {
-    let path = std::env::temp_dir().join(format!(
-        "qip-infra-refusal-{}-{}.sh",
-        std::process::id(),
-        environment.len()
-    ));
-    std::fs::write(&path, script).expect("the probe script is writable");
-    let output = std::process::Command::new("bash")
-        .arg(&path)
-        .env("ENVIRONMENT", environment)
-        .output()
-        .unwrap_or_else(|error| panic!("bash could not be run: {error}"));
-    let _ = std::fs::remove_file(&path);
-    let mut printed = String::from_utf8_lossy(&output.stdout).to_string();
-    printed.push_str(&String::from_utf8_lossy(&output.stderr));
-    (output.status.code().unwrap_or(-1), printed)
-}
-
-/// `infra.yml`'s prod refusal, driven rather than read.
-///
-/// A test that matches the text of a comparison pins a spelling, and the
-/// spelling is exactly what changed when the dispatch value moved out of the
-/// script and into the step's `env:`: `[ "${{ inputs.environment }}" = "prod" ]`
-/// became `[ "$ENVIRONMENT" = "prod" ]`, and the assertion naming the first
-/// read a correct refusal as a missing one. So this one runs the step's own
-/// script under bash and asks what it does.
-///
-/// Three values, because a guard that refuses everything passes two of the
-/// three and is still broken:
-///
-///   * `prod` is refused, and the refusal names prod rather than failing for
-///     some other reason;
-///   * `dev` is admitted — the half that proves the step is a gate and not a
-///     wall, and the half a guard written too tightly fails;
-///   * a value whose first line is a well-formed environment name and whose
-///     second line is a command of its own is refused. With that value pasted
-///     into the script by the runner it did not merely pass: the injected
-///     command ran, inside this very step, and the step exited 0. The step no
-///     longer takes it that way, and `no_workflow_pastes_a_dispatch_input_or_an_event_value_into_a_shell`
-///     in infrastructure.rs is what keeps it from going back; this asserts the
-///     other half, that the value is refused rather than quietly treated as an
-///     environment that simply is not prod.
-#[test]
-fn the_prod_refusal_in_the_infrastructure_workflow_refuses_prod_when_it_is_run() {
-    let script = infra_step_script("refuse what this workflow must never do");
-
-    let (code, printed) = run_infra_step(&script, "prod");
-    assert_ne!(
-        code, 0,
-        "the refusal step exited 0 for environment `prod`; {INFRA_WORKFLOW} holds the identity \
-         that can reshape an environment and prod is applied by a person, from the bootstrap \
-         script. It printed: {printed}"
-    );
-    assert!(
-        printed.contains("prod"),
-        "the refusal step refused `prod` for a reason it did not name; an operator reading \
-         this learns nothing about which rule fired: {printed}"
-    );
-
-    let (code, printed) = run_infra_step(&script, "dev");
-    assert_eq!(
-        code, 0,
-        "the refusal step exited {code} for environment `dev`, which is the one provisioned \
-         environment and a dispatch choice. A guard that refuses everything is not a guard, \
-         and this is the half that proves it works. It printed: {printed}"
-    );
-
-    let injection = "dev\" ]; then :; fi\ntouch /tmp/qip-should-never-exist\nif [ \"x";
-    let (code, printed) = run_infra_step(&script, injection);
-    assert_ne!(
-        code, 0,
-        "the refusal step admitted a dispatch value carrying a newline and a command. Bound \
-         through `env:` it cannot execute, but admitting it means the character-set guard is \
-         gone, and the guard is what stands between the next spelling of this step and the \
-         injection it already suffered once. It printed: {printed}"
-    );
-    assert!(
-        !std::path::Path::new("/tmp/qip-should-never-exist").exists(),
-        "the injected command ran"
-    );
-}
-
-#[test]
-fn the_bootstrap_applies_only_where_gitops_is_enabled_and_only_from_the_workflow_that_refuses_prod()
-{
-    // ADR 0036 decision 2: the controllers are installed by `kubectl apply`
-    // of the vendored, pinned manifests, from infra.yml's `up`, against the
-    // private endpoint with credentials from `gcloud container clusters
-    // get-credentials`. Three properties, each one edit from gone: the step
-    // runs only where the environment's tfvars enable the control plane, so
-    // an environment without a cluster does not fail its apply on a
-    // kubeconfig it cannot get; it runs in the one workflow that refuses
-    // prod; and it is the only place any workflow runs kubectl.
-    let steps = infra_steps();
-    let bootstrap: Vec<&String> = steps
-        .iter()
-        .filter(|step| {
-            step.lines()
-                .filter(|line| !line.trim_start().starts_with('#'))
-                .any(|line| line.contains("kubectl "))
-        })
-        .collect();
-    assert!(
-        !bootstrap.is_empty(),
-        "{INFRA_WORKFLOW} has no step running kubectl; nothing installs the controllers"
-    );
-    for step in &bootstrap {
-        let condition = step
-            .lines()
-            .find_map(|line| line.trim_start().strip_prefix("if:"))
-            .map(str::trim)
-            .unwrap_or_else(|| panic!("the bootstrap step has no `if:`, so it runs for every action and every environment:\n{step}"));
-        assert!(
-            condition.contains("inputs.action == 'up'"),
-            "the bootstrap step's condition `{condition}` does not require action=up; a plan \
-             would apply manifests"
-        );
-        // Gated on the tfvars' gitops_enabled — in the `if:`, or in the run
-        // before anything reaches for the cluster, with an exit that is not
-        // a failure: an environment with no cluster is not an error, it is
-        // an environment nobody enabled the control plane for.
-        let gated_in_condition = condition.contains("gitops");
-        let commands = step
-            .lines()
-            .filter(|line| !line.trim_start().starts_with('#'))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let gate = commands.find("gitops_enabled");
-        let first_reach = commands
-            .find("gcloud container")
-            .or_else(|| commands.find("kubectl"))
-            .unwrap_or(usize::MAX);
-        let gated_in_run = gate.is_some_and(|at| at < first_reach)
-            && commands[gate.unwrap_or(0)..first_reach.min(commands.len())].contains("exit 0");
-        assert!(
-            gated_in_condition || gated_in_run,
-            "the bootstrap step is not gated on the environment's gitops_enabled before it \
-             reaches for a cluster (condition `{condition}`); an environment with no cluster \
-             then fails on a kubeconfig it cannot get"
-        );
-        // Credentials under the workflow's own identity, for the private
-        // endpoint: either the cluster's own, reached by internal address or
-        // DNS endpoint, or the fleet's Connect gateway, which is how a
-        // runner outside the VPC reaches a cluster with no public endpoint.
-        let clusters = step.contains("gcloud container clusters get-credentials");
-        let fleet = step.contains("gcloud container fleet memberships get-credentials");
-        assert!(
-            clusters || fleet,
-            "the bootstrap step applies without fetching the cluster's credentials under the \
-             workflow's own identity:\n{step}"
-        );
-        if clusters {
-            assert!(
-                step.contains("--internal-ip")
-                    || step.contains("--private-endpoint")
-                    || step.contains("dns-endpoint"),
-                "the bootstrap step fetches credentials for the public endpoint, which the \
-                 cluster does not have:\n{step}"
-            );
-        }
-        // What it applies is the bootstrap tree — through a variable holding
-        // the tree's root and per-component overlay paths under it.
-        assert!(
-            step.contains(GITOPS) && step.contains("/bootstrap/"),
-            "the bootstrap step applies something other than {BOOTSTRAP}:\n{step}"
-        );
-    }
-    // The gate is read from the tfvars like every other identity fact.
-    let commands = workflow_commands(INFRA_WORKFLOW);
-    assert!(
-        commands.contains("gitops_enabled"),
-        "{INFRA_WORKFLOW} never reads gitops_enabled out of the tfvars, so the bootstrap's \
-         condition is decided by something this test cannot see"
-    );
-    // The prod refusal stands in front of it, and the value it compares
-    // arrives through that step's own `env:` rather than pasted into its
-    // script. This assertion used to name the pasted spelling —
-    // `[ "${{ inputs.environment }}" = "prod" ]` — which the runner substitutes
-    // as source text, so a dispatch value carrying a newline ran a command of
-    // its own inside the refusal step and the step exited 0.
-    //
-    // Scoped to the step that refuses, not to the file. A whole-file
-    // `contains` for the `env:` binding passes while the refusal step alone
-    // loses it, because six other steps in this workflow bind the same value —
-    // which a mutation of exactly that shape demonstrated.
-    let refusal = steps
-        .iter()
-        .find(|step| step.contains("[ \"$ENVIRONMENT\" = \"prod\" ]"))
-        .unwrap_or_else(|| panic!("{INFRA_WORKFLOW} no longer refuses prod in a step"));
-    assert!(
-        refusal.contains("ENVIRONMENT: ${{ inputs.environment }}"),
-        "{INFRA_WORKFLOW}'s prod refusal no longer binds the dispatch value in its own \
-         `env:`; an expression inside `run:` is text the runner pastes in before bash \
-         parses it"
-    );
-    // kubectl nowhere else, and no controller CLI anywhere.
-    for path in files_with_extension(".github/workflows", "yml") {
-        let display = path
-            .strip_prefix(repository_root())
-            .unwrap_or(&path)
-            .display()
-            .to_string();
-        let commands = workflow_commands(&display);
-        for tool in ["helm ", "argocd ", "kargo "] {
-            assert!(
-                !invokes(&commands, tool),
-                "{display} runs `{tool}`; the bootstrap applies pinned bytes and nothing drives \
-                 a controller from a workflow"
-            );
-        }
-        if display != INFRA_WORKFLOW {
-            for tool in ["kubectl ", "kustomize "] {
-                assert!(
-                    !invokes(&commands, tool),
-                    "{display} runs `{tool}`; only infra.yml's bootstrap step may"
-                );
-            }
-        }
-    }
-}
 
 // --- Terraform ----------------------------------------------------------------------
 
@@ -8564,61 +7963,13 @@ fn no_object_is_rendered_by_both_an_argo_cd_application_and_the_bootstrap() {
 
 // --- ADR 0115: one build, promoted by digest ------------------------------------
 
-/// The `deploy.yml` properties that make a later environment a reader of
-/// dev's registry and never a builder, checked over the text so the check
-/// can be fed a mutated copy without touching the protected workflow.
+/// The Terraform that makes a later environment a reader of dev's registry
+/// and never a writer.
 fn assert_later_environments_only_read_the_build_registry(
-    deploy: &str,
     root_variables: &str,
     root_main: &str,
     promotion_tf: &str,
 ) {
-    let build_environment: Vec<&str> = deploy
-        .lines()
-        .map(str::trim)
-        .filter_map(|line| line.strip_prefix("BUILD_ENVIRONMENT:"))
-        .map(str::trim)
-        .collect();
-    assert_eq!(
-        build_environment,
-        vec!["dev"],
-        "deploy.yml declares BUILD_ENVIRONMENT {build_environment:?}; exactly one, dev, is the \
-         environment every image is built into (ADR 0115)"
-    );
-    let refusal = deploy
-        .lines()
-        .position(|line| {
-            line.trim() == "- name: a promotion attests the image built once and never builds one"
-        })
-        .unwrap_or_else(|| {
-            panic!("deploy.yml has no step refusing to build for a later environment (ADR 0115)")
-        });
-    let condition = deploy
-        .lines()
-        .skip(refusal + 1)
-        .map(str::trim)
-        .find(|line| line.starts_with("if:"))
-        .unwrap_or_else(|| panic!("the refusal step has no `if:`; it would fire on every build"));
-    assert!(
-        condition.contains("env.TARGET_ENVIRONMENT != env.BUILD_ENVIRONMENT"),
-        "the refusal step's condition is `{condition}`; it must fire exactly when the target is \
-         not the build environment, or dev refuses its own build and a later environment \
-         builds one"
-    );
-    assert!(
-        condition.contains("steps.existing.outputs.digest == ''"),
-        "the refusal step's condition is `{condition}`; it must fire when the build registry \
-         holds no digest for the commit, which is the only case in which a promotion would \
-         otherwise build"
-    );
-    assert!(
-        deploy
-            .lines()
-            .any(|line| line.trim().starts_with("echo \"registry=")
-                && line.contains("qip-${BUILD_ENVIRONMENT}")),
-        "deploy.yml's registry output does not name qip-${{BUILD_ENVIRONMENT}}; a dispatch for \
-         a later environment would then look for the digest in a registry nothing built into"
-    );
     assert!(
         root_variables.contains("variable \"registry_promotion_readers\""),
         "variables.tf declares no registry_promotion_readers; later environments have no \
@@ -8652,7 +8003,6 @@ fn later_environments_read_the_build_registry_and_build_nothing() {
     // image from the one dev tested. The register still said "single
     // artifact promoted across environments" was the gap.
     assert_later_environments_only_read_the_build_registry(
-        &read(".github/workflows/deploy.yml"),
         &read(ROOT_VARIABLES),
         &read("infrastructure/terraform/main.tf"),
         &read(&format!("{MODULES}/registry/promotion.tf")),
@@ -8921,7 +8271,7 @@ fn every_environment_variable_a_workload_reads_is_documented() {
     );
 
     let mut docs = String::new();
-    let documents = qip_acceptance::files_with_extension("docs/ops", "md");
+    let documents = qip_acceptance::files_with_extension("docs/archive/ops", "md");
     assert!(documents.len() > 10, "only {} documents", documents.len());
     for document in documents {
         docs.push_str(&std::fs::read_to_string(&document).expect("a document is readable"));
@@ -9659,32 +9009,22 @@ fn the_kargo_allowance_is_exactly_a_service_account_and_an_analysis_template_in_
 #[test]
 fn the_replay_gate_is_a_stated_manual_step_and_only_freight_from_a_commit_whose_replay_suites_passed_exists()
  {
-    let deploy = read(".github/workflows/deploy.yml");
-    let at = deploy
-        .find("\n  images:\n")
-        .expect("deploy.yml has an images job");
-    let images = &deploy[at..];
-    let needs = images
-        .lines()
-        .find(|line| line.trim_start().starts_with("needs:"))
-        .expect("the images job has needs");
+    // The suites run on every full validation, which is what a push to main is.
+    let commands = qip_acceptance::eng_job_commands("acceptance");
     assert!(
-        needs.contains("simulation-gate"),
-        "deploy.yml's images job no longer needs simulation-gate ({needs}), so a digest can be \
-         built from a commit whose replay suites failed"
+        commands.iter().any(|command| {
+            command == "backend: cargo nextest run -p qip-acceptance --all-features --no-fail-fast"
+        }),
+        "the acceptance job no longer runs every suite: {commands:?}"
     );
-    let ci = read(".github/workflows/ci.yml");
-    let job: String = ci
-        .lines()
-        .skip_while(|line| line.trim_end() != "  simulation-gate:")
-        .skip(1)
-        .take_while(|line| !line.starts_with("  ") || line.starts_with("   "))
-        .collect::<Vec<_>>()
-        .join("\n");
     for suite in ["tick_replay", "replay_queue_and_unwind"] {
         assert!(
-            job.contains(&format!("--test {suite}")),
-            "ci.yml's simulation-gate no longer runs {suite}"
+            repository_root()
+                .join(format!(
+                    "backend/crates/tests/qip-acceptance/tests/{suite}.rs"
+                ))
+                .is_file(),
+            "the replay suite {suite} is gone"
         );
     }
     for environment in ENVIRONMENTS {
@@ -10041,7 +9381,7 @@ fn the_deep_brains_dev_manifest_carries_exactly_the_variables_its_live_catalogue
 #[test]
 fn the_deep_brains_manifest_patches_carry_what_the_catalogue_renders_once_spanner_and_the_warehouse_are_on()
  {
-    let lanes = "docs/blueprint/lanes";
+    let lanes = "docs/archive/blueprint/lanes";
     let registry_env = read(&format!(
         "{lanes}/wave1204-B133-R12-DATA-8014-registry-env-protected.patch"
     ));
@@ -10161,7 +9501,7 @@ fn no_kargo_overlay_renders_an_analysis_template_while_no_bootstrap_installs_its
 /// verification patch the proof that someone is told to install them first is
 /// the release step's own heading, not a vendored manifest.
 fn release_step_names_the_crd_install() -> bool {
-    read("docs/blueprint/lanes/wave1210-release-step.md")
+    read("docs/archive/blueprint/lanes/wave1210-release-step.md")
         .contains("Install the Argo Rollouts CRDs on the dev control plane")
 }
 

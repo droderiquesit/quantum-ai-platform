@@ -94,7 +94,7 @@ fn the_committed_http_step_is_bearer_only_and_so_fails_closed_until_the_verifica
 /// `allUsers` to the draft — one assertion each fails.
 #[test]
 fn the_secret_glue_is_pinned_and_no_anonymous_principal_is_granted() {
-    let runbook = read("docs/ops/runbooks/release-standing-secret.md");
+    let runbook = read("docs/archive/ops/runbooks/release-standing-secret.md");
     let draft = read(DRAFT);
     let catalogue = read("infrastructure/terraform/catalogue.tf");
     assert!(catalogue.contains("env_file_variable = \"QIP_TOKEN_MONITOR_FILE\""));

@@ -18,11 +18,12 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const POLICY_PATCH: &str = "docs/blueprint/lanes/wave1226-R12-RISK-4101-policy-sources-apps.patch";
+const POLICY_PATCH: &str =
+    "docs/archive/blueprint/lanes/wave1226-R12-RISK-4101-policy-sources-apps.patch";
 const OBLIGATIONS_PATCH: &str =
-    "docs/blueprint/lanes/wave1226-R12-LEDGER-8138-obligations-reader-apps.patch";
+    "docs/archive/blueprint/lanes/wave1226-R12-LEDGER-8138-obligations-reader-apps.patch";
 const TREASURY_PATCH: &str =
-    "docs/blueprint/lanes/wave1226-R12-CAPITAL-1098-central-treasury-read-apps.patch";
+    "docs/archive/blueprint/lanes/wave1226-R12-CAPITAL-1098-central-treasury-read-apps.patch";
 
 fn root() -> PathBuf {
     qip_acceptance::repository_root()

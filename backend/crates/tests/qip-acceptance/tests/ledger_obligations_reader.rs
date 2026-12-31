@@ -23,7 +23,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const PATCH: &str = "docs/blueprint/lanes/wave1226-R12-LEDGER-8138-obligations-reader-apps.patch";
+const PATCH: &str =
+    "docs/archive/blueprint/lanes/wave1226-R12-LEDGER-8138-obligations-reader-apps.patch";
 
 fn root() -> PathBuf {
     qip_acceptance::repository_root()

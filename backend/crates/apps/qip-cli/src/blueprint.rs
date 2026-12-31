@@ -188,17 +188,17 @@ pub struct View {
     pub text: String,
 }
 
-const REQ_DIR: &str = "docs/blueprint/requirements";
-const ASSESS_DIR: &str = "docs/blueprint/assessment";
-const STATE_DIR: &str = "docs/architecture/current-state";
-const REQ_MD: &str = "docs/blueprint/requirements.md";
-const MATRIX_MD: &str = "docs/blueprint/traceability-matrix.md";
-const STATE_MD: &str = "docs/architecture/current-state.md";
+const REQ_DIR: &str = "docs/archive/blueprint/requirements";
+const ASSESS_DIR: &str = "docs/archive/blueprint/assessment";
+const STATE_DIR: &str = "docs/archive/architecture/current-state";
+const REQ_MD: &str = "docs/archive/blueprint/requirements.md";
+const MATRIX_MD: &str = "docs/archive/blueprint/traceability-matrix.md";
+const STATE_MD: &str = "docs/archive/architecture/current-state.md";
 /// Deliberately beside the two register directories and not inside either:
 /// [`load`] reads every `*.json` under them as requirements or assessment
 /// rows, and this is neither.
-const TARGETS_JSON: &str = "docs/blueprint/v12-completeness-targets.json";
-const TARGETS_MD: &str = "docs/blueprint/v12-completeness-targets.md";
+const TARGETS_JSON: &str = "docs/archive/blueprint/v12-completeness-targets.json";
+const TARGETS_MD: &str = "docs/archive/blueprint/v12-completeness-targets.md";
 
 /// Read every source under `root`.
 ///

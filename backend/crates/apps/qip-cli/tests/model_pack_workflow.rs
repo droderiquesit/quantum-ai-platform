@@ -1,13 +1,11 @@
-//! `qip model-pack` accepts the calls `.github/workflows/model-pack-publish.yml`
-//! makes (R12-CICD-8032).
+//! `qip model-pack` signs and verifies a pack through the three calls a
+//! publishing workflow makes (R12-CICD-8032).
 //!
-//! The workflow is a protected path and was written before the verbs existed,
-//! so its flags (`--pack`, `--author`, `--approver`, `--approved-at`, `--out`,
-//! `--signature-der`) were never checked against the CLI that has to take
-//! them. The first run of the workflow would have found out. This test reads
-//! the workflow's own `qip model-pack` lines, so a flag renamed on either
-//! side fails here rather than in a protected-environment run that needs two
-//! people to dispatch.
+//! `model-pack-publish.yml` made them and is archived, so nothing holds a
+//! workflow's flags to the CLI today. What is held is the CLI itself: the
+//! flags that workflow passed (`--pack`, `--author`, `--approver`,
+//! `--approved-at`, `--out`, `--signature-der`) still take a draft to a
+//! verified pack, so a workflow written again starts from calls that work.
 
 #![allow(clippy::panic_in_result_fn)]
 
@@ -33,64 +31,53 @@ fn scratch() -> Result<PathBuf> {
     Ok(dir)
 }
 
-/// Every `qip model-pack <step> ...` command in the workflow, continuation
-/// lines joined, as `(step, tokens after the step)`.
-fn workflow_calls() -> Result<Vec<(String, Vec<String>)>> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../../.github/workflows/model-pack-publish.yml");
-    let text = io(std::fs::read_to_string(&path))?;
-    let mut calls = Vec::new();
-    let mut current: Option<String> = None;
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if let Some(joined) = current.as_mut() {
-            joined.push(' ');
-            joined.push_str(trimmed.trim_end_matches('\\'));
-            if !trimmed.ends_with('\\') {
-                calls.push(current.take().unwrap_or_default());
-            }
-        } else if trimmed.starts_with("./target/release/qip model-pack ") {
-            if trimmed.ends_with('\\') {
-                current = Some(trimmed.trim_end_matches('\\').to_string());
-            } else {
-                calls.push(trimmed.to_string());
-            }
-        }
-    }
-    Ok(calls
-        .into_iter()
-        .map(|call| {
-            let mut tokens = call.split_whitespace().skip(2).map(str::to_string);
-            let step = tokens.next().unwrap_or_default();
-            (step, tokens.collect())
-        })
-        .collect())
-}
-
-/// What the workflow's shell would expand each token to. A variable this
-/// table does not know panics, so a new one cannot be silently passed on as
-/// literal text.
-fn expand(token: &str, dir: &std::path::Path, pack: &str, bundle: &str) -> String {
-    let token = token.trim_matches('"');
-    let runner = dir.to_string_lossy();
-    let value = match token {
-        "../${PACK}" => pack.to_string(),
-        "../${BUNDLE}" => bundle.to_string(),
-        "$AUTHOR" => "author@example.com".to_string(),
-        "$APPROVER" => "approver@example.com".to_string(),
-        "$APPROVED_AT" => "2026-12-05T10:00:00Z".to_string(),
-        "$KEY_VERSION" => KEY_VERSION.to_string(),
-        other => other.replace("${RUNNER_TEMP}", &runner),
-    };
-    assert!(
-        !value.contains('$'),
-        "the workflow passes {token}, which this test does not know how to expand"
+/// The three publishing steps in order, with the flags the publish workflow
+/// passed: sign a message, attach the signature KMS returns, verify.
+fn publish_calls(
+    dir: &std::path::Path,
+    pack: &str,
+    bundle: &str,
+) -> Vec<(&'static str, Vec<String>)> {
+    let at = |name: &str| dir.join(name).to_string_lossy().to_string();
+    let own = |tokens: &[&str]| tokens.iter().map(|t| (*t).to_string()).collect();
+    let people = [
+        "--author",
+        "author@example.com",
+        "--approver",
+        "approver@example.com",
+        "--approved-at",
+        "2026-12-05T10:00:00Z",
+        "--key-version",
+        KEY_VERSION,
+    ];
+    let (message, der, signed) = (
+        at("signing-message.bin"),
+        at("signature.der"),
+        at("signed-pack.json"),
     );
-    value
+    vec![
+        (
+            "signing-message",
+            own(&[&["--pack", pack][..], &people[..], &["--out", &message][..]].concat()),
+        ),
+        (
+            "attach-signature",
+            own(&[
+                &["--pack", pack][..],
+                &people[..],
+                &["--signature-der", &der, "--out", &signed][..],
+            ]
+            .concat()),
+        ),
+        (
+            "verify",
+            own(&["--pack", &signed, "--trust-bundle", bundle]),
+        ),
+    ]
 }
 
 #[test]
-fn the_publish_workflows_own_model_pack_calls_sign_and_verify_a_pack() -> Result<()> {
+fn the_three_publishing_steps_sign_and_verify_a_pack() -> Result<()> {
     let dir = scratch()?;
     let signer = LocalSigner::generate(ArtefactClass::ModelPack, KEY_VERSION)?;
     let bundle = TrustBundle::new(
@@ -133,24 +120,14 @@ fn the_publish_workflows_own_model_pack_calls_sign_and_verify_a_pack() -> Result
     let pack = pack_path.to_string_lossy().to_string();
     let bundle_arg = bundle_path.to_string_lossy().to_string();
 
-    let calls = workflow_calls()?;
-    let steps: Vec<&str> = calls.iter().map(|(step, _)| step.as_str()).collect();
-    // The premise: all three steps are in the workflow, in this order. A
-    // parser that found none would pass every assertion below by running none.
-    assert_eq!(
-        steps,
-        ["signing-message", "attach-signature", "verify"],
-        "the workflow's model-pack calls were not found as expected"
-    );
-
     let mut verdict = None;
-    for (step, tokens) in &calls {
-        let mut arguments = vec![step.clone()];
-        arguments.extend(tokens.iter().map(|t| expand(t, &dir, &pack, &bundle_arg)));
+    for (step, tokens) in publish_calls(&dir, &pack, &bundle_arg) {
+        let mut arguments = vec![step.to_string()];
+        arguments.extend(tokens);
         let (lines, code) = model_pack::run(&arguments, NOW)?;
-        assert_eq!(code, 0, "{step} with the workflow's flags: {lines:?}");
+        assert_eq!(code, 0, "{step}: {lines:?}");
         if step == "signing-message" {
-            // The workflow's next step signs this file, as KMS would.
+            // The next step signs this file, as KMS would.
             let message = io(std::fs::read(dir.join("signing-message.bin")))?;
             assert!(!message.is_empty(), "--out wrote an empty signing message");
             io(std::fs::write(
@@ -166,7 +143,7 @@ fn the_publish_workflows_own_model_pack_calls_sign_and_verify_a_pack() -> Result
     assert!(verdict[0].contains("verified"), "{verdict:?}");
 
     // What the run filled in is what was signed: the pack carries the two
-    // names the workflow passed, not the draft's placeholders.
+    // names the calls passed, not the draft's placeholders.
     let signed: ModelPack =
         serde_json::from_str(&io(std::fs::read_to_string(dir.join("signed-pack.json")))?)
             .map_err(|error| Error::invalid(error.to_string()))?;

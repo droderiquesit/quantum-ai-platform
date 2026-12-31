@@ -190,21 +190,21 @@ fn the_catalogue_declares_as_many_binary_keys_as_it_parses_to_names() {
 /// accepting it cannot accept a record that omits one of them.
 #[test]
 fn adr_0759_names_the_three_brains_and_the_index_lists_it() {
-    let dir = qip_acceptance::repository_root().join("docs/adr");
+    let dir = qip_acceptance::repository_root().join("docs/archive/adr");
     let file = fs::read_dir(&dir)
         .unwrap()
         .filter_map(Result::ok)
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .find(|n| n.starts_with("0759-"))
         .expect("premise: ADR 0759 exists");
-    let adr = read(&format!("docs/adr/{file}"));
+    let adr = read(&format!("docs/archive/adr/{file}"));
     for brain in BRAINS {
         assert!(
             adr.contains(&format!("`qip-{brain}`")),
             "ADR 0759 does not name qip-{brain}"
         );
     }
-    let index = read("docs/adr/README.md");
+    let index = read("docs/archive/adr/README.md");
     assert!(
         index
             .lines()

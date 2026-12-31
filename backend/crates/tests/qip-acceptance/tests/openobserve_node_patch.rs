@@ -11,8 +11,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const BASE_PATCH: &str =
-    "docs/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch";
-const KEYED_PATCH: &str = "docs/blueprint/lanes/wave1226-R12-OBS-7115-node-drain-keyed-apps.patch";
+    "docs/archive/blueprint/lanes/wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch";
+const KEYED_PATCH: &str =
+    "docs/archive/blueprint/lanes/wave1226-R12-OBS-7115-node-drain-keyed-apps.patch";
 
 fn root() -> PathBuf {
     qip_acceptance::repository_root()

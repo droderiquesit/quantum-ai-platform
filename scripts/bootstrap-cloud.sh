@@ -16,8 +16,8 @@
 # --------------------------------
 #   1. the toolchain backend/rust-toolchain.toml names   static.rust-lang.org
 #   2. the locked crates this machine's target needs    crates.io
-#   3. cargo-nextest, at ci.yml's version and digest     github.com release asset
-#   4. Terraform, at ci.yml's version                    releases.hashicorp.com
+#   3. cargo-nextest, at algorik-ci.yml's version and digest     github.com release asset
+#   4. Terraform, at algorik-ci.yml's version                    releases.hashicorp.com
 #   --frontend adds `npm ci` for both applications       registry.npmjs.org
 #
 # Everything is written under $HOME ($HOME/.cargo, $HOME/.rustup,
@@ -26,12 +26,12 @@
 #
 # One place for each pin
 # ----------------------
-# The versions are read from .github/workflows/ci.yml instead of being written
-# here a second time: two statements of one version disagree sooner or later,
+# The versions are read from .github/workflows/algorik-ci.yml instead of being
+# written here a second time: two statements of one version disagree sooner or later,
 # and the one a session installs would be the one nobody reviews. Terraform's
 # digest is the exception. CI gets Terraform from hashicorp/setup-terraform,
 # which verifies the download itself, so no digest is in the workflow. It is
-# held below, per version, and a version in ci.yml with no digest here stops
+# held below, per version, and a version in algorik-ci.yml with no digest here stops
 # the step instead of installing something unchecked.
 #
 # Modes
@@ -45,10 +45,10 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
-readonly CI_FILE="${ROOT}/.github/workflows/ci.yml"
+readonly CI_FILE="${ROOT}/.github/workflows/algorik-ci.yml"
 
 # Terraform digests, from releases.hashicorp.com/terraform/<v>/terraform_<v>_SHA256SUMS,
-# read 2026-12-30. Add a line when ci.yml's terraform_version changes.
+# read 2026-12-30. Add a line when algorik-ci.yml's terraform_version changes.
 terraform_digest() {
   case "$1/$2" in
     1.9.8/amd64) echo "186e0145f5e5f2eb97cbd785bc78f21bae4ef15119349f6ad4fa535b83b10df8" ;;
@@ -142,18 +142,18 @@ step="cargo-nextest"
 nextest_version="$(pin NEXTEST_VERSION)"
 nextest_digest="$(pin NEXTEST_SHA256)"
 if [[ -z "${nextest_version}" || -z "${nextest_digest}" ]]; then
-  problem "${step}" "ci.yml no longer states NEXTEST_VERSION and NEXTEST_SHA256; read it and fix this script"
+  problem "${step}" "algorik-ci.yml no longer states NEXTEST_VERSION and NEXTEST_SHA256; read it and fix this script"
 elif [[ "$(installed_version cargo nextest --version)" == "cargo-nextest ${nextest_version} "* ]]; then
   say "${step}" "ok, ${nextest_version}"
 elif [[ "${check_only}" -eq 1 ]]; then
   problem "${step}" "missing (${nextest_version})"
 elif [[ "${arch}" != "amd64" ]]; then
-  problem "${step}" "skipped: ci.yml pins the x86_64 digest only and this machine is $(uname -m)"
+  problem "${step}" "skipped: algorik-ci.yml pins the x86_64 digest only and this machine is $(uname -m)"
 elif fetch "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${nextest_version}/cargo-nextest-${nextest_version}-x86_64-unknown-linux-gnu.tar.gz" "${scratch}/nextest.tar.gz" \
   && echo "${nextest_digest}  ${scratch}/nextest.tar.gz" | sha256sum --check --status \
   && mkdir -p "${HOME}/.cargo/bin" \
   && tar xzf "${scratch}/nextest.tar.gz" -C "${HOME}/.cargo/bin" cargo-nextest; then
-  say "${step}" "installed, ${nextest_version}, digest matches ci.yml"
+  say "${step}" "installed, ${nextest_version}, digest matches algorik-ci.yml"
 else
   problem "${step}" "FAILED: download, digest check or unpack of ${nextest_version}"
 fi
@@ -162,7 +162,7 @@ fi
 step="terraform"
 terraform_version="$(pin terraform_version)"
 if [[ -z "${terraform_version}" ]]; then
-  problem "${step}" "ci.yml no longer states terraform_version; read it and fix this script"
+  problem "${step}" "algorik-ci.yml no longer states terraform_version; read it and fix this script"
 elif [[ "$(installed_version terraform version)" == "Terraform v${terraform_version}" ]]; then
   say "${step}" "ok, ${terraform_version}"
 elif [[ "${check_only}" -eq 1 ]]; then

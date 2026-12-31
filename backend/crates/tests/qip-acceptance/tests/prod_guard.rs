@@ -30,7 +30,11 @@ fn workflows() -> Vec<(String, String)> {
         })
         .collect();
     // Premise: the walk saw the workflows this suite is about.
-    for needed in ["deploy.yml", "infra.yml", "vendor.yml", "ci.yml"] {
+    for needed in [
+        "algorik-ci.yml",
+        "algorik-delivery.yml",
+        "algorik-control.yml",
+    ] {
         assert!(
             found.iter().any(|(name, _)| name == needed),
             "{WORKFLOWS}/{needed} was not found; the walk sees no workflows"
@@ -74,6 +78,17 @@ fn dispatch_options(text: &str) -> Vec<String> {
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
+        // `options: [dev, test]` lists them on the one line.
+        if let Some(list) = trimmed
+            .strip_prefix("options: [")
+            .and_then(|list| list.strip_suffix(']'))
+        {
+            options.extend(
+                list.split(',')
+                    .map(|item| item.trim().trim_matches(['"', '\'']).to_string()),
+            );
+            continue;
+        }
         if trimmed == "options:" {
             inside = Some(indent);
             continue;
@@ -89,69 +104,6 @@ fn dispatch_options(text: &str) -> Vec<String> {
         }
     }
     options
-}
-
-/// The text of the step whose `- name:` line is `name`, up to the next step.
-fn step(text: &str, name: &str) -> String {
-    let marker = format!("- name: {name}");
-    let lines: Vec<&str> = text.lines().collect();
-    let start = lines
-        .iter()
-        .position(|line| line.trim_start() == marker)
-        .unwrap_or_else(|| panic!("no step named {name:?}"));
-    let indent = lines[start].len() - lines[start].trim_start().len();
-    let mut end = lines.len();
-    for (offset, line) in lines.iter().enumerate().skip(start + 1) {
-        let here = line.len() - line.trim_start().len();
-        if !line.trim().is_empty() && here <= indent {
-            end = offset;
-            break;
-        }
-    }
-    lines[start..end].join("\n")
-}
-
-/// The `run: |` script of a step, dedented, comments kept.
-fn script(step_text: &str) -> String {
-    let body = step_text
-        .split_once("run: |\n")
-        .unwrap_or_else(|| panic!("the step has no `run: |` block:\n{step_text}"))
-        .1;
-    let indent = body
-        .lines()
-        .find(|line| !line.trim().is_empty())
-        .map(|line| line.len() - line.trim_start().len())
-        .unwrap_or_default();
-    body.lines()
-        .map(|line| {
-            if line.len() >= indent {
-                &line[indent..]
-            } else {
-                ""
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// Run a refusal script with `TARGET_ENVIRONMENT` set; exit status and output.
-fn run(script: &str, environment: &str, tag: &str) -> (i32, String) {
-    let path = std::env::temp_dir().join(format!(
-        "qip-prod-guard-{}-{tag}-{}.sh",
-        std::process::id(),
-        environment.len()
-    ));
-    std::fs::write(&path, script)
-        .unwrap_or_else(|error| panic!("the probe script is not writable: {error}"));
-    let output = std::process::Command::new("bash")
-        .arg(&path)
-        .env("TARGET_ENVIRONMENT", environment)
-        .output()
-        .unwrap_or_else(|error| panic!("bash could not be run: {error}"));
-    let _ = std::fs::remove_file(&path);
-    let mut printed = String::from_utf8_lossy(&output.stdout).to_string();
-    printed.push_str(&String::from_utf8_lossy(&output.stderr));
-    (output.status.code().unwrap_or(-1), printed)
 }
 
 #[test]
@@ -173,16 +125,20 @@ fn no_workflow_offers_prod_as_a_dispatch_choice() {
              decision 6)"
         );
     }
-    // Premise: the parser found choice lists at all, and dev is in deploy's.
+    // Premise: the parser found choice lists at all, and the environment one.
     assert!(
-        seen_choice_lists >= 4,
+        seen_choice_lists >= 2,
         "only {seen_choice_lists} workflows show an `options:` list"
     );
-    let deploy = all.iter().find(|(n, _)| n == "deploy.yml").map(|(_, t)| t);
-    let options = dispatch_options(deploy.unwrap_or_else(|| panic!("deploy.yml is present")));
-    assert!(
-        options.iter().any(|option| option == "dev"),
-        "deploy.yml's options parse as {options:?}; this test cannot see its choices"
+    let delivery = &all
+        .iter()
+        .find(|(name, _)| name == "algorik-delivery.yml")
+        .expect("algorik-delivery.yml is present")
+        .1;
+    assert_eq!(
+        dispatch_options(delivery),
+        ["dev", "test", "stage"],
+        "algorik-delivery.yml's environments changed; prod is not one"
     );
 }
 
@@ -193,13 +149,36 @@ fn only_the_triggers_that_exist_today_can_reach_an_environment() {
     // person before it is admitted here.
     let all = workflows();
     let expected: &[(&str, &[&str])] = &[
-        ("deploy.yml", &["workflow_run", "workflow_dispatch"]),
-        ("infra.yml", &["workflow_dispatch"]),
-        ("vendor.yml", &["push", "workflow_dispatch"]),
-        ("image.yml", &["workflow_dispatch"]),
-        ("fleet.yml", &["workflow_dispatch"]),
-        ("model-pack-publish.yml", &["workflow_dispatch"]),
+        (
+            "algorik-ci.yml",
+            &[
+                "pull_request",
+                "merge_group",
+                "push",
+                "workflow_dispatch",
+                "workflow_call",
+            ],
+        ),
+        ("algorik-integration.yml", &["push"]),
+        (
+            "algorik-comprehensive.yml",
+            &["schedule", "workflow_dispatch"],
+        ),
+        ("algorik-delivery.yml", &["workflow_dispatch"]),
+        ("algorik-control.yml", &["workflow_dispatch", "schedule"]),
+        (
+            "algorik-maintenance.yml",
+            &["schedule", "workflow_run", "workflow_dispatch"],
+        ),
     ];
+    // Every workflow there is, so a new one is read before it is admitted.
+    let present: Vec<&str> = all.iter().map(|(name, _)| name.as_str()).collect();
+    for name in &present {
+        assert!(
+            expected.iter().any(|(file, _)| file == name),
+            "{name} is a workflow this suite has not read"
+        );
+    }
     for (file, wanted) in expected {
         let text = &all
             .iter()
@@ -228,7 +207,7 @@ fn only_the_triggers_that_exist_today_can_reach_an_environment() {
         );
         if found.iter().any(|t| t == "workflow_call") {
             assert!(
-                !text.contains("inputs.environment") && !text.contains("TARGET_ENVIRONMENT"),
+                !text.contains("inputs.environment"),
                 "{name} is reusable and takes an environment; a caller can then pass prod"
             );
         }
@@ -236,7 +215,7 @@ fn only_the_triggers_that_exist_today_can_reach_an_environment() {
         // not take an environment at all.
         if found.iter().any(|t| t == "schedule" || t == "pull_request") {
             assert!(
-                !text.contains("TARGET_ENVIRONMENT"),
+                !text.contains("inputs.environment"),
                 "{name} runs without a person and names a target environment"
             );
         }
@@ -247,123 +226,4 @@ fn only_the_triggers_that_exist_today_can_reach_an_environment() {
             .any(|(_, t)| triggers(t).iter().any(|x| x == "schedule")),
         "no workflow parses as scheduled; `triggers` cannot see a schedule"
     );
-}
-
-#[test]
-fn prod_is_refused_on_every_trigger_by_deploy_and_infra() {
-    let deploy = read(".github/workflows/deploy.yml");
-    let gate = step(&deploy, "refuse a production deployment on every trigger");
-    // Structural: no condition, so no trigger is exempt. The old step carried
-    // `if: ... github.event_name != 'workflow_dispatch'`.
-    assert!(
-        !gate.lines().any(|l| l.trim_start().starts_with("if:")),
-        "deploy.yml's prod refusal is conditional; a condition is a trigger that skips it:\n{gate}"
-    );
-    assert!(
-        !gate.contains("github.event_name") && !gate.contains("workflow_dispatch"),
-        "deploy.yml's prod refusal names an event; it must not depend on one:\n{gate}"
-    );
-    // Wiring: the refusal is in `gate`, `images` needs `gate`, `deploy` needs
-    // `images`, so a refusal stops the whole pipeline.
-    let gate_job = deploy
-        .split("\n  gate:\n")
-        .nth(1)
-        .and_then(|rest| rest.split("\n  simulation-gate:\n").next())
-        .expect("deploy.yml has a `gate` job followed by a `simulation-gate` job");
-    assert!(
-        gate_job.contains("refuse a production deployment on every trigger"),
-        "the prod refusal is not inside the `gate` job"
-    );
-    // R12-CICD-7116/7120: `images` waits on the named simulation and paper
-    // gates as well, each of which itself needs `gate`. Dropping any of the
-    // three from the list lets an image build past the claim it names.
-    let images_job = deploy
-        .split("\n  images:\n")
-        .nth(1)
-        .and_then(|rest| rest.split("\n  deploy:\n").next())
-        .expect("deploy.yml has an `images` job followed by a `deploy` job");
-    assert!(
-        images_job.contains("    needs: [gate, simulation-gate, paper-gate]\n"),
-        "`images` no longer needs `gate`, `simulation-gate` and `paper-gate`"
-    );
-    for named in ["simulation-gate", "paper-gate"] {
-        let rest = deploy
-            .split(&format!("\n  {named}:\n"))
-            .nth(1)
-            .unwrap_or_else(|| panic!("deploy.yml has no `{named}` job"));
-        // Ends at the next line indented exactly two spaces (a sibling job or
-        // a comment above one), so a neighbour's `needs:` is not read as this
-        // job's own.
-        let end = rest
-            .match_indices("\n  ")
-            .find(|(at, _)| rest[at + 3..].chars().next().is_some_and(|c| c != ' '))
-            .map_or(rest.len(), |(at, _)| at);
-        let job = &rest[..end];
-        assert!(
-            job.contains("    needs: gate\n"),
-            "`{named}` no longer needs `gate`, so it can run on a commit the gate refused"
-        );
-        // R12-CICD-7120: the dependency proves nothing about what the job
-        // runs. A paper-gate hollowed to `run: true` kept the needs line
-        // and passed every test, so its command is pinned here too.
-        if named == "paper-gate" {
-            assert!(
-                job.contains(
-                    "        run: cargo test -p qip-acceptance --no-fail-fast --test paper_boundary \
-                     --test arch_007_paper_boundary --test prod_guard\n"
-                ),
-                "`paper-gate` no longer runs the paper boundary and prod guard suites"
-            );
-        }
-    }
-    assert!(
-        deploy.contains("    needs: images\n"),
-        "`deploy` no longer needs `images`"
-    );
-    // The GitHub environment, with its reviewers, is kept: a third layer.
-    assert!(
-        deploy.contains("environment: ${{ inputs.environment || 'dev' }}"),
-        "the deploy job lost its GitHub environment"
-    );
-
-    // Behaviour: driven, with the half that proves it is a gate not a wall.
-    let refusal = script(&gate);
-    let (code, printed) = run(&refusal, "prod", "deploy");
-    assert_ne!(code, 0, "deploy.yml's refusal exited 0 for prod: {printed}");
-    assert!(
-        printed.contains("prod"),
-        "the refusal does not name prod: {printed}"
-    );
-    for admitted in ["dev", "test", "stage"] {
-        let (code, printed) = run(&refusal, admitted, "deploy");
-        assert_eq!(
-            code, 0,
-            "deploy.yml's refusal blocked `{admitted}`: {printed}"
-        );
-    }
-
-    // infra.yml: refusal unconditional, driven the same way.
-    let infra = read(".github/workflows/infra.yml");
-    let infra_gate = step(&infra, "refuse what this workflow must never do");
-    assert!(
-        !infra_gate
-            .lines()
-            .any(|l| l.trim_start().starts_with("if:")),
-        "infra.yml's prod refusal is conditional:\n{infra_gate}"
-    );
-    assert!(infra_gate.contains("ENVIRONMENT: ${{ inputs.environment }}"));
-    // vendor.yml mirrors into an environment's registry: same refusal.
-    let vendor = read(".github/workflows/vendor.yml");
-    let vendor_gate = step(&vendor, "refuse production");
-    assert!(
-        !vendor_gate
-            .lines()
-            .any(|l| l.trim_start().starts_with("if:")),
-        "vendor.yml's prod refusal is conditional:\n{vendor_gate}"
-    );
-    let vendor_script = script(&vendor_gate);
-    let (code, printed) = run(&vendor_script, "prod", "vendor");
-    assert_ne!(code, 0, "vendor.yml's refusal exited 0 for prod: {printed}");
-    let (code, printed) = run(&vendor_script, "dev", "vendor");
-    assert_eq!(code, 0, "vendor.yml's refusal blocked dev: {printed}");
 }

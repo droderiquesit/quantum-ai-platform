@@ -76,7 +76,7 @@ fn scanned_files() -> Vec<PathBuf> {
     for rel in SCANNED {
         files(&crates.join(rel), &mut out);
     }
-    let adr_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../docs/adr");
+    let adr_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../docs/archive/adr");
     let mut adrs = Vec::new();
     files(&adr_dir, &mut adrs);
     out.extend(adrs.into_iter().filter(|p| {

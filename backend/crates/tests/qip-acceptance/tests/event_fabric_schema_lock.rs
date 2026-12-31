@@ -898,65 +898,41 @@ fn a_bound_body_that_loses_a_field_fails_the_compatibility_gate_and_one_that_gai
 }
 
 /// CICD-070's other half: the gate is something the pipeline runs, against
-/// the lock this suite reads, with the base taken from the commit the pull
-/// request would merge into.
+/// the lock this suite reads, with the base taken from the commit the change
+/// forked from. A change that touches `qip-events` selects it.
 ///
-/// Mutation: delete the "schema compatibility against the base" step from
-/// ci.yml. The premise assertion below fails naming it.
+/// Mutation: delete the `schema-gate.sh` step from
+/// `scripts/eng/engctl/verify.py`, or point the script at another lock.
 #[test]
 fn the_pipeline_runs_the_compatibility_gate_against_the_pull_requests_base_lock() {
-    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(4)
-        .expect("qip-acceptance sits four levels below the repository root");
-    let workflow = std::fs::read_to_string(repo.join(".github/workflows/ci.yml")).unwrap();
-
-    // The one step, from its name to the next step at the same indent.
-    let step: Vec<&str> = workflow
-        .lines()
-        .skip_while(|line| line.trim() != "- name: schema compatibility against the base")
-        .skip(1)
-        .take_while(|line| !line.starts_with("      - ") && !line.starts_with("  #"))
-        .map(str::trim)
-        .collect();
+    let commands = qip_acceptance::eng_job_commands("rust_test");
     assert!(
-        !step.is_empty(),
-        "ci.yml has no step named 'schema compatibility against the base'"
+        commands
+            .iter()
+            .any(|command| command == "./scripts/eng/schema-gate.sh"),
+        "the rust_test job does not run the schema compatibility gate: {commands:?}"
     );
-
-    // Whole lines throughout. The lock's path is checked against the file
-    // this suite reads, so the step cannot be gating some other file while
-    // the suite locks this one.
     let lock = "backend/crates/libs/qip-events/schemas.lock.json";
     assert!(
         lock_file_path().ends_with("crates/libs/qip-events/schemas.lock.json"),
-        "premise: the path in the step below is the lock this suite reads"
+        "premise: the path in the script below is the lock this suite reads"
     );
+    let script = qip_acceptance::read("scripts/eng/schema-gate.sh");
+    let lines: Vec<&str> = script.lines().map(str::trim).collect();
     for line in [
-        // One partition of the matrixed test job, named, because the gate
-        // needs qip-cli built and only the runtime partition builds it.
-        "if: github.event_name == 'pull_request' && matrix.partition == 'runtime'".to_string(),
-        "BASE_SHA: ${{ github.event.pull_request.base.sha }}".to_string(),
-        "git fetch --no-tags --depth=1 origin \"$BASE_SHA\"".to_string(),
-        format!("git show \"$BASE_SHA:{lock}\" > \"$RUNNER_TEMP/base.lock.json\""),
-        "cargo run --quiet -p qip-cli --bin qip -- event-fabric schema-gate \\".to_string(),
-        "--base \"$RUNNER_TEMP/base.lock.json\" \\".to_string(),
-        "--head crates/libs/qip-events/schemas.lock.json".to_string(),
+        "set -euo pipefail".to_string(),
+        format!("lock={lock}"),
+        "base=\"$(git merge-base HEAD refs/remotes/origin/main)\" || {".to_string(),
+        "git show \"$base:$lock\" > \"$scratch/base.lock.json\"".to_string(),
+        "cargo run --quiet --locked -p qip-cli --bin qip -- event-fabric schema-gate \\"
+            .to_string(),
+        "--base \"$scratch/base.lock.json\" --head \"${lock#backend/}\"".to_string(),
     ] {
         assert!(
-            step.contains(&line.as_str()),
-            "the schema compatibility step no longer has the line `{line}`: {step:?}"
+            lines.contains(&line.as_str()),
+            "schema-gate.sh no longer has the line `{line}`"
         );
     }
-    // The step runs in the `test` job, whose working directory is `backend`:
-    // the head path above is relative to it.
-    assert!(
-        workflow.contains(
-            "    name: test\n    runs-on: ubuntu-latest\n    defaults:\n      run:\n        \
-             working-directory: backend\n"
-        ),
-        "ci.yml's test job no longer runs in backend/, so the step's --head path points nowhere"
-    );
 }
 
 // --- the consumer inventory (CONTRACT-9121) ----------------------------------

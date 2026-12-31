@@ -110,11 +110,11 @@ fn every_action_a_workflow_uses_is_pinned_by_a_full_commit_sha_with_its_tag_as_a
     // Premise: the walk found the workflows and their steps, so an empty
     // refusal list is not the empty list of a walk that read nothing.
     assert!(
-        workflows.len() >= 10,
+        workflows.len() >= 7,
         "premise: .github holds the platform's workflows"
     );
     assert!(
-        seen >= 50,
+        seen >= 30,
         "premise: the walk found the workflows' `uses:` lines, found {seen}"
     );
     assert!(refused.is_empty(), "movable action refs: {refused:#?}");

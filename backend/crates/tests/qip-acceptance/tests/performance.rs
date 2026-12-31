@@ -1092,7 +1092,7 @@ fn the_budgets_document_says_what_is_measured_and_what_is_not() {
     // microsecond-class figures apply only to colocated paths this build does
     // not have. A budgets document that quietly dropped either would read as a
     // performance guarantee, which is the specific overclaim to avoid.
-    let budgets = qip_acceptance::read("docs/performance/budgets.md");
+    let budgets = qip_acceptance::read("docs/archive/performance/budgets.md");
     let lowered = budgets.to_lowercase();
 
     for required in [
@@ -3256,7 +3256,7 @@ fn the_execution_measurements_document_names_only_tests_this_file_holds_and_says
     // A row for a test that no longer exists is a figure nothing produces —
     // exactly what the budgets document once did for a stage ADR 0029 had
     // removed — and a measurement without a row is a number nobody can find.
-    let document = qip_acceptance::read("docs/ops/execution-measurements.md");
+    let document = qip_acceptance::read("docs/archive/ops/execution-measurements.md");
     let source = qip_acceptance::read("backend/crates/tests/qip-acceptance/tests/performance.rs");
     const SUFFIX: &str = "_costs_what_the_execution_measurements_say";
 

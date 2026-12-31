@@ -25,15 +25,16 @@ fn read(relative: &str) -> String {
 
 #[test]
 fn the_committed_v13_release_candidate_bundle_is_valid_and_traceable() {
-    let candidate: ReleaseCandidate =
-        serde_json::from_str(&read("docs/blueprint/release-candidates/v13.0-rc1.json"))
-            .expect("the committed release candidate is valid JSON in the bundle schema");
+    let candidate: ReleaseCandidate = serde_json::from_str(&read(
+        "docs/archive/blueprint/release-candidates/v13.0-rc1.json",
+    ))
+    .expect("the committed release candidate is valid JSON in the bundle schema");
     validate_bundle(&candidate).expect("the committed release candidate passes its own validator");
     assert_eq!(candidate.candidate_id, "v13.0-rc1");
     assert_eq!(candidate.edition, "v13.0");
 
     let requirements: Vec<Value> =
-        serde_json::from_str(&read("docs/blueprint/requirements/R13-M1.json"))
+        serde_json::from_str(&read("docs/archive/blueprint/requirements/R13-M1.json"))
             .expect("the R13-M1 catalogue parses");
     let requirement_ids: BTreeSet<String> = requirements
         .iter()
@@ -73,8 +74,16 @@ fn the_committed_v13_release_candidate_bundle_is_valid_and_traceable() {
         "the blocked rows are the three the register refuses under the paper-trading boundary"
     );
 
-    let matrix = read("docs/blueprint/traceability-matrix.md");
+    let matrix = read("docs/archive/blueprint/traceability-matrix.md");
     let root = repo_root();
+    // The sealed bundle names documents where they were before they moved to
+    // `docs/archive/`; code is looked for only where the row says.
+    let exists = |path: &str| {
+        root.join(path).exists()
+            || path
+                .strip_prefix("docs/")
+                .is_some_and(|rest| root.join("docs/archive").join(rest).exists())
+    };
     for row in &candidate.rows {
         assert!(
             matrix.contains(&format!("| {} |", row.requirement_id)),
@@ -82,14 +91,14 @@ fn the_committed_v13_release_candidate_bundle_is_valid_and_traceable() {
             row.requirement_id
         );
         assert!(
-            root.join(&row.rendered_view).exists(),
+            exists(&row.rendered_view),
             "{} names a missing rendered view {}",
             row.requirement_id,
             row.rendered_view
         );
         if row.register_status.is_ready() {
             assert!(
-                root.join(&row.code_path).exists(),
+                exists(&row.code_path),
                 "{} names a code path that does not exist: {}",
                 row.requirement_id,
                 row.code_path

@@ -47,7 +47,7 @@ fn with_commas(value: i128) -> String {
 
 #[test]
 fn the_owner_switches_runbook_matches_the_code_switch_register() {
-    let runbook = read("docs/ops/runbooks/owner-switches.md");
+    let runbook = read("docs/archive/ops/runbooks/owner-switches.md");
     let section = between(
         &runbook,
         "## v13.0 capability switches",
@@ -101,7 +101,7 @@ fn the_owner_switches_runbook_matches_the_code_switch_register() {
 
 #[test]
 fn every_v13_failure_mode_has_an_indexed_runbook_with_first_actions_and_escalation() {
-    let index = read("docs/ops/README.md");
+    let index = read("docs/archive/ops/README.md");
     let failure_modes = [
         ("v13-poisoned-source.md", "poisoned"),
         ("v13-crawler-egress-loss.md", "egress"),
@@ -118,7 +118,7 @@ fn every_v13_failure_mode_has_an_indexed_runbook_with_first_actions_and_escalati
             index.contains(&link),
             "docs/ops/README.md does not index the runbook {file}"
         );
-        let relative = format!("docs/ops/runbooks/{file}");
+        let relative = format!("docs/archive/ops/runbooks/{file}");
         let body = read(&relative);
         let lowered = body.to_lowercase();
         assert!(
@@ -188,8 +188,8 @@ fn the_v13_threat_model_and_independent_review_cover_each_subsystem() {
         "supply chain",
         "data leakage",
     ];
-    let threat_model = read("docs/security/v13-threat-model.md").to_lowercase();
-    let review = read("docs/security/v13-independent-review.md").to_lowercase();
+    let threat_model = read("docs/archive/security/v13-threat-model.md").to_lowercase();
+    let review = read("docs/archive/security/v13-independent-review.md").to_lowercase();
     for subsystem in subsystems {
         assert!(
             threat_model.contains(subsystem),
@@ -226,7 +226,7 @@ fn the_v13_threat_model_and_independent_review_cover_each_subsystem() {
         review.contains("paper"),
         "the review record does not restate the paper boundary"
     );
-    let security_index = read("docs/security/README.md");
+    let security_index = read("docs/archive/security/README.md");
     for link in [
         "(v13-threat-model.md)",
         "(v13-independent-review.md)",
