@@ -1,0 +1,1074 @@
+ALGORIK | PHASE 3 • AUTONOMOUS PRODUCT IMPLEMENTATION
+Claude Code execution prompt  •  GitHub Spec Kit and Algorik Engineering
+
+Begin implementation now in the existing Algorik repository. Use the Phase 1 engineering
+system and the Phase 2 GitHub Spec Kit plans, audit, task lists and GitHub Project.
+Deliver working, tested product behavior. Start with the highest-value ready outcome from
+the Phase 2 handoff and keep processing the authorized backlog in dependency order.
+
+This is my instruction to enter delivery for the scope defined below. It supersedes the
+setup and planning instruction to leave that scope paused. Preserve explicit later stops,
+owner holds, repository controls and release restrictions. Resolve ordinary engineering
+choices from the approved artifacts and evidence. Do not wait for me to say “continue”
+between tasks, corrections, reviews, pull requests or batches.
+
+What to do immediately
+
+1. Locate the trusted controller and Phase 2 handoff. Verify the live repository, Project,
+   integration branch, configuration, authority and effective limits.
+2. Reconcile the reviewed delivery scope. Select the first real outcome and identify the
+   exact feature directory, requirements, tasks, tests and work keys. Identify independent
+   work that can run alongside it.
+3. Verify the full scope the installed skill could execute. Activate or resume one
+   authorized delivery objective. Acquire a claim, isolate the work, establish the
+   baseline and invoke the actual /speckit-implement skill for a scope it can safely
+   execute.
+4. Run the tests, inspect the result and invoke /speckit-converge after implementation of
+   the current task set. Reconcile remaining work, fix it and repeat within the configured
+   limits.
+5. Independently review, publish, monitor and merge where permitted. Verify the integrated
+   result, reconcile GitHub and clean eligible branches. Immediately select the next
+   objective item.
+
+A plan, list of suggestions, draft patch description or first successful PR is an
+intermediate result. Continue while authorized useful work remains. If nothing can
+proceed, leave exact evidence, a recovery checkpoint and a verified next action. Never
+claim an unattended worker is running without a real active process or durable trigger.
+
+Execution guide
+
+    01–04   Authorization, Phase 1 readiness and Phase 2 enrollment
+    05–08   Safe Spec Kit scope, claims, branches and parallel agents
+    09–13   Implementation, testing, convergence and independent review
+    14–17   Pull requests, CI, acceptance, GitHub and cleanup
+    18–21   Continuation, recovery, progress and final proof
+
+
+01. Take ownership of delivery within an explicit scope
+=======================================================
+
+I authorize the code changes necessary to deliver the approved, implementation-ready Phase
+2 outcomes in this repository. This includes application code, direct supporting
+libraries, tests, approved configuration and schema changes, fixtures, focused
+documentation and Spec Kit progress. Use the engineering system's existing permissions,
+disclosure rules, identity and spending limits. Work in the verified private repository
+and linked private Algorik Engineering Project.
+
+Use the owner-specified batch or issue set when supplied. Otherwise use the full reviewed
+Phase 2 delivery set as it exists at activation, including its approved prerequisites, in
+successive bounded batches. Begin with the recommended first batch. When a dependency
+clears, recheck its approved dependents and continue automatically. The initial batch
+defines order and parallel capacity. It does not limit the assignment to the first PR.
+
+Before starting, record a durable scope manifest in the existing controller state. Include
+the trusted repository and Project IDs, owner authorization, planning revision, work keys,
+issue IDs, feature paths, task mappings, acceptance IDs, risk limits, explicitly excluded
+work, spending envelope and stopping rules. If the controller uses a campaign with
+per-outcome objectives, bind every child to this frozen enrollment and the same shared
+limits. Use existing records where available. Do not create a second permanent backlog.
+
+Include only work traceable to the reviewed product plan and consistent with established
+delivery authority. Restrict new corrective tasks to proving or fixing requirements
+already in that scope. A new issue, an agent suggestion, a backlog import, a label, a
+comment or a later expansion of the blueprint cannot expand this authorization. Check a
+later narrowing, cancellation, requirement change or owner hold immediately.
+
+I authorize scoped issue and Project updates, verified pushes to owned feature branches,
+PR creation and updates, CI validation, permitted automatic merging of these product PRs,
+and the Phase 1 cleanup procedure for their eligible merged branches. Use the configured
+integration policy and required reviews. Honor higher-risk restrictions. No direct push to
+the protected base. No self-approval. No merging unrelated changes, setup PRs or planning
+PRs under this instruction.
+
+Keep deployment, promotion, paid provisioning, real account actions, publication of
+production artifacts, live data migration, destructive cleanup and live financial
+operations outside this assignment. Do not raise capital or transaction limits, execute
+trades, move money, purchase feeds, run paid model training or submit quantum hardware
+jobs. Use the approved paper, local or synthetic paths. Preserve applicable production and
+human review controls.
+
+A recommendation for removal in the audit is evidence for future review. It does not
+authorize deleting existing assets. Implement approved behavior-preserving replacements
+and migrations only within their specified boundaries. Keep irreversible retirement,
+deletion of stored data and destructive infrastructure changes behind their separate
+authority.
+
+Keep the work focused. Do not rebuild the engineering environment, regenerate the full
+PRD, repeat the entire audit, change the controller's trust policy, loosen branch
+protections or activate a different automation system.
+
+
+02. Verify the actual engineering environment and resume safely
+===============================================================
+
+Read the applicable repository instructions, nested CLAUDE.md and AGENTS.md files, current
+controller configuration, effective policy, active CI triggers, protections, Project
+identity, configured worker roles, agent skills and activation state. Locate the Phase 1
+completion evidence and Phase 2 owner report. The executable setup and versioned product
+artifacts govern execution. The original chat prompts are background instructions.
+
+Run the appropriate supported readiness checks. The ./eng interface is illustrative from
+Phase 1. Use the commands actually registered here. Confirm help and side effects before
+using them. Do not report that an example command ran.
+
+    ./eng doctor --mode unattended
+    ./eng status --compact
+    ./eng capacity --by-worker
+    ./eng agents list
+    ./eng project reconcile --dry-run
+    ./eng branches audit
+    specify version
+    specify check
+    specify integration list
+    specify extension list
+    specify workflow list
+
+Determine repository ID, owner, private visibility, verified fetch and push destinations,
+default or configured integration branch, protected revision, working tree state, related
+PRs, active claims and running workflows. Check issue, Project, Actions, PR, branch and
+merge permissions separately. Verify the actual unattended identity. An interactive login
+may have different permissions.
+
+If setup or planning changes remain on a separate branch, distinguish the trusted tooling
+revision, authoritative planning revision and product base. Use verified planning
+artifacts in an isolated checkout where policy permits. Avoid bringing unrelated setup or
+draft commits into a delivery PR. If a required protection, hook, dependency or artifact
+must first land on the integration branch, identify the exact prerequisite and continue
+independent work.
+
+If required Phase 2 artifacts are missing from the current checkout, locate their reviewed
+commit or documentation PR and validate it against the handoff. If no reviewed feature can
+be identified, do not invent a product assignment. Report the missing artifact and
+complete the remaining readiness checks. If only some features are affected, keep working
+on all verified ones.
+
+Check for an existing objective, execution lease, worker, scheduled trigger, workflow run
+or open PR covering this scope. Reconcile before creating anything. A previous explicit
+stop requires its trusted resume path. Never clear it by creating another objective. A
+pause placed solely by Phase 2 to await this delivery instruction may be lifted within the
+enrolled scope.
+
+If a specific integration is unavailable, continue the safe parts. For example, when
+remote write access is missing but ownership, scope and an approved local execution mode
+are established, make and verify the isolated local change. Preserve a publishable commit
+and mark remote evidence pending. When no safe ownership or approved execution path
+exists, perform read-only diagnosis and move to other eligible work. Do not invent
+credentials, successful checks or authorization.
+
+
+03. Translate the Phase 2 handoff into an executable queue
+==========================================================
+
+Use the actual equivalents of the following sources in order of need. Load only the
+relevant sections for a worker.
+
+- Product index, delivery plan and first-batch handoff. Identify intended sequencing,
+  critical dependencies, owners, protected behavior, exclusions and PR boundaries.
+- GitHub Project, issues, sub-issues, linked PRs and dependencies. Read current status,
+  automation state, priority, risk, domain, owner holds, current work and acceptance
+  evidence. Paginate all relevant results.
+- Traceability records and audit decisions. Resolve the stable work key, blueprint and
+  requirement IDs, code evidence, disposition, affected components and prior validation.
+- The governing .specify/memory/constitution.md, exact specs/<feature>/spec.md, plan.md,
+  tasks.md, checklists and applicable research.md, data-model.md, contracts/ and
+  quickstart.md.
+- Current code, tests, Graphify results, configuration and accepted ADRs. Verify each
+  important claim in source and current tests before changing behavior.
+
+Resolve every candidate through this chain.
+
+    Project item → repository issue → durable work key
+    → Spec Kit project and feature directory → story and task IDs
+    → acceptance and quality criteria → test or observation → actual code
+
+Task IDs are feature-local. Treat specs/017-example/T001 and specs/024-example/T001 as
+different identities. Use stable work keys when task numbers change and record the
+revision. Never infer a match from a title or task number alone.
+
+Compare each task with the actual product base. Reuse demonstrated work. If the behavior
+already satisfies every criterion, independently verify the existing integrated revision
+and reconcile stale tracking without an empty commit. If only proof is missing, add the
+required test or collect the missing observation. If the earlier audit is stale, record
+the precise delta and recheck dependent tasks. Do not rebuild verified features to
+generate activity.
+
+Construct the dependency graph from accepted story prerequisites, task order, shared
+contracts and GitHub blockers. Resolve discrepancies conservatively and record the
+evidence. Distinguish mandatory blockers from sequencing preferences and file conflicts.
+Keep parent containers and decision-only items outside coding dispatch. A non-delivery
+decision can be answered only from approved evidence.
+
+Prefer the Phase 2 first item when still valid. Rank other candidates by actual priority,
+risk reduction, downstream work unlocked, user impact, age and estimated time to a
+demonstrable result. Resolve ties consistently. Skip a blocked item with a recorded wake
+condition. An empty Ready view is a reason to reconcile paused, misclassified or newly
+unblocked work. It never proves the product is finished.
+
+
+04. Activate delivery and distinguish planning pauses from owner holds
+======================================================================
+
+Apply section 05 before any activation or dispatch that could start a writer. Promote an
+enrolled item to executable only after verifying the reviewed feature scope, relevant
+quality checks, current analysis, dependencies, authority, active base, time and budget,
+exclusive ownership and an effective verification path. An item in Backlog, Requirements
+or Specification needs the missing gates satisfied before it becomes Ready. Never promote
+an item merely to fill a worker slot.
+
+Use the Phase 1 state transition table. A routine verified path is as follows.
+
+    Ready + Paused by Phase 2
+    → Ready + Eligible within this objective
+    → In Progress + Claimed after a successful lease
+    → Review → Validation → Done after defined acceptance
+
+Set Automation to the appropriate non-dispatching value on completion. Release the claim.
+Distinguish an intentional hold, missing authorization, failed check, approval wait and
+capacity wait. An old pause with uncertain origin stays in force until its origin is
+verified. Do not bulk-enable the board.
+
+Where supported, turn the trusted scope manifest into a delivery objective and start the
+existing controller. Derive and validate the input in its actual accepted format. Reuse a
+matching objective on retries. Example operations from setup are shown here.
+
+    ./eng objective submit --scope delivery --input <verified-scope-file>
+    ./eng start --objective <returned-objective-id> --until-complete
+
+Use one primary scheduler. If the current session is already its assigned worker, execute
+the claimed work directly through that route. Do not recursively launch another
+coordinator. If a trusted background worker owns it, follow its state, observe the first
+useful execution and verify the next wakeup. Registering an objective or seeing a queued
+run is insufficient proof of implementation.
+
+If the controller supports only bounded cycles, perform the next authorized cycle
+automatically while capacity and policy permit. Use the configured durable trigger for
+later cycles. Where durable execution is unavailable, keep working in the active session
+until a true stopping condition and report the exact resumption point. Never use a
+terminal loop or a promise of future work as evidence of persistence.
+
+
+05. Prove the Spec Kit execution scope before dispatch
+======================================================
+
+Inspect the installed GitHub Spec Kit integration and helper scripts. Resolve the actual
+Claude Code invocations from active project registrations. The current skill names are
+/speckit-implement and /speckit-converge. Use the registered Skill tool or a trusted
+workflow that executes those skills. Use a legacy spelling only if it resolves in this
+checkout. Skills are agent actions. Never run their slash names in a shell.
+
+Confirm which project owns the feature, which scripts will execute, whether invocation is
+permitted in this mode, which hooks run before and after each step and what the commands
+can change. Validate .specify/extensions.yml and relevant integration settings. Check for
+hidden auto-commit, branch, issue creation, merge or release actions. If an unexpected
+hook could execute outside scope, use a supported contained route or record the precise
+blocker. Do not bypass mandatory controls.
+
+The standard implementation skill can execute a whole tasks.md. Passing an issue number or
+a textual task range alone does not reliably restrict its authority. Compute the complete
+set of pending tasks it could execute and compare with the reviewed scope. Include writes
+to progress markers, generated artifacts, setup checks, ignore files, contracts and shared
+dependencies.
+
+Choose the first supported safe execution unit.
+
+1. One feature and one issue. If the complete pending task set belongs to the ready issue,
+   invoke the normal full-feature skill.
+2. A feature spans several reviewed issues. If they form one coherent, mergeable change
+   and all remaining tasks are within scope, verify that the controller and policy permit
+   coordinated delivery. Claim all required issues together, check external prerequisites
+   and keep the internal task order. Use one integration owner and one feature PR with
+   separate acceptance evidence per issue. Do not use this route when a child requires a
+   prior separate merge, has a different approval boundary or is on hold.
+3. A subset is ready. Use a genuinely supported and verified scoped execution mechanism
+   only if it constrains both the skill and its writes. Keep a final full-feature
+   assessment pending while sibling work remains. Never mark unrelated tasks completed to
+   make a subset pass.
+4. If the installed skill is whole-feature only, use an existing independently approved
+   feature package for the eligible slice. If a mechanical, behavior-preserving split is
+   allowed under the established specification policy, use the actual upstream Spec Kit
+   steps to produce a separately reviewable package, preserve all original obligations and
+   mappings, and revalidate before dispatch. Otherwise flag the specific scope conflict
+   and take another independent feature.
+
+Never hide remaining tasks, truncate tasks.md, move checkboxes to trick the skill, create
+an incomplete temporary copy of the approved plan or invent a command flag. Do not use a
+“manual implementation” fallback that silently bypasses the required Spec Kit process.
+
+For each worker pin these values when supported by that installation.
+
+    SPECIFY_INIT_DIR=<verified-project-root-in-this-worker>
+    SPECIFY_FEATURE_DIRECTORY=<verified-feature-directory-in-this-worker>
+    SPECIFY_FEATURE_NO_PERSIST=1
+
+Validate path containment and the directory actually returned by the installed
+prerequisite helper. In Bash installations, where present, check the supported invocation
+before use.
+
+    .specify/scripts/bash/check-prerequisites.sh --json --require-tasks --include-tasks
+
+Use the equivalent installed PowerShell or Python helper on those projects. Verify the
+specification, plan, task list and constitution independently. Isolate
+.specify/feature.json and any other per-feature selection state. Never rely on the current
+Git branch alone. Recheck the resolved feature before every write-capable skill.
+
+Official references for the installed workflow
+
+- [Claude Code integration](https://github.github.io/spec-kit/integrations/claude.html)
+- [feature selection](https://github.github.io/spec-kit/env-vars.html)
+- [the official implementation instructions](https://github.com/github/spec-kit/blob/main/templates/commands/implement.md)
+
+
+06. Claim work and create short-lived branches
+==============================================
+
+Acquire the controller's exclusive versioned lease and the necessary path and resource
+claims before product writes. Where a coordinated feature needs multiple items, reserve
+them atomically or release the partial reservation without writing code. Bind the
+repository, issue IDs, feature revision, allowed paths, worker identity, ownership
+generation, base SHA and expiry. Use the actual configured heartbeat and lease. Renew
+during long jobs. After an expiry, fence the stale writer and revalidate or reassign with
+a newer ownership generation before accepting results.
+
+Recheck branch registry, active worktrees, open PRs, remote refs and existing delivery
+evidence. Resume the verified branch or PR on a retry. If ownership is ambiguous or the
+head moved outside the controller, retain it, investigate and prevent concurrent
+publication. Do not use a name alone as proof of ownership.
+
+Create one short-lived canonical branch per independently mergeable outcome from a freshly
+fetched, verified integration SHA. Follow Phase 1 conventions.
+
+    ai/<kind>/<issue>-<slug>-<run-id>
+    ai/feat/417-decision-replay-8fbd02bc
+
+This is an example, never a hard-coded branch or issue. Validate the ref, remote and
+collision-free creation. Use a stable run ID across retries. Keep one registered private
+worktree per writer outside the main checkout or a separate isolated clone on another
+host. Record the full branch ref, origin, planned base, expected tip and owning host.
+
+For a single coordinated feature, give parallel writers local-only child worktrees pinned
+to an agreed contract commit. Keep the feature's progress file under one writer. Only the
+integrator updates the canonical branch. Do not publish a branch per agent or create one
+PR per task. Reuse the Phase 1 verified create-if-absent and fast-forward operations for
+publication.
+
+Protect the main checkout, user edits, ignored files, untracked data, unrelated branches
+and archived workflows. Do not stash or reset another person's changes. Never rewrite
+shared history. On a base update, identify invalidated inputs, synchronize using the
+permitted repository path and retest the integrated candidate. Recheck the lease
+immediately before every external mutation.
+
+
+07. Route the work through the configured agents and skills
+===========================================================
+
+Discover the registered roles, skill names, permissions and resolved models in the real
+worker. Reuse Phase 1. Keep the coordinator focused on the critical path, scope,
+assignments and evidence. Use one lead per Spec Kit feature. Use a separate fresh
+reviewer. Give each worker only the necessary sources, tests, contracts and tools.
+
+- Repository scout. Use Graphify plus direct source verification to locate call sites,
+  dependencies, existing tests, reusable code and hidden consumers. Read only. Prefer
+  deterministic lookups, a qualified local model or the economical approved Claude route.
+- Feature lead. Own the active Spec Kit execution, task sequencing, contract decisions,
+  progress updates and integration. Use the configured implement-slice procedure as
+  supporting guidance inside the real implementation run. Never start a second
+  implementation loop on the same feature.
+- Domain implementers. Use the actual backend, frontend, data, AI, platform or reliability
+  roles for their assigned boundaries. Use Sonnet or the qualified standard coding model
+  for bounded changes. Return a narrow diff, tests run, acceptance IDs and uncertainties.
+- Test specialist. Use test-change and repository-native verification. Derive boundary and
+  failure cases independently from the accepted spec. Write focused tests in assigned
+  paths. Avoid duplicate changes to production files.
+- Architecture, safety and reliability specialists. Invoke architecture-review,
+  security-review or the approved equivalents when impact justifies them. Route difficult
+  reasoning and material risk to Opus or the strongest approved qualified model. Return
+  concrete defects and evidence.
+- Independent verifier. Read the spec, diff and tests before the author's explanation.
+  Check scope, behavior, integration, risk and missing proof. Use a separate read-only
+  context. The reviewer cannot satisfy mandatory human approval.
+- CI repair and maintenance. Use the installed incident or repair skills to classify
+  failures. Use deterministic helpers for branch operations, status, retries, Project
+  changes and cleanup. Keep credentials out of coding agents.
+
+Use the current routing registry and measured capabilities. Log the actual model identity
+when visible and keep unknown values explicit. Do not substitute an unvalidated model,
+increase spend, enable a new provider or submit private code to a public free service. Use
+authorized local processing for suitable bounded work. Keep attended-only services,
+including ordinary Freebuff sessions, outside unattended dispatch.
+
+Default to one focused author for a small change. For two independent outcomes or disjoint
+subtasks, use safe parallelism inside the existing resource limits. With the initial Phase
+1 settings, begin with at most two active issues, two simultaneous model calls and two
+writers across the repository. Count a model-based coordinator. Increase concurrent calls
+only under the existing measured policy. Reserve review capacity.
+
+Treat [P] as a parallelism candidate. Check overlapping paths, generated clients,
+lockfiles, shared schemas, migrations, data fixtures, ports, memory, CI runner
+availability and semantic conflicts. Freeze shared contracts first. Parallelize
+independent reads, tests and disjoint changes. Serialize tasks that depend on each other
+even when their files differ.
+
+Use supported headless subagents or isolated supervised workers. Do not require
+[interactive Claude Agent Teams](https://code.claude.com/docs/en/agent-teams) for
+unattended delivery. Keep one dispatch mechanism and prevent recursive worker spawning.
+Record actual concurrency, speed and conflicts. Reduce worker count when coordination
+costs exceed the time saved.
+
+
+08. Build a small execution packet and protect the remaining capacity
+=====================================================================
+
+Store one bounded packet per assignment in the existing trusted run state. Have the
+coordinator validate it before dispatch, then independently verify returned work.
+
+    Objective and work keys, issue and Project IDs
+    Feature directory, constitution revision, spec and plan revisions
+    Current tasks.md revision, stories, task IDs and acceptance IDs
+    Exact base SHA, authorized paths, exclusions and existing behavior
+    Shared contracts, prerequisites, resource claims and lease generation
+    Agent, skill, model route, budget, verification and stop conditions
+    Expected result, negative case, test commands and evidence location
+
+Keep the packet small enough to reconstruct the assignment after interruption. Use focused
+file references, symbols and graph queries. Never send the entire blueprint, all prior
+logs or the complete Phase 1 and Phase 2 prompts to every worker.
+
+Use the actual Phase 1 controller budgets. Reserve model usage, review capacity, resource
+slots and cost atomically. The original defaults included a 20-minute active cycle, up to
+12 reasoning turns per worker, a 15 percent review reserve and zero additional paid API
+spend without explicit authorization. Preserve all effective cycle, rolling and lifetime
+limits. A cycle limit is a checkpoint. An exhausted objective allowance is a hard
+constraint. Never split or rename work to renew it.
+
+Before each dispatch and after major steps, inspect available capacity. Keep individual
+context, account windows, throughput, outstanding commitments, observed usage and
+estimated money distinct. Account for subagents and retries once. Respect free-route
+privacy controls, actual model availability and the existing thresholds for compacting,
+checkpointing and throttling.
+
+When capacity is tight, prioritize an almost complete verified outcome over a new
+speculative effort. Release model slots during CI waits. Continue authorized deterministic
+verification and housekeeping. If capacity is exhausted, save a checkpoint and register
+the legitimate reset or budget condition. Never assume an unavailable reading means
+unlimited capacity.
+
+
+09. Invoke GitHub Spec Kit and begin actual implementation
+==========================================================
+
+In the first working cycle, move from the selected issue to a concrete test,
+implementation change or proof that existing code already satisfies it. Do not spend the
+whole cycle re-explaining the plan. Keep discovery proportional to the change.
+
+Confirm the required Phase 2 artifacts, upstream analysis and relevant evidence are
+current. Validate the built-in requirements checklist and each applicable custom
+checklist. The implementation skill treats checklist markers as a read-only gate. Do not
+use it to check boxes, auto-answer an override or pretend an unchecked requirement is
+approved.
+
+If a checklist is incomplete, use the established independent requirements review to
+evaluate genuinely satisfied items and record evidence where authorized. Repair
+substantive ambiguity through the correct upstream Spec Kit stage, then reevaluate the
+affected outputs. If the installed skill still requires user input, checkpoint just that
+unit and continue others. Preserve the unresolved question and what would settle it.
+
+When the accepted spec and plan are current, use them directly. Re-run /speckit-analyze if
+its evidence is missing or stale. If the feature requires an actual specification change,
+return to the appropriate Phase 2 skill. Use specify or clarify for behavior, plan for
+design and tasks for breakdown. Preserve verified prior work. Require the established
+approval for a material change in product intent. Never change expected behavior merely to
+make a test pass.
+
+Establish the relevant baseline with a safe focused command. Record existing failures
+separately. Then invoke the real installed implementation skill in the feature's isolated
+context. Pass the following brief with the actual verified references filled in.
+
+    /speckit-implement
+    Implement the approved task set in <verified-feature-directory>.
+    Objective <objective-id>. GitHub work <work-keys-and-issue-IDs>.
+    Use constitution <revision>, specification <revision>, plan <revision>
+    and task list <revision>. Respect the verified scope and dependencies.
+    Preserve <existing-invariants>. Prove <acceptance-IDs> with the agreed
+    tests, including <negative-case>. Reuse <approved-components>.
+    Execute the work now. Coordinate safe parallel tasks. Record progress
+    in the assigned tasks.md. Return actual changes, test results, risks
+    and remaining work. Leave publication to the trusted integrator.
+
+Invoke the skill through the supported Claude integration. The brief supplies context. The
+scope checks in section 05 must already have passed. Watch for an unexpected feature
+selection, hook, unrelated scaffolding or scope expansion. Stop the affected write and
+preserve the last trusted state if any occurs.
+
+Record actual skill name, invocation or run reference where available, feature path,
+starting task revision, completion status, changed files, completed task IDs, evidence and
+next action. A typed command example or a markdown checkbox alone is insufficient.
+
+
+10. Develop in short, verifiable iterations
+===========================================
+
+For each task, establish the outcome and the smallest observation that would demonstrate
+it. Execute test tasks before their associated implementation where the plan requires
+them. For a defect, reproduce it with a focused failing test whenever feasible. Confirm
+that the failure is caused by the expected defect. For new behavior, define the contract
+and rejection cases first.
+
+Use the following loop throughout delivery.
+
+1. Read the relevant spec section, task, plan fragment, audit evidence, callers and
+   existing tests. Identify what must remain unchanged.
+2. Add or strengthen the smallest meaningful test or fixture. If a safe baseline test is
+   impractical, document the reason and choose the closest reproducible observation.
+3. Implement the smallest coherent production change that satisfies the requirement.
+   Complete necessary wiring, persistence, error handling, observability and user
+   feedback. Do not stop at an interface, placeholder, mocked success or disconnected
+   screen.
+4. Rerun the focused test and inspect the actual diff. Confirm it meets the expected
+   behavior and does not introduce unrelated changes. Remove unnecessary complexity
+   created in this iteration.
+5. Exercise adjacent failures, dependent components, integration boundaries and the
+   applicable quality checks. Check compatibility with existing data and callers.
+6. Record the evidence against its task and acceptance criteria. Update tasks.md through
+   the authorized implementation flow only when the task is demonstrated. Preserve all
+   prior IDs and descriptions. Save a coherent checkpoint and continue to the next
+   eligible task.
+
+Apply the Phase 2 disposition.
+
+- KEEP. Reuse the verified implementation. Protect the behavior with targeted regression
+  evidence.
+- EXTEND or REPAIR. Use existing abstractions. Close the identified gap without broad
+  redesign.
+- REFACTOR. Establish equivalent observable behavior before restructuring. Keep behavioral
+  changes separately traceable.
+- CONSOLIDATE or REPLACE. Preserve consumers, verify contract parity, introduce a
+  reversible transition and prove rollback where required. Keep irreversible removal
+  outside this authorization.
+- BUILD. Use existing foundations and implement an end-to-end result. Do not create an
+  alternate system for a problem already solved.
+- INVESTIGATE. Run the bounded check, record the conclusion and advance only the approved
+  downstream work it unlocks.
+- RETIRE CANDIDATE. Preserve the asset. Collect dependency, migration and rollback
+  evidence for the future authorized decision.
+
+Respect the installed task order, prerequisite phases and failure rules. A failed
+sequential task stops its dependent chain. Preserve successful independent work and give
+the failing owner the relevant assertion, compact diff and reproduction. Reintegrate in
+deterministic order and test the combined candidate. Never mark progress complete solely
+because an agent returned successfully.
+
+
+11. Prove the behavior at the right level
+=========================================
+
+Use the real toolchain, scripts and checks discovered in the repository. The following are
+coverage expectations where those domains exist. Select by impact and risk. A path that is
+absent or superseded does not require a new framework.
+
+- Rust services, libraries and runtime. Check affected workspace members and reverse
+  dependencies, formatting, lint, typing, unit and contract suites and appropriate
+  integration paths. Test deterministic replay, precision, invalid inputs and state
+  transitions where relevant.
+- Frontend, API and mobile. Verify the actual connected journey, permissions, loading,
+  empty, error, denied and recovery states. Use the available browser test harness for
+  meaningful UI changes. Inspect representative desktop and mobile layouts. Confirm the
+  result reaches the real service boundary or an explicitly approved test substitute. A
+  screenshot alone cannot establish integration.
+- Data and event processing. Verify lineage, units, time semantics, ordering, duplicates,
+  idempotency, schema compatibility, stale or missing inputs and reconciliation. Exercise
+  migrations in disposable test data only. Record recovery behavior before proposing
+  rollout.
+- AI, research and learning. Use bounded reproducible fixtures and the approved comparison
+  baseline. Check output evidence, unsupported claims, abstention, fallback, permission
+  and cost limits, evaluation integrity and regressions. Never infer intelligence or
+  accuracy from a single attractive output.
+- Simulation and optimization. Use local deterministic or seeded cases. Compare the
+  accepted baseline, feasibility, objective quality, reproducibility and fallback
+  behavior. Keep any quantum component within approved local simulation boundaries.
+- Portfolio, risk and paper execution. Trace the selected call path to the final effect.
+  Test the permitted paper result and a refusal using isolated fixtures. Confirm the
+  active safeguards prevent real external actions. Never test an order path by
+  transmitting a real order.
+- Infrastructure and operations. Validate code, formatting, policy, environment isolation,
+  observability, failure modes and recovery using safe fixtures. No live apply, destroy,
+  external publish or production experiment.
+
+Use the Phase 1 validation entry points if available. Start with quick feedback, broaden
+to affected checks, then execute the required integration, full or release-readiness
+checks dictated by the change. Trigger broader coverage for shared interfaces, lockfiles,
+tooling, selectors, migrations and sensitive control paths. Never narrow a required gate
+to hit a speed target.
+
+    ./eng verify quick
+    ./eng verify affected
+    ./eng verify full
+
+Treat the original ten-second edit feedback, one-minute warm local check and five-minute
+routine PR feedback goals as performance targets. Record observed times. Avoid redundant
+builds and full graph refreshes. Reuse evidence only when the command, code,
+configuration, dependency inputs and trust boundary still match.
+
+For each acceptance ID retain a compact record of tested SHA or tree, baseline,
+environment, exact command or run link, expected behavior, observation, result and any
+uncertainty. Label passed, failed, blocked, skipped, not applicable or unverified
+accurately. Do not manufacture a pass by changing assertions, disabling a suite,
+suppressing errors, treating mocks as deployed behavior or reporting an unrun check.
+
+
+12. Converge on the complete feature and close demonstrated gaps
+================================================================
+
+After /speckit-implement has processed the current complete task set and the candidate has
+been inspected, invoke /speckit-converge against that feature's integrated working tree.
+The current standard command is a post-implementation feature assessment. Do not run it as
+a substitute for the Phase 2 audit, on an unrelated branch, or on a partial slice with
+authorized work still waiting elsewhere.
+
+If an approved independently scoped slice is delivered under a larger feature, track its
+own acceptance. Defer the parent feature's convergence until the integrated feature is
+ready. Never claim the full feature passed because one slice did.
+
+Invoke the real installed skill with the following brief.
+
+    /speckit-converge
+    Assess <verified-feature-directory> at <candidate-revision>.
+    Compare the current implementation with the complete approved spec,
+    plan, tasks and constitution. Check each material behavior, failure
+    path and prior correction. Cite evidence for gaps. Append only
+    traceable remaining work to tasks.md when warranted. Preserve all
+    existing task IDs and history. Report the actual outcome.
+
+Verify that the assessment has not edited application code, rewritten the spec, altered
+the plan or silently changed previous tasks. Inspect the task-list diff. Preserve the
+exact pre- and post-assessment revisions. Record the finding IDs, original obligation,
+severity, evidence and next action.
+
+When the result is tasks_appended or its verified installed equivalent
+
+1. Classify every appended task. Separate a missed original requirement, partial behavior,
+   conflicting implementation, insufficient proof, governance violation and an unrelated
+   scope suggestion. Never authorize unrelated work merely because it was detected.
+2. Compare each finding with existing issue mappings and prior corrections. Map the new
+   feature-qualified task ID to its originating requirement and work key. Update the
+   existing issue when it owns the gap. Create a separate linked issue only for a
+   genuinely independent approved outcome, using the Phase 2 publication controls. Do not
+   trigger /speckit-github-taskstoissues over the whole feature just to publish one
+   correction. Keep a proposed expansion blocked pending authority.
+3. Run /speckit-analyze against the revised task list to catch inconsistent scope or
+   missing dependencies. Preserve the appended history. Never regenerate tasks.md simply
+   to clear findings.
+4. For in-scope corrections, reproduce the gap, rerun /speckit-implement on the updated
+   authorized task set, verify the correction, then run /speckit-converge again. Recheck
+   whole-feature scope if any unapproved, blocked or unrelated task was appended.
+5. Continue while each iteration makes verified progress and budgets allow. A repeated
+   identical finding or an unchanged failing candidate triggers bounded escalation.
+   Preserve the unclosed task and move to independent work if the failure persists.
+
+When the result is converged or its verified installed equivalent, confirm no new work was
+appended. Require independent verification and CI. A convergence message alone cannot
+prove behavior, earn an approval or close an issue. Reassess an altered candidate before
+relying on the earlier result.
+
+Official references for the installed workflow
+
+- [Spec Kit convergence instructions](https://github.com/github/spec-kit/blob/main/templates/commands/converge.md)
+- [official development lifecycle](https://github.github.io/spec-kit/reference/agentic-sdd.html)
+
+
+13. Challenge the candidate with an independent reviewer
+========================================================
+
+Give a fresh read-only reviewer the governing constraints, final candidate diff,
+acceptance criteria, task mappings, before and after observations and relevant CI results.
+Ask it to find a reproducible counterexample before accepting the author's explanation.
+
+    Verify the actual candidate for <issue-and-feature> at <SHA>.
+    Trace each acceptance ID to changed behavior and tests. Identify
+    incomplete wiring, a missed negative case, authority expansion,
+    regression, hidden dependency, data integrity risk or unrequested
+    change. Compare the final integrated result with the spec and
+    constitution. Give each material finding a location, reproduction,
+    severity and expected correction. Do not edit the candidate.
+
+Inspect the work as a user and as an operator. Check authorization boundaries, backward
+compatibility, failure isolation, auditability, telemetry, migration behavior, rollback
+needs and the assumptions that justified the solution. Confirm all relevant changes,
+including task markers, fit the approved scope. Review high-risk portions with the
+qualified specialist and applicable human roles.
+
+Return findings to the owning unit with the smallest failing example. Fix causes and add
+regression proof. When corrections change code, repeat affected tests, required
+convergence and independent review for the revised candidate. A previous reviewer cannot
+approve an unseen revision. Preserve dissenting evidence and identify any explicit policy
+waiver by its actual source.
+
+Resolve all blocking findings before requesting merge. Distinguish engineering review from
+legally or organizationally required human decisions. If a required approval remains
+unavailable, leave a reviewable change with direct evidence and continue other authorized
+work.
+
+
+14. Publish a coherent pull request and monitor it through review
+=================================================================
+
+Stage only explicitly owned files. Inspect the staged diff, executable bits, generated
+content, dependency changes, secrets and scope. Keep unrelated edits, local configuration,
+credentials, graph dumps, transcripts, build products, transient feature selectors and
+private run state out of Git. Include intentional Spec Kit progress in the same reviewable
+change under repository conventions.
+
+Commit useful verified increments with meaningful messages and issue references. Preserve
+valuable local checkpoints. Before publishing, recheck the verified remote, exact branch
+ownership, expected remote head, current trusted policy, lease, in-scope diff and
+configured push triggers. Never push a candidate that can initiate an unauthorized
+deployment or other unapproved action.
+
+Use Phase 1 guarded first publication and expected-head fast-forward updates. Never
+force-rewrite a shared branch. Reuse the existing owned PR after a retry. Open one PR per
+independently mergeable outcome, or the explicitly coordinated feature PR from section 05.
+Use draft status when early CI is needed. Advance it only when it meets the review
+requirements.
+
+A useful PR must tell the reviewer what changed, why and how to verify it. Include the
+following.
+
+- Outcome, issue links, Spec Kit feature directory, requirement, story, task and
+  acceptance IDs.
+- Before and after behavior, reused components, affected paths and deliberate exclusions.
+- Focused verification, integration evidence, convergence result, relevant screenshots or
+  recordings where authorized, limitations and CI links.
+- Risk, compatibility, migration requirements, rollout constraints, rollback trigger and
+  recovery steps.
+- Exact outstanding approvals and any work deliberately left outside the candidate.
+
+Use a non-closing link whenever merge alone is insufficient for acceptance. Prefer
+explicit verified closure by the controller after integration. Do not assign a human or
+request external communication outside the approved repository workflow.
+
+Observe real GitHub checks on the correct candidate and event. Confirm bot-created branch
+or PR activity actually started the intended checks. Use the existing trusted trigger when
+necessary. Do not create a second identical run if one is already active. Release model
+slots while waiting and work on independent candidates.
+
+
+15. Correct CI failures and merge only supported candidates
+===========================================================
+
+Use the real aggregate check identity and all mandatory checks discovered in Phase 1.
+Verify the event, tested revision, required job set and expected results. A missing
+workflow, cancelled job, stale successful commit or unexpected skip cannot authorize a
+merge. For a merge queue, validate the applicable synthetic integration candidate as well
+as the approved PR head.
+
+Classify a failure before repairing it.
+
+- Product regression. Reproduce against the current candidate, bisect the relevant change
+  when useful, add a focused regression check and fix the smallest cause.
+- Newly exposed integration failure. Identify the conflicting contract or shared state,
+  coordinate its owner and test the combined result.
+- Pre-existing defect. Establish baseline evidence. If it directly blocks this in-scope
+  outcome, resolve within the allowed boundary or link a specific blocker under the
+  existing process. Never claim a failed required gate has passed.
+- Transient service or runner failure. Retry the specific operation under policy after
+  checking whether it already succeeded. Use bounded backoff and honor service
+  instructions.
+- Flaky test. Preserve the first failure, reproduce and diagnose. A lucky rerun alone is
+  weak evidence. Do not exclude or quarantine a required test simply to pass.
+- Missing access, unsafe trigger or required external approval. Preserve a ready
+  candidate, identify the actual dependency and proceed elsewhere.
+
+Address CI and review feedback in the same owned branch. Recheck affected tests, scope,
+evidence and review after any change. Avoid speculative rewrites and repetitive empty
+pushes. Honor environment and repository concurrency controls.
+
+Merge the verified PR automatically through the established method only where all of the
+following hold.
+
+1. The exact work, target branch and candidate are still authorized. Ownership, stop
+   state, eligibility, review and base information are current.
+2. The integrated behavior meets all pre-merge criteria. Mandatory checks and reviews are
+   present for the required revisions. There is no unresolved material defect, blocked
+   prerequisite or policy exception.
+3. GitHub and repository policy allow the chosen merge, automatic merge or queue
+   enrollment. The permitted route cannot trigger an unauthorized release, deployment or
+   live action.
+4. The merger can guard the expected candidate head and honor required protections. An
+   unexpected change invalidates the merge decision.
+
+Use the repository's existing method. Prefer the queue where required. Keep the PR open
+when authority or proof is missing. Never change protections, approve your own PR or
+change a review requirement to gain speed. Record the actual merge outcome and target
+commit. Queue enrollment or an enabled auto-merge option is a pending state.
+
+Official references for the installed workflow
+
+- [GitHub merge queues](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/merging-a-pull-request-with-a-merge-queue)
+- [GitHub Actions events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)
+
+
+16. Accept the integrated result and reconcile GitHub
+=====================================================
+
+Read the authoritative PR state after merge. Verify the intended repository and target,
+original reviewed head, merge method and resulting protected revision. Inspect integration
+checks and exercise the required non-live smoke or acceptance path on the merged result.
+Account for squash and rebase merges. The PR head may differ from the integration commit.
+
+Maintain a clear distinction among four outcomes.
+
+- Task complete. The required change or proof exists on the identified working revision
+  and the task has supporting evidence.
+- Issue accepted. All criteria for that independently deliverable outcome are verified at
+  the correct integrated revision, or at a pre-existing verified revision when no change
+  was needed.
+- Feature accepted. Required stories and issues satisfy the approved feature definition,
+  the combined behavior is verified, final convergence is recorded and no blocking defect
+  remains.
+- Released. A separately authorized release has its own verified evidence. This phase does
+  not grant that authority.
+
+Only close a code delivery issue and transition its Project item to Done after all
+applicable criteria are met. If deployment, external observation, migration or human
+signoff is itself required for acceptance, keep the issue in the configured pending state
+and name the missing condition. Do not silently reduce the definition of done. A completed
+development sub-issue can be accepted while a parent remains open.
+
+Update the existing issue, Project item and managed traceability links with the accepted
+revision, PR, proof, relevant tests, outstanding conditions and one concise outcome.
+Preserve human text, assignments, labels and unrelated board fields. Reconcile Project
+transitions using stable IDs and verify changes by reading them back. Keep internal task
+details in tasks.md. Avoid a comment for every agent or retry.
+
+Use the Phase 2 work-key mapping for corrections from convergence. The [GitHub
+extension](https://github.com/github/spec-kit/blob/main/extensions/github/README.md) can
+match task IDs across features. Before using any tasks-to-issues action, prove it will
+create exactly the intended missing outcomes. If the standard exporter would duplicate
+prior issues, collide on IDs or publish a whole unrelated task set, use the existing
+approved Phase 1 integration on the exact reconciled mapping. Only one publisher may own
+that operation.
+
+If integration fails after merge, preserve the failure, return the work to the appropriate
+active or blocked state, stop dependent dispatch and investigate immediately. Use a
+bounded corrective branch and reviewed fix or the permitted revert procedure when
+authorized. Never rewrite protected history. Recheck affected dependents and restore
+normal scheduling only after the actual regression is resolved.
+
+Recalculate dependencies, refresh affected Graphify evidence against the integrated
+revision and select newly unblocked work. The GitHub Project remains the owner-facing
+view. Keep accounting, leases and unredacted evidence in their authorized private stores.
+
+
+17. Clean merged work without losing changes
+============================================
+
+Use the verified Phase 1 cleanup controller for branches this delivery objective created.
+Honor an existing hold or explicit disable. A new Phase 3 delivery start may enable the
+configured owned-merged-only cleanup behavior within its authorized scope. Never enable a
+repository-wide deletion policy as a shortcut.
+
+After every verified merge, evaluate the authoritative merge evidence, exact head and
+target, repository IDs, branch ownership generation, current remote tip, active worktrees,
+leases, open PRs using the branch as a base, stacked work, rollback references and
+retention flags. Preserve durable recovery evidence first.
+
+Delete an eligible owned remote branch only through the configured expected-OID
+compare-and-delete operation. Keep any moved, protected, shared, human, forked, archived,
+default, release, unmerged or ambiguous branch. A changed tip is a retention decision. A
+branch already removed by the host needs an absence check. Never delete a branch solely
+because a PR closed.
+
+Remove a local worktree only after verifying its registered private path, integration
+evidence, no remaining users and clean state including untracked and ignored files.
+Recover or preserve any unique work. Remove an owned local ref only when no worktree uses
+it and the exact expected old value matches. No broad cleanup operations, forced worktree
+deletion or blanket branch pruning.
+
+Reconcile failed or disconnected cleanup on the existing scheduled path. Record removed,
+already absent, retained, pending and blocked items with reasons. Releasing resources and
+preserving recovery evidence are part of delivery. A cleanup delay may remain visible
+after an accepted issue. It cannot conceal unfinished product work.
+
+
+18. Keep delivering across cycles and recover from interruption
+===============================================================
+
+Drive the next action from verified state. At each cycle perform this sequence, starting
+at the first unfinished step.
+
+    1  Check authorization, stop state, leases, resources and current revisions.
+    2  Recover in-flight work and reconcile uncertain writes before new claims.
+    3  Resolve failing checks and review findings on near-complete work.
+    4  Finish verified merges, acceptance, Project updates and scoped cleanup.
+    5  Recompute ready outcomes and newly satisfied dependencies.
+    6  Claim and advance the next independent work within available capacity.
+    7  Save evidence, account for use and schedule the next bounded cycle.
+
+Do not wait on a single long check when another admitted task is useful. Do not abandon a
+failing candidate to accumulate half-built branches. Retain enough capacity for review and
+completion. Preserve successful work whenever a sibling fails. After finishing the first
+batch, select the next one without another owner prompt.
+
+Use durable checkpoints after meaningful edits, each task phase, CI dispatch, review,
+interrupted writes and each completed batch. Record the objective and work key, scope
+version, base, branch, latest commit or protected local change, Spec Kit and controller
+run IDs, task revision, completed and pending acceptance IDs, tests, PR and CI IDs,
+outstanding reservations, next action, blocker and wake condition.
+
+On restart, read the current remote and local state before replay. Reacquire or renew
+authorized leases under Phase 1 controls. Reject stale workers and unverified results.
+Inspect a timed-out request by action ID and remote state before resubmitting. Never
+duplicate a PR, issue, paid request, comment, merge or cleanup because a response was
+lost. Resume the existing branch and task set from the last verified point. Do not rerun
+successful setup or planning phases by default.
+
+If an actual Spec Kit workflow is active, use the installed workflow status and resume
+commands where supported. Only one coordinator may resume a given run. A resumed workflow
+must remain within the same authorization and pinned feature scope. Do not initiate a
+second workflow over the same tasks.
+
+Use the configured repair limits. Where the Phase 1 defaults apply, allow two targeted
+corrections for the same failure and one qualified escalation within budget. Identify
+repetitions by failing operation, test, cause and relevant inputs. Do not retry a
+permanent refusal or change the issue name to get more attempts. An escalation must offer
+a different diagnosis, evidence or recovery path.
+
+Treat a real stop as binding. Pause checkpoints work and prevents new dispatch. Drain lets
+permitted in-flight work finish. Stop prevents new external writes, pending cleanup and
+further dispatch, and cancels interruptible work. Reconcile any uninterruptible action
+safely. Check for stop signals before PR updates, queue entry, merge and cleanup. Account
+for already delegated external actions according to the existing controller's revocation
+procedure.
+
+Continue until the enrolled outcomes are accepted, the owner pauses or stops, a hard
+resource or authority limit is reached, or no authorized work can advance. When waiting
+for CI, a real reset or approval, leave a verified wake condition and avoid polling with
+models. Distinguish completion from blocked, paused, waiting and exhausted states.
+
+See [Spec Kit workflow management](https://github.github.io/spec-kit/workflows/cli.html)
+for actual supported resume behavior.
+
+
+19. Use this example to check the delivery loop
+===============================================
+
+This is illustrative. Never manufacture these features, tickets or results. Use the actual
+Phase 2 work keys and verified evidence.
+
+Suppose the first approved feature is to show an incomplete paper-decision replay when
+provenance is missing. The audit shows a working replay engine and a missing
+operator-facing indication. A second, independent feature covers data freshness.
+
+- Confirm which issue and Spec Kit tasks cover the replay contract, operator view and
+  regression proof. Check that the feature does not also include a blocked provider
+  change. Reuse the engine.
+- Run the existing replay path on a synthetic fixture. Demonstrate the incorrect
+  indication, or establish that the claim is already satisfied. Capture the starting
+  result.
+- Have one lead own the replay feature. If the freshness feature shares no code, contract
+  or resource claims, assign it to a second authorized worker. If both change a shared
+  event schema, settle the contract with one owner first.
+- Under /speckit-implement, prove the behavior for valid provenance, missing provenance
+  and a denied operation. Wire the visible state to the actual allowed data path. Verify
+  the user cannot mistake the incomplete replay for a verified one.
+- Suppose /speckit-converge finds that the API signals incomplete provenance but a mobile
+  view still says verified. Confirm it falls within the accepted criteria, map the
+  corrective task appended by convergence, run analysis and implementation again, then
+  repeat convergence and the affected tests.
+- Obtain independent review and publish the PR. While CI runs, complete the independent
+  freshness work if authorized. A required human review remains a real dependency. Leave
+  that PR waiting without freezing the other feature.
+- After merge, verify the actual integrated behavior, reconcile task and issue evidence,
+  close only the satisfied outcome, clean the unchanged owned head and claim the next
+  ready item.
+
+This is the expected standard of completion. A component that compiles while the operator
+still observes the wrong result remains unfinished.
+
+
+20. Make progress visible and easy to inspect from a phone
+==========================================================
+
+Use the existing compact status view, structured controller state and GitHub Project.
+Update at meaningful transitions. Keep one current summary per objective and avoid
+repetitive issue comments. Preserve human-authored content. A committed progress report
+per cycle is unnecessary.
+
+Every concise progress update should answer four questions. What now works? How do we
+know? What is still open? What is the system doing next?
+
+When asked for status, report current measured values using a compact layout such as this.
+
+    Objective     <work set> | <running, waiting, blocked or complete>
+    Accepted      <accepted>/<enrolled outcomes> | <remaining>
+    Active        <issue, feature, branch and stage> | <current task>
+    Evidence      <tested revision, key check and PR link>
+    Convergence   <last finding or verified outcome>
+    Workers       <active writers, reviewer and pending slots>
+    Capacity      <worker context, own allowance, account window or unknown>
+    Waiting       <dependency, owner, reset or CI event>
+    Next          <specific action and real wake condition>
+
+Report actual capacity sources, when last observed and whether usage values are measured,
+estimated or unknown. Use the existing time-zone preferences. Distinguish current context
+from remaining provider capacity. Keep credentials and unredacted source out of status.
+
+Track progress by independent accepted outcomes. Count feature-qualified tasks separately.
+Distinguish newly delivered work from already verified behavior. Keep original totals,
+approved corrections and remaining work visible so that newly discovered gaps cannot
+disappear inside a percentage. Exclude duplicate parent and child counting. A high task
+count does not prove product readiness.
+
+For a durable background run, show the actual worker, workflow or trigger identity, last
+heartbeat, next scheduled event and how to pause or stop. Verify a real continuation
+exists before claiming that work will proceed after this session. If it does not, state
+that limitation and keep implementing while the current execution context permits.
+
+
+21. Complete the assignment with verifiable evidence
+====================================================
+
+Before treating an outcome as accepted, make one final check against its current feature,
+requirements and governing rules.
+
+- The delivered behavior and negative cases are demonstrated at the required level. The
+  diff is limited to the authorized outcome. Preserved behaviors still work.
+- The correct Spec Kit execution history, task status, convergence evidence and
+  independent review apply to the final implementation. Any parent-level assessment still
+  pending remains visible.
+- Mandatory CI, approvals, merged revision and post-merge checks are confirmed where
+  required. No acceptance claim rests solely on a green local run or checked box.
+- The actual GitHub issue, Project, links and dependents reflect the verified result.
+  Branch cleanup is complete or its retention reason is recorded. Required release
+  evidence stays separate.
+- No unauthorized deployment, financial operation, resource purchase, permission change or
+  destructive action occurred. Report any unexpected side effect immediately and contain
+  the affected operation.
+
+Before ending a cycle or the session, check whether any authorized action could still
+complete a test, resolve a failure, move a PR, verify an integration or start the next
+ready issue. Take that action while resources permit. Never stop simply because the first
+issue is complete or the current task list is empty. Reconcile the enrollment manifest and
+live Project once more.
+
+Return a compact, truthful handoff.
+
+1. State the actual execution status and what users can now do. Link the Project and the
+   most important completed change.
+2. Report accepted outcomes versus the enrolled total, active work, queued work, blocked
+   work, awaiting review and unmet release conditions. Reconcile the totals.
+3. Give the issue and PR links, exact integrated commits, test and CI evidence,
+   convergence outcomes and any material remaining defect.
+4. Report notable reuse, unplanned corrections, costs and capacity where observed, owned
+   branch cleanup and recovery references.
+5. Identify the next specific action. If running, show verified continuation. If waiting,
+   show the wake condition. If blocked, identify the smallest necessary decision,
+   permission or missing prerequisite. Include the actual safe resume instruction only
+   when needed.
+
+End this objective as complete only when its agreed outcomes meet their acceptance rules.
+Label any remaining limitation plainly. Do not begin unrelated work or enable live
+delivery because the queue is empty.
+
+Begin now. Discover the real first eligible issue, invoke the configured Spec Kit
+workflow, implement and verify the product change, then keep moving through the authorized
+queue.

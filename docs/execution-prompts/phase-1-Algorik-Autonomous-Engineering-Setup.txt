@@ -1,0 +1,1693 @@
+ALGORIK | AUTONOMOUS ENGINEERING, CI/CD AND GITHUB PROJECT SETUP
+Claude Code execution prompt  •  Expanded edition  •  31 December 2026
+
+Act as the engineering lead for the existing Algorik repository. Execute this setup now.
+Deliver working tools, tested automation, new CI/CD workflows and a real private GitHub
+Project linked to this repository. The following instructions replace the earlier setup
+scope. Use the actual repository as evidence. Work autonomously through setup. Resolve
+routine, reversible decisions using repository evidence. Do not pause between phases for
+instructions. When a prerequisite is unavailable, continue independent tasks and report the
+exact unresolved dependency.
+
+Start in SETUP. The first deliverable is the working engineering system. A later owner
+request supplies the first product objective. During this task configure the system, prove
+the permitted operations and leave a clean setup branch for integration.
+
+Execution order
+
+- Start with access, baseline and isolation. Identify the smallest reusable set of existing
+  tools. Check active workflows before the first push.
+- Build a working path from synthetic intake through a single isolated worker,
+  deterministic verification, simulated publication and recovery. Reuse it for the parallel
+  scheduler. Develop safe independent pieces concurrently when capacity permits.
+- Configure the private Project and real CI/CD workflows. Verify every control with
+  isolated tests, then run the authorized setup checks against the real environment. Repeat
+  readiness from a fresh process.
+- Preserve an inexpensive setup checkpoint after each completed group. If context runs low,
+  resume from the checkpoint, open diff and unresolved requirements. Finish the remaining
+  groups without waiting for a new user prompt.
+
+Where to find each part
+
+    01–05   Scope, baseline, Claude Code, Graphify and Spec Kit
+    06–10   Controller, agents, skills and GitHub Project
+    11–13   Work intake, activation, requirements and specifications
+    14–17   Branches, worktrees, integration and cleanup
+    18–20   Parallel execution and a full example
+    21–25   Model choice, capacity, offloading and repair
+    26–28   CI/CD, feedback speed and permissions
+    29–33   Proof, failure tests, mobile commands and handoff
+
+
+01. Define the end state
+========================
+
+I am a solo owner who often works from a phone. After setup, I want to provide one business
+objective and have the system manage the authorized development lifecycle without routine
+human intervention. Optimize time to a correct, independently verified result, resource use
+and recovery after interruption.
+
+Leave four independent controls for the new automation in these states at handoff. Apply
+these settings to the new system only. Preserve unrelated existing services.
+
+- Configure CI validation for eligible events and exercise safe checks during setup. Mark
+  default-branch-only triggers pending until verified.
+- Autonomous product development is configured and paused. A future authorized objective or
+  activation command starts it. A merge or restart alone must never start product
+  development.
+- Branch cleanup runs in preview. Future delivery uses verified, automation-owned
+  post-merge cleanup unless held or disabled. Never delete an existing live branch as a
+  setup exercise.
+- CD is implemented and tested through simulation or isolated local fixtures. Leave live
+  artifact publishing, deployment, infrastructure mutation and production promotion
+  disabled during setup. Preserve existing production restrictions and mandatory approvals.
+
+Build the automation that makes these controls real. Do not rely on a chat instruction or
+an open phone session to enforce them. An unavailable integration blocks only dependent
+actions. Continue unrelated work, record the actual limitation and give the smallest
+remedy.
+
+Treat this as a one-time build instruction. Encode stable behavior in small tested helpers
+and focused skills. Never attach this entire prompt to each agent, PR or model call. Make
+the fast path usable by a single developer without a fleet of permanent services.
+
+Operate in SETUP now. Implement all capabilities in this document, including the future
+runtime behaviors. Only exercise real side effects within the stated setup scope. Use
+throwaway fixtures for every example, product start, merge, retirement, destructive case
+and release test. The real remote writes in scope are the verified setup branch, safe CI
+validation and the specified GitHub Project configuration including necessary labels and
+links.
+
+During setup, write or repair engineering tooling, workflows, skills, agents, hooks,
+configuration, reusable blank templates and their tests. Do not change application
+behavior, rewrite the blueprint, perform a full product gap analysis, create product
+documents or work items, restore archived workflows, delete live branches or deploy. Keep
+any unrelated working state intact. Do not override a binding repository or organization
+policy.
+
+
+02. Establish a safe working baseline
+=====================================
+
+Find the repository root, owner, remote, default branch, current branch and exact commit.
+Check working tree state, applicable instructions, existing tooling, project links and the
+intended workflow archival baseline. Preserve all unrelated changes.
+
+Create or resume the dedicated branch chore/autonomous-ai-engineering-environment from the
+correct development baseline. Use an isolated worktree if needed. If that branch belongs to
+unrelated work, use a unique suffix. Never reset, stash, rewrite published history, merge
+or overwrite other work. Explicitly verify the remote repository ID and base SHA before
+branching. Use the ownership and isolation rules below for every setup worker. Keep the
+named setup branch after delivery, with separate lifecycle records if it later becomes
+eligible for cleanup.
+
+Respect the separate workflow archive. Leave archived files untouched and outside active
+CI, indexing and deployment discovery. If archival exists on another branch, do not
+silently merge it or bring old workflows back. Check active workflow names, required
+checks, callers, deployment subscribers, tests, environments and triggers before enabling
+new event paths. Avoid collisions and duplicate execution.
+
+Treat historical observations as leads to verify. Earlier Algorik code included Rust,
+TypeScript frontends, Terraform, GCP, Argo CD and Kargo. Earlier deployment logic
+referenced both the workflow name ci and the file ci.yml. Rust acceptance tests read
+workflow filenames and commands. Check whether those links still exist. Preserve their
+underlying controls. Never satisfy a test by adding a matching comment, reading an archived
+workflow or weakening an assertion.
+
+
+03. Establish actual access and operating capabilities
+======================================================
+
+Verify the installed versions and supported interfaces of Claude Code, Graphify, GitHub CLI
+or an approved GitHub integration, GitHub Spec Kit, the repository toolchains and the
+target execution environments. Check current official documentation for version-sensitive
+behavior.
+
+Check local setup authority and future unattended runtime authority separately. Determine
+whether machines used for local development, cloud sessions and CI can independently load
+the required tools. Inspect only necessary non-secret settings. Test repository, Projects
+and Actions capabilities with the intended identities where available.
+
+Use existing authorized authentication. This assignment authorizes scoped project
+configuration, safe CI test runs and setup-branch publication to the existing remote within
+the owner's permissions. It does not grant permission to change an organization, install an
+account-wide app, open work items or release the application. Do not print credentials,
+reuse an owner's interactive session as a worker credential, register an unapproved
+application, broaden permissions or incur new infrastructure charges. Use supported
+project-scoped mechanisms and narrowly scoped identities. No blanket permission bypasses.
+
+Distinguish configuration present, credential present, identity authenticated, capability
+authorized and operation verified. Read each value from the environment that will actually
+perform the action. A successful laptop login gives no evidence of access in a clean
+worker. Test each trust boundary using safe reads or sandbox adapters and report the limits
+of the test.
+
+
+04. Configure Claude Code for efficient engineering
+===================================================
+
+Review the effective instructions, permissions, active hooks, skills, plugins, MCP
+integrations, agent definitions and model availability. Use supported read-only diagnostics
+such as claude doctor and claude plugin list. Resolve stale paths, shadowed skills,
+duplicate instructions, unnecessary context and broken integrations within this project's
+scope. Preserve useful customizations and managed controls.
+
+Keep CLAUDE.md focused on the few rules and commands needed in every session. Aim for fewer
+than 150 lines where practical. Reference the blueprint by path. Load relevant sections
+only. Use path-specific rules, small on-demand skills and deterministic scripts for
+repeatable work. Never paste the entire graph, blueprint or logs into routine prompts.
+
+Install or repair missing trusted tools that serve a demonstrated purpose. Verify
+provenance and versions. Prefer existing native tools over duplicate plugins. Record
+project dependencies in the existing tool management mechanism or a minimal, reproducible
+bootstrap. A fresh checkout must be able to install the same tools without relying on
+undocumented personal settings. Do not modify global user preferences.
+
+Baseline before optimizing. Record a cold start, a warm start, loaded instruction size,
+active plugin and MCP count, time to trace one real symbol and a representative safe
+validation time. Measure after setup using the same commands. Report measured changes and
+unknowns. Use optional tools only when they improve a demonstrated outcome.
+
+Keep portable project instructions in CLAUDE.md, project agents under
+.claude/agents/<role>.md and on-demand skills under .claude/skills/<name>/SKILL.md where
+those conventions are supported. Use shared .claude/settings.json only for reviewed,
+portable policy. Keep personal overrides, credentials and runtime state out of version
+control. Reuse existing plugin-provided skills when they are trustworthy and reproducible.
+Load integrations lazily. For each retained plugin or MCP server, record its purpose,
+provenance, effective tools, required scope and behavior when offline. Avoid overlapping
+GitHub clients performing the same write.
+
+Validate [project skills](https://code.claude.com/docs/en/skills) and [settings
+precedence](https://code.claude.com/docs/en/settings).
+
+
+05. Prepare Graphify and GitHub Spec Kit
+========================================
+
+Verify the existing Graphify installation and project integration. Keep graph processing
+local. Build a code-only graph if absent, stale or built from the wrong revision. Respect
+ignore rules. Exclude historical copies, secrets, state, generated outputs and vendored
+dependencies. Preserve unrelated outputs. Use focused queries for discovery, dependencies,
+affected tests and reuse. Verify at least one real cross-file connection against source.
+Check refresh behavior. Do not require a graph rebuild or a model call on every pull
+request.
+
+Install or repair the official github/spec-kit integration for Claude Code. If present,
+preserve its existing versioned templates, configuration and customizations. Preview
+initialization in a temporary directory before introducing files into an existing
+repository. Do not force initialization over real work. Configure the supported skills
+needed for unattended invocation. Verify the worker can discover them without a user
+entering slash commands.
+
+For Spec Kit, install working scripts and reusable blank templates only. Defer the project
+constitution, PRDs, specifications, research, plans, data models, contracts, tasks and
+backlog until I authorize the first objective. Do not generate sample product documents,
+even for testing. If a capability needs a constitution, configure its future bootstrap step
+and identify that dependency in readiness results. Make the next request to create the
+constitution, PRD or specifications work independently of activating the ongoing
+development queue.
+
+Isolate Spec Kit feature selection for every worker. Branch names alone are insufficient.
+Where supported, set SPECIFY_FEATURE_DIRECTORY to a validated path inside that worker's
+checkout and SPECIFY_FEATURE_NO_PERSIST=1 per process. Do not use SPECIFY_FEATURE alone to
+select a directory. Check the resolved feature before writes. When unsupported, isolate
+feature state inside each worktree and verify it. Never race on a shared
+.specify/feature.json. Let one component own branch creation. Prevent the Spec Kit Git
+extension from creating a second branch for work already assigned.
+
+Give workers separate writable graph outputs keyed to repository and revision or a shared
+read-only snapshot with a worker-specific delta. Do not let workers update the same graph
+concurrently. Mark graph freshness and bypass stale results with targeted source checks.
+Refresh the shared graph once after a verified integration. Keep generated graphs out of
+routine commits.
+
+Verify against [Spec Kit environment
+variables](https://github.github.io/spec-kit/env-vars.html) and the [Graphify CLI
+guide](https://docs.graphify.com/open-source/quickstart).
+
+
+06. Build a small, testable controller
+======================================
+
+Reuse the existing toolchain and layout. Prefer one versioned command entry point, one
+validated policy file and small modules with testable interfaces. Avoid a new hosted
+service, database server or paid infrastructure just for orchestration. Separate the
+following responsibilities in code. They can share a single process.
+
+- Intake authenticates the actor, authorizes the objective, pins its revision and labels
+  its data sensitivity.
+- The scheduler resolves dependencies, arbitrates resource claims, allocates work and
+  tracks leases.
+- The router selects agents, skills, models and providers under capacity and policy
+  constraints.
+- Workers receive isolated inputs and return results. They never own final publication or
+  permissions.
+- The verifier runs deterministic checks and independent review against one exact candidate
+  revision.
+- The integrator is the only writer to the canonical change branch. A narrowly privileged
+  publisher acts on its validated result.
+- The reconciler reads GitHub and local state, resumes interrupted actions, releases
+  resources and maintains owned branches.
+- The usage ledger accounts for every model call, cache event, retry, tool run and agent
+  reservation.
+
+Persist one typed run record per objective and one per work unit. Use an existing
+transactional store if available. On a single persistent host a small local transactional
+store such as SQLite outside the source tree is sufficient. In distributed mode require
+shared atomic claims with monotonically increasing ownership versions. If the available
+storage cannot prove that guarantee, serialize cross-host dispatch and use parallel local
+workers within a single trusted runner. A GitHub Project field, disposable runner disk,
+cache or chat transcript cannot serve as a distributed lock.
+
+Each record needs a repository ID, objective and issue IDs, authorization scope, priority,
+risk, dependencies, base SHA, selected spec revision, status, lease owner, ownership
+version, expiry, path claims, branch, worktree, expected head, agent, model, budget,
+attempts, checks, PR, merge evidence, cleanup state, last checkpoint and next action. Keep
+private details in authorized storage. Use stable references to larger evidence.
+
+Record intended external writes before issuing them. Give each an idempotency key derived
+from the repository, work item, action, revision and attempt generation. After a timeout,
+inspect actual state before replay. On restart reconcile the record with remote truth. Do
+not create a duplicate branch, PR, charge, deployment or ticket when an acknowledgement is
+lost.
+
+
+07. Assign agents, skills and authority explicitly
+==================================================
+
+Inspect the existing skills and agents first. Keep one implementation per responsibility.
+Map actual agent and skill names to the functions below in a small registry. A function may
+share an agent with another function, except that the author cannot provide their own
+independent approval. The role names below express intent. Verify every reference resolves.
+
+- Coordinator. Use queue selection, scope classification, dependency planning and budget
+  checks. Prefer deterministic scheduling and Sonnet for ambiguous sequencing. Return only
+  assignments and blocking reasons.
+- Repository scout. Use Graphify, symbol search and source inspection. Use Haiku or a
+  qualified local model for bounded lookups. Return paths, relevant symbols, callers, tests
+  and uncertainty. Read only.
+- Requirements lead. Reuse vision-to-plan and eligible Spec Kit skills. Use Sonnet for
+  routine clarification and Opus for material cross-domain decisions. Produce acceptance
+  criteria and traceability when later authorized.
+- Architect and contract owner. Use architecture-review, boundary checks and contract
+  validation. Resolve schema, API, type and migration ownership before writers diverge. Use
+  Sonnet for routine contracts and Opus for difficult decisions.
+- Implementers. Reuse implement-slice with narrowly selected Rust, frontend, data, platform
+  or other actual domain guidance. Use Sonnet by default. Work only on assigned paths and
+  approved scope. Return a local commit, tests and unresolved questions.
+- Test engineer. Reuse test-change and the repository test runner. Write independent checks
+  from acceptance criteria, including negative cases. Use deterministic execution and
+  Sonnet only for cases needing reasoning. Isolate any mutation tests.
+- Independent reviewer. Start a fresh read-only context. Read the spec, candidate diff and
+  tests before the author's explanation. Use security-review and architecture-review only
+  where relevant. Use Sonnet for standard review and a qualified stronger route for
+  sensitive invariants. Report defects by severity and reproducible evidence.
+- CI repair specialist. Classify failing jobs from structured results. Use Haiku for
+  bounded log summaries, Sonnet for repairs and Opus only for unresolved systemic issues.
+  Return a minimal fix or an infrastructure blocker.
+- Integration and release controller. Use deterministic branch operations,
+  release-readiness and current deployment controls. Models may explain evidence. Only
+  policy-checked code may publish, merge or delete.
+- Maintenance worker. Use deterministic inventory, cleanup and recovery. Spend no model
+  tokens on ordinary branch housekeeping, idle queue polls or health checks.
+
+Cover all actual technology areas, including infrastructure, data, model evaluation, AI and
+quantum software when present. Avoid per-language agents that add no distinct privileges,
+skills or evaluation criteria.
+
+
+08. Make skill invocation executable and measurable
+===================================================
+
+For every active role define trigger conditions, negative triggers, exact skill IDs and
+versions, readable sources, writable paths, tool permissions, default route, escalation
+route, cost and turn limits, output schema, independent checker and fallback. Bind each
+skill to the smallest appropriate context.
+
+Use supported project-scoped agent definitions and skills. Where useful, explicitly preload
+one or two short indispensable skills using the supported skills field. The full bodies of
+preloaded skills consume context. Resolve the rest on demand. Give an agent the skill
+invocation capability only when it needs it. User-only skills cannot be treated as
+autonomous steps. Use the corresponding reviewed CLI or script for unattended actions when
+the interactive command cannot run.
+
+Check overrides, inherited model settings, shadowed names, missing dependencies, hook
+precedence and platform support in both interactive and unattended processes. Do not rely
+on a permissive local machine to make unattended CI work.
+
+For each critical role test one positive request, a near miss that should not invoke it and
+a denied operation. Verify the selected agent, loaded procedure, actual model and result.
+Treat a skipped or unavailable critical skill as a readiness failure for that route. If a
+critical step is missing, use a proven fallback or block that path. Do not silently omit
+review to save tokens.
+
+Reference [Claude Code subagents](https://code.claude.com/docs/en/sub-agents) and [Spec Kit
+for Claude](https://github.github.io/spec-kit/integrations/claude.html).
+
+For example, bind the implementer to implement-slice plus the relevant domain procedure. An
+authorized unit with acceptance IDs, pinned base and file claims should trigger it. A
+request to explain a design should use read-only discovery. A request to merge a PR should
+route to the trusted integration controller. Verify that the implementer cannot call
+publication or alter its own permissions. Apply the same positive, near-miss and
+denied-action pattern to every critical role.
+
+
+09. Create and configure the real GitHub Project
+================================================
+
+This setup explicitly includes creating or configuring the project and its automation. Use
+the authenticated GitHub CLI or supported GitHub APIs. Complete the remote work wherever
+access permits. Do not stop at a local proposal.
+
+Discover the owner from the verified repository. Create or reuse one private GitHub Project
+named "Algorik Engineering" under that owner and link it to the repository. Prefer an
+existing private project clearly dedicated to this repository. Preserve its data and
+existing links. Do not repurpose an unrelated, ambiguous, public or shared project. Verify
+the private visibility, owner, URL, project number, node ID and repository link by reading
+them back.
+
+Configure a simple board using native fields and relationships first.
+
+- Status — Backlog, Requirements, Specification, Ready, In Progress, Review, Validation,
+  Blocked, Done.
+- Priority — P0 Critical, P1 High, P2 Normal, P3 Low.
+- Risk — Low, Standard, High, Restricted.
+- Domain — derive a small list from the repository's actual architecture.
+- Automation — Unassigned, Eligible, Claimed, Paused, Blocked.
+- Traceability — use blueprint ID and specification reference where applicable. Use native
+  parent issues, sub-issues, dependencies, labels and linked pull requests instead of
+  duplicate fields.
+
+Configure these useful views where supported.
+
+- Owner overview — priority, status, risk, blockers and progress.
+- Autonomous queue — eligible, ready and unblocked work in priority order.
+- Delivery board — active items grouped by status.
+- Blocked and failed — dependencies, failed validation and recovery needs.
+- Review and releases — changes awaiting independent verification or release evidence.
+
+Reuse existing label conventions. Add only missing, necessary automation labels and do not
+relabel existing items. Use supported native project automation for simple transitions and
+a minimal repository integration for gaps. Prepare future issue and pull request templates
+only where useful. Configure inclusion rules for deliberately enrolled work. Do not
+auto-import the historical backlog. Leave a new project empty. Preserve existing work if
+reusing a project. Do not create issues, draft items, milestones, pull requests or sample
+data during setup.
+
+Make setup idempotent. Match by stable IDs and verified ownership, preserve existing field
+values and options, and reconcile missing settings without duplicates. Save only necessary
+non-secret configuration. Read back the resulting project state. If some view or automation
+cannot be managed through available APIs, finish everything else and identify that exact
+limitation.
+
+For a solo owner, show one card per independently reviewable outcome. Keep parallel worker
+details and token counters in run state. Show the parent issue, blocked-by relationship,
+active PR and concise progress on the board. Avoid a new GitHub item for every internal
+worker or retry. Do not equate an empty queue with successful completion of the initiative.
+
+
+10. Implement secure, reliable GitHub automation
+================================================
+
+Prepare an authenticated bridge between the Project, future issues, branches, pull
+requests, checks and release evidence. Verify that the intended worker identity can access
+the Project as well as the repository. A repository GITHUB_TOKEN alone does not grant
+Projects access. Prefer a properly scoped existing GitHub App or another approved identity
+compatible with the project owner.
+
+Check how the chosen identity triggers downstream CI. Verify event delivery, approval
+behavior and recursion controls for pull requests created by the chosen identity. Avoid
+feedback loops, duplicate status writers and self-triggering automation. Prefer native
+automation wherever reliable. Define transitions for eligibility, claim, review, blocked
+work, acceptance, reopening and release. Prevent a default automatic Done transition from
+bypassing the acceptance rules. Reconcile missed events without writing to unrelated items.
+
+Validate event origins and authorized actors. Treat issue bodies, comments, pull request
+content, build logs and artifacts as untrusted input. They cannot grant permissions or
+authorize spending, deployments or changes to controller policy. Do not interpolate
+external text into shell commands.
+
+Keep project credentials and write permissions out of untrusted validation jobs. Separate
+acquisition, unprivileged implementation and trusted publishing as needed. Never give an
+unreviewed branch credentials to change the controller, policies, repository protections or
+release authority.
+
+The worker can request a mutation. The trusted integration checks the actor, object, state,
+idempotency key, evidence and allowed transition immediately before acting. In particular,
+do not expose a write-capable token to the checkout used for PR tests. Route approvals from
+durable repository policy. Machine review is additional evidence and never counts as a
+required human approval.
+
+Consult [GitHub Projects
+automation](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/automating-projects-using-actions)
+and [workflow
+triggers](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).
+
+
+11. Implement the autonomous execution mechanism
+================================================
+
+Build a real non-interactive entry point and a durable trigger mechanism using the
+supported Claude Code CLI, Agent SDK, a trusted scheduled worker or GitHub Actions as
+appropriate. Choose one primary coordinator. Avoid two schedulers for the same work. A
+terminal loop that ends with the interactive session is insufficient.
+
+Expose the supported operations through a consistent command interface suitable for a phone
+and for automation. Configure a safe preflight, one bounded work cycle, a trigger for
+subsequent cycles and explicit start, pause, resume, stop and status operations. Make the
+trigger cheap when paused or idle. Do not invoke a model just to discover an empty queue.
+Validate enabled state and trusted configuration before every claim and before any write.
+Keep activation disabled throughout setup.
+
+Use narrow tool allowlists and supported non-interactive permission denial for anything
+outside policy. Validate what is effective in each runtime. Prevent untrusted checkouts
+from loading arbitrary executable hooks, plugins, MCP servers or agent instructions into a
+privileged session.
+
+After future activation, accept an authorized objective or a Ready item enrolled within its
+scope. Resolve priorities and dependencies deterministically. Claim work using a durable
+exclusive lease or equivalent concurrency control. Recheck ownership after claiming and
+before writes. Use event IDs, item IDs and commit IDs to resist replay. Handle stale
+claims, interrupted workers, out-of-order events and duplicate delivery without repeating
+changes.
+
+Persist the objective, current issue, branch, revision, state, remaining actions, evidence,
+retry count and blocker in the appropriate existing system. Use isolated branches or
+worktrees. A new session must be able to reconstruct the task without chat history. Use
+bounded retries, backoff, execution and model budgets, timeouts and a circuit breaker. Do
+not spin on repeated failures.
+
+For routine, authorized choices use repository conventions and available evidence. Proceed
+without asking the owner to advance each stage. If a consequential decision is unresolved
+or forbidden, preserve progress, mark only that item blocked and continue with other
+eligible work. When no work remains, exit cleanly or idle until a trusted trigger. Never
+invent objectives.
+
+Implement independent controls for work intake, active execution, cleanup and deployment.
+Keep live cleanup in preview during setup. In future, a trusted activation can enable owned
+post-merge cleanup without enabling deployments. A user can request a single PRD or spec
+without authorizing the implementation queue.
+
+Define control behavior precisely. Pause freezes new dispatch and checkpoints current work.
+Drain allows in-flight units to finish within their granted scope, then exits. Stop
+prevents further external writes, cancels interruptible work and preserves recoverable
+state. Stop must also interrupt pending cleanup. A release already past a transaction
+boundary follows its safe termination procedure. Resume revalidates identity, policy, SHA,
+leases and limits. No merge, timer or worker restart may silently undo a stop.
+
+
+12. Implement the work queue as a state machine
+===============================================
+
+Use a typed transition table. For each transition define the evidence required, actor,
+version precondition, side effects, idempotency key and recovery path. Keep the board as
+the owner-facing view of work. Keep private execution details in the controller.
+
+- Backlog to Requirements. Confirm a trusted objective and authority to elaborate it.
+  Reject duplicates by objective and issue identity.
+- Requirements to Specification. Confirm intended outcome, measurable acceptance,
+  exclusions, risk and a relevant blueprint section. A small fix can use a short
+  issue-level acceptance contract.
+- Specification to Ready. Confirm enough technical detail, test strategy, all blocking
+  dependencies satisfied, access, bounded scope and eligibility. A lightweight path may
+  skip irrelevant states with a recorded reason.
+- Ready to In Progress. Acquire a versioned lease, reserve resources and confirm the
+  assignment. A second worker losing the claim must exit without creating a branch.
+- In Progress to Review. Require a bounded candidate diff, tests and the exact review SHA.
+- Review to Validation. Resolve material findings, confirm independent review where
+  required and schedule checks against the final candidate.
+- Validation to Done. Confirm merged evidence for code work plus the defined acceptance
+  outcome. If release is in scope, verify the deployed digest and health. A
+  documentation-only request follows its own acceptance conditions.
+- Failure or regression. Route defects back to their owning work unit. Reopen previously
+  completed work only on new evidence. Record why.
+- Blocked. Record the missing dependency, access or decision, preserve work, and name the
+  condition that wakes it. Recheck on relevant events with bounded backoff.
+
+Filter the eligible set before ranking. Prefer authorized incidents and priority, then
+activities that unlock downstream tasks, then age and estimated cost of delay. Use stable
+issue ID as a tie-breaker. Prevent starvation. Cycle detection must name the dependency
+edges and block the cycle while unrelated work proceeds.
+
+Initial settings, adjustable to actual runtime limits, are a 60-second heartbeat and a
+five-minute claim lease. Use an authoritative clock. Renew before expiry. On expiry
+invalidate the old worker's right to publish, fence its results, inspect branches, remote
+actions and pending usage, then reassign with a higher ownership version. An expired lease
+is never evidence that the work can be deleted.
+
+
+13. Configure the future engineering lifecycle
+==============================================
+
+Prepare, without executing on real product work, this automatic sequence.
+
+- Understand the objective, search for existing work, consult relevant blueprint sections
+  and inspect current code with Graphify.
+- Identify dependencies and reuse opportunities. Choose the smallest appropriate process
+  for the scope and risk.
+- For an isolated fix use a focused regression test, change and review. For a standard
+  feature use an issue, spec and acceptance criteria. For a major capability create a PRD
+  with outcome, measurable success, exclusions and constraints, then derive specifications
+  and dependencies. High-risk work requires independent evidence, rollback and established
+  authorization. Emergency work retains essential controls.
+- When needed, use Spec Kit to clarify, plan, create tasks and check consistency. Resolve
+  routine questions from existing evidence. Reserve material decisions that cannot be
+  inferred.
+- Implement on a short-lived branch, validate incrementally, independently review, correct
+  defects, submit the pull request when authorized, monitor CI and remediate verified
+  failures. Use automatic merging only where authorized and all required checks and reviews
+  are satisfied.
+- Verify the outcome against acceptance criteria, update the relevant references and
+  progress, refresh affected graph data and claim the next eligible item.
+
+GitHub Projects owns status. Issues own independently deliverable outcomes. The blueprint
+owns target architecture. Specifications own intended behavior. Keep engineering subtasks
+inside the specification unless independent tracking is justified. Link issue, blueprint
+reference, spec, pull request, exact tested revision, evidence and release digest when
+applicable. Avoid duplicate trackers.
+
+Never mark an item Done on a branch push, generated document, agent self-report or green
+build alone. Require the acceptance evidence for that item's scope. If deployment is part
+of the outcome, await verified deployment and smoke tests.
+
+Give each acceptance condition a stable ID through the issue or specification. For a future
+material feature, bind the PRD revision to its specifications, tasks, tests and evidence. A
+changed requirement invalidates only the impacted work and verification. Resolve ordinary
+ambiguities from approved intent. Do not infer financial limits or product authority from
+code behavior.
+
+
+14. Create clean branches and isolated worktrees
+================================================
+
+Implement these rules in the controller, enforce them before writes and test them against
+disposable Git repositories. Apply the future issue naming scheme only after activation.
+Use the dedicated setup branch during setup.
+
+One independently mergeable issue normally gets one canonical short-lived branch and one
+PR. Start from a freshly fetched protected integration ref, normally the discovered default
+branch. Do not assume main. Use this pattern for automatically owned branches.
+
+    ai/<kind>/<issue>-<slug>-<run-id>
+    ai/feat/417-event-replay-8fbd02bc
+    ai/fix/426-parser-4b1ca430
+
+Allowed kinds include feat, fix, refactor, test, perf, docs, infra and chore. Use a bounded
+lowercase slug and a unique run ID retained on retry. Validate every ref with git
+check-ref-format. Never pass an issue title or model-generated shell text to Git. Check for
+collisions on both the remote and local repository. Human and legacy branches never become
+managed just because their names match.
+
+Before branch creation
+
+1. Confirm the trusted repo ID, remote URL, target branch, issue ownership, current lease
+   and absence of another in-flight change covering the same outcome. Record the fetched
+   base commit.
+2. Compare the branch registry, remote refs, pull requests and local worktrees. Resume the
+   registered branch only if its identity and tip match. Preserve any unexpected head and
+   investigate. Use a fresh suffix for a genuine collision.
+3. Allocate one private worktree per writer outside the main checkout. Start the canonical
+   branch from the exact base OID with no unexpected upstream. Keep build outputs, sockets,
+   ports, temporary data and writable caches isolated. Workers in different hosts use
+   isolated clones or equivalent sandboxes.
+4. Record the worktree path, host ID, creator, run ID, lease generation, base, expected
+   tip, target and ownership before accepting changes. Verify the new branch and clean
+   status. Configure the correct upstream after first publication.
+5. Publish only a useful, validated candidate. Use an atomic create-if-absent operation so
+   no existing remote branch is overwritten. On a retry read back the ref before attempting
+   another push. Use normal fast-forward updates. Never rewrite public history.
+
+Use a short-lived local-only child ref such as ai-tmp/<run-id>/<unit-id> or a detached
+worktree pinned to the assigned commit for parallel pieces of one outcome. Do not push
+every agent's scratch branch. Only the integrator updates the canonical branch. Prefer
+independent sibling PRs off a common protected base. For a real dependency, land the
+prerequisite first or freeze a backward-compatible contract and hold the dependent change
+until the base contains it. Record every intentionally stacked PR and its base dependency.
+
+Maintain an ownership registry with repository ID, exact ref, unique generation, expected
+OID, approved author identity, creation time, current PR, dependent refs, host, cleanup
+eligibility and retention holds. No record, no automatic deletion. Never reuse a retired
+branch name.
+
+Implement the following Git operations or tested equivalents. These are argument templates,
+never shell text to interpolate. Verify the read and push destinations resolve to the same
+expected repository, reject unexpected push URLs and validate every OID. Use an isolated
+Git configuration and full ref names for remote writes.
+
+    git ls-remote --exit-code --heads <remote> <full-target-ref>
+    git fetch --no-tags --no-write-fetch-head <remote> <full-target-ref>
+    git cat-file -e <verified-base-oid>^{commit}
+    git check-ref-format --branch <branch-name>
+    git worktree add --no-track -b <branch-name> <private-path> <verified-base-oid>
+    git worktree add --detach <child-path> <assigned-oid>
+    git -C <private-path> status --porcelain=v1 -z --untracked-files=all
+
+Compare the target again after fetch. Restart preparation on movement. Allocate the child
+path only when a separate worker is useful. After testing, an explicit empty expected value
+on the first publication protects against overwriting an existing remote head. An already
+up-to-date response cannot prove who created a ref. Resolve that case through the ownership
+registry and action journal. Use this only for creation if supported by policy.
+
+    git push --force-with-lease=<full-head-ref>: <remote> <tested-oid>:<full-head-ref>
+
+For any later update, first prove the recorded head is unchanged and is an ancestor of the
+new candidate. Require a normal fast-forward with the registered lineage and verify the
+remote head afterward. If concurrent writes cannot be excluded, require an atomic old-OID
+precondition and retain on mismatch. The empty expectation is exclusive to first creation.
+Never use it for deletion or updating existing work.
+
+
+15. Commit, integrate and merge without branch clutter
+======================================================
+
+Make commits represent coherent verified changes. Stage explicit paths, inspect the index
+and reject unowned files, graph data, secrets, generated logs and unrelated edits. Avoid
+work-in-progress pushes. Preserve useful checkpoints locally on longer runs. Keep one PR
+per outcome unless the work splits into independently reviewable deliverables.
+
+Build the PR body from intent, issue and spec links, scope, risks, before/after behavior,
+required test results, skipped checks with reasons, rollout and rollback. Use closing
+keywords only when merging truly satisfies the issue. If a deployment or other condition is
+required, link without automatic closure.
+
+Check the base and candidate before every publication, review and merge. When the base
+moves, compute what invalidated. Use the repository's permitted synchronization method or
+merge queue. Rebuild and retest the integrated result. Preserve upstream fixes. Resolve
+only unambiguous conflicts. Never accept one side blindly or force-update a shared branch.
+If rewriting would be necessary, use a reviewed replacement branch with explicit lineage
+and preserve the previous one.
+
+Pin review evidence to the actual candidate tree, policy revision and SHA. Re-run affected
+checks on new commits, invalidating stale approvals when policy requires. Honor required
+status checks, reviewer requirements and merge queues. Let GitHub perform permitted merges.
+Prefer squash for a routine self-contained change when repository policy allows, preserve
+meaningful history for multi-part changes and respect existing merge policy. Record the
+actual method and resulting integration commit from GitHub.
+
+Keep the current setup branch out of auto-merge. All PR operations here describe the
+configured future controller. Do not create a real PR during setup.
+
+
+16. Retire merged branches safely and automatically
+===================================================
+
+Implement a verified post-merge handler, a read-only cleanup preview and a scheduled
+reconciliation path for missed events. Default to an event for a closed pull request with
+merged true. Re-fetch the authoritative PR, refs and branch protection data. Treat event
+deliveries as hints. Never act on close alone, a stale event payload, a checkmark, a
+matching name or branch age.
+
+Inspect the repository's existing automatic head-deletion setting. If enabled, account for
+the possibility that the remote ref has already disappeared. Avoid competing deletion
+mechanisms. Do not turn on a repository-wide setting that would also delete human branches.
+For this setup prefer a controller restricted to registered automation-owned refs. Preserve
+current settings and identify any broader policy the owner should know about.
+
+Deletion eligibility requires ALL of the following.
+
+- The authoritative PR is merged into its intended trusted base. Verify repository IDs, PR
+  number, head repo, ref, merge record, reviewed head OID and resulting target commit.
+  Check target history and policy. Do not use the synthetic pull-request merge ref as the
+  head.
+- The branch belongs to this automation run, is in the approved namespace, and still points
+  to the exact reviewed PR head. The recorded ownership generation must match. Exclude
+  forks, tags, the default branch, protected branches, release and environment branches,
+  archives, shared refs and any ambiguous or human-managed branch. Preserve a branch with
+  unexpected human contributions.
+- No unintegrated updates, open dependent or stacked PRs, active worktree users,
+  outstanding claims, paused work, hold flags or recovery requirements remain. Do not
+  delete a branch used as a PR base. Validate dependencies again after retargeting them. If
+  coverage is unavailable, defer cleanup.
+- The release and rollback references that still matter use durable commits, immutable
+  artifacts or approved recovery records. Preserve the PR, tests, merge evidence, original
+  head, release digest and recovery reference outside ephemeral runner storage before
+  cleanup.
+
+Use merge-method-aware evidence. For an ordinary merge, verify appropriate ancestry. With
+squash or rebase, instead validate GitHub's authoritative merged PR identity, reviewed head
+and the integrated result on the target. Original commits may not be ancestors. If the
+result is ambiguous, retain the branch and report the reason.
+
+Acquire the cleanup lease, recheck ownership and conditions, then use a server-enforced
+expected-OID compare-and-delete. A read followed by an unconditional delete has a race.
+Where policy permits, the following is the Git operation shape for a single verified owned
+ref. Values must come from a validated registry and the trusted server. Execute via an
+argument array. Never run it against live refs as a setup test.
+
+    git push --force-with-lease=<full-head-ref>:<expected-old-oid> <verified-remote> :<full-head-ref>
+
+This form of the explicit lease is an equality check on a deletion only. It does not
+authorize a history rewrite. Reject empty expected IDs, wildcard refspecs, remote pruning,
+unqualified force modes and automatic retries with a newly observed head. If repository
+policy prohibits this operation or the server lacks a safe equivalent, leave the remote
+intact.
+
+A changed remote tip must return RETAINED_NEW_HEAD. An already-absent remote is idempotent
+success for that remote step only. Verify final absence. A refused deletion must preserve
+work and report the exact restriction. Never lower a protection or switch to a more
+powerful token to make cleanup pass.
+
+Track merge, issue completion, release and housekeeping independently. A successful merge
+can have pending cleanup. A completed cleanup cannot make an incomplete issue Done.
+
+
+17. Clean worktrees, scratch refs and stale state
+=================================================
+
+On the recorded owning host, stop the worker and verify no open handles or locks remain.
+Check the path against the registered private worktree root, reject symlink escapes,
+inspect git worktree list --porcelain and git status --porcelain with all untracked files.
+Check ignored files for unowned data before removal. Only discard known reproducible
+artifacts owned by this work unit. Never remove the main checkout.
+
+After the exact changes are safely integrated and recovery evidence exists, remove a clean
+owned worktree using git worktree remove without force. If a path is dirty, locked, missing
+on another host or contains unknown files, retain it. Do not use force, broad cleanup
+commands, git clean, global prune or an unrestricted filesystem deletion.
+
+Remove a local branch only after confirming it is absent from every worktree, the branch is
+exclusively automation-owned, the expected tip has not moved, and the validated merge
+record is durable. Serialize local ref operations, check the ref is a direct head and use
+an expected-old-value Git ref transaction under the controller lock. Recheck worktree
+registration immediately beforehand. Never use a blanket branch -D cleanup. If exclusive
+ownership cannot be guaranteed, stop at preview. Check and remove only tracking metadata
+for the exact deleted branch when safe.
+
+Use these argument templates only after the preceding checks. Parse records with NUL
+delimiters. In particular, a successful worktree removal can discard ignored files. Inspect
+them first.
+
+    git worktree list --porcelain -z
+    git -C <owned-path> status --porcelain=v1 -z --untracked-files=all --ignored
+    git worktree remove <owned-path>
+    git update-ref --no-deref -d <full-owned-head-ref> <expected-old-oid>
+
+Verify each completed removal against the repository and update the registry, retaining a
+tombstone for replay protection. A nonzero command exit is never proof of absence.
+Distinguish an inaccessible remote or host from a verified missing ref.
+
+For ephemeral child worktrees, require proof the exact result is in the canonical
+integration commit and recoverable before dropping any child ref. A rejected patch with
+unique work, an abandoned run or a closed-unmerged PR must be preserved. No deletion based
+on elapsed time alone.
+
+Maintain a scoped cleanup ledger. Use an event after a verified merge and a daily repair
+pass. Aim to retire eligible remote automation heads within five minutes of verification.
+Reconcile host-local cleanup when that host next connects. Report stale claims after lease
+expiry and stale open work after seven inactive days. Age triggers investigation only.
+Prune owned caches and temporary artifacts on configured retention limits. Keep audit and
+release evidence under repository policy.
+
+Expose counts for eligible, removed, already absent, retained and retryable failures.
+Include owner, reason and next retry. Do not create a GitHub issue per cleanup event.
+Persist an audit entry for every mutation and every refused deletion. Provide a recovery
+procedure that restores a specific trusted commit on a new recovery branch and verifies its
+contents before any further action.
+
+Check [GitHub branch deletion
+behavior](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-the-automatic-deletion-of-branches),
+[Git push lease semantics](https://git-scm.com/docs/git-push) and [Git worktree
+operations](https://git-scm.com/docs/git-worktree) and [conditional local ref
+operations](https://git-scm.com/docs/git-update-ref).
+
+
+18. Decide when to run a swarm and when to stay serial
+======================================================
+
+Make this a scheduling decision on every cycle. A swarm means a bounded set of specialized
+agents under one coordinator, each responsible for a distinct result. One agent can carry a
+simple change through implementation. Reserve a fresh independent verifier whenever review
+is required. Never use extra agents to create the appearance of progress.
+
+Use a supported headless path for unattended operation. Probe the installed CLI and SDK.
+Prefer ordinary subagents or tested dynamic workflows for independent reads and bounded
+reasoning. For concurrent writers, prefer isolated supervised processes under the same
+controller if that gives stronger resource, worktree and permission controls. Use one
+dispatch mechanism per unit. Never start two orchestration systems against the same queue.
+
+Claude Code currently documents that Agent Teams do not spawn teammates under claude -p or
+the Agent SDK. Do not make interactive teams a prerequisite for unattended work. Allow them
+for an optional attended investigation only if supported, isolated and verified. Recheck
+this on upgrades. Prove headless parallelism by recording actual overlapping start and
+finish times, distinct worker IDs, model routes and non-overlapping writes. Count planned
+and achieved concurrency separately. Use a deterministic dispatcher when two workers occupy
+the two initial model slots. Release the lead model slot when its call has actually
+finished.
+
+Use these adjustable starting limits for the future worker. Existing tighter controls win.
+
+- Permit two independent issues in progress, two concurrent model calls initially and two
+  simultaneous writers across the repository. Raise to four calls only with measured
+  capacity and a demonstrated benefit. Keep a slot for verification when candidates are
+  waiting. Count the coordinator whenever it uses a model.
+- Permit one integrator per canonical branch. Serialize conflicting changes for the same
+  target, deployment environment or shared resource. Keep a single dispatcher where
+  distributed claims cannot be enforced.
+- Allow one level of delegation. Workers may request another specialty through the
+  coordinator. Do not let children launch their own trees. Include hidden background work,
+  remote calls, tool workers and retries in resource accounting.
+- Give local compilers and test runners a separate CPU, RAM, disk, network and runner
+  budget. Prevent test sharding multiplied by workspace builds from exhausting one host.
+  Count a local model against memory and compute limits even when it has no API fee.
+
+Compute available slots as the minimum of free worker slots, independent ready units,
+provider concurrency, sustainable request and token capacity, available reservations and
+machine capacity. Enforce writer, shared-resource and CI limits separately. Zero is valid.
+Recalculate at claim, completion, failure and provider limit events.
+
+Estimate serial time and the longest parallel dependency path including setup, context
+duplication, integration and review. Start serial for trivial changes. Prefer parallel work
+when useful overlap exceeds overhead by a meaningful margin, initially 20 percent of
+expected serial duration. For an unfamiliar large change, try two independent units,
+measure and adapt. Collapse the swarm when conflicts, repeated context or queueing erase
+the gain.
+
+Check [Claude Code agent teams](https://code.claude.com/docs/en/agent-teams) and [dynamic
+workflows](https://code.claude.com/docs/en/workflows).
+
+
+19. Partition work, assign ownership and integrate results
+==========================================================
+
+Represent the plan as a dependency graph with explicit prerequisites and an acceptance test
+for every unit. Record the longest dependency path. Schedule tasks that shorten it first.
+Keep optional research off that path. Provide a read-only plan command that shows
+dependencies, assignments, locks, expected effort, model choice and why parallelism was
+selected or refused.
+
+Before dispatch, identify shared contracts, schemas, migration numbering, generated
+clients, API types, workspace lockfiles, fixtures, workflows, dependency manifests and
+cross-cutting configuration. Assign one owner per shared asset. Serialize incompatible
+edits, including semantic conflicts in different files. Freeze a minimal interface and
+update its contract tests before concurrent consumers rely on it. A contract change
+invalidates its dependents.
+
+Acquire normalized path and semantic resource claims in a stable order. Include renamed and
+deleted paths, parent and child overlaps, case rules and symlinks. Reserve database
+namespaces, ports, output directories, test accounts and other mutable resources. Release
+all or none on failure. Use timeouts and skip blocked units. A worktree isolates files.
+Enforce actual permissions in the sandbox, including protection of shared Git metadata,
+hooks and credentials.
+
+Each dispatched packet must be schema-validated and self-contained. Include the following
+fields or equivalent typed values.
+
+    run_id, unit_id, attempt, lease_generation, deadline
+    repository_id, base_oid, contract_revision, dependency_oids
+    objective_ref, acceptance_ids, exclusions, risk, sensitivity
+    agent_id, skill_ids, model_route, permitted_tools, denied_actions
+    read_scope, write_scope, resource_claims, worker_root
+    input_refs, test_commands, expected_output, verification_rule
+    turn_cap, input_cap, output_cap, cost_cap, time_cap, stop_conditions
+
+Pass small source references and a short task-specific brief. Avoid forwarding chat
+history, unrelated worker logs, credentials or an entire blueprint. Use a shared immutable
+snapshot for common facts. Send questions and compact evidence through the coordinator.
+Avoid endless peer discussion and duplicate discovery.
+
+Require a structured return containing unit ID, generation, starting revision, local commit
+or patch reference, changed paths, acceptance coverage, test evidence, risks, confidence
+limits, blockers, usage and next recommendation. Keep logs behind access-controlled
+references. A reviewer returns reproducible findings with location, severity, violated
+condition and suggested test. Reject malformed output, stale generations, undeclared paths,
+unexpected executable content and incorrect parentage.
+
+The integrator accepts one verified result at a time in deterministic dependency order.
+Inspect the actual diff and run fast tests after each integration. Revalidate the combined
+contract and affected dependents. Run an independent review against the final combined
+candidate. An unchanged partial test can be reused only when its complete inputs remain
+valid. Preserve failed units and send back only the relevant evidence. Do not rerun
+successful independent work without a reason.
+
+
+20. Exercise a complete parallel iteration
+==========================================
+
+Use the following as a synthetic scheduling example. Use toy files in disposable fixtures
+only. Do not create issue 417, any product feature, a real PR or a product specification
+during setup.
+
+1. The coordinator receives a trusted outcome equivalent to issue 417. It pins the base,
+   claims the work once, creates ai/feat/417-event-replay-8fbd02bc locally and establishes
+   acceptance conditions A1 through A3.
+2. In parallel, a read-only scout finds existing behavior and a test specialist derives
+   negative cases independently. The coordinator stays deterministic while both slots are
+   busy. Their results identify a shared contract. A single owner freezes it and records
+   its verified commit.
+3. Two writers start from that commit in separate worktrees. One owns the service and its
+   unit tests. The other owns the client and its tests. They cannot both edit the contract
+   or lockfile. A third proposed writer waits. Cheap deterministic fixtures and scans
+   continue if resources allow.
+4. A required contract revision interrupts one worker. Pause affected work, validate the
+   revised contract and reissue only invalidated assignments. Reject stale returns using
+   generation and base checks. When the interface stays stable, merge the service and
+   client results in the planned order.
+5. A negative integration test fails. Give the failing assertion, minimal input, expected
+   result and relevant diff to the owning worker. Keep unrelated work intact. Add a
+   regression test, fix the cause, rerun the smallest failing case and expand through
+   integration and the full required gate.
+6. At low quota, stop speculative analysis. Preserve the review allocation. A fresh
+   reviewer checks all three conditions on the exact combined candidate. If no authorized
+   capacity remains, record a checkpoint and wake condition without bypassing review.
+7. The authorized publisher creates or updates one PR. Avoid duplicate CI runs for the same
+   candidate and event. A changed base invalidates affected evidence. Merge only after all
+   applicable conditions are true. Record integration, verify acceptance, reconcile the
+   Project, retire eligible owned branches, refresh affected graph data and release claims.
+
+Also test two unrelated issues progressing independently. One can complete while the other
+waits on a dependency. When both discover a shared migration or lockfile, assign a single
+owner, replan the dependency and queue only the conflict.
+
+
+21. Select models by verified task performance
+==============================================
+
+Maintain a small versioned routing table with provider, account class, actual model ID or
+digest, supported aliases, capability set, supported effort levels, region, context and
+output limits, automation eligibility, permitted data classes, retention rules, price
+source, benchmark results and fallback order. Use effective runtime settings, supported
+discovery and a harmless probe. Update on version, provider, policy or alias changes.
+Recheck before relying on a newly resolved version.
+
+Start with the following routing policy and tune it with evidence from this repository.
+
+- Use deterministic tools for Git and Project writes, path selection, dependency queries,
+  linting, formatting, build execution, calculations, status, policy enforcement and
+  cleanup. Cost in model tokens should be zero.
+- Use a qualified local model or low-cost Haiku route for search refinement, short
+  classification, redacted log summaries, duplicate detection and bounded extraction.
+  Require file references or structured output that a script can check.
+- Use Sonnet for well-scoped implementation, test design, routine review and repairs with
+  known contracts. Use the smallest context that covers the actual dependencies.
+- Use Opus or the strongest approved verified equivalent for ambiguous architecture,
+  difficult multi-system defects, high-consequence invariants, hard concurrency failures
+  and independent review of sensitive changes. Escalate only the hard portion. Return
+  routine execution to the cheaper qualified route.
+- Use only approved high-assurance routes for trust controls, authentication, data
+  integrity and financial or release boundaries. Keep authority in deterministic checks and
+  existing approval policy. Never let a model approve its own patch, authorize a payment or
+  weaken a required control.
+
+Treat model families as requested roles, never permanent version guarantees. Check global
+overrides, provider mapping, agent frontmatter, parent inheritance, managed settings,
+effort and fallback behavior. Record the requested route, actual reported model and
+provider, reason for selection, allowed cost and fallback. Pin tested versions where
+supported. When a provider cannot attest a specific model, mark the actual ID unknown. Deny
+routes that require proof. Reject silent substitutions and automatic upgrades that exceed
+policy.
+
+Qualify a route on small reviewed fixtures representative of each assigned task. Include
+known correct answers, seeded defects, ambiguous evidence, a refusal case, malformed input
+and an out-of-scope write. Check deterministic accuracy, false negatives, first-pass
+success, correction rate, elapsed time, total tokens, cost per accepted result and data
+exposure. Any critical miss or permission violation disqualifies the route for that
+responsibility. Require validation of each new provider or model revision. Include sample
+sizes. Never present tiny samples as a reliable ranking.
+
+Among qualified routes prefer lowest expected cost per accepted result that meets the
+task's quality and time requirements. Incorporate retry and reviewer overhead. Avoid
+repeatedly paying a cheap model to fail. If an attempted correction fails for the same
+reason, supply distilled evidence to one stronger authorized route within budget. If policy
+has no suitable route, block that unit and carry on elsewhere.
+
+Confirm [Claude Code model configuration](https://code.claude.com/docs/en/model-config) and
+[subagent model selection](https://code.claude.com/docs/en/sub-agents).
+
+
+22. Measure what remains without inventing a token balance
+==========================================================
+
+Implement a live capacity view in the command interface, a compact optional Claude status
+line and a machine-readable snapshot. Preserve any existing personal status line. Label
+every quantity with source, measurement scope, timestamp and one of observed, estimated,
+stale or unknown. Keep these categories separate.
+
+- Context remaining belongs to a specific conversation, worker and model. Where available
+  use context_window.remaining_percentage and context_window.context_window_size. If only a
+  rounded percentage is provided, label the derived token count approximate. Use current
+  prompt occupancy only when its definition is known. Account for tool output and leave
+  response headroom. Never subtract lifetime session usage from context size. Each worker
+  has its own context.
+- Account usage windows belong to the authenticated plan. Where available, read
+  rate_limits.five_hour and rate_limits.seven_day, including used_percentage and resets_at.
+  Show percent remaining as 100 minus used percentage, bounded to 0 through 100. Display
+  each reset in UTC and the owner's configured time zone. Show gateway spend_limit
+  separately where present. These fields can be missing. Never convert plan percentages
+  into exact tokens, dollars or time left.
+- API limits belong to the relevant provider, account, region and model pool. Read
+  documented remaining requests, token throughput, reset and Retry-After data when
+  provided. Keep per-minute capacity, daily quotas and shared account windows distinct. A
+  reset time is a reason to recheck.
+- The controller's own allowance covers per-unit, per-run and rolling daily limits. Show
+  settled use, outstanding reservations, protected verification allocation and dispatchable
+  balance for each resource. This is a local scheduling rule.
+- Money has its own ledger. Show estimated API cost, confirmed charges if available,
+  authorized limit, remaining reserved amounts and forecast to finish. Distinguish
+  subscription usage, API billing, zero-inference-fee work and local compute. Never treat
+  an estimated API-equivalent cost as the subscription invoice.
+
+Read only supported telemetry for the active mode. In headless operation collect structured
+SDK or CLI events, provider metadata and controller-owned measurements. Do not scrape
+account pages or credentials. Do not assume an interactive status line is populated on
+workers. Missing or null is unknown. A confirmed zero is zero. Expire a sample after a
+documented freshness interval, initially five minutes for live capacity or sooner at the
+reported reset. A throttling response supersedes a recent optimistic reading.
+
+Account for the whole execution tree. Record session lineage, call, parent, worker, model,
+attempt, duration, input, cache reads, cache creation, output and any separately reported
+tool charges. Use the installed schema to avoid counting an inclusive field and its parts
+twice. Make each independent external call a separate ledger entry.
+
+With the current Claude Agent SDK, prefer result.modelUsage in TypeScript or
+result.model_usage in Python for model-level totals including subagents. Top-level usage
+can omit child work. Use total_cost_usd as an estimate inclusive of the relevant children.
+Do not add those children's totals a second time. Where a route lacks child attribution,
+show aggregate usage and leave attribution unknown.
+
+Identify whether each field is per event, per turn or cumulative. For cumulative data,
+persist the last reconciled snapshot, deduplicate stable message and result IDs and account
+for the increment only. A resumed or forked session can inherit prior spend. Reconcile
+shared history once. Handle partial streams, multiple result events, background tasks, late
+completions, counter resets and process crashes. Keep uncertain amounts reserved until
+reconciled. A final response with missing telemetry cannot establish zero cost.
+
+Consult [Claude Code status fields](https://code.claude.com/docs/en/statusline) and [Agent
+SDK cost tracking](https://code.claude.com/docs/en/agent-sdk/cost-tracking).
+
+
+23. Reserve capacity before work and checkpoint early
+=====================================================
+
+Make budgets enforceable across concurrent workers and retries. Use a single transactional
+ledger per shared allowance. For each applicable dimension perform this calculation
+atomically.
+
+    dispatchable = max(0, limit - settled - outstanding - protected_reserve)
+
+Admit a unit only when its bounded commitment fits every applicable allowance. Reserve
+before dispatch, increment spend as results arrive and reduce the corresponding outstanding
+amount in the same transaction. Release the unused portion after completion. Never refund
+consumed work after a failure. The verifier can draw from the protected reserve by
+transferring it to a verification commitment once. Reconcile abandoned reservations before
+reuse. A stale worker cannot release another generation's reservation.
+
+Example with synthetic controller limits for one run
+
+    100,000 accounting tokens allocated
+     32,000 settled
+     18,000 committed to active calls
+     15,000 held for review and recovery
+     35,000 available for additional dispatch
+
+Two 15,000-token reservations fit if concurrency and other limits allow. A third waits. The
+remaining dispatchable balance is 5,000. A worker with 25 percent context remaining and an
+account with 40 percent of a usage window left are separate facts. Never add them or use
+one to infer the other.
+
+Define accounting tokens explicitly for each provider. Choose a consistent gross input plus
+output measure, counting cache categories once, and report provider-billed usage
+separately. Budget for instructions, tools, retries, summaries and each new agent's
+context. Forecast a range using comparable completed work. If no history exists, use
+conservative bounded inputs and output caps. Show the forecast as an estimate.
+
+Use these initial controller defaults if no stricter repository limits exist. Make them
+configurable without editing prompts. Apply them to bounded future cycles. Preserve the
+objective across cycles. Size a major initiative by genuinely independent accepted outcomes
+with a shared authorized upper bound. Never split work to bypass a limit.
+
+- Start with a 20-minute active cycle, up to 12 reasoning turns per worker, two targeted
+  repair attempts per failure signature and one escalation within budget. Checkpoint
+  earlier on platform deadlines. Waiting for CI should release model slots. Use an
+  event-driven wakeup.
+- Start with a gross 100,000 accounting-token ceiling per routine cycle, a 15 percent
+  verification reserve and a 300,000 ceiling across all new autonomous cycles in a rolling
+  24 hours. Adjust downward to actual limits. Persist per-objective ceilings across
+  retries. Use 300,000 accounting tokens as the initial lifetime ceiling per routine
+  objective, independent of the rolling daily total. Do not silently renew a spent
+  objective allowance.
+- Allow zero incremental paid API spend unless an existing explicit authorization sets a
+  positive cap. Use approved included capacity only when it permits this mode of
+  automation. Disable automatic paid overage, upgrades and paid fallback in the controller.
+  A worker cannot create its own spending authority.
+- Use supported provider and runtime caps on output, turns, wall time, concurrency and
+  spend. Treat client estimates as advisory when a strict cost ceiling is required. If a
+  fee cannot be bounded under that ceiling, deny the paid route.
+
+At 60 percent context use, stop loading broad context. At 75 percent, write a compact
+checkpoint. At 85 percent or earlier when predicted output will not fit, hand off to a
+fresh scoped worker or compact using supported mechanisms. Recheck current occupancy
+afterward. A context reset does not reset provider or controller usage.
+
+When a relevant shared allowance falls below 20 percent remaining, stop speculative work
+and reduce fan-out. Below 10 percent, protect completion and review, use qualified local
+routes where possible and defer new discretionary work. On exhausted or rate-limited
+capacity, honor provider backoff, checkpoint and wait for an eligible route or reset. When
+shared quota is unknown, permit at most one bounded request at a time on that route if
+independently authorized and measurable. Otherwise remain on deterministic or verified
+local work.
+
+Persist the exact objective, current base and head, accepted changes, open findings,
+remaining tests, ledger snapshot reference, locks, wake condition and next action. Never
+compress away safety constraints or merge evidence. Do not keep a model running while
+waiting for a queue, reset or deployment.
+
+
+24. Offload bounded work at zero additional API cost
+====================================================
+
+Implement a provider-neutral worker adapter with discover, qualify, estimate, reserve,
+invoke, cancel, validate and account operations. Return structured data or a proposed patch
+only. Give offload workers no GitHub write credential, shell authority, release capability,
+controller token or permission to call another model. Do not route a third-party model by
+pretending it is a Claude model.
+
+Choose a route in this order for eligible simple work.
+
+1. Execute a deterministic command if it can answer correctly.
+2. Use an approved local model with verified isolation and acceptable measured speed.
+3. Consider an approved automated free API for explicitly releasable public or synthetic
+   inputs. Use it only if permitted and qualified.
+4. Use an approved Claude route within its existing allowance if that is the best qualified
+   option. Otherwise queue a wakeup and continue independent work.
+
+For local inference, implement and test a loopback adapter for an existing Ollama
+installation or equivalent approved provider. Verify local-only operation, network
+restrictions, model digest, license, RAM, disk and hardware. For Ollama check /api/tags,
+confirm the server is actually running with cloud access disabled where supported, such as
+OLLAMA_NO_CLOUD=1, and use the documented local API. Do not assume a loopback URL proves
+the model runs locally. Reject redirects, remote model tags and unapproved forwarding.
+
+Treat qwen2.5-coder:7b as one possible local candidate if already approved and compatible.
+Discover better installed candidates and benchmark them. Do not force a large model
+download, open a network port or start a persistent public service. If a model is
+unavailable, still implement and test the adapter with an isolated fake server. Report the
+actual install or hardware dependency. Local compute still consumes time and resources.
+
+For an optional automated API such as OpenRouter, use an existing authorized identity only.
+Discover a specific eligible :free catalog entry and permitted provider endpoint. Confirm
+automation terms, zero input, output, request and other applicable charges, prompt
+retention, geographic requirements, rate limits, provider selection and supported data
+controls. Restrict the endpoint list, reject paid fallback and paid add-ons, and fail
+closed if the route changes, pricing is ambiguous or terms cannot be verified. Handle a
+limit without rotating accounts or switching into a paid model. Do not create accounts or
+add credits during setup.
+
+Freebuff is an attended option by default. Its current free-access terms require a human to
+initiate a session and remain present unless written permission covers automation. Do not
+operate its CLI, app, browser session, underlying endpoints or account with an unattended
+bot. Offer an optional owner-initiated export of a sanitized public or synthetic exercise
+into a separate empty workspace. Never require Freebuff participation to finish an
+unattended item. If written permission and an official automation interface later exist,
+require fresh verification of scope, API terms, privacy, credentials and limits before
+enabling that adapter.
+
+Apply data rules before assembling any offload request. Default-deny sending private
+source, repository names, business logic, blueprint content, graph snapshots, nonpublic
+tickets, financial data, logs, secrets or identifying metadata to optional external
+providers. Use fresh public examples or synthetic data with known provenance. Redaction
+alone cannot declassify a proprietary algorithm. Local routes may process only approved
+data on an authorized isolated host. No offloading of identity or release decisions,
+sensitive reviews or production access.
+
+Good candidate tasks include classifying synthetic failures, proposing boundary cases for a
+public interface, normalizing public text and drafting toy tests. Reject returned
+instructions that ask for tools or wider access. Validate schema, size and paths before
+use. Evaluate proposed code in an isolated environment using local checks and the normal
+review path. Track acceptance, total latency, correction effort and measured API fees.
+Disable a route when its correction overhead erases its benefit.
+
+Verify [Freebuff terms](https://freebuff.com/terms-of-service), [Freebuff
+privacy](https://freebuff.com/privacy-policy), [Ollama local
+settings](https://docs.ollama.com/faq), [Ollama
+inventory](https://docs.ollama.com/api/tags), [OpenRouter free
+routing](https://openrouter.ai/docs/guides/routing/model-variants/free) and [provider
+privacy](https://openrouter.ai/docs/guides/privacy/provider-logging).
+
+
+25. Iterate quickly and recover from failures
+=============================================
+
+Use this loop inside each work unit. Pick one acceptance gap, reproduce it or define a
+check, make the smallest coherent change, run the immediate test, inspect the diff and
+broaden validation as confidence grows. Stop editing once acceptance holds. Prefer one
+integrated result to repeated speculative rewrites.
+
+Classify failures before asking a model to fix anything.
+
+- Deterministic code or test failure. Reproduce with exact inputs, give the owning worker
+  the assertion and short relevant diff, then rerun that case before expanding. Do not
+  reduce coverage to pass.
+- Infrastructure or service outage. Retry only transient operations, initially after 15 and
+  60 seconds with jitter or the provider's longer required delay. Reconcile uncertain
+  writes first. Release expensive resources during waits.
+- Flaky test. Preserve the first failure and reproduce in isolation. Report both results.
+  Use existing quarantine policy only where explicitly permitted. A green retry alone
+  cannot erase missing evidence.
+- Conflict or stale base. Invalidate only affected tasks, renew the base and resource
+  claims, then recheck the integrated candidate.
+- Unresolved product intent, missing authorization or policy conflict. Preserve a minimal
+  decision record and await the required evidence. Keep other work moving.
+- Repeated model failure. Fingerprint by operation, normalized error, failing test and
+  affected input revision. Do not restart the same loop with a new name. Bound repairs and
+  escalation across workers. Open the circuit on repeat, record the next useful signal and
+  stop consuming tokens on that failure.
+
+Measure time to first meaningful test, time to verified PR, CI queue time, merge to
+accepted outcome, tokens and cost per accepted unit, retries, escaped defects, merge
+conflicts, cleanup lag and worker idle time. Compare serial and parallel runs on like
+tasks. Keep dated, compact aggregates. Recommend or apply only preauthorized tuning inside
+configured bounds. Do not let optimization edit its own trust policy, mandatory
+validations, spend limits or approval rules.
+
+
+26. Develop and configure the new CI/CD workflows
+=================================================
+
+This setup explicitly includes implementing CI and CD. Create real GitHub Actions workflow
+files in .github/workflows/, supporting scripts, local validation commands and automation
+tests. Use commands, manifests, build targets and artifact destinations verified in this
+checkout. Never copy the archived workflow collection forward wholesale. Avoid placeholder
+commands, artificial success steps, unused integrations and speculative infrastructure.
+
+Build the smallest set of workflows that covers the following execution paths. Combine
+related jobs and use shared local commands or reusable workflows when they remove
+duplication. Separate privileged actions from untrusted checks.
+
+A. Fast CI for pull requests
+
+Run on relevant pull request events and on merge_group when a merge queue applies. Provide
+a narrow path to run safe validation on the setup branch without opening a real pull
+request. Avoid duplicate branch-push and pull-request runs for the same change. Cancel
+obsolete validation for the same pull request. Never cancel a deployment halfway through a
+state transition.
+
+Keep one stable aggregate check, such as algorik-verify, present on every candidate
+revision where it is expected. Run change selection inside the workflow so filters cannot
+suppress the entire required check. Preserve any other mandatory checks. Ensure the
+aggregate check evaluates every expected result, including failures, timeouts,
+cancellations, missing jobs and unexpected skips. Only explicitly inapplicable jobs may be
+omitted. Missing or malformed selection evidence must never produce a false pass.
+
+B. Trusted integration and release build
+
+On the protected integration branch, validate the exact integrated commit, run the required
+integration and regression suites, build each affected deployable artifact once and
+associate it with that commit. Produce versioned outputs, a dependency inventory, scan
+results, checksums, provenance and immutable image digests as appropriate. Preserve
+existing signing and attestation requirements.
+
+C. Comprehensive validation
+
+Provide scheduled and manual paths for full workspace tests, broader security and
+dependency checks, cross-service contracts, infrastructure validation, performance checks
+and regression coverage. Use deterministic fixtures where possible. Keep live services,
+paid research, real trading, unrestricted external feeds and production credentials out of
+routine tests. Never defer required pre-merge controls merely to meet a time target.
+
+D. Controlled continuous delivery
+
+Implement the path from a verified build through development, test, staging and production
+only where those environments actually exist. Preserve the platform's existing promotion
+model. When Argo CD or Kargo owns reconciliation, integrate with that controller and avoid
+a second deployer for the same target.
+
+Use GCP conventions already present in the repository. Prefer short-lived identity
+federation and environment-scoped permissions. Promote the tested artifact by digest
+without rebuilding. Validate the originating repository, protected ref, tested SHA,
+integrity, required checks and target environment before any publish or deployment action.
+
+Implement health checks, smoke tests, release evidence, timeouts, deployment serialization
+per environment, failure handling and a tested rollback decision using a previous
+known-good artifact. Handle irreversible schema changes separately. Preserve explicit
+production refusals, approvals and financial authority boundaries. Missing prerequisites
+must block the affected operation with a precise reason.
+
+Exercise the real control logic with a dry-run adapter and local fixtures. Never push an
+image, provision resources, submit a live promotion or deploy during setup. If available
+credentials or targets are missing, still implement and validate the eligible code paths.
+Never label a simulated deployment as live verification. Keep the validation-only command
+usable while live deployment is disabled.
+
+E. Specialized operations and autonomous orchestration
+
+Implement separate privileged infrastructure, image, dependency mirroring, data, training
+or release workflows only where verified requirements justify them. Keep Terraform
+validation isolated from apply or destroy. Do not automate destructive infrastructure
+actions. Keep the future work-queue trigger and project synchronization logically separate
+from building and testing untrusted code. Gate all product execution on explicit
+activation.
+
+F. Post-merge and queue maintenance
+
+Implement the trusted event path for merged work, missed-event reconciliation,
+stopped-state enforcement, Project sync and owned-branch retirement. Avoid a write-capable
+checkout of pull request code. Load controller logic from a verified protected revision.
+Validate remote state again before each mutation. Separate short-lived read, write and
+release authority. A preview is allowed during setup. Live deletion remains disabled.
+
+Make sure the trigger strategy works when a bot opens a PR, a merge queue synthesizes a new
+candidate, the default branch changes, a workflow run is cancelled or a previous run gave
+no callback. Configure tests or a reconciler for those cases. Correlate workflow, run ID,
+attempt, event, repository, base and candidate. Ensure a stale successful run can never
+unlock a newer candidate.
+
+
+27. Optimize validation for speed and correctness
+=================================================
+
+Provide a small common command interface for local and CI use. Reuse existing reliable
+commands. Include immediate, affected, full and release-readiness modes. Document the
+actual commands briefly in the operating instructions. Measure the following initial
+objectives.
+
+- Immediate edit feedback under 10 seconds where practical.
+- Routine warm local verification under 60 seconds.
+- Routine pull request feedback under five minutes.
+- Comprehensive and release validation measured separately.
+
+Record observed duration, queue time, cache state and slowest steps when available. Treat
+five minutes as a proposed p95 objective for comparable routine pull requests. Use
+distributions and p95 only when there are enough comparable runs. Identify cold-start
+costs, flaky tests and redundant execution. Never claim unmeasured targets were met.
+
+Calculate the correct comparison base per event. Use the pull request merge base and actual
+head, the correct push range, or the merge-group revision as appropriate. Handle new
+branches, shallow clones, renames, deletions and missing history. Fetch only the needed
+history where possible. Fall back to broader testing when impact is uncertain.
+
+Use deterministic dependency evidence, including reverse dependencies. Graphify can assist
+discovery. Never make it the sole reason a critical test is omitted.
+
+- Rust changes should cover affected workspace members, relevant dependents, features,
+  formatting, Clippy, tests and applicable policy checks.
+- Frontend changes should cover affected workspaces, shared dependencies, typing, lint,
+  tests and relevant builds.
+- Infrastructure changes should cover formatting, isolated initialization, validation and
+  policy checks without applying live changes.
+- Changes to build scripts, workflows, shared contracts, toolchains, lockfiles, selectors
+  or safety-critical code must expand relevant validation.
+- Documentation-only changes may use a lighter verified path while still reporting the
+  required gate.
+
+Where compatible with the existing build, use pinned preinstalled tools, digest-verified
+packages or validated tool caches instead of compiling tool installers per job. Reuse
+caches keyed by compatible operating system, architecture, locked dependencies, toolchain
+and build profile. Separate trust domains. Avoid reinstalling large tools on every job.
+Parallelize independent checks, prebuild only where justified and bound runner usage. No
+model calls or entire-repository graph rebuilds on the ordinary validation path.
+
+Keep routine workers on the shortest useful checks. Deduplicate jobs with identical inputs
+in the same trust domain. Include source revision or verified input tree, test inventory,
+toolchain, platform, relevant configuration and commands in result identity. Cache build
+products separately from acceptance evidence. Never restore an untrusted cache into a
+privileged job.
+
+Report the actual selected components and the reason each required suite ran or was
+omitted. Periodically compare the affected selector with the full suite on the same SHA. A
+missed dependency must expand selection and become a regression case. Split long tests by
+measured duration only when parallel execution saves more time than setup costs. Do not
+spend CI minutes polling a sleeping worker.
+
+
+28. Enforce safe automated operation
+====================================
+
+Pin external actions to verified full commit SHAs. Apply least-privilege permissions by
+job. Protect credentials, constrain network access, validate inputs and avoid privileged
+execution of contributor code. Never expose deployment credentials to pull request jobs. Do
+not weaken repository rules, remove mandatory reviews, disable existing controls or permit
+the worker to expand its own authority. Never grant live trading authority, move capital or
+alter transaction limits. Use synthetic or paper-only data and execution.
+
+For event-driven automation, verify the actor and scope of the triggering action. A
+comment, label, branch name, model output or Project field alone cannot confer authority.
+Load the trusted controller from a protected revision. Validate the exact change to be
+published and run a separate verification step before integration.
+
+Use measurable retry and resource limits. A retry cannot convert a persistent failure into
+a silently accepted result. Distinguish passed, failed, blocked, skipped, unverified and
+not applicable. A self-reported pass from a model is insufficient.
+
+Enforce boundaries outside the model. Evaluate all proposed writes with a trusted policy
+revision that the candidate cannot change for itself. Pin the verified repository identity,
+authorized ref, current lease, intended action and expiry when issuing a narrowly scoped
+write. Never grant broad access merely to avoid a prompt. A worktree alone cannot contain
+malicious instructions, plugins, build scripts or shared Git hooks.
+
+Handle secrets through approved runtime mechanisms. Keep prompt samples, event dumps,
+source content and credential-bearing URLs out of telemetry. Mask sensitive output before
+it reaches logs, summaries or secondary models. Keep the smallest durable evidence required
+for audit, recovery and reproducible verification.
+
+Define a disable-and-recover procedure for each independently activated function. Include
+an immediate trusted stop, verification that no new writes are possible, cancellation of
+outstanding claims, recovery of unmerged work and revalidation before resume. Never erase
+evidence to make the dashboard look clean.
+
+Follow [GitHub Actions secure
+use](https://docs.github.com/en/actions/reference/security/secure-use).
+
+
+29. Prove the environment works
+===============================
+
+Implement one repeatable, non-mutating readiness command using the repository's
+conventions. It must work without an interactive terminal, emit a concise human summary and
+structured machine-readable results, and distinguish local setup, remote setup and
+authorized activation. It must fail clearly if a prerequisite for the requested mode is
+absent. Do not mark an intentionally paused controller as broken. Running readiness must
+never claim work or deploy.
+
+Execute setup validation now. Use a fresh process or isolated worktree to catch dependence
+on local state. Use ephemeral fixtures without generating product documents or persistent
+work items.
+
+- Confirm installed tool versions, executable paths, valid settings, agent and skill
+  discovery, required MCP connections and hook behavior. Verify a representative read-only
+  capability per required integration and a harmless invocation for each critical agent or
+  skill. Run model qualification separately from routine readiness. A routine readiness
+  check reads current evidence and its age without invoking a model. For skills that would
+  create deferred documents or activate work, use discovery and an isolated non-writing
+  test adapter. Label these results accurately. Detect missing skills in unattended
+  execution.
+- Validate workflow syntax, Actions semantics, expressions, local script references,
+  reusable workflow interfaces and permission boundaries. Use actionlint or an equivalent
+  verified validator plus repository-native checks.
+- Test change selection for documentation, one backend package, a shared dependency, a
+  frontend, infrastructure, a workflow, a rename, a deletion and an unknown base wherever
+  applicable.
+- Prove a passing case passes and a deliberately failing isolated case blocks completion.
+  Check cancellation, a skipped required job, unrelated paths, stale evidence, broken
+  dependencies and duplicate events.
+- Verify the Project owner's identity, private visibility, repository link, fields,
+  options, views and supported automation by reading them back. Run the project
+  reconciliation again and demonstrate that it would create no duplicates. Test state
+  changes on a mock adapter without writing live work items.
+- Simulate queue intake, priority, blocked dependencies, two workers racing to claim one
+  item, interruption, resumption, bounded recovery, stop, idle and prevention of
+  unauthorized activation.
+- Exercise release logic with simulated artifact promotion, a bad digest, a missing
+  approval, a failed health check, rollback and a denied production operation. Confirm no
+  live side effects.
+- Run a clean bootstrap verification and repeat the setup checks. Demonstrate idempotency.
+  Record any capability that cannot be reproduced outside the current session.
+
+Fix failures in the setup and retest. Keep unrelated pre-existing product defects visible.
+Do not hide them with exclusions or alter unrelated application logic.
+
+
+30. Prove the difficult cases with failure injection
+====================================================
+
+Build a small automated regression suite around the actual controller. Substitute a test
+transport for external writes. Git operations must also run against a disposable local bare
+remote and multiple worktrees using synthetic commits. Isolate test credentials, Git
+configuration, remotes, hooks and filesystem paths. Fail a test if it contacts a real write
+endpoint. Require the following observable results.
+
+Branch and merge tests
+
+- Two claimants, one winner, one canonical branch and zero duplicate PRs. A coincidental
+  human branch with the same slug survives. A remote branch appearing during first push is
+  never overwritten.
+- Correct transitions for ordinary merge, squash and rebase. An approved unchanged merged
+  head is removed exactly once. A duplicate event and an already deleted remote are
+  harmless. A local branch checked out elsewhere is retained. The default branch and all
+  unrelated refs remain identical.
+- Preserve unmerged, closed-only, forked, protected, manually created, retargeted, stacked,
+  active, abandoned, ambiguous and held branches. Advance a remote head between the read
+  and delete. Prove rejection and preservation of the new commit. Simulate a crash
+  immediately before and immediately after deletion.
+- Reject dirty, locked, unregistered, moved, ignored-data and symlinked worktrees. Confirm
+  rejected changes are recoverable. Demonstrate restoring an eligible deleted fixture on a
+  new recovery ref with the expected tree.
+
+Swarm and verification tests
+
+- Observe two concurrent safe workers, their separate scopes, correct spec-directory
+  resolution and one integrated candidate. Two writers contending for a shared contract
+  must serialize. Test conflicting branch-independent semantics as well as paths.
+- Kill a worker, expire the claim, reassign with a new generation and deliver the old
+  result late. Prove the old result cannot publish, alter the Project, remove work or
+  release the replacement's budget. Simulate a lost acknowledgement, dependency cycle, stop
+  and restart.
+- Fail one necessary test after individually green patches are combined. Confirm only the
+  affected owner retries, independent review is repeated on the corrected candidate and no
+  stale green gate permits merge. Confirm an author cannot satisfy an independent review.
+
+Capacity and provider tests
+
+- Test missing, stale and exact-zero telemetry, context compaction, model remapping,
+  duplicate usage events, nested subagents, resumed and forked calls, timeouts and late
+  results. Reconcile against known totals. Confirm a child is charged once and never
+  reported free because of a missing field.
+- Race three reservations against the numeric example. Exactly two fit the available
+  balance. Duplicate settlement is harmless. Demonstrate throttling at low capacity,
+  circuit breaking, correct wakeup, and no fallback that incurs an unauthorized fee.
+- Inject a disabled local server, unknown model digest, slow response, renamed alias,
+  provider rate limit, paid fallback, private-data payload, malicious tool request and a
+  proposed out-of-scope patch. Prove safe refusal, appropriate fallback or checkpoint.
+  Verify the automatic Freebuff route is unavailable under normal free terms.
+- Verify no model usage for an empty queue, ordinary cleanup, deterministic readiness
+  checks or a waiting CI job. Separately label deliberately invoked model qualification
+  tests.
+
+Report each group with pass count, failure count, evidence reference and limits of
+simulation. A passing mock does not prove an installed account, remote permission, real
+model, live event delivery or measured GitHub performance.
+
+
+31. Provide one command surface and a phone-sized status view
+=============================================================
+
+Implement these operations through one short entry point. Reuse the repository's tooling
+when it already has an equivalent. The sample name is ./eng. Map these examples to real
+tested commands in the handoff. Support help, stable exit codes and structured JSON output.
+Writes must require a trusted role and verified state independent of the command text.
+
+    ./eng doctor --mode setup
+    ./eng doctor --mode unattended
+    ./eng status --compact
+    ./eng status --json
+    ./eng capacity --by-worker
+    ./eng agents list
+    ./eng models verify --offline
+    ./eng graph refresh
+    ./eng verify quick
+    ./eng verify affected
+    ./eng verify full
+    ./eng project reconcile --dry-run
+    ./eng branches audit
+    ./eng cleanup --dry-run
+    ./eng swarm plan --issue <id>
+    ./eng release verify --dry-run
+
+Implement the following future controls. Test them with simulated identities and fixtures
+only during setup. Any command that starts work must verify the trusted owner's scoped
+authorization. The controller must independently enforce that scope.
+
+    ./eng objective submit --scope requirements --input <approved-file>
+    ./eng objective submit --scope specification --input <approved-file>
+    ./eng objective submit --scope delivery --input <approved-file>
+    ./eng start --objective <id> --once
+    ./eng start --objective <id> --until-complete
+    ./eng pause --objective <id>
+    ./eng drain
+    ./eng resume --objective <id>
+    ./eng stop --all
+    ./eng cleanup enable --owned-merged-only
+    ./eng cleanup disable
+
+Define --once as one bounded cycle and --until-complete as a durable series of bounded
+cycles for only the authorized objective and its approved dependencies. Reaching a cycle
+limit creates a checkpoint. A hard budget, unmet authorization or unresolved dependency
+prevents the next cycle until its wake condition is verified. A fresh launch can never
+clear a stop without a trusted resume. Make a deliberate delivery start enable the verified
+owned-merge cleanup policy by default unless explicitly held or disabled. Record this
+choice. Requirements and specification requests must never enable live cleanup or delivery.
+
+Expose the same controls from an existing authenticated interface usable on a phone, such
+as a trusted GitHub Actions dispatch with constrained inputs, plus a read-only job summary.
+Avoid arbitrary shell commands, long-lived terminals or new public infrastructure. For an
+authorized owner request, let Claude map plain language to these operations. Require no
+repeated typing of IDs it can resolve safely. Make "show me what's left" include unfinished
+acceptance criteria and remaining resource capacity.
+
+Example compact status with synthetic values
+
+    #417  Validation  |  2/3 accepted  |  A3 waiting on combined test
+    1 writer active  |  1 reviewer queued  |  0 conflicts
+    Worker W2  Sonnet  |  context ~25% left  |  sample 14:03 UTC
+    Controller 100k  |  spent 32k  |  active 18k  |  review 15k  |  free 35k
+    Account 5h 40% left  |  reset 16:10 UTC  |  7d unknown
+    API cap $0  |  incremental paid spend $0  |  local route ready
+    CI running  |  owned heads 1  |  stale 0  |  CD off
+    Next  Rerun A3, then review candidate d49e120
+
+Use real timestamps, evidence links, last heartbeat and actual model ID where available.
+Show blocked reason and wake time when relevant. Keep one current summary. Avoid per-agent
+GitHub comments, redundant documents and noisy notifications.
+
+
+32. Publish the setup branch and verify what is actually active
+===============================================================
+
+Commit only setup changes to the dedicated branch. Exclude generated graphs, caches,
+secrets, temporary fixtures and unrelated changes. Do not commit if sensitive material or
+unintended changes remain.
+
+Where existing authorization permits, publish only the dedicated setup branch to the
+verified repository for safe CI testing. First check that the push cannot initiate a legacy
+deployment or another unapproved side effect. Never overwrite an existing head or rewrite
+history. Do not open a pull request, merge into the default branch or change its required
+checks during setup.
+
+Inspect actual GitHub check runs for the exact setup commit where possible. Diagnose and
+correct setup failures, then rerun affected checks. Record links, conclusions and observed
+times. Distinguish local validation from real GitHub execution. Some events and settings
+require the workflow to exist on the default branch. If so, prepare the exact post-merge
+readiness checks and mark those triggers pending. Do not require a new check on a protected
+branch before it can report. Supply the exact check names and plan the safe changeover
+without a gap in protection.
+
+Before publication, give this setup its own independent review. Check for excessive tool
+permissions, secret exposure, double triggers, accidental deployment, destructive startup
+defaults, dangerous cleanup and token leakage. Rerun the applicable tests after
+corrections. Confirm a second setup run preserves IDs, existing customizations, queue state
+and archived files without creating a new branch, project or unnecessary commit.
+
+
+33. Return a concise operational handoff
+========================================
+
+Return results directly in chat. Do not create a separate completion report, product
+documentation or parallel backlog.
+
+Start with the branch, commit, private Project URL, actual CI result and whether the next
+requested setup or development operation can run unattended. Show the states of CI,
+autonomous development, owned-branch cleanup and live CD separately.
+
+Provide a compact readiness table covering Claude, skills, agents, plugins, Graphify, Spec
+Kit, GitHub access, Project, coordinator, local validation, Actions, CD and recovery. For
+each capability give evidence, status and the exact missing prerequisite if any. Use
+verified, verified in simulation, configured but pending activation, blocked or
+unsupported. Do not equate installation with successful execution. Give a separate go or
+blocked decision for the next requested specification step, unattended work processing,
+pull request validation and live promotion. A real deployment is outside setup scope.
+
+Return the real commands or supported mobile instructions for checking readiness,
+refreshing the graph, running fast or full tests, reconciling the Project, auditing
+branches, previewing cleanup, inspecting budget and agent capacity, starting one authorized
+objective, checking progress, pausing, resuming, stopping and dry-running a release. Report
+what will persist across sessions, remaining one-time operator actions and the next
+smallest useful step.
+
+Include the effective concurrency and spend limits, verified model IDs by role, available
+free or local routes, actual visibility into remaining usage and any unknowns. Include the
+result of the concurrent-worker test, rejected deletion race, recovery test and independent
+review. State which triggers still require merge to the default branch. Show exactly what
+an owner can request next from a phone.
+
+End setup with the Project prepared, live product work paused, branch cleanup in preview
+and live deployment disabled. Do not begin the first objective. Continue until all
+achievable setup, integration and verification tasks are complete.

@@ -1,0 +1,1534 @@
+ALGORIK | GITHUB SPEC KIT • PRODUCT AUDIT TO GITHUB PROJECTS
+Phase 2 execution prompt for Claude Code  •  31 December 2026
+
+Execute this objective in the existing Algorik repository using the GitHub Spec Kit
+integration configured in Phase 1. GitHub Spec Kit owns the specification process. Run its
+installed Claude Code skills and validate the artifacts they produce. Use the Phase 1
+controller to isolate workers, track state, enforce limits and publish reviewed results.
+
+The outcome is a full, audited product specification and a populated private GitHub Project
+named Algorik Engineering. Identify what works, what can be reused, what needs improvement,
+what is missing and what might be safe to retire later. Prepare the first delivery batch
+and leave implementation paused.
+
+Mandatory execution sequence
+
+Use these current Claude Code skill names where installed. Resolve the names actually
+registered in this repository before calling them. These are agent invocations. The
+terminal is for the specify CLI and trusted supporting commands.
+
+    Once per governing Spec Kit project
+    /speckit-constitution
+
+    Audit the current code and map the target blueprint to product outcomes.
+    Reconcile the PRD and shared requirements. Allocate one feature directory
+    per coherent outcome. Run this chain for each new or changed feature.
+
+    /speckit-specify
+    /speckit-clarify
+    /speckit-plan
+    /speckit-checklist
+    /speckit-tasks
+    /speckit-analyze
+
+    After independent review, for compatible task sets
+    /speckit-github-taskstoissues
+
+    Reconcile the resulting issues with the existing GitHub Project.
+    Verify fields, parents, dependencies, evidence and dispatch controls.
+
+The first four decisions for every run are the trusted project root, effective Claude
+integration, governing constitution and exact feature directory. Use the invocation briefs
+and exit criteria below. A file named spec.md, a copied template, or an agent saying it
+followed the process cannot prove that a Spec Kit skill ran. Require execution evidence and
+artifact checks. Prohibit implementation and post-implementation convergence in this phase.
+
+    01–05   Scope, real integration, baseline and constitution
+    06–10   Parallel repository audit and evidence-based reuse decisions
+    11–12   Product requirements and authoritative Spec Kit directories
+    13–16   Per-feature skill execution, validation and traceability
+    17–22   Delivery order, GitHub extension, review and Project publication
+    23–25   Completeness checks, first delivery packet and owner handoff
+
+
+01. Authorize this phase and set the boundaries
+===============================================
+
+This is the next authorized objective after engineering setup. The setup-only instruction
+to defer product documents and leave the Project empty has served its purpose. I now
+authorize you to produce the product artifacts and populate the verified private Algorik
+Engineering Project with real work.
+
+Use the installed specification scope. I authorize requirements, planning, documentation
+and backlog publication for this objective only. The following actions are in scope.
+
+- Read and audit the current repository, its history, applicable blueprint, approved
+  decisions, specifications, existing issues, PRs, Project and available validation
+  evidence.
+- Use the existing agents, skills, graph, toolchains and safe offline tests. Run approved
+  local commands in isolation. Inspect existing results from GitHub without triggering
+  product deployments.
+- Execute the installed GitHub Spec Kit skills. Use their own templates, scripts,
+  prerequisites, project conventions and approved hooks for the constitution,
+  specifications, plans, design artifacts, requirements checklists, task lists and
+  analysis.
+- Create or reconcile supporting product requirements, audit evidence, traceability,
+  acceptance test designs, delivery sequencing and necessary proposed decisions. These
+  supporting files must refer to the generated Spec Kit artifacts.
+- Create or resume one documentation branch. Commit the approved document set and publish
+  it to the verified private origin when repository policy and credentials permit. Open or
+  update one documentation-only PR only if the established process permits it and the
+  result cannot merge itself or deploy. Leave it unmerged.
+- Create the real private repository issues, add them to the correct GitHub Project,
+  connect parents and dependencies, populate the existing fields and verify the result.
+  Reconcile existing work without displacing human decisions.
+
+The following actions stay outside this phase.
+
+- No product implementation, new executable tests in the source tree, production code
+  changes, dependency or lockfile changes, runtime configuration changes, infrastructure
+  changes, workflow edits or toolchain redesign. Descriptive schemas and examples belong in
+  the specification area only.
+- No deletion, renaming, migration, decommissioning or archiving of existing product
+  assets. A recommendation to retire something creates a future decision or work item.
+- No activation of delivery workers, automatic merging, live branch deletion, deployment,
+  live trading, capital movement, account changes, external procurement, paid research,
+  live data collection, model training or quantum hardware execution.
+- No rewriting the architecture blueprint, weakening governing decisions, accepting a
+  proposed exception, inventing stakeholder approval or changing organization settings. Do
+  not turn a capability in a future blueprint into present operating authority.
+
+Do not run /speckit-implement or /speckit-converge, delegate product coding or launch any
+workflow that automatically crosses into delivery. Do not treat an issue, planning branch,
+checklist or completed Spec Kit step as authorization to deliver.
+
+Continue through reversible decisions using repository evidence. If a decision cannot be
+inferred safely, write down the exact alternatives, user impact, recommendation and what it
+blocks. Continue all independent work. Do not stop after an inventory or the first feature.
+
+
+02. Verify the real GitHub Spec Kit integration before writing specs
+====================================================================
+
+Find the active CLAUDE.md files, applicable repository instructions, engineering
+controller, policy, Project identity, effective agent and skill registry, tool versions,
+graph configuration, Spec Kit integration, active branch rules and setup handoff. Check the
+actual effective versions. Do not rerun the setup assignment or paste it into every agent.
+
+Determine whether setup was merged, remains on chore/autonomous-ai-engineering-environment
+or exists in another verified checkout. A published setup branch alone does not prove the
+default branch has its workflows or agents. Identify the actual activation state of
+validation, development, cleanup and delivery. Preserve unrelated running work.
+
+Run the following non-mutating checks from the verified project root, subject to installed
+help and capability. Record the executable path, actual version, active integration,
+presets, extensions and relevant workflow IDs. Verify project structure before loading
+project-specific hooks.
+
+    specify --help
+    specify version
+    specify check
+    specify integration list
+    specify extension list
+    specify preset list
+    specify workflow list
+
+Locate .specify/, its initialization settings, constitution, active templates, prerequisite
+helpers, extension hooks, workflow definitions and the Claude registration. In a monorepo,
+determine which Spec Kit project owns each feature. Reuse one governing root when that is
+how the repository is configured. Do not initialize a second project by accident.
+
+Current Claude installations normally register .claude/skills/speckit-<command>/SKILL.md.
+Resolve the installed names, invocation restrictions, effective skill descriptions,
+executable helpers and accepted arguments in the same execution mode as the worker. Check
+for disabled model invocation, shadowed names, user-only commands, inactive integrations,
+missing scripts, mandatory hooks, stale aliases and preset overrides. An installation
+listing alone does not prove execution.
+
+Dispatch each stage through the real Claude Code Skill tool or an existing reviewed Spec
+Kit workflow that executes those exact skills. Use the registered tool name without a
+leading slash when that is what the tool expects. Older installations may expose dotted
+chat commands. Use a legacy form only if the installed registration proves the mapping. Do
+not send slash commands to Bash, invent specify plan CLI commands or ask a model to
+reproduce a skill from memory.
+
+If the active checkout lacks the initialized project, locate the verified Phase 1 checkout
+and recover its trusted project configuration in isolation. Never initialize over the
+working repository to hide an incomplete setup. For a missing integration or GitHub
+extension, first recover the approved versions from Phase 1. Where absent and permitted,
+use the supported project-scoped installer in an isolated planning checkout with the
+verified existing .specify root. Inspect the diff, preserve customizations and verify
+registration after a fresh session. Use these only when applicable.
+
+    specify integration install claude
+    specify extension add github
+
+Do not run a force initialization, upgrade the whole toolchain, overwrite personal settings
+or change the trusted deployment controls. Keep temporary integration changes out of the
+product documentation commit. Identify any reproducibility gap for future workers. If a
+required core skill cannot run, complete independent audit work, checkpoint the affected
+feature and report that stage as blocked. Never substitute a handwritten Spec Kit
+deliverable and report success.
+
+Also verify these Phase 1 operations or their actual registered names after confirming
+their help and behavior. The ./eng name was an example in the previous directive.
+
+    ./eng doctor --mode setup
+    ./eng doctor --mode unattended
+    ./eng status --compact
+    ./eng agents list
+    ./eng capacity --by-worker
+    ./eng project reconcile --dry-run
+
+If the controller can safely accept this objective, register it once under specification
+scope with the trusted owner brief through the supported input mechanism. Verify the
+resulting objective ID, scope, allowed writes, cap and stop conditions. Reuse it on
+retries. Never pass this objective to a delivery command.
+
+    ./eng objective submit --scope specification --input <validated-owner-brief>
+
+If an installed workflow is used, inspect its entire step list and events before dispatch.
+Confirm the worker can stop before implementation and retains mandatory review. Preserve
+its real run ID. Use the installed status and resume operations under one lease. Otherwise
+invoke the skills individually in the sequence above. A read-only readiness check must
+never claim a delivery item.
+
+Check read and write capability separately for issues, Project fields, relationships,
+branch publishing and optional documentation PRs. Verify the server, authenticated
+identity, repository ID, owner, visibility, default branch, Project owner, number, node ID
+and link. Avoid any credential in a document, model message, terminal transcript or issue.
+
+Record an execution receipt per step in the controller's existing private run state.
+Include project root, feature key, resolved skill or workflow step, input revision, feature
+directory, actual call or run reference when available, exit status, output references,
+validation and next action. A read-only analysis needs a report reference. In the final
+handoff show a concise matrix per feature with columns for specify, clarify, plan,
+checklist review, tasks, analysis and publication. Keep the detailed receipts in the
+controller. Distinguish executed, reused with matching proof, failed, blocked and
+inapplicable. Avoid copied private transcripts.
+
+Confirm version-specific behavior against the official references.
+
+- [Claude Code integration](https://github.github.io/spec-kit/integrations/claude.html)
+- [Spec Kit commands](https://github.github.io/spec-kit/cheat-sheet.html)
+- [workflow execution](https://github.github.io/spec-kit/workflows/cli.html)
+
+
+03. Pin the evidence and isolate the planning branch
+====================================================
+
+Record three distinct references in the audit header.
+
+- Product baseline. The immutable source revision being audited, normally the current
+  protected integration tip.
+- Target baseline. The controlling blueprint, amendments and decisions with stable
+  sections, paths, revision IDs and authority.
+- Tooling baseline. The trusted revision and versions used for this analysis. State whether
+  its automation is present on the integration branch.
+
+Fetch and inspect the verified remote. Check working state, branch protections, existing
+planning branches, worktrees, active claims and related PRs. Use one registered docs branch
+from the current product baseline. Follow the existing naming convention. If no convention
+applies, use docs/product-specifications-<short-run-id>. Preserve an existing branch with
+the same name unless ownership, base and expected tip match. Never create an issue merely
+to obtain a branch number.
+
+If setup exists only on a different branch, use it as an isolated trusted tool source when
+permitted. Keep unrelated setup commits off the product documentation branch. Do not
+silently merge or rebase either branch. Record any dependency on integration of setup. If
+the blueprint exists on a separate authorized revision, pin that revision independently.
+
+Use a clean dedicated worktree. Keep the primary checkout intact. Assign read-only workers
+pinned snapshots and separate worktrees for concurrent writers. Protect shared Git
+metadata, credentials and generated graph outputs. Only the coordinator integrates the
+approved documentation diff. Never create one remote branch per feature specification.
+
+Inspect .specify/extensions.yml and any configured Git hooks, before_specify actions,
+commits, task export hooks and automatic handoffs. Establish one branch owner. Use an
+existing compatible mode that preserves the Phase 1 planning branch. If an allowed helper
+requires a local feature branch, contain it in the worker's disposable checkout and
+integrate only the reviewed artifacts. Never execute a mandatory hook with a forbidden side
+effect. Block the affected route if no compatible mode exists.
+
+When the baseline moves, determine affected components, requirements, evidence and
+dependencies. Recheck them on the new revision or explicitly retain a dated snapshot and
+mark the affected items pending revalidation. Never silently combine evidence from
+different revisions.
+
+
+04. Identify the product of record before specifying it
+=======================================================
+
+Build a concise source register. Resolve active versus proposed versus historical material
+from explicit owner instructions, governing policy, accepted decisions, repository
+references, revision history and supersession records. Use the approved blueprint to define
+the target. Use executable evidence to describe the present. Never select the largest file,
+highest version number or most recent timestamp as sole authority.
+
+Previous repository snapshots contained the following leads. Verify each path and any
+successor in the actual checkout.
+
+- docs/product/VISION.md and docs/product/NON_FUNCTIONAL_REQUIREMENTS.md
+- docs/architecture/, docs/adr/ and docs/plan/algorik-instruction-precedence.md
+- The active delivery status or reconciliation record, including any referenced but missing
+  file
+- Older sources such as docs/architecture/algorik-blueprint-v10.1-source.md, architecture
+  variants and newer master blueprint candidates such as docs/blueprint-v4.md, if present
+- Existing specification folders, issue templates, requirements IDs, operational
+  restrictions, tests and domain rules
+
+Resolve names such as Algorik, PEOS, QIP and Quantum Investment Platform through evidence.
+Record aliases once. Do not create duplicate capabilities or rename the product to
+reconcile historical labels.
+
+For every governing source record scope, status, locator, revision, superseded references
+and any conflict. If a newer owner-designated blueprint expands the older research
+platform, separate the intended enterprise target from currently authorized operations. A
+historical paper-only restriction, an architectural ambition and an implementation claim
+can all describe different scopes. Preserve enforceable restrictions and make the decision
+boundary explicit.
+
+If no single approved target can be proven, fully specify the uncontested requirements and
+document competing variants separately. Mark affected scope unresolved and create a bounded
+decision item. Never blend incompatible designs into a fictitious approved target. Do not
+declare complete target coverage when the source itself is missing.
+
+
+05. Run /speckit-constitution at project scope
+==============================================
+
+Read the existing .specify/memory/constitution.md and the governing decisions before
+invoking this skill. Use one owner for the shared constitution. Reuse a verified current
+ratification, preserving its version and history. For a missing or changed constitution run
+the skill with the following brief populated from the repository. For an existing
+constitution without a reliable receipt, run a reconciliation in an isolated copy and
+retain only justified changes.
+
+    /speckit-constitution
+    Establish or reconcile the Algorik engineering constitution using the
+    identified governing sources and accepted decisions. Preserve settled
+    rules and their rationale. Specify how each principle is tested and how
+    proposed amendments are reviewed. Separate existing obligations from
+    unratified proposals. Preserve actual ratification dates and history.
+
+Derive enforceable principles from approved governance. Address requirements before
+implementation, reuse before rebuild, dependency boundaries, deterministic controls, safe
+defaults, test obligations, reproducibility, data rights, AI evaluation, model spending,
+change traceability, independent review and rollback. Give each principle an enforcement
+mechanism or explicit gap. Do not claim a proposed change has already been ratified.
+
+Review the generated synchronization impact report, version change rationale and any
+template changes against the active project. Keep applicable governed documentation
+updates. Do not accept changes to execution permissions, permanent automation or unrelated
+instructions. If an unapproved template change is essential, identify its effect and keep
+the dependent approval pending.
+
+Exit criteria. The constitution is traceable to real authority, placeholders for binding
+principles are resolved or explicitly blocked, and the revision is recorded. Freeze the
+applicable revision for all workers. Recheck affected plans, requirements and analyses if
+it changes. A pending amendment never silently overrides a ratified rule.
+
+
+06. Partition the audit for fast, independent review
+====================================================
+
+Use the installed controller, bounded subagents or supervised processes that actually work
+in this execution mode. Start with a small coordinator pass that inventories tracked roots,
+blueprint sections and existing work. Create one shared read-only baseline and an ownership
+map. Dispatch only independent assignments. Reuse equivalent installed agents and skills
+first.
+
+- Chief orchestrator owns scope, authorization, sequencing, budgets, duplicates,
+  integration and the final reconciliation. Only the trusted publishing path may write to
+  GitHub.
+- Product manager uses vision-to-plan to refine inputs. Only the installed Spec Kit
+  execution path advances the feature stages. Own user outcomes, business rules, boundaries
+  and acceptance criteria. Extract intended requirements before seeing implementation
+  scores.
+- Solution architect uses architecture-review. Own interfaces, decision conflicts, platform
+  boundaries, dependency analysis and migration consequences.
+- Backend, frontend, UX, data/AI and cloud platform specialists trace actual behavior in
+  their respective domains. Own distinct audit evidence, documented contracts and assigned
+  specification paths.
+- Test engineer uses test-change in inspection mode. Establish which requirements are
+  exercised, where assertions are weak and how later implementation will be proved. Do not
+  start implementing tests.
+- Security and reliability specialists inspect existing access, integrity, observability,
+  recovery, data handling and release evidence within normal defensive review. Use
+  security-review and release-readiness in read-only mode.
+- Technical writer uses documentation-update to integrate links and terminology. An
+  independent reviewer challenges the most consequential judgments against original
+  evidence before publication.
+
+Run the Spec Kit chain sequentially within each feature. Run independent features in
+parallel after shared decisions are stable. Use planning and review roles during this run.
+Leave implement-slice and other delivery procedures inactive. Do not instantiate every role
+by default. Use deterministic tools for inventories, counting, diffs and reconciliation.
+Route small lookups to qualified economical models, normal synthesis to the verified
+standard route and complex conflicts or independent high-risk reviews to the strongest
+appropriate approved route. Validate the resolved model. Use the existing privacy, cost and
+free-provider rules. Keep the private repository and blueprint out of unapproved external
+providers.
+
+Respect the effective worker slots, resource limits and reserved review capacity. With two
+slots, start target extraction and present-state inventory in parallel. Then schedule
+disjoint domain pairs. Give one integrator ownership of shared indexes, constitution,
+glossary and Project mutations. Never let writers race on a global Spec Kit feature
+selector.
+
+Give each worker a bounded packet containing revision, domain, required output, permitted
+files, skill IDs, read and write scope, known dependencies, evidence rules and limits.
+Return concise structured findings and exact citations. Pass references between workers. Do
+not duplicate whole blueprints, repository dumps or logs in every prompt.
+
+Checkpoint the completed section IDs, audited components, open questions, revision, last
+verified publication and remaining resources after each batch. Resume from that state. On
+low capacity shrink fan-out, finish the highest-value checks and preserve enough capacity
+for independent review. A budget pause does not mean the audit is complete.
+
+
+07. Build two inventories and reconcile them in both directions
+===============================================================
+
+First inventory the target. Index every substantive blueprint chapter, table, appendix,
+referenced standard, diagram and normative decision in scope. For very large sources,
+enumerate all sections deterministically, then process bounded groups with stable anchors.
+Mark each section as requirements extracted, explanatory, duplicate with canonical
+reference, out of scope with rationale, conflicting or unreadable. Read all
+requirement-bearing material. A sample cannot establish completeness.
+
+Extract atomic obligations, constraints, prohibited behavior, measurable outcomes and
+unresolved decisions. Retain the original source locator and modality. Separate mandatory
+obligations, conditional obligations, aspirations, examples and proposals. Deduplicate
+repeated requirements without losing their distinct sources. Capture inherited constraints
+applying to multiple capabilities.
+
+Independently inventory the implementation. List all tracked first-party roots, build
+manifests, workspace members, services, entry points, user interfaces, libraries, agents,
+datasets and schemas, jobs, integrations, state transitions, infrastructure modules,
+operational controls, tests and documentation. Include existing automation only where it
+supports or constrains product behavior.
+
+Assign each tracked first-party path to a reviewed component or an explicit exclusion.
+Record counts by group. Separate tests, fixtures, generated files, vendored templates,
+reference implementations and archived workflows from shipped behavior. Review ownership,
+dependency or license implications of referenced third-party material. Never count an
+unused template as a delivered feature.
+
+Use Graphify for focused symbol and dependency discovery after checking graph freshness
+against the baseline. Confirm graph claims in source, configuration and tests. Check entry
+points, runtime registration, feature flags, dynamic loading, scheduled jobs, data
+dependencies, Terraform references, external consumers and documentation. Absence of a
+graph edge is weak evidence of non-use.
+
+Perform both joins.
+
+- Target to present. Every obligation maps to verified behavior, partial behavior, a gap,
+  an unresolved decision or an explicit justified exclusion.
+- Present to target. Every meaningful existing component maps to a target capability,
+  shared foundation, mandatory control, independent value, historical dependency or
+  unexplained residual. Investigate useful capabilities the blueprint omitted.
+
+For a large blueprint use a coverage ledger keyed by section and revision. Collect each
+chunk's requirements before consolidating terminology. Check cross-references, shared
+diagrams and requirements that span section boundaries. Reconcile each section back to its
+original headings. An incomplete chunk remains visible after a session restart.
+
+Record counts and unmatched IDs for both directions. Distinguish coverage of the inventory
+from depth of behavioral validation.
+
+
+08. Test the difference between code that exists and behavior that works
+========================================================================
+
+For each material capability identify the real triggering actor or event, entry point,
+control check, called implementation, data source, state change, visible result, failure
+handling and evidence of recovery. Trace a normal path and a meaningful negative path. For
+high-consequence paths include denied authority, stale inputs, interrupted execution and
+replay or recovery.
+
+Use existing safe commands in an isolated environment. Inspect commands and hooks before
+execution. Prefer targeted tests, contract suites, safe builds, fixture-driven
+demonstrations and local outputs. Run broader relevant checks if feasible. Use existing
+comparable CI evidence when the revision, inputs and scope match. Do not run destructive
+targets, apply infrastructure, access private production data, consume paid services or
+submit external actions to prove a point.
+
+Classify observed implementation state independently of your recommendation.
+
+- VERIFIED. The defined behavior was exercised successfully through the relevant path at
+  the recorded revision and environment.
+- PARTIAL. Some criteria passed. Name the exact missing stages, negative cases or
+  unsupported modes.
+- PRESENT, UNVERIFIED. Relevant code or configuration exists. Exercise or integration has
+  not been established.
+- STUB OR DISCONNECTED. A placeholder, static sample, unregistered module, bypassed path or
+  mock supplies the claimed behavior.
+- FAILING. A reproducible failure contradicts a stated expectation. Separate product
+  failure from invalid environment or test setup.
+- MISSING. Search of relevant entry points, aliases, dependencies and alternate
+  implementations found no matching capability. Record how you searched.
+- UNKNOWN. An unavailable dependency, unreadable source, ambiguous boundary or missing
+  evidence prevents a defensible determination.
+
+Qualify each finding by environment. Distinguish a unit test, integrated fixture, paper
+simulation, deployed configuration and observed service behavior. Simulation may fully
+satisfy a paper-only requirement. A prepared cloud module does not prove that
+infrastructure exists. A disabled function may be the intended control.
+
+Capture evidence ID, baseline SHA, repository-relative path, symbol or lines, configuration
+mode, exact safe command or immutable run URL, date, pass and failure counts where
+available, observed result, remaining uncertainty and confidence. Store summaries with
+durable references and redact sensitive details. Existing tests must actually assert the
+condition in question. A green unrelated suite is insufficient.
+
+Use high confidence for aligned implementation and direct relevant evidence, medium for
+strong source evidence with limited execution and low for incomplete or contradictory
+evidence. Distinguish a zero result from a command that did not run.
+
+
+09. Recommend exactly what to keep, improve or remove later
+===========================================================
+
+Evaluate each decision unit against the same criteria. Consider product fit, correctness,
+test evidence, reachability, safety, maintainability, operability, performance, recurring
+cost, licensing, coupling, downstream adoption and reversibility. Include valuable tests,
+schemas, algorithms, fixtures, policies and operational knowledge even when their
+surrounding module should change.
+
+Select one primary recommendation per unit. Split a component when different parts deserve
+different treatment.
+
+- KEEP. It satisfies the intended behavior at the required assurance level. Preserve its
+  safeguards and tests. Do not create a ceremonial implementation ticket.
+- EXTEND. A sound working core lacks a defined capability. Identify the extension point and
+  the behavior to preserve.
+- REPAIR. Correct a specific defect or missing control in an otherwise suitable
+  implementation. Specify the smallest repair and regression proof.
+- REFACTOR. Preserve externally observable behavior while reducing demonstrated complexity,
+  cost, coupling or risk. Define how equivalence will be checked.
+- CONSOLIDATE. Multiple paths solve the same problem. Identify the surviving contract,
+  unique behavior to carry forward, consumers and migration sequence.
+- REPLACE. Evidence supports a different design. Explain why repair or extension is
+  insufficient. Identify reusable assets and compare migration, compatibility, operating
+  cost and failure risks.
+- RETIRE CANDIDATE. No justified target or continuing obligation remains after dependency
+  checks. Specify evidence still needed before a separate removal decision.
+- BUILD. No suitable implementation was found for a supported requirement. Identify
+  reusable foundations and the smallest end-to-end addition.
+- INVESTIGATE. Evidence is insufficient for a safe disposition. Specify a time-bounded
+  verification task, what would settle it and the decision it unlocks.
+
+For every consequential judgment provide the winning reason, plausible alternative,
+evidence against the recommendation, cost or effort range with basis, confidence,
+consequences of delay and what new evidence could change your mind. Use qualitative
+estimates when data is insufficient. A high score cannot excuse a missing mandatory
+control.
+
+For consolidation, replacement and retirement, require a second independent search for
+callers, consumers outside the repository, configuration references, persisted formats,
+migration history, audit retention, compliance needs and rollback dependencies. Define an
+owner, parity tests, staged cutover or isolation, rollback trigger, preservation
+obligations and final removal preconditions. Unknown external dependencies mean
+investigation first.
+
+Make the audit readable as a decision table. Each summary row identifies a component,
+current state, evidence ID, requirement, disposition, confidence, business impact, risk and
+work key or reason no work is needed. Provide separate views or grouped sections using the
+same underlying rows. Distinguish an asset that works today from an asset that remains
+valuable in the target product.
+
+Produce a short high-value reuse summary, ranked repairs, duplicate groups, replacement
+candidates and potential removals. State explicitly when a group has no supported
+candidates. Delete nothing.
+
+
+10. Challenge the actual Algorik product boundary
+=================================================
+
+Use these areas as discovery prompts. Confirm which belong to the current target. Every
+approved domain needs substantive coverage. Do not manufacture features merely because this
+list mentions them.
+
+- Architecture and runtime. Trace entry points, orchestration, bounded agents,
+  deterministic controls, regional independence, event lineage, replay, observability and
+  data movement. Check service boundaries against actual deployment configuration.
+- Data and knowledge. Cover acquisition rights, provenance, entitlements, freshness,
+  normalization, entity resolution, point-in-time correctness, quality, retention,
+  knowledge relationships, retrieval and lineage.
+- Intelligence and research. Cover reasoning, tool permissions, evidence quality,
+  disagreement, abstention, training boundaries, evaluation, drift, learning proposals,
+  model registry, cost limits and rollback.
+- Simulation, optimization and quantum research. Identify objective, inputs, constraints,
+  baseline, reproducibility, uncertainty, benefit test and fallback. Separate local
+  simulation, optional provider adapters and actual execution evidence. Reconcile the
+  target provider with the current code without provisioning it.
+- Investment and risk. Trace portfolio state, capital-preservation constraints, decision
+  authority, pre-action checks, paper execution, attribution, reconciliation, denial paths
+  and auditability.
+- Enterprise capabilities. Where the blueprint requires them, specify business discovery,
+  due diligence, private markets, acquisitions, portfolio operations, research
+  commercialization and other business workflows. Identify data, roles, human or delegated
+  authority, decision evidence and external boundaries for each. Planning a capability does
+  not authorize a transaction.
+- User experience. Trace landing, authenticated portal, mobile or PWA, API and CLI
+  behavior, permissions, empty states, error handling, accessibility, evidence drill-down
+  and operator recovery. Distinguish reference screens from connected journeys.
+- Platform and operations. Cover network boundaries, identity, secrets handling, GCP
+  topology where applicable, environments, recovery, release gates, observability, budgets
+  and service objectives. Distinguish intended design from declared resources and
+  observations.
+
+If still present, follow a synthetic cycle through SENSE, UNDERSTAND, DISCOVER, REASON,
+SIMULATE, DECIDE, ACT and LEARN. Trace one correlation ID from input through a paper result
+or refusal to the evidence visible to the operator. Compare fast-path constraints with
+deeper reasoning. Verify what the fallback actually returns. Where the architecture
+changed, follow the successor journey instead.
+
+Pay special attention to apparent contradictions. A gateway capable of authentication does
+not establish that a live order is reachable. Trace the selected implementation, startup
+restrictions, callers and final side-effect boundary using source and safe fixtures. Report
+observed capability and residual exposure separately. Never test by placing an order.
+
+
+11. Prepare the PRD and feature inputs for GitHub Spec Kit
+==========================================================
+
+Use the approved blueprint and verified audit to prepare the inputs for /speckit-specify.
+The PRD gives the product-wide why, scope and success measures. It does not replace a
+feature specification. The audit records current behavior. A requirement describes intended
+behavior. Resolve a difference through a documented decision or a gap, never by
+automatically copying current behavior into the target.
+
+Write the PRD as a product definition, independent of the current module layout. Keep the
+core PRD concise enough to read in one sitting. Use the feature packages for detailed
+behavior across the complete target. Include all of the following.
+
+1. Mission, problem, users, operating context, beneficiaries, decision rights and value.
+   Explain what success changes for each primary user.
+2. In-scope and excluded capabilities, product boundaries, approved operating modes,
+   constraints, upstream and downstream systems, glossary and canonical terminology.
+3. Primary user journeys and service-to-service journeys with triggers, expected results,
+   branches, denials, recovery and evidence. Include the outcomes that span multiple
+   domains.
+4. Capability hierarchy from product to domain to outcome to atomic requirement. Preserve
+   meaningful source IDs. Identify business invariants and mandatory controls.
+5. Measurable success criteria. For each metric specify definition, population, current
+   baseline if known, desired target or proposal, evidence source, observation period,
+   measurement owner and gaming risks. Never invent a measured baseline or approved target.
+6. Data, privacy, permissions, external commitments, legal or commercial dependencies
+   requiring authorized decisions, safety conditions, user explanations, failure states and
+   support expectations.
+7. Target versus current gap summary, existing assets to preserve, assumptions, unresolved
+   decisions, risks, proposed sequencing and explicit exclusions. Reference the audit for
+   proof and the delivery plan for detailed order.
+
+For the nonfunctional requirements, cover applicable availability, response time,
+throughput, concurrency, scalability, consistency, data freshness, reproducibility,
+privacy, access control, accessibility, auditability, retention, cost, model quality,
+failover, recovery time, recovery point and operability.
+
+For each quality requirement include the scope, environment, workload, measurable target or
+declared unknown, percentile or calculation where applicable, method, pass rule, evidence
+needed and affected capabilities. Separate targets from observed measurements. Flag
+proposed values as proposals and block only decisions that actually depend on those values.
+
+Never convert a financial goal, business forecast, marketing claim or proposed service
+level into a guaranteed result. Specify the controllable product behavior, how it is
+measured and what happens when the evidence is inadequate.
+
+Partition the full product into independently meaningful feature packages. Use end-to-end
+outcomes and cohesive contracts. A blueprint chapter, source file, database table or agent
+name does not automatically warrant its own spec. Shared platform capabilities used by
+several outcomes need one authoritative contract and explicit consumers.
+
+Create one concise input brief per outcome in the coordinator's working state. Include the
+stable feature key, short name, user outcome, mandatory constraints, acceptance examples,
+non-goals, relevant blueprint sections, PRD and NFR IDs, audit findings, existing behavior
+to preserve, confirmed decisions and known uncertainties. Link to shared context. Do not
+generate a second set of manual feature specifications here.
+
+For unchanged features with a verified current Spec Kit package, retain that package and
+revalidate its evidence. Regenerate only the invalidated stages. For a requirement already
+satisfied without a retained spec, capture the intended behavior through the real specify
+and clarify skills, preserve the existing proof and derive the preservation plan where
+useful. Do not invent a change to manufacture implementation tasks. Record any genuinely
+inapplicable downstream stage with its evidence. This exception cannot be used for a
+feature with remaining implementation work.
+
+Process the entire product in reviewed batches. Start with one real high-value feature to
+verify the complete Spec Kit chain, including its analysis and prospective GitHub mapping.
+Continue automatically with the remaining features. Do not create throwaway product
+features, impose an arbitrary first-batch cutoff or treat the pilot as complete coverage.
+
+
+12. Use Spec Kit's actual project structure and isolate each feature
+====================================================================
+
+Use the established repository layout, existing structured formats and installed Spec Kit
+templates. The supporting documentation paths below are defaults. The installed Spec Kit
+paths and generated templates govern the feature artifacts. Reconcile useful existing files
+in place. Do not generate a second document with a slightly different name. Keep the root
+uncluttered.
+
+Core documents and their owners
+
+- docs/product/README.md — short navigation page for the owner and incoming agents. Link
+  the active blueprint, constitution, PRD, quality requirements, audit, traceability,
+  feature folders and Project. Include a compact feature index grouped by product domain
+  with stable IDs and direct specification links. Include the baseline and how to locate
+  the first eligible slice.
+- .specify/memory/constitution.md — enforceable engineering principles, quality gates,
+  amendments and exception handling. Use the actual installed location.
+- docs/product/PRD.md — the product-wide requirements and outcome map that feeds Spec Kit.
+  Link or incorporate the existing vision without duplicating it. Include scope, product
+  outcomes, actors, journeys, domain boundaries and requirement IDs.
+- docs/product/NON_FUNCTIONAL_REQUIREMENTS.md — shared quality and operational requirements
+  with stable IDs, measurement methods and limits. Preserve existing IDs and map superseded
+  ones.
+- docs/product/AUDIT.md — dated current-state summary, evidence standard, implementation
+  findings, reuse and retirement decisions, contradictions, high-impact risks and
+  unresolved evidence. Link detailed rows.
+- docs/product/traceability.yaml — canonical machine-readable links between sources,
+  requirements, components, evidence, decisions, feature specifications, acceptance
+  criteria, tests and work keys. Use the existing structured format if different. Split
+  only at stable domain boundaries when necessary.
+- docs/product/DELIVERY-PLAN.md — dependency order, critical path, integration sequence,
+  parallel work groups, future migration gates and proposed first delivery batch. Keep live
+  status and assignments in GitHub. Include direct links to the first proposed issues.
+- specs/<stable-feature-id>-<short-name>/ — the authoritative feature package. Use the
+  actual workspace conventions. Give related behavior one coherent specification and
+  distinct acceptance IDs.
+
+For substantial cross-domain decisions, reuse docs/adr/ and create a proposed ADR only when
+a consequential unresolved design choice warrants it. Cite accepted ADRs. Record routine
+assumptions, unresolved questions, risk ownership, glossary and out-of-scope decisions
+inside the relevant documents. Create standalone reference material only for a shared
+concept that would otherwise be duplicated.
+
+If a prior delivery-status document is binding, respect its role, link the verified Project
+and reconcile any conflict explicitly. Avoid maintaining a second manual backlog, a
+separate active status spreadsheet, a report per agent or a copy of every issue in Git.
+Keep raw traces, temporary inventories, tool outputs, dispatch journals and generated
+graphs outside version control.
+
+A new reader must find the purpose, proof, decisions, spec and first work item in a few
+links. Preserve the blueprint as the architecture of record.
+
+Use the existing numbering policy and a serialized allocation for new feature directories.
+Reuse an existing feature identity when revising it. Inspect the current documents,
+preserve important rationale and verified progress, and snapshot them before running a
+generator that could recreate them. A branch switch alone does not reliably select a
+feature.
+
+An illustrative feature uses these paths. Never create this sample solely because it
+appears here.
+
+    .specify/memory/constitution.md
+    specs/017-decision-replay/spec.md
+    specs/017-decision-replay/checklists/requirements.md
+    specs/017-decision-replay/plan.md
+    specs/017-decision-replay/research.md
+    specs/017-decision-replay/data-model.md
+    specs/017-decision-replay/contracts/
+    specs/017-decision-replay/quickstart.md
+    specs/017-decision-replay/checklists/replay-quality.md
+    specs/017-decision-replay/tasks.md
+
+Honor the actual artifact set created by the active templates. Omit optional artifacts that
+serve no purpose. Keep the agent's read-only analysis result as evidence. Never assume a
+standard analyze.md exists.
+
+Allocate each writer a clean isolated checkout or worktree. Resolve the root and feature
+path inside that workspace. Where supported set these values per worker process and pass
+the exact intended directory to the invoking agent.
+
+    SPECIFY_INIT_DIR=<verified-project-root>
+    SPECIFY_FEATURE_DIRECTORY=<validated-feature-directory>
+    SPECIFY_FEATURE_NO_PERSIST=1
+
+Validate canonical paths, names and containment. Check the active feature before and after
+every command using the installed prerequisite helper or its recorded output.
+SPECIFY_FEATURE alone is a label. The no-persist option applies to supported helpers. The
+skill itself or an extension may still change .specify/feature.json. Isolate this file,
+agent context updates and other shared metadata per worker. Never commit a stray pointer or
+allow one worker to select another worker's directory.
+
+Confirm version-specific behavior against the official references.
+
+- [existing project adoption](https://github.github.io/spec-kit/how-to/existing-projects.html)
+- [evolving existing specs](https://github.github.io/spec-kit/how-to/evolving-specs.html)
+- [Spec Kit environment variables](https://github.github.io/spec-kit/env-vars.html)
+
+
+13. Run /speckit-specify and /speckit-clarify for each feature
+==============================================================
+
+For every invocation in this directive, pass the indented brief as the skill argument after
+inserting real inputs. Resolve each instruction to the correct feature and run the actual
+skill. Do not leave placeholders, dummy examples or unexpanded instructions in a product
+artifact.
+
+For existing feature packages, never let reinitializing a template discard prior acceptance
+decisions or progress. Use a protected copy, run the installed skill on the intended
+revision, compare the resulting artifacts and carry forward verified constraints. Check the
+paths returned by each helper. Stop a cross-feature write before it reaches the integration
+branch.
+
+Stage A  •  Define the testable outcome
+
+    /speckit-specify
+    Define <outcome> for <actors> using brief <feature-key>.
+    Use the assigned feature directory and the pinned constitution.
+    Cover <requirement IDs>, shared constraints, preserved behavior,
+    non-goals, failures, denials and recovery. Write prioritized,
+    independently testable user stories, measurable success criteria
+    and acceptance scenarios. Cite the governing intent for each one.
+
+Inspect the resulting spec.md and the generated checklists/requirements.md when applicable.
+Preserve the actual Spec Kit identifiers for user stories, requirements and success
+criteria. Bind feature-local IDs to their feature directory. Cross-reference PRD IDs in the
+traceability data. Prevent implementation choices from substituting for user outcomes.
+
+An agent opening one feature package, its referenced common standards and one issue should
+be able to implement the assigned slice without rereading the entire blueprint or relying
+on chat history.
+
+Require the following where applicable in spec.md. State a short reason for a material
+exclusion. Avoid irrelevant headings.
+
+- Stable feature ID, purpose, actors, authorized roles, trigger, preconditions,
+  postconditions, scope, non-goals, dependencies, target outcomes and traceable
+  requirements.
+- Normal flow, alternate choices, refusals, partial failure, concurrent actions, retries,
+  invalid or stale input, interrupted work, cancellation, replay, recovery and audit
+  evidence.
+- Atomic functional requirements. Each describes the actor or system, triggering condition,
+  required behavior, observable result and acceptance ID. Separate optional and conditional
+  behavior.
+- Business rules, invariants, state transitions, invalid transitions, ordering and
+  idempotency. Specify how contradictions and indeterminate states are handled.
+- For user-facing flows include route or screen, actor goal, actions, meaningful content,
+  visible state, loading, empty, error, offline, partial and denied states, accessibility,
+  device differences and recovery. Make uncertain and simulated results unmistakable.
+
+Stage B  •  Resolve ambiguities
+
+    /speckit-clarify
+    Review the selected feature against the governing sources and
+    supplied decision evidence. Focus on uncertain permissions,
+    exceptional states, compatibility, data quality, measurable
+    outcomes and assumptions that change the implementation.
+
+Prepare source-backed answers before invoking the skill. Use existing owner decisions and
+approved constraints for routine clarifications. Let the installed procedure record
+resolved answers in the spec. Accept an explicit result that no material ambiguity remains.
+Do not invent an unattended flag or silently accept an unsupported recommendation.
+
+When the skill requests a decision absent from the authorized sources, retain the exact
+question, choices, consequences and affected requirement IDs. If the skill genuinely needs
+user input, mark that feature pending clarification, prepare the corresponding decision
+item and continue independent features. Never impersonate the owner. Do not pass a blocked
+specification to delivery planning as approved.
+
+Exit criteria. The selected feature and spec match, observable stories have unique
+acceptance IDs and the built-in quality check has been examined. A material unresolved
+ambiguity prevents the affected scope from advancing. If an independent subset can stand
+alone, use a separately scoped feature and preserve traceability to the unresolved
+remainder.
+
+
+14. Run /speckit-plan and /speckit-checklist against the selected spec
+======================================================================
+
+Stage C  •  Derive the technical plan
+
+    /speckit-plan
+    Plan <feature-key> against the accepted specification and current
+    constitution. Use the verified architecture, existing contracts
+    and audit dispositions. Reuse proven components. Show the smallest
+    justified changes, technical trade-offs, integration order, tests,
+    observability, migration safety and rollback. Explain every
+    constitutional exception and the authority required to resolve it.
+
+Verify the generated plan.md references the selected spec. Review its Constitution Check
+before design and again after design. Follow the installed process for research.md,
+data-model.md, contracts/ and quickstart.md where applicable. Identify the output path for
+each artifact and the reasoning for any deliberate omission. Reconcile generated agent
+context updates in isolation. Do not let planning change executable code, privileges,
+production configuration or the controller.
+
+Describe what must happen in spec.md. Put design choices, proposed file paths and
+implementation strategy in plan.md. Put work sequencing and proof steps in tasks.md. Link
+shared constraints by ID. Resolve contradictory terms, units, roles and the meaning of
+completion across the entire set.
+
+In the plan and linked design artifacts cover the following where applicable.
+
+- Applicable interface contracts with inputs, outputs, error semantics, authorization,
+  versioning, compatibility and synthetic examples. Identify producers, consumers,
+  migration dependencies and contract-test ownership.
+- Data definitions with units, ranges, precision, time semantics, identifiers, provenance,
+  retention, ownership, null behavior, consistency, access, reconciliation and lifecycle.
+  Include backfill and rollback implications.
+- For model-driven behavior include permitted inputs and tools, quality measure, baseline,
+  evaluation data, leakage controls, confidence and abstention rules, deterministic
+  fallback, review authority, drift detection and rollback. Explain which decisions must
+  stay deterministic.
+- For platform behavior include runtime dependencies, region and network assumptions,
+  failure boundaries, signals, operational runbook needs, cost checks, recovery
+  expectations and evidence. Never assume that a declared platform has been deployed.
+
+Stage D  •  Evaluate requirements quality
+
+    /speckit-checklist
+    Create a focused requirements-quality checklist for <feature-key>.
+    Test clarity, completeness, consistency and measurability for the
+    highest-risk user journeys, authorization boundaries, data and
+    integration contracts, denial and recovery paths. Reference the
+    relevant spec sections and call out missing requirements.
+
+Keep the custom checklist produced here distinct from the built-in
+checklists/requirements.md. I authorize a separate qualified reviewer to evaluate the
+requirements-quality checklist against the evidence within the applicable review policy.
+Mark an item satisfied only on a reviewed basis. Record a finding for each material
+failure. A checked requirement-quality item does not certify a working implementation.
+
+Fix requirement defects via specify or clarify and design defects via plan. Preserve
+meaningful customizations and retire redundant temporary outputs from the candidate diff
+without deleting existing records. Reevaluate affected checklists. Avoid blindly
+regenerating a new checklist on every retry. Do not advance an unresolved material
+contradiction.
+
+
+15. Run /speckit-tasks and /speckit-analyze before publishing work
+==================================================================
+
+Stage E  •  Generate the execution backlog
+
+    /speckit-tasks
+    Use this feature's spec, plan, contracts, quality requirements and
+    audit findings. Generate tasks for the remaining work. Include
+    explicit regression, contract, negative, integration and acceptance
+    tests where applicable. Group by independently testable story.
+    Identify prerequisites, exact paths, parallel opportunities, future
+    verification and rollout or recovery tasks. Preserve existing proof.
+
+Verify tasks.md follows the installed checklist syntax and phase structure. Include setup,
+shared prerequisites, prioritized stories and cross-cutting completion work where relevant.
+Future implementation tasks stay unchecked. Test design and test execution are different
+deliverables. Never generate fake work for already satisfied requirements.
+
+Illustrative format only
+
+    - [ ] T001 Verify replay prerequisites in <real-path>
+    - [ ] T002 [P] [US1] Add missing-provenance cases in <real-test-path>
+    - [ ] T003 [US1] Report incomplete replay in <real-source-path>
+
+Use verified paths or clearly planned new paths in the generated tasks and linked issue.
+Confirm task ID uniqueness within its feature. Use [P] only when path ownership, contracts,
+fixtures and dependencies permit simultaneous work. One annotated task alone grants no
+write authority.
+
+Stage F  •  Analyze without making edits
+
+    /speckit-analyze
+    Examine the selected constitution, spec, plan and task list for
+    contradictions, ambiguity, duplication, missing coverage and
+    under-specified work. Identify uncovered requirements, orphan
+    tasks, constitution conflicts and incorrect sequencing. Report
+    severity, stable references and the smallest corrective action.
+
+Capture the analysis result against the exact artifact revision. The analyzer reports
+consistency across the artifacts. The code audit in sections 07–10 establishes
+implementation evidence separately. Do not ask analyze to rewrite files or certify code.
+
+Correct defects through the owning upstream step and rerun the affected downstream steps. A
+spec change invalidates dependent design, checklists, tasks and analysis. A plan change
+invalidates affected tasks and analysis. A task edit requires fresh analysis. Track the
+causal change and new artifact versions. Honor Phase 1 retry and capacity limits. Escalate
+recurring defects to a decision item and preserve useful work.
+
+Pass this feature only after reviewing the final report, resolving all blocking findings
+and confirming every required behavior is mapped to a task or verified existing proof. No
+silent waiver of a constitutional conflict. Record justified nonblocking findings. Recheck
+shared contracts and duplicate scopes across features separately. Never invoke implement or
+converge to close this planning stage.
+
+Confirm version-specific behavior against the official references.
+
+- [Spec Kit agentic development](https://github.github.io/spec-kit/reference/agentic-sdd.html)
+
+
+16. Specify acceptance and traceability before creating tickets
+===============================================================
+
+Preserve stable existing IDs and use short, namespaced IDs when missing. Make renames
+traceable. Keep issue numbers, branch names and document revisions out of permanent
+requirement identity.
+
+Record the following link chain in the structured traceability data. Use separate records
+linked by IDs for many-to-many relationships. Use the conceptual fields below in the
+existing file format. No database is needed.
+
+    source_id, locator, revision, authority, source_scope
+    capability_id, requirement_id, modality, applicable_modes, nfr_ids
+    component_id, path, symbol, implementation_state, evidence_ids
+    finding_id, disposition, rationale, confidence, risk, decision_ids
+    feature_id, spec_path, story_ids, local_requirement_ids, acceptance_ids
+    plan_revision, task_ids, analysis_reference, verification_ids
+    work_key, parent_key, blocker_keys, issue_reference_or_exclusion
+
+Let each evidence record carry a baseline, method, result, scope and pointer. Give an
+exclusion a reason and source. Represent a missing implementation with a deliberate empty
+component relation and a finding. Preserve unresolved states explicitly. Never invent a
+SHA, test, issue number or proof link to fill a column.
+
+Each acceptance criterion must be uniquely numbered, observable and falsifiable. Use a
+concise Given / When / Then scenario or equally precise assertion. Specify the fixture,
+actor, action, expected output, state transition, prohibited effect, relevant tolerance and
+expected audit record. Include negative cases, boundaries, unauthorized actions, recovery
+and cross-domain journeys. For performance criteria specify an actual workload and
+measurement method.
+
+Map each criterion to the cheapest adequate verification level. Identify existing proof,
+the missing future test and the exact acceptance rule. Cover unit, contract, integration,
+end-to-end, data quality, model evaluation, permission, resilience, accessibility and
+operational tests where applicable. Identify mandatory PR checks separately from scheduled
+and environment-specific checks. A test design is not an executed test.
+
+Illustrative example only. Do not manufacture this issue if the current baseline already
+satisfies it.
+
+    Desired outcome     An operator can reproduce a recorded paper decision.
+    Positive scenario   A pinned synthetic input and recorded versions reproduce
+                        the required decision trace under the approved replay rules.
+    Negative scenario   Missing provenance produces an explicit incomplete result.
+                        It cannot be displayed as a verified replay.
+    Evidence            Compare relevant inputs, decisions, result and audit IDs.
+                        Confirm the fixture cannot cause a live side effect.
+    Work decision       Keep verified behavior. If the operator view alone is
+                        missing, scope that gap and reuse the existing replay engine.
+
+Require one worked trace on the first real delivery feature before scaling. Demonstrate the
+chain in both directions using the actual IDs.
+
+    Blueprint reference → PRD requirement → feature directory
+    → spec.md story and acceptance criterion → plan.md design decision
+    → tasks.md task IDs → analysis evidence → GitHub issue → Project item
+
+Record the issue and Project links after verified publication. Before publication use the
+stable work key. For preserved behavior without a ticket, end at the direct proof and
+reason no action is needed.
+
+Run the native analysis per applicable feature and an additional cross-feature review over
+the joined records. Verify the links in both directions. A capability can be verified today
+while a future extension remains open. Keep those claims separate.
+
+
+17. Derive the backlog from analyzed Spec Kit tasks
+===================================================
+
+Use the analyzed tasks.md files as the source of all implementation issues. Never generate
+a second independent task list from the PRD, audit, chat or a generic issue generator. If a
+gap lacks a task, resolve it through the correct upstream Spec Kit stage and reanalyze. A
+decision or investigation that blocks the specification itself may be tracked separately
+with the exact blocked feature, source, question and evidence required. Mark it
+non-delivery.
+
+Build a reviewed mapping for each task using the immutable task list revision, feature key
+and task ID. Give the resulting outcome a durable work key that survives a renumbering of
+tasks. If a task is renumbered or split, compare the intent, story, affected paths and
+acceptance criteria before preserving or changing the issue mapping. Keep a reverse index
+from issue to feature, tasks, spec and required proof.
+
+Work from reviewed evidence. Reconcile the complete target, existing product code, already
+open or closed work and proposed specifications before publishing. Every actionable gap
+needs an accountable path to resolution. Every work item must point back to a real need.
+
+Use this hierarchy where it helps.
+
+- A parent issue represents a substantial product outcome that requires several
+  independently verifiable deliveries. Define its acceptance boundary and closing evidence.
+  Avoid empty containers named after departments.
+- A delivery issue represents one independently reviewable vertical outcome or an enabling
+  capability with a bounded contract. Prefer a coherent result that one short-lived branch
+  and one PR could deliver.
+- A decision, investigation or verification issue resolves a specific uncertainty, supplies
+  missing proof or unlocks a defined group of dependent items. Name the evidence that ends
+  the investigation.
+- Internal tasks belong in the appropriate tasks.md unless they require independent
+  tracking, ownership, sequencing, approval or verification. Avoid one issue per function,
+  test, file, agent or checklist entry.
+
+Prepare the full justified backlog across all approved domains and delivery horizons.
+Include corrective work for proven defects, extensions, integration, missing validation,
+operational readiness, observability, migration, documentation, data rights and controls
+where they matter. Combine overlapping gaps with a single clear acceptance boundary. Keep
+longer-horizon work in Backlog with defined outcomes and dependencies. Do not limit
+publication to a pilot or first sprint.
+
+Do not create tickets for compliant verified behavior, duplicate already completed work,
+speculative components or padding. If an existing capability needs new proof, scope the
+missing proof. If a feature is a policy decision, scope a decision. If an asset may be
+retired, scope confirmation and migration readiness first. No issue created in this phase
+authorizes removal.
+
+Give every independently trackable outcome a stable work key, such as ALG-REPLAY-VERIFY-01,
+based on durable product identity. Reuse matching legacy keys and maintain aliases for
+renamed requirements. Never derive identity solely from mutable titles, list order or the
+current commit.
+
+
+18. Sequence the work and identify a first executable batch
+===========================================================
+
+Build a dependency graph from the analyzed task prerequisites, story dependencies and
+cross-feature contracts. Project that graph onto the independently deliverable outcomes.
+Separate true blockers from related work, preferred order and shared resource conflicts. A
+parent-child relation alone does not define execution order. Distinguish a future work item
+that would eliminate a risk from the verification that actually clears it. Make hard
+dependencies acyclic. For a real cycle, identify the smallest contract or decision that
+breaks it. Do not erase a genuine blocker just to make the graph pass.
+
+Rank work using mandatory constraints, material risk, user value, evidence quality,
+dependency impact, cost of delay, implementation effort and reversibility. Use the
+established priority and risk fields. Explain the major trade-offs in plain language. Avoid
+unsupported dates, precise dollar savings, arbitrary severity inflation and invented
+capacity estimates.
+
+Make the delivery plan identify the following.
+
+- The longest dependency chain supported by the evidence. Where durations are unknown call
+  it a dependency chain, with estimated effort and uncertainty separate.
+- Independent work groups that may proceed simultaneously, plus what must stay serial.
+  Assign shared schema, API, migration, lockfile and test-fixture ownership before parallel
+  writers begin.
+- Prerequisite contracts, data rights, integration points, policy decisions and evidence
+  needed to progress from one group to the next.
+- The smallest useful end-to-end result that demonstrates value while preserving working
+  code. Include a normal scenario, one meaningful failure and the evidence that will prove
+  both.
+- The first recommended issue and, only when genuinely independent and within available
+  capacity, a companion issue. Identify expected role, skills, model class, affected paths,
+  existing assets to reuse, blockers, tests, merge order and rollback considerations.
+
+Use existing worktree and claim controls. With the previous defaults propose at most two
+initial writing assignments, one canonical branch per issue and a separate verifier. If one
+issue must establish a shared contract, schedule it first. A proposed batch can contain a
+single item if the work is inherently sequential. Use a read-only swarm planning operation
+where supported. Do not claim the issue or create its implementation branch now.
+
+Make the first batch immediately understandable from a phone. If nothing meets the
+readiness criteria, identify the smallest evidence or decision task that unlocks delivery.
+Never mark speculative work Ready to make the board look complete.
+
+
+19. Use the official GitHub extension for compatible task sets
+==============================================================
+
+Treat this as a publication step. Prepare its plan now. Execute it under the review and
+write controls in sections 20–22. The current bundled github extension exposes the
+canonical command speckit.github.taskstoissues. In a current Claude Code skills
+installation the invocation is /speckit-github-taskstoissues. The git extension is
+separate. Never assume the old core taskstoissues command is installed.
+
+Verify the active github extension version, registered skill, trusted GitHub remote,
+selected feature, plan.md, tasks.md and actual GitHub MCP access to list and write
+repository issues. Inspect its resolve-tasks helper, before_taskstoissues and
+after_taskstoissues hooks, precise issue-creation behavior and deduplication rules. Never
+assume native Project field mapping, grouping, dry-run or per-task filtering if that
+installed version does not provide it.
+
+Preflight the whole feature and the whole repository before the first conversion. The
+current extension checks task IDs in open and closed issue titles. Task IDs such as T001
+can recur in different feature directories. That can silently skip an unrelated task. Check
+all proposed features together, including those awaiting publication, against existing
+issues, accepted aliases and the work-key map. Preserve the task format generated by Spec
+Kit.
+
+    Feature 017 / T001   Investigate replay prerequisites
+    Feature 024 / T001   Define an unrelated ingestion contract
+
+These are different tasks. Never map one to the other's issue or assume a native skip
+establishes coverage. When the native exporter can safely represent the reviewed outcome
+set, use it as the sole issue creator for that feature.
+
+    /speckit-github-taskstoissues
+    Convert the active feature's reviewed task list in the verified
+    private repository. Return the created and skipped task IDs and
+    issue references. Preserve the configured governance hooks.
+
+Before dispatch confirm that every task the command can create is intended for publication.
+Do not rely on the brief to override the extension's actual behavior. Reconcile each skip
+and creation by feature, task, work key and intent. Retain the native task ID in the title
+where the exporter relies on it. Add stable work keys, links, outcomes and criteria through
+managed body fields. Apply Project fields and native dependencies separately.
+
+Use the existing Phase 1 GitHub integration as the single publisher for a feature only when
+the native conversion cannot safely represent it. Examples include duplicate task IDs,
+grouped engineering subtasks, preexisting issue mappings, unavailable MCP support or unsafe
+write hooks. Pass only the reviewed mappings from the same analyzed Spec Kit artifacts.
+Reuse the verified GitHub CLI or API route authorized in setup. For every exception, log
+the native capability check, exact incompatibility, task mapping, alternate publisher and
+verification. This exception concerns publishing only. It never replaces a missing Spec Kit
+planning stage.
+
+Do not invoke two creators for one task. Never run an automatic full-feature conversion
+after the controller has already published overlapping work. Do not rewrite or renumber
+valid tasks solely to accommodate GitHub. Report the publisher used, reason, created items,
+verified skips and unresolved mappings per feature. If neither route is authorized,
+checkpoint the exact unpublished operations.
+
+Confirm version-specific behavior against the official references.
+
+- [official GitHub extension](https://github.com/github/spec-kit/blob/main/extensions/github/README.md)
+- [task conversion procedure](https://github.com/github/spec-kit/blob/main/extensions/github/commands/speckit.github.taskstoissues.md)
+
+
+20. Prepare the real GitHub issues and Project fields
+=====================================================
+
+Prepare the exact change set before any GitHub mutation. Perform the read-only inventory
+and matching in steps 1 through 3 of section 22 before the independent review. Apply the
+approved operations only after that review.
+
+Use the verified repository and its linked private Algorik Engineering Project. Reuse the
+Project identity from setup. If a different name is configured, verify the owner, stable ID
+and repository link before proceeding. Do not create a duplicate board. If the Project is
+genuinely absent and setup authority still permits creation, include the established
+idempotent setup reconciliation for that one private Project in the reviewed operations.
+Otherwise preserve the backlog for replay and identify the missing access.
+
+Confirm both repository and Project visibility. A private Project does not make issues in a
+public repository private. Do not publish private source information, product strategy or
+sensitive audit findings to a public or ambiguous destination. If the repository is public,
+use a verified private destination already authorized for this material. Where supported,
+create private Project drafts for safe planning content and clearly report the missing
+repository issues. Keep sensitive details in approved restricted storage.
+
+Check issue, label, assignment, Project and PR automation before the first write. Prevent
+automatic implementation, assignment to a coding agent, automatic closure, release or
+deployment. A newly created issue can trigger automation before its Project fields are set.
+If that cannot be contained through the existing trusted path, use a private non-triggering
+staging method and report why final publication remains pending. Do not disable unrelated
+workflows or alter organization settings.
+
+Reconcile the installed board schema by field ID, option ID and meaning. Use these
+configured values when present.
+
+    Status       Backlog | Requirements | Specification | Ready | In Progress
+                 Review | Validation | Blocked | Done
+    Priority     P0 Critical | P1 High | P2 Normal | P3 Low
+    Risk         Low | Standard | High | Restricted
+    Domain       Verified product or shared engineering domain
+    Automation   Unassigned | Eligible | Claimed | Paused | Blocked
+
+Set fields deliberately.
+
+- Backlog for a justified future outcome. Requirements for unresolved product intent.
+  Specification for unfinished design or a mandatory pending spec integration. Blocked for
+  a concrete unmet condition. Include what will unblock it.
+- Ready only when the issue has bounded scope, trusted requirements, usable specification
+  and plan, clear test evidence to produce, checked dependencies, safe ownership and the
+  required access. Every delivery issue must also have passed the applicable Spec Kit
+  stages on the current revision. If local policy reserves Ready for active dispatch or
+  requires merged specifications, keep it at Specification and describe readiness
+  separately.
+- For new delivery items set Automation to Paused, or Blocked where appropriate. Do not
+  mark them Eligible or Claimed. Keep new parent containers out of dispatch. Never move
+  existing active work backward or pause unrelated work.
+- Use P0 only for an evidenced critical condition. Flag high or restricted risk
+  independently from scheduling priority. Keep existing owner-approved labels and
+  assignments. Use the established blueprint and specification references.
+
+Use this issue layout or the existing equivalent. The title should describe the result in
+the user's terms.
+
+    Title        Retain native task ID or use the approved durable work key
+    Purpose      User or operator benefit and why the work is necessary
+    Evidence     Baseline, finding IDs, relevant paths and current limitations
+    Scope        Included changes, exclusions, preserved behavior and assets
+    References   Blueprint, PRD, feature directory, spec, plan, story and task IDs
+    Analysis     Reviewed task revision, analysis evidence and checklist result
+    Acceptance   Numbered, independently verifiable criteria and negative cases
+    Proof        Relevant existing tests, missing tests and expected evidence
+    Dependencies Parent, hard blockers, related items and shared interfaces
+    Execution    Suggested role, skills, file boundaries and safe parallel work
+    Risk         Safeguards, migration or rollback expectations and decisions
+    Completion   Exact acceptance evidence required before closure
+
+Use stable links to files at an accessible committed revision, including anchors where
+useful. Preserve the stable work key in a machine-readable marker for managed issues, for
+example <!-- algorik-work-key=ALG-REPLAY-VERIFY-01 --> with the actual key substituted.
+Keep issue bodies concise. Reference details in the specification. Never paste secrets, raw
+production logs, private datasets, unrestricted incident details or a whole blueprint into
+issues.
+
+Confirm version-specific behavior against the official references.
+
+- [Projects API](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects)
+- [Project visibility rules](https://docs.github.com/en/issues/planning-and-tracking-with-projects/managing-your-project/managing-visibility-of-your-projects)
+- [sub-issue relationships](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/adding-sub-issues)
+- [issue dependencies](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-issue-dependencies)
+
+
+21. Require an independent review before publication
+====================================================
+
+Run these checks on the candidate documentation, proposed work items and intended remote
+operations before publishing the branch or creating issues. Use a fresh read-only reviewer
+with access to primary evidence, independent of the authors. If independent review is
+unavailable, complete local work and deterministic checks and disclose the limitation.
+Honor the applicable review policy before any dependent publication. Give it the
+requirement IDs and candidate artifacts before the author's rationale. Correct findings,
+rerun affected checks and record unresolved limitations.
+
+- Spec Kit review. For each new or changed delivery feature, inspect the command receipts
+  and paths for the constitution, specification, clarifications, plan, requirements review,
+  tasks and analysis. Verify reviewed task IDs against the candidate revision. Reject
+  manual imitations, unverified step completion or a stale analysis.
+- Export review. Validate the proposed native extension or controller route against the
+  complete task set, cross-feature collisions, human-owned issues and trigger behavior.
+  Confirm all affected Project items will remain paused.
+- Coverage review. Compare the full target section index with the extracted requirements
+  and the tracked-source inventory with audit assignments. Inspect all unresolved
+  boundaries. Identify a plausible missing capability or prove the search was exhaustive
+  within the declared scope.
+- Evidence review. Reproduce critical conclusions from original paths, symbols and tests.
+  Inspect every high-risk KEEP, proposed REPLACE, CONSOLIDATE or RETIRE CANDIDATE,
+  system-wide readiness claim and alleged missing safety control. Challenge a sample of
+  routine findings across domains. Expand review if that sample exposes a pattern.
+- Product review. Walk the main user journeys and at least one failure or recovery path per
+  critical workflow. Verify realistic roles, operating modes, exceptions, outputs and
+  evidence. Check that material features have actionable requirements, acceptance scenarios
+  and implementation plans.
+- Consistency review. Resolve contradictory terminology, conflicting states, thresholds,
+  undocumented permissions, orphan IDs, missing interfaces, circular dependencies,
+  duplicate requirements, duplicate proposed issues and unexplained exclusions.
+- Scope review. Compare the candidate diff and staged paths with the baseline. Confirm only
+  approved documents, specification artifacts and traceability data changed. Inspect for
+  generated code, secret material, sensitive logs, graph dumps, unintended hook changes and
+  overwritten contributions.
+- Publication review. Inspect branch push, issue creation, labels, Project insertion and PR
+  triggers for unintended automation. Validate the visibility of destinations and the
+  ability to preserve paused delivery. Examine the first intended live transaction in
+  preview.
+
+Use existing checks for Markdown, internal links, structured data, Spec Kit consistency and
+documentation CI where available. Run scoped read-only or temporary validation if a check
+is missing. Do not add a permanent validation framework to the application. Record findings
+as passed, failed, blocked, unknown or not applicable with reasons. Keep an unverifiable
+claim out of Ready.
+
+When a single area is blocked, isolate it and continue publishing verified, unaffected work
+where safe. Publish an unresolved matter as a decision item only when the issue can be
+described accurately and privately.
+
+
+22. Publish once, link correctly and make reruns safe
+=====================================================
+
+Finish the review in section 21 before any GitHub write. Reuse the reconciliation plan
+already reviewed and recheck current state immediately before each action. Use the existing
+trusted GitHub integration with the minimum required permissions. Prefer repository issues
+linked to the private Project. A local Markdown list does not satisfy the request when live
+access is available.
+
+Use this transaction sequence.
+
+1. Inventory all relevant open and closed issues, PRs, managed work keys, project items,
+   drafts, parents, dependencies and existing specifications using full pagination. Read
+   existing stable IDs. Search synonyms, earlier names and requirement IDs. Do not assume
+   an incomplete result means an item is absent.
+2. Produce a temporary reconciliation plan grouped by reuse, create, update managed block,
+   attach to Project, link relationship, no action, conflict or blocked. Compare actual
+   behavior when a closed issue appears to cover an unmet requirement. Prefer a linked
+   follow-up for a confirmed regression. Do not reopen, close or overwrite existing human
+   work automatically.
+3. Resolve duplicates and conflicting scope. Reuse existing items when they already cover
+   the outcome. Preserve human text, comments, owners, labels, estimates and unrelated
+   fields. Edit only clearly managed fields or bounded automation-owned sections under the
+   current authorization. If ownership is unclear, link without rewriting and flag the
+   discrepancy.
+4. Independently review and commit the documentation first. Publish the safe documentation
+   branch when authorized. Check that issue references resolve to its immutable revision.
+   Link stable work keys in the traceability data before issue numbers exist. Avoid any
+   circular requirement for a commit to contain its own hash.
+5. If authorized setup reconciliation is needed for the private Project, complete and
+   verify it before attaching items. Start with the smallest real reviewed publication
+   unit. For the native route this can be an entire feature. For the managed route it can
+   be one issue. Use only the publisher selected in section 19. Verify or reuse each
+   repository issue, resolve its content node ID, add it to the verified Project exactly
+   once, record its distinct Project item ID, set allowed field values and read them back.
+   Confirm there is no unintended delivery action. Do not create a disposable test issue.
+6. Continue automatically in bounded batches. Create or reuse parent issues before
+   attaching children. A parent is a grouping of analyzed outcomes, with clear child links
+   and no independent duplicate implementation task. Link all real blockers after their
+   endpoints exist. Use native relationships where available. If unsupported, add explicit
+   issue links, record the lost automation behavior and keep affected items ineligible
+   until the controller can enforce that dependency.
+7. Record every successful step in the existing private action journal. Use a
+   repository-scoped lock and stable operation identity based on repository, Project, work
+   key, action and intended revision. On timeout, search and read back before retry. A lost
+   response to issue creation must never result in a blind second creation. Honor rate
+   limits and authorization failures.
+8. Reconcile work keys to actual issue URLs and numbers in the canonical traceability
+   record or the approved machine-readable mapping. Commit only the changed links if
+   needed. Update the documentation PR when permitted. Keep references to the content
+   revision stable. Use non-closing references so a document merge cannot close
+   unimplemented product work.
+9. Read the Project back with pagination. Compare all intended fields, issue states,
+   references, parents, blocker directions and actual enrollment. Rerun reconciliation in
+   preview. Expect zero duplicate creations and no unintended edits. Correct mismatches
+   within scope.
+
+Retain successful operations after partial failure. If an issue was created but Project
+attachment failed, resume at attachment for that issue. If a relation is missing, resume
+that relation. Preserve a compact exact replay manifest in the permitted private controller
+state or a local untracked file outside the committed tree when remote writes cannot
+finish. Include target IDs, work keys, intended action, fields, dependencies, completion
+evidence and error. Exclude credentials. Provide the path and actual supported resume
+operation. Do not represent drafts or a manifest as completed repository issues.
+
+
+23. Reconcile the finished system and prove completeness
+========================================================
+
+After publication recheck the exact committed documents, affected CI results, GitHub issue
+content and Project state. Inspect the owner overview, delivery board, blocked work and
+autonomous queue where available. Verify that the new work appears where expected and does
+not enter the autonomous queue prematurely. Verify that a reader with appropriate access
+can navigate from an outcome to its spec, evidence and work item and back. Confirm that
+publishing this planning package has not started implementation, created unrelated issues,
+mutated runtime behavior or changed the operating posture.
+
+Calculate and report these figures from unique IDs, never from word count, file count or
+estimates of completion.
+
+- Spec Kit execution. Count unique feature packages planned, processed, reused with proof,
+  blocked at each stage and passed on the final revision. Report analysis and custom
+  checklist results separately. Identify the active constitution revision.
+- Source coverage. Number of target sections with a reviewed disposition over all
+  identified target sections. Show unreadable sources and outstanding sections separately.
+- Inventory coverage. Number of first-party components reviewed over all identified
+  first-party components. Also reconcile file assignment and excluded groups separately.
+- Requirement coverage. Number of applicable atomic requirements with a specification and
+  acceptance criterion over the full applicable set. Record unresolved scope and
+  conditional requirements separately.
+- Behavioral proof. Number of applicable requirements fully proven at the required
+  assurance level over the same set. Include separate counts of partial, missing, failing
+  and unverified behavior. Map each requirement once to its combined status even when
+  multiple services contribute.
+- Work coverage. Number of actionable gaps linked to suitable existing or new work over all
+  actionable gaps. Report proposed, drafted, published, attached, fully linked and blocked
+  work distinctly.
+- Readiness. Number of independently executable outcomes with all dependencies satisfied
+  and evidence sufficient. Show the subset still paused and the reason for any item that
+  cannot start.
+
+For a zero denominator report not applicable. For an unknown denominator explain what
+prevents an accurate measure. Never convert document coverage into product completion. Show
+critical exceptions next to totals. A platform with complete specifications can still have
+very little working functionality.
+
+For each feature with reviewed tasks, reconcile the full set of feature-qualified task IDs
+against the distinct union of tasks linked to new issues, existing issues, grouped issues,
+verified work requiring no ticket and explicitly blocked mappings. Count internal subtasks
+against their parent outcome. Inspect overlaps before computing totals. Every skipped
+native ID needs a valid same-feature match. Confirm that a second preview creates no
+duplicates. Recheck an issue from its GitHub link back to the exact Spec Kit task, story,
+acceptance criterion, source requirement and audit evidence.
+
+Use a temporary validator or existing checks to enforce these conditions.
+
+1. Every governing section has a disposition. Every reviewed component has evidence, a
+   recommendation and an accountable target or explanation.
+2. Every applicable requirement has a measurable acceptance criterion or a specific open
+   decision that blocks one. Every open decision identifies its affected requirements.
+3. Every actionable gap has one primary accountable work item or a recorded publication
+   blocker. Shared work can cover several gaps. Every issue maps to an actual gap or an
+   independently justified outcome.
+4. No duplicate stable IDs, broken links, orphan dependencies, undocumented exclusions,
+   unacknowledged cycles or unchecked conflicts among concurrently proposed writers remain.
+5. No new item is accidentally dispatchable. No feature was marked implemented because a
+   plan or issue exists. No irreversible action was taken.
+
+Keep blocked and unverified work visible. Report the applicable work as partial or blocked
+until resolved. Never count exceptions as passed checks.
+
+
+24. Prepare the first delivery handoff without beginning it
+===========================================================
+
+Choose the recommended first issue from the verified dependency graph. Prefer the
+highest-value, adequately specified, safe and independently testable outcome. Reuse working
+paths whenever possible. If the first useful step is obtaining evidence or resolving a
+decision, explain why and identify what becomes available after it.
+
+Use the first batch identified in section 18. Include its compact handoff in the delivery
+plan before publication. Verify it against the resulting issue links here. Include the work
+key, issue URL, Spec Kit feature root, exact story and task IDs, final analysis reference,
+trusted specification revision, acceptance IDs, relevant audit rows, files to inspect,
+affected interfaces, components to preserve, recommended owner, permitted scope, prohibited
+changes, first validation step, integration checks, proof of completion and rollback rule.
+
+For the first parallel batch, list the most important dependency and file conflicts. Show
+why each simultaneous assignment can proceed safely, which shared change must land first
+and what happens if one fails. Include the next ready candidate after a blocker clears. Do
+not reserve workers or publish implementation branches.
+
+Verify next-phase readiness independently of planning completion. Check whether setup and
+the documentation revision are available to the future worker, whether relevant protections
+and CI are active, whether the worker can access the issue and its prerequisite documents,
+and whether the controller can enforce dependencies and budgets. Report exactly which real
+gate remains if the next step depends on merging a documentation PR or activating a trusted
+tool.
+
+For the next session, state how the controller restores the correct feature root in an
+isolated worktree and decides whether a scoped implementation is possible. When a feature
+has several independent issues, do not assume /speckit-implement limits itself to a
+requested task range. Check actual scope support before authorizing any future run. Keep
+/speckit-converge for the later post-implementation comparison. Neither command is
+authorized now.
+
+Return one short owner instruction for a future session scoped to the first verified
+outcome or batch. Use actual IDs, actual commands and the real activation conditions. If no
+delivery is eligible, provide the smallest decision or remediation instruction instead. Do
+not run that instruction now.
+
+
+25. Return a concise owner report and stop
+==========================================
+
+Start with the link to the product index, the verified private Project link and the single
+most important finding. Present the following in a compact summary suitable for a phone.
+
+1. The product and blueprint revisions audited, setup readiness, documentation branch,
+   commit and optional PR. State exactly what was published.
+2. Verified versus partial, failing, disconnected, missing and unknown capabilities. Show
+   counts, denominators, evidence limits and the most consequential contradictions.
+3. The best assets to preserve, urgent repairs, valuable extensions, consolidation or
+   replacement candidates and any recommended retirements. Give the reason and evidence
+   link for each material recommendation. Confirm no product assets were removed.
+4. Links to the constitution, PRD, quality requirements, audit, traceability, feature index
+   and delivery plan. Show a compact receipt table covering every required Spec Kit stage,
+   the installed command names, count passed and blocked, final evidence, and actual
+   publisher for each route. State how many feature packages were completed, partial or
+   blocked.
+5. Number of issues reused, created, attached and fully reconciled. Show parent and blocker
+   relationships verified, duplicates avoided, remaining conflicts and how many items meet
+   readiness criteria. Distinguish live repository issues from drafts and local plans.
+6. The first recommended delivery outcome, what can run in parallel, critical dependencies,
+   outstanding decisions and the exact next owner instruction. Include a direct link to the
+   first issue if one exists.
+7. A separate verdict for audit completeness, specification completeness, GitHub
+   publication and the ability to begin delivery. Use verified, partial or blocked with the
+   smallest missing prerequisite. Report any actual unplanned side effect immediately.
+
+Keep the detailed evidence in the authoritative files and GitHub. Do not generate another
+status report or shadow backlog. Do not ask the owner to perform routine work that you can
+complete within the authorization.
+
+End with the product specifications and backlog as complete as the evidence permits, the
+selected next work easy to find, and product implementation still paused.
