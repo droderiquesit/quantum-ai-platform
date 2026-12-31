@@ -2842,7 +2842,9 @@ fn the_trained_models_slot_ships_unproduced_until_a_distillate_is_promoted_and_t
         .ok_or_else(|| Error::invalid("slot 1 shipped unproduced from a platform that promoted"))?;
     assert_eq!(
         manifest.models.get(student.name()),
-        Some(&student.digest()),
+        Some(&qip_contracts::policy::ModelManifest::digest_of(
+            &student.digest()
+        )),
         "the manifest does not name the distillate by the digest `Cell::check_models_promoted` compares"
     );
     // Stamped with the promotion's instant and not the shipper's: a

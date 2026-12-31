@@ -354,7 +354,7 @@ fn a_trained_microstructure_model_reaches_a_bundle_cell_only_as_a_signed_release
     // genuine per-cycle key: the bundle cell refuses the payload.
     let unreleased = ModelManifest::unreleased(BTreeMap::from([(
         student.name().to_string(),
-        student.digest(),
+        ModelManifest::digest_of(&student.digest()),
     )]));
     let refused = VerifiedPolicy::verify_with(
         issued(&keys, unreleased)?,

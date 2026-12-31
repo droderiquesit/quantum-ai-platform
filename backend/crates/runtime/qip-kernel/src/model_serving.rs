@@ -2074,7 +2074,13 @@ impl Platform {
                     }
                 }
             }
-            models.insert(entry.name.clone(), entry.digest.clone());
+            // The manifest's value is the fixed-shape digest of the canonical form;
+            // the pack's inline model above keeps the canonical form it signs
+            // (R12-FABRIC-7060).
+            models.insert(
+                entry.name.clone(),
+                qip_contracts::policy::ModelManifest::digest_of(&entry.digest),
+            );
             produced_at = Some(produced_at.map_or(promotion.at, |at| at.max(promotion.at)));
         }
         match produced_at {

@@ -553,3 +553,106 @@ fn a_writer_at_any_indent_right_after_a_reviewed_writer_is_found_under_its_own_n
         );
     }
 }
+
+/// Decision 33.524, reader r119: the writer scan listed mutating forms and
+/// passed every one nobody had listed. Every shape that reader planted is a
+/// write here, and every read the platform actually performs is not. Lane B135
+/// wrote this on 2026-12-20 and its container was reclaimed before it was
+/// committed; run against the scan that replaced it, it found one shape still
+/// passing, the shorthand pattern `let Self { price_history, .. } = self`.
+///
+/// Mutations, run: admit only `:` after the field in `destructured` (the
+/// shorthand pattern passes); add `split_off` to `READ_ONLY` (it passes).
+#[test]
+fn any_reach_of_the_price_history_but_a_named_read_is_a_write() {
+    use qip_acceptance::price_inputs::price_history_writers;
+    let body = |expression: &str| {
+        format!("impl P {{\n    pub fn planted(&mut self) {{\n        {expression}\n    }}\n}}\n")
+    };
+    for planted in [
+        "hand_to(&mut p.price_history);",
+        "hand_to(&mut self\n            .price_history);",
+        "hand_to(&mut\n  self.price_history);",
+        "self.price_history.range_mut(..);",
+        "self.price_history.first_entry();",
+        "self.price_history.last_entry();",
+        "self.price_history.pop_first();",
+        "self.price_history.pop_last();",
+        "let rest = self.price_history.split_off(\"k\");",
+        "let Self { price_history: ph, .. } = self;",
+        "let Self { price_history, .. } = self;",
+        "let Self { price_history: ref mut ph, .. } = self;",
+        "self.price_history = other;",
+        "self.price_history.insert(a, b);",
+    ] {
+        assert_eq!(
+            price_history_writers(&body(planted)).len(),
+            1,
+            "a write to the price history was not found: {planted}"
+        );
+    }
+    for read in [
+        "let n = self.price_history.len();",
+        "let v = self.price_history.get(\"a\");",
+        "let k = self.price_history.keys().count();",
+        "let v = self.price_history.values().count();",
+        "let v = self.price_history.iter().count();",
+        "let v = self.price_history.contains_key(\"a\");",
+        "let v = self.price_history.range(..).count();",
+        "let v = self.price_history.first_key_value();",
+        "let v = self.price_history.last_key_value();",
+        "let v = self.price_history.is_empty();",
+        "feed(&self.price_history);",
+        "let v = &self.price_history[\"a\"];",
+        "let same = self.price_history == other;",
+        "let book = Book { price_history: &self.price_history };",
+        "let platform = Platform { price_history: BTreeMap::new() };",
+    ] {
+        assert!(
+            price_history_writers(&body(read)).is_empty(),
+            "a read of the price history was taken for a write: {read}"
+        );
+    }
+    // An identifier that merely contains the name is not the history.
+    assert!(price_history_writers(&body("self.price_history_len.push(1);")).is_empty());
+}
+
+/// The reach scan counts a path to a watched function as a call, with or
+/// without a `(` (decision 33.524): a qualified call
+/// (`Platform::absorb_records(self, ..)`), a function handed on
+/// (`.for_each(Self::absorb_records)`) and one bound
+/// (`let f = Platform::absorb_records`). A longer name that merely begins the
+/// same is another function.
+///
+/// Mutation, run: require a `(` after the path in `public_functions_reaching`;
+/// the two forms that hand the function on are no longer counted.
+#[test]
+fn the_reach_scan_counts_any_path_to_a_watched_function_as_a_call() {
+    use qip_acceptance::price_inputs::public_functions_reaching;
+    let with = |call: &str| {
+        format!(
+            "impl P {{\n    fn absorb_records(&mut self) {{}}\n    pub fn feed(&mut self) {{\n        {call}\n    }}\n}}\n"
+        )
+    };
+    for call in [
+        "Platform::absorb_records(self, r);",
+        "batches.into_iter().for_each(Self::absorb_records);",
+        "let f = Platform::absorb_records;",
+        "self.absorb_records();",
+        "qip_kernel::platform::Platform::absorb_records(self);",
+    ] {
+        let reached = public_functions_reaching(&with(call), "absorb_records");
+        assert!(
+            reached.contains("feed"),
+            "a path to the watched function was not counted: {call}"
+        );
+    }
+    let other = public_functions_reaching(
+        &with("Platform::absorb_records_more(self);"),
+        "absorb_records",
+    );
+    assert!(
+        other.is_empty(),
+        "a longer name was taken for the watched one: {other:?}"
+    );
+}

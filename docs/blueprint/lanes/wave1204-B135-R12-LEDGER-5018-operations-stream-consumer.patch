@@ -288,7 +288,7 @@ new file mode 100644
 index 00000000..9e2916d2
 --- /dev/null
 +++ b/backend/crates/tests/qip-acceptance/tests/vertical_slice_operations_stream.rs
-@@ -0,0 +1,894 @@
+@@ -0,0 +1,884 @@
 +//! R12-LEDGER-5018 (decisions 33.473, 33.476): the desk's ledger operations on
 +//! the desk-operations stream, end to end. The desk's treasury funding leaves
 +//! the P1 outcomes stream for `desk-operations.local`, is read by the ledger's
@@ -1051,16 +1051,6 @@ index 00000000..9e2916d2
 +}
 +
 +// --- the tests ----------------------------------------------------------------------
-+
-+/// The whole path: three desk fills are carried to the ledger, which books
-+/// them balanced, at quantity times price plus the venue's fee, each posting
-+/// carrying the chain id the order's decisions are filed under — and the
-+/// platform's queue is empty afterwards because the fabric acknowledged them.
-+///
-+/// Mutation: in `ship.rs` drop the `platform.acknowledge(through)?` call — the
-+/// queue never empties and the first wait times out. Mutation: build the
-+/// lineage from the cycle's correlation id in `desk_fabric::fabric_record` —
-+/// the ledger's `decode_batch` refuses every record, nothing is booked and the
 +
 +// --- the test ----------------------------------------------------------------------
 +

@@ -612,18 +612,21 @@ fn matching_close_brace(body: &str, open: usize) -> Option<usize> {
 }
 
 /// Whether the `price_history` field at `start..end` is destructured by a
-/// pattern, which binds a mutable or owned view of the field: an explicit
-/// `price_history:` field name inside a pattern, or a `ref mut price_history`
-/// binding. A struct literal in expression position also names the field, so
-/// the explicit form counts only when the enclosing `{ .. }` is followed by
-/// something that follows a pattern (`=`, `=>`, `:` or `in`).
+/// pattern, which binds a mutable or owned view of the field: a field name
+/// inside a pattern, explicit (`price_history: ph`) or in shorthand
+/// (`price_history,`), or a `ref mut price_history` binding. A struct literal in
+/// expression position also names the field, so both field forms count only when
+/// the enclosing `{ .. }` is followed by something that follows a pattern (`=`,
+/// `=>`, `:` or `in`). The shorthand was read as nothing until 2026-12-31:
+/// `let Self { price_history, .. } = self` hands out the same alias as the
+/// explicit form, and a writer using it passed the scan.
 fn destructured(body: &str, start: usize, end: usize) -> bool {
     let before = body[..start].trim_end();
     let mut words = before.rsplit(|c: char| !(c.is_alphanumeric() || c == '_'));
     if words.next() == Some("mut") && words.next() == Some("ref") {
         return true;
     }
-    if !body[end..].trim_start().starts_with(':') {
+    if !body[end..].trim_start().starts_with([':', ',', '}']) {
         return false;
     }
     let Some(open) = enclosing_open_brace(body, start) else {
@@ -650,9 +653,9 @@ fn destructured(body: &str, start: usize, end: usize) -> bool {
 /// `.iter_mut(` and the rest) is a write, as are an assignment, an indexed
 /// assignment (`price_history[k] = ..`), a `&mut` borrow with any receiver or
 /// split across a line, and a destructuring pattern binding the field
-/// (`price_history: ..`, `ref mut price_history`). Decision 33.508: the set
-/// the reach scan and the qip-api call scan start from is read off the source,
-/// not named by hand.
+/// (`price_history: ..`, the shorthand `price_history, ..`,
+/// `ref mut price_history`). Decision 33.508: the set the reach scan and the
+/// qip-api call scan start from is read off the source, not named by hand.
 pub fn price_history_writers(source: &str) -> std::collections::BTreeSet<String> {
     const READ_ONLY: [&str; 10] = [
         "len",

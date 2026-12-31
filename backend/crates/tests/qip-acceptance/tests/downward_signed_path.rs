@@ -682,3 +682,48 @@ fn each_signed_pack_tampered_after_signing_is_refused_and_the_untampered_payload
     );
     Ok(())
 }
+
+/// R12-FABRIC-7060: `MAX_MANIFEST_BYTES` is measured against the frame it rides in.
+///
+/// A manifest rides a policy payload and a payload rides one control frame, which
+/// the fabric's transport bounds at `CONTROL_MAX_BODY`. The bound was chosen as
+/// half of that; this serialises a payload with every other slot produced and
+/// fails if that measured remainder and the manifest's full allowance together
+/// pass the frame, so a slot that grows eats the manifest's room visibly and not
+/// at the first oversize frame in production.
+///
+/// Mutation: raise `MAX_MANIFEST_BYTES` to the whole frame (the sum assertion
+/// fails); make the payload fixture carry the slot twice (the measured remainder
+/// grows and the margin assertion fails).
+#[test]
+fn the_manifest_bound_and_every_other_slot_fit_one_control_frame() {
+    use qip_contracts::policy::{MAX_MANIFEST_BYTES, ModelManifest, Slot};
+    use qip_transport::event_fabric::protocol::CONTROL_MAX_BODY;
+    let mut payload = every_slot_produced(1, Timestamp::from_secs(1_760_000_000));
+    payload.trained_models = Slot::unproduced();
+    let rest = serde_json::to_vec(&payload)
+        .expect("a payload serialises")
+        .len();
+    assert!(
+        rest > 1_000,
+        "premise: the fixture carries the other slots, {rest} bytes"
+    );
+    assert!(
+        rest + MAX_MANIFEST_BYTES <= CONTROL_MAX_BODY,
+        "the other slots ({rest} bytes) and a manifest at its bound ({MAX_MANIFEST_BYTES}) do not \
+         fit one control frame of {CONTROL_MAX_BODY}"
+    );
+    // And a manifest at the bound is one this crate accepts: the bound is not
+    // below what a real entry costs.
+    let digest = ModelManifest::digest_of("m|linear|1|2");
+    let entry = serde_json::to_vec(&std::collections::BTreeMap::from([(
+        "a-model-name-of-twenty".to_string(),
+        digest,
+    )]))
+    .expect("an entry serialises")
+    .len();
+    assert!(
+        MAX_MANIFEST_BYTES / entry >= 64,
+        "the bound admits fewer than sixty-four unreleased entries ({entry} bytes each)"
+    );
+}

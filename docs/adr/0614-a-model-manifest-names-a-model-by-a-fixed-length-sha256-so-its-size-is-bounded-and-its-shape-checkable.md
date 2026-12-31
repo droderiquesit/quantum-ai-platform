@@ -1,7 +1,10 @@
 # ADR 0614: A model manifest names a model by a fixed-length SHA-256, so its size is bounded and its shape checkable
 
-- **Status**: **Proposed**, 2026-11-15. Needs the owner's ruling before any
-  code: it changes a value pinned digests depend on (ADR 0149 decision 17).
+- **Status**: **Proposed**, 2026-11-15. Ruled on by decision 13 of
+  `docs/blueprint/owner-decisions-2026-11-29.md` (made under the owner's
+  delegation of 2026-11-28, not by the owner in person), and built under that
+  ruling; see "What was ruled and built". Until 2026-12-31 this line said the
+  record needed a ruling before any code.
 - **Date**: 2026-11-15
 - **Extends**: ADR 0110 (signed model packs), ADR 0149 (an added field never
   moves a digest).
@@ -31,6 +34,26 @@ size, not announcement size.
 4. Pinned digests that today hold the long encoding are migrated in one
    commit. This is the step that touches what ADR 0149 decision 17 keeps
    byte-identical, so it is not taken without the ruling.
+
+## What was ruled and built
+
+The ruling kept decisions 1 to 3 and changed how decision 4 is met: the release
+pack keeps signing the canonical form, byte for byte, and the manifest value is
+the SHA-256 of the pack's inline digest. So no signed or pinned value moves, no
+pack is signed again, and the migration of decision 4 is not needed.
+
+Built 2026-12-19, landed 2026-12-31: `ModelManifest::digest_of`, `check_shape`
+and `decode` in `qip-contracts/src/policy.rs`; the kernel issues the value and
+the cell checks it with the one function; a payload whose manifest has another
+shape, or is over the bound, is refused under either trust root.
+
+**One figure differs from the ruling and is the owner's to tighten.** The ruling
+takes `MAX_MANIFEST_BYTES` from the names and count committed configuration
+issues. What is built is 32 KiB, half of the 64 KiB control frame a payload
+rides in. It is restrictive and it fires, and
+`the_manifest_bound_and_every_other_slot_fit_one_control_frame` fails if the
+other slots grow into it, but it admits far more than committed configuration
+issues today.
 
 ## What it costs
 

@@ -2606,6 +2606,108 @@ fn a_control_refused_counter_counts_a_policy_held_while_the_spool_reads_exhauste
     Ok(())
 }
 
+/// RES-7113 (reader r103): a halt the centre publishes is never held. On every
+/// turn the loop holds anything, the halt it carried is already applied.
+///
+/// A halt held until the spool recovers would keep a halted cell trading for as
+/// long as the fabric is down, which is when a halt is most needed. The check is
+/// per turn, and says so: within one turn the order of `apply_halts` and
+/// `push_back` is not observable from outside the loop, so this holds the
+/// invariant that matters (never held-and-not-halted at a turn's end) and the
+/// mutation below breaks it.
+///
+/// Mutation: remove `inbound.apply_halts(&mut self.cell, now)` from the frozen
+/// arm of `DecisionLoop::apply_mesh` and the cell is held without being halted.
+#[test]
+fn a_halt_is_applied_on_every_turn_the_loop_holds_control_and_survives_the_release() -> Result<()> {
+    let mut rig = rig_with_drainable_gauge()?;
+    let (mut decisions, inbox, centre) = loop_on_a_centre(&mut rig)?;
+    let spool = rig
+        .drainable
+        .as_mut()
+        .expect("the drainable rig hands back the spool side");
+    let source = |decisions: &DecisionLoop| {
+        use qip_observability::metrics::{labels, names};
+        decisions.cell().metrics_registry().snapshot().gauge(
+            names::EDGE_HALTED,
+            &labels([("cell", CELL), ("region", REGION), ("source", "policy")]),
+        )
+    };
+    spool.set_used_bytes(None);
+    let command = HaltCommand::new(CELL, t(10), "drill").signed(ENVELOPE_KEY)?;
+    let frame = Envelope::new(
+        Id::from_string("EVT-HALT-HELD".to_string()),
+        t(10),
+        t(10),
+        Lineage::root(
+            CorrelationId::from_string("CORHALT-HELD".to_string()),
+            "decision-loop-tests",
+        ),
+        HaltBody(command),
+    )
+    .erase()?;
+    let admission = inbox.accept(&MeshMessage {
+        key: frame.event_id.as_str().to_string(),
+        attempt: 1,
+        frame,
+    });
+    assert!(
+        matches!(admission, Admission::Accepted(_)),
+        "premise: {admission:?}"
+    );
+    offer_policy(&inbox, 2)?;
+
+    let _watchdog = Watchdog::arm("the halt applying while control is held");
+    let waited = std::time::Instant::now();
+    let mut second = 10;
+    // Until the loop holds control and the centre's halt is in force together.
+    // A turn can hold an early poll that carried neither frame, so the halt is
+    // waited for, and once it has landed the loop must hold control with it
+    // already applied on every later turn.
+    while source(&decisions) != Some(1.0) || decisions.held_control() == 0 {
+        spool.beat()?;
+        decisions.turn(t(second))?;
+        second += 1;
+        assert!(
+            waited.elapsed() < PATIENCE / 2,
+            "the halt never reached the loop while it held control (served {})",
+            centre.served()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    for _ in 0..5 {
+        spool.beat()?;
+        decisions.turn(t(second))?;
+        second += 1;
+        assert!(
+            decisions.held_control() > 0,
+            "premise: the loop is still holding"
+        );
+        assert_eq!(
+            source(&decisions),
+            Some(1.0),
+            "the loop held control on a turn with the centre's halt not applied"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+
+    // The spool recovers and the held polls are applied; the halt is still in
+    // force, because the hold never was a way to lose it.
+    spool.set_used_bytes(Some(0));
+    for _ in 0..3 {
+        spool.beat()?;
+        decisions.turn(t(second))?;
+        second += 1;
+    }
+    assert_eq!(decisions.held_control(), 0);
+    assert_eq!(
+        source(&decisions),
+        Some(1.0),
+        "the release lifted the centre's halt"
+    );
+    Ok(())
+}
+
 #[test]
 fn a_normalized_time_and_uncertainty_on_the_lake_line_come_from_the_disciplined_clock() -> Result<()>
 {

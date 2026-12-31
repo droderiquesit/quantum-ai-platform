@@ -111,6 +111,19 @@ impl VerifiedPolicy {
         // a cell that edited the list would be running a third one nobody
         // signed. A shared-key cell cannot verify a pack and keeps the
         // pre-amendment reading until the shared key's removal date.
+        // R12-FABRIC-7060: whatever the trust root, a manifest has the shape the
+        // kernel issues - every value `ModelManifest::digest_of`'s - and fits the
+        // bound a policy frame has room for. A shared-key cell is held to the
+        // shape too: only the release packs are a bundle's.
+        if let Some(manifest) = payload.trained_models.value() {
+            manifest.check_shape().map_err(|error| {
+                Error::denied(format!(
+                    "policy payload {} is refused: {}",
+                    payload.sequence,
+                    error.message()
+                ))
+            })?;
+        }
         if let (TrustRoot::Bundle(verifier), Some(manifest)) =
             (root, payload.trained_models.value())
         {

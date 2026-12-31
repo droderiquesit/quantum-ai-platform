@@ -1,9 +1,9 @@
 diff --git a/backend/crates/apps/qip-edge-node/src/ledger_lag.rs b/backend/crates/apps/qip-edge-node/src/ledger_lag.rs
 new file mode 100644
-index 00000000..8faa959c
+index 00000000..0275c5bc
 --- /dev/null
 +++ b/backend/crates/apps/qip-edge-node/src/ledger_lag.rs
-@@ -0,0 +1,245 @@
+@@ -0,0 +1,314 @@
 +//! The node's reading of how far the ledger trails (R12-RES-10127, blueprint
 +//! section 22).
 +//!
@@ -27,7 +27,10 @@ index 00000000..8faa959c
 +use qip_core::time::Timestamp;
 +use qip_edge::cell::{Cell, LedgerLagCause};
 +use qip_observability::metrics::names;
-+use qip_transport::http::{ClientLimits, HttpClient};
++use qip_transport::http::{
++    ClientLimits, HttpClient, HttpError, HttpRequest, HttpResponse, Method, TlsHttpClient,
++};
++use qip_transport::tls::LinkSecurity;
 +use std::sync::atomic::{AtomicBool, Ordering};
 +use std::sync::{Arc, Mutex};
 +use std::time::{Duration, Instant};
@@ -134,29 +137,70 @@ index 00000000..8faa959c
 +
 +impl LedgerLagPoller {
 +    /// Start scraping `url` every `interval`, trusting a result for
-+    /// `stale_after`. `url` must be a plaintext `http://` address: this
-+    /// transport has no TLS stack, and a ledger beside the node on its private
-+    /// network is not a vendor.
-+    pub fn spawn(url: &str, interval: Duration, stale_after: Duration) -> Result<Self> {
++    /// `stale_after`.
++    ///
++    /// Decision 33.474: the ledger's metrics are read over the ledger's own
++    /// read API, which is mutual TLS (ADR 0112, 33.378), with this node's
++    /// workload certificate. So `url` is an `https://` address and `link` must be
++    /// mutual TLS: a link that is plaintext, which is a node with no workload
++    /// certificate, is refused here and the node does not start, because a node
++    /// that cannot present a certificate cannot be read by the ledger and would
++    /// otherwise sit held on a failed scrape for ever. A plaintext `http://` URL
++    /// is admitted only for a loopback host, which is a process reading its own
++    /// machine; a plaintext door off loopback is the one 33.378 refused.
++    pub fn spawn(
++        url: &str,
++        interval: Duration,
++        stale_after: Duration,
++        link: &LinkSecurity,
++    ) -> Result<Self> {
 +        if interval.is_zero() || stale_after <= interval {
 +            return Err(Error::invalid(
 +                "the ledger-lag poller needs a non-zero interval and a horizon longer than it",
 +            ));
 +        }
-+        let request = qip_transport::http::HttpRequest::new(qip_transport::http::Method::Get, url)
-+            .map_err(|error| {
-+                Error::invalid(format!(
-+                    "configuration: {LEDGER_METRICS_VARIABLE} is not a plaintext http:// URL the \
-+                     transport can open: {error}"
-+                ))
-+            })?;
-+        let client = HttpClient::new(ClientLimits {
++        let limits = ClientLimits {
 +            max_body: MAX_EXPOSITION_BYTES,
 +            connect_timeout: SCRAPE_TIMEOUT,
 +            read_timeout: SCRAPE_TIMEOUT,
 +            write_timeout: SCRAPE_TIMEOUT,
 +            ..ClientLimits::default()
-+        });
++        };
++        let unusable = |error: &dyn std::fmt::Display| {
++            Error::invalid(format!(
++                "configuration: {LEDGER_METRICS_VARIABLE} is not a URL the transport can open: \
++                 {error}"
++            ))
++        };
++        let (request, client) = if url
++            .get(..8)
++            .is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"))
++        {
++            let request = HttpRequest::new_tls(Method::Get, url).map_err(|e| unusable(&e))?;
++            let LinkSecurity::MutualTls(identity) = link else {
++                return Err(Error::denied(format!(
++                    "{LEDGER_METRICS_VARIABLE} is an https:// address and this node has no workload \
++                     certificate to present to it; the ledger's read API admits a node only over \
++                     mutual TLS (ADR 0112). Configure the node's TLS identity or unset the variable"
++                )));
++            };
++            let config = identity.client_config()?;
++            (
++                request,
++                ScrapeClient::Tls(TlsHttpClient::new(limits, config)),
++            )
++        } else {
++            let request = HttpRequest::new(Method::Get, url).map_err(|e| unusable(&e))?;
++            if !is_loopback_host(request.url().host()) {
++                return Err(Error::denied(format!(
++                    "{LEDGER_METRICS_VARIABLE} is a plaintext http:// address off loopback ({}); the \
++                     ledger's read API is mutual TLS and a plaintext door beside it is the one \
++                     33.378 refused. Use the read API's https:// address",
++                    request.url().host()
++                )));
++            }
++            (request, ScrapeClient::Plain(HttpClient::new(limits)))
++        };
 +        let slot: Arc<Mutex<Option<Published>>> = Arc::new(Mutex::new(None));
 +        let stop = Arc::new(AtomicBool::new(false));
 +        let (thread_slot, thread_stop) = (Arc::clone(&slot), Arc::clone(&stop));
@@ -230,7 +274,32 @@ index 00000000..8faa959c
 +    }
 +}
 +
-+fn scrape(client: &HttpClient, request: &qip_transport::http::HttpRequest) -> Sample {
++/// The client one scrape goes through: mutual TLS for the ledger's read API, or
++/// plaintext for a loopback address only.
++enum ScrapeClient {
++    Plain(HttpClient),
++    Tls(TlsHttpClient),
++}
++
++impl ScrapeClient {
++    fn send(&self, request: &HttpRequest) -> std::result::Result<HttpResponse, HttpError> {
++        match self {
++            Self::Plain(client) => client.send(request),
++            Self::Tls(client) => client.send(request),
++        }
++    }
++}
++
++/// Whether `host` is this machine: an address no packet leaves it to reach.
++fn is_loopback_host(host: &str) -> bool {
++    let bare = host.trim_start_matches('[').trim_end_matches(']');
++    bare.eq_ignore_ascii_case("localhost")
++        || bare
++            .parse::<std::net::IpAddr>()
++            .is_ok_and(|address| address.is_loopback())
++}
++
++fn scrape(client: &ScrapeClient, request: &HttpRequest) -> Sample {
 +    let response = match client.send(request) {
 +        Ok(response) => response,
 +        Err(error) => return Sample::Failed(format!("the scrape failed: {error}")),
@@ -264,10 +333,10 @@ index 16b9a343..4abbe6e8 100644
  /// states it; the centre's share funds the cell up to it.
  pub mod allocation;
 diff --git a/backend/crates/apps/qip-edge-node/src/main.rs b/backend/crates/apps/qip-edge-node/src/main.rs
-index a567ac11..d26ceadc 100644
+index a567ac11..69c925a7 100644
 --- a/backend/crates/apps/qip-edge-node/src/main.rs
 +++ b/backend/crates/apps/qip-edge-node/src/main.rs
-@@ -1626,6 +1626,36 @@ fn run() -> Result<()> {
+@@ -1626,6 +1626,68 @@ fn run() -> Result<()> {
          }
          decisions = decisions.with_poller(poller);
      }
@@ -288,7 +357,39 @@ index a567ac11..d26ceadc 100644
 +    match ledger_metrics_url.as_deref() {
 +        Some(url) => {
 +            use qip_edge_node::ledger_lag::{LedgerLagPoller, SCRAPE_INTERVAL, STALE_AFTER};
-+            let poller = LedgerLagPoller::spawn(url, SCRAPE_INTERVAL, STALE_AFTER)?;
++            use qip_transport::tls::{LinkSecurity, TlsSource, WorkloadIdentity};
++            // The ledger's read API is mutual TLS (decision 33.474): the poller
++            // presents this node's workload certificate, the one the fabric link
++            // already holds when it started one, or the one started here. With no
++            // identity configured the link is plaintext and the poller refuses an
++            // https address, which stops the node rather than leaving it held.
++            let link = match issued.as_ref() {
++                Some(started) => LinkSecurity::issued(started.identity()),
++                None => match qip_transport::tls::link_source(config.deployment, &|name| {
++                    std::env::var(name).ok()
++                })
++                .map_err(|error| Error::invalid(format!("configuration: {}", error.message())))?
++                {
++                    Some(TlsSource::Files(paths)) => {
++                        LinkSecurity::MutualTls(Arc::new(WorkloadIdentity::from_files(&paths)?))
++                    }
++                    Some(TlsSource::Issued(settings)) => {
++                        let started = qip_storage::gcp::workload_certificate::workload_certificate(
++                            &settings,
++                            "qip-edge-node",
++                            Arc::clone(&clock),
++                        )?;
++                        let link = LinkSecurity::issued(started.identity());
++                        issued = Some(started);
++                        link
++                    }
++                    None => LinkSecurity::Plaintext,
++                },
++            };
++            // A certificate started just above is held in `issued` for the life of
++            // `run`, so its renewal loop keeps running.
++            let _ = &issued;
++            let poller = LedgerLagPoller::spawn(url, SCRAPE_INTERVAL, STALE_AFTER, &link)?;
 +            println!(
 +                "qip-edge-node: reading the ledger's lag from {} every {SCRAPE_INTERVAL:?}; a \
 +                 reading older than {STALE_AFTER:?}, or a failed scrape, holds the cell",
@@ -362,10 +463,10 @@ index 49a86e94..8f807024 100644
          self.apply_plan(now);
 diff --git a/backend/crates/apps/qip-edge-node/tests/ledger_lag.rs b/backend/crates/apps/qip-edge-node/tests/ledger_lag.rs
 new file mode 100644
-index 00000000..758c1d69
+index 00000000..4baaeafa
 --- /dev/null
 +++ b/backend/crates/apps/qip-edge-node/tests/ledger_lag.rs
-@@ -0,0 +1,369 @@
+@@ -0,0 +1,599 @@
 +//! R12-RES-10127: the ledger's lag, as the node reads it from the ledger's own
 +//! exposition, reaches the cell and halts it past the committed ceiling.
 +
@@ -478,6 +579,7 @@ index 00000000..758c1d69
 +
 +use qip_edge::cell::LedgerLagCause;
 +use qip_edge_node::ledger_lag::LedgerLagPoller;
++use qip_transport::tls::LinkSecurity;
 +use std::io::{Read, Write};
 +use std::net::TcpListener;
 +use std::sync::atomic::{AtomicBool, Ordering};
@@ -599,7 +701,12 @@ index 00000000..758c1d69
 +#[test]
 +fn the_poller_scrapes_the_ledgers_listener_and_the_cell_halts_past_the_ceiling() -> Result<()> {
 +    let ledger = FakeLedger::start(Behaviour::Text(exposition(&[("p0", 1.0), ("p1", 1500.0)])));
-+    let poller = LedgerLagPoller::spawn(&ledger.url, INTERVAL, HORIZON)?;
++    let poller = LedgerLagPoller::spawn(
++        &ledger.url,
++        INTERVAL,
++        HORIZON,
++        &LinkSecurity::plaintext_for_tests(),
++    )?;
 +    assert_eq!(wait_for(&poller, |r| r.is_ok()), Ok(1500.0));
 +    let mut node = cell()?;
 +    poller.apply(&mut node, t(1))?;
@@ -627,7 +734,12 @@ index 00000000..758c1d69
 +#[test]
 +fn a_failed_scrape_an_error_status_or_no_series_is_held_as_a_failed_scrape() -> Result<()> {
 +    let ledger = FakeLedger::start(Behaviour::Status(503));
-+    let poller = LedgerLagPoller::spawn(&ledger.url, INTERVAL, HORIZON)?;
++    let poller = LedgerLagPoller::spawn(
++        &ledger.url,
++        INTERVAL,
++        HORIZON,
++        &LinkSecurity::plaintext_for_tests(),
++    )?;
 +    assert_eq!(
 +        wait_for(&poller, |r| r.is_err()),
 +        Err(LedgerLagCause::ScrapeFailed)
@@ -662,7 +774,12 @@ index 00000000..758c1d69
 +        let gone = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
 +        format!("http://{}/metrics", gone.local_addr().expect("an address"))
 +    };
-+    let refused = LedgerLagPoller::spawn(&dead, INTERVAL, HORIZON)?;
++    let refused = LedgerLagPoller::spawn(
++        &dead,
++        INTERVAL,
++        HORIZON,
++        &LinkSecurity::plaintext_for_tests(),
++    )?;
 +    assert_eq!(
 +        wait_for(&refused, |r| r.is_err()),
 +        Err(LedgerLagCause::ScrapeFailed)
@@ -678,7 +795,12 @@ index 00000000..758c1d69
 +#[test]
 +fn a_reading_older_than_the_horizon_is_stale_and_not_a_failed_scrape() -> Result<()> {
 +    let ledger = FakeLedger::start(Behaviour::Text(exposition(&[("p0", 3.0)])));
-+    let poller = LedgerLagPoller::spawn(&ledger.url, INTERVAL, HORIZON)?;
++    let poller = LedgerLagPoller::spawn(
++        &ledger.url,
++        INTERVAL,
++        HORIZON,
++        &LinkSecurity::plaintext_for_tests(),
++    )?;
 +    assert_eq!(wait_for(&poller, |r| r.is_ok()), Ok(3.0));
 +    ledger.set(Behaviour::Hang);
 +    assert_eq!(
@@ -696,8 +818,24 @@ index 00000000..758c1d69
 +/// read as stale.
 +#[test]
 +fn a_horizon_not_longer_than_the_interval_is_refused() {
-+    assert!(LedgerLagPoller::spawn("http://127.0.0.1:9/metrics", INTERVAL, INTERVAL).is_err());
-+    assert!(LedgerLagPoller::spawn("https://example.invalid/metrics", INTERVAL, HORIZON).is_err());
++    assert!(
++        LedgerLagPoller::spawn(
++            "http://127.0.0.1:9/metrics",
++            INTERVAL,
++            INTERVAL,
++            &LinkSecurity::plaintext_for_tests()
++        )
++        .is_err()
++    );
++    assert!(
++        LedgerLagPoller::spawn(
++            "https://example.invalid/metrics",
++            INTERVAL,
++            HORIZON,
++            &LinkSecurity::plaintext_for_tests()
++        )
++        .is_err()
++    );
 +}
 +
 +/// The decision turn applies the ledger lag before it runs the pass, and the
@@ -735,24 +873,217 @@ index 00000000..758c1d69
 +        "the binary never hands the decision loop a ledger-lag poller"
 +    );
 +}
++
++// --- over the ledger's own read API: mutual TLS (decision 33.474) -----------
++
++#[path = "../../../libs/qip-transport/tests/support/certs.rs"]
++mod certs;
++
++use qip_transport::server::{
++    Handler, Request as ServerRequest, Response as ServerResponse, Server, ServerLimits,
++};
++use qip_transport::tls::{PeerNames, TlsServer, WorkloadIdentity};
++
++/// The ledger's read API stand-in: mutual TLS, answering `/metrics` with `body`
++/// and counting the requests that reached its handler.
++struct TlsLedger {
++    port: u16,
++    handled: Arc<std::sync::atomic::AtomicUsize>,
++    stop: Arc<AtomicBool>,
++}
++
++struct MetricsPage {
++    body: String,
++    handled: Arc<std::sync::atomic::AtomicUsize>,
++}
++
++impl Handler for MetricsPage {
++    fn handle(&self, _request: &ServerRequest) -> ServerResponse {
++        self.handled.fetch_add(1, Ordering::SeqCst);
++        ServerResponse::text(200, self.body.clone())
++    }
++}
++
++fn identity(leaf: &certs::Minted, ca: &certs::Minted) -> WorkloadIdentity {
++    WorkloadIdentity::from_pem(
++        leaf.certificate_pem().as_bytes(),
++        leaf.key_pem().as_bytes(),
++        ca.certificate_pem().as_bytes(),
++    )
++    .expect("minted material loads")
++}
++
++impl TlsLedger {
++    fn start(ca: &certs::Minted, body: String) -> Self {
++        let server_leaf = certs::leaf(ca, 2, "localhost");
++        let handled = Arc::new(std::sync::atomic::AtomicUsize::new(0));
++        let handler: Arc<dyn Handler> = Arc::new(MetricsPage {
++            body,
++            handled: Arc::clone(&handled),
++        });
++        let tls = TlsServer {
++            config: identity(&server_leaf, ca)
++                .server_config()
++                .expect("a server config"),
++            peers: PeerNames::default(),
++        };
++        let server = Server::bind_tls("127.0.0.1:0", handler, ServerLimits::default(), tls)
++            .expect("binds an ephemeral port");
++        let port: u16 = server
++            .local_address()
++            .expect("address")
++            .rsplit_once(':')
++            .expect("host:port")
++            .1
++            .parse()
++            .expect("a port");
++        let stop = Arc::new(AtomicBool::new(false));
++        let halt = Arc::clone(&stop);
++        std::thread::spawn(move || {
++            while !halt.load(Ordering::Acquire) {
++                let _ = server.serve_once();
++            }
++        });
++        Self {
++            port,
++            handled,
++            stop,
++        }
++    }
++
++    fn url(&self) -> String {
++        format!("https://localhost:{}/metrics", self.port)
++    }
++}
++
++impl Drop for TlsLedger {
++    fn drop(&mut self) {
++        self.stop.store(true, Ordering::Release);
++        let _ = std::net::TcpStream::connect(("127.0.0.1", self.port));
++    }
++}
++
++fn mutual(leaf: &certs::Minted, ca: &certs::Minted) -> LinkSecurity {
++    LinkSecurity::MutualTls(Arc::new(identity(leaf, ca)))
++}
++
++/// The poller reads the ledger over mutual TLS with the node's certificate, and
++/// the cell halts past the ceiling on what it read: the round trip.
++///
++/// Mutation: build the `Tls` arm's client from `HttpClient` (the https URL is
++/// refused as an unsupported scheme and the read never arrives).
++#[test]
++fn the_poller_reads_the_ledgers_read_api_over_mutual_tls_with_the_nodes_certificate() -> Result<()>
++{
++    let ca = certs::authority("qip ledger-lag test pool");
++    let ledger = TlsLedger::start(&ca, exposition(&[("p0", 4.0), ("p1", 1500.0)]));
++    let node = certs::leaf(&ca, 3, "edge-node.test.qip.internal");
++    let poller = LedgerLagPoller::spawn(&ledger.url(), INTERVAL, HORIZON, &mutual(&node, &ca))?;
++    assert_eq!(wait_for(&poller, |r| r.is_ok()), Ok(1500.0));
++    assert!(
++        ledger.handled.load(Ordering::SeqCst) >= 1,
++        "the handler never ran"
++    );
++    let mut cell = cell()?;
++    poller.apply(&mut cell, t(1))?;
++    assert!(cell.ledger_lagging());
++    Ok(())
++}
++
++/// A certificate from another authority is refused before the handler runs, and
++/// the poller holds the cell as a failed scrape rather than reading anything.
++///
++/// Mutation: trust any roots (the handler runs and the read arrives, so both
++/// assertions fail).
++#[test]
++fn a_certificate_the_ledgers_roots_do_not_chain_is_refused_and_held_as_a_failed_scrape()
++-> Result<()> {
++    let ca = certs::authority("qip ledger-lag test pool");
++    let other = certs::authority("some other pool");
++    let ledger = TlsLedger::start(&ca, exposition(&[("p0", 1.0)]));
++    // Premise: the same ledger answers a node whose certificate chains its roots,
++    // so the refusal below is about the certificate and not about the server.
++    let node = certs::leaf(&ca, 3, "edge-node.test.qip.internal");
++    let genuine = LedgerLagPoller::spawn(&ledger.url(), INTERVAL, HORIZON, &mutual(&node, &ca))?;
++    assert_eq!(wait_for(&genuine, |r| r.is_ok()), Ok(1.0));
++    drop(genuine);
++    std::thread::sleep(StdDuration::from_millis(100));
++    let before = ledger.handled.load(Ordering::SeqCst);
++    let stranger = certs::leaf(&other, 4, "edge-node.test.qip.internal");
++    let poller =
++        LedgerLagPoller::spawn(&ledger.url(), INTERVAL, HORIZON, &mutual(&stranger, &other))?;
++    assert_eq!(
++        wait_for(&poller, |r| r.is_err()),
++        Err(LedgerLagCause::ScrapeFailed)
++    );
++    std::thread::sleep(StdDuration::from_millis(200));
++    assert_eq!(
++        ledger.handled.load(Ordering::SeqCst),
++        before,
++        "a certificate from another authority reached the handler"
++    );
++    Ok(())
++}
++
++/// No plaintext off loopback, and no https without a workload certificate.
++///
++/// Mutations: drop the loopback check in `spawn` (the off-loopback address is
++/// admitted); admit an https URL on a plaintext link (the no-certificate case is
++/// admitted and the node would sit held for ever).
++#[test]
++fn a_plaintext_address_off_loopback_and_an_https_address_without_a_certificate_are_refused() {
++    let plain = LinkSecurity::plaintext_for_tests();
++    for url in [
++        "http://10.67.0.10:9100/metrics",
++        "http://ledger.internal:9100/metrics",
++        "http://0.0.0.0:9100/metrics",
++    ] {
++        let refused = LedgerLagPoller::spawn(url, INTERVAL, HORIZON, &plain)
++            .expect_err("a plaintext address off loopback was admitted");
++        assert!(
++            refused.message().contains("off loopback"),
++            "{url}: {}",
++            refused.message()
++        );
++    }
++    let refused =
++        LedgerLagPoller::spawn("https://localhost:9100/metrics", INTERVAL, HORIZON, &plain)
++            .expect_err("an https address was admitted with no workload certificate");
++    assert!(
++        refused.message().contains("workload"),
++        "{}",
++        refused.message()
++    );
++    // Loopback in each spelling is this machine and is admitted.
++    for url in [
++        "http://127.0.0.1:9/metrics",
++        "http://localhost:9/metrics",
++        "http://[::1]:9/metrics",
++    ] {
++        assert!(
++            LedgerLagPoller::spawn(url, INTERVAL, HORIZON, &plain).is_ok(),
++            "{url} is this machine and was refused"
++        );
++    }
++}
 diff --git a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
-index d5903050..0511decf 100644
+index 650e7332..5391bbeb 100644
 --- a/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
 +++ b/backend/crates/tests/qip-acceptance/tests/manifest_wiring.rs
 @@ -1558,6 +1558,17 @@ const NO_RESEARCH_WAREHOUSE_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "The deep brain l
       it also names are never read by this binary, though the source walk counts them \
       with the rest of the family.";
  
-+const NO_LEDGER_METRICS_URL_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "R12-RES-10127, decision 33.458: \
-+     the execution node reads the ledger's lag by scraping the ledger's own metrics \
-+     listener, and names it here. No environment has a ledger the node can reach to \
-+     name: `qip-ledgerd` runs in no deployment (the `ledgerd` variable is unset in every \
-+     environment's tfvars) and no execution node exists (`execution_nodes = {}` in test, stage and prod, \
-+     `execution_nodes_enabled = false` in dev), so there is no address to commit. Unset, \
-+     the node reads no ledger lag, announces that at start, and charts and halts on \
-+     none; a malformed value stops the process rather than reading as off. Set it in \
-+     the same change that deploys a ledger and a node, from a root variable, and delete \
-+     this entry with it.";
++const NO_LEDGER_METRICS_URL_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "R12-RES-10127, decisions 33.458 \
++     and 33.474: the execution node reads the ledger's lag from the ledger's read API \
++     `/metrics` over mutual TLS with its own workload certificate, and names the https:// \
++     address here. No environment has a ledger the node can reach to name: `qip-ledgerd` runs \
++     in no deployment (the `ledgerd` variable is unset in every environment's tfvars) and no \
++     execution node exists (`execution_nodes = {}` in test, stage and prod, \
++     `execution_nodes_enabled = false` in dev), so there is no address to commit. Unset, the \
++     node reads no ledger lag, announces that at start, and charts and halts on none; a blank \
++     value stops the process, and so does an https address on a node with no workload \
++     certificate. The address patch that sets it from the ledger module deletes this entry.";
 +
  const NO_FABRIC_SRV_RESOLVER_IS_NAMED_BY_ANY_DEPLOYMENT: &str = "The edge node \
       bootstraps the fabric endpoint from the broker's SRV record only when a \

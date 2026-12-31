@@ -326,7 +326,9 @@ fn a_promotion_is_journalled_before_the_registry_adopts_it_and_names_the_distill
     let issue = platform.model_manifest()?;
     assert_eq!(
         issue.manifest().models.get(student.name()),
-        Some(&student.digest()),
+        Some(&qip_contracts::policy::ModelManifest::digest_of(
+            &student.digest()
+        )),
         "the manifest does not name the distillate by the digest `Cell::check_models_promoted` compares"
     );
     assert_eq!(issue.slot().produced_at(), Some(start()));
@@ -446,7 +448,9 @@ fn a_promotion_naming_a_student_records_the_students_attack_and_a_restart_puts_b
         first_manifest = first.model_manifest()?.manifest().clone();
         assert_eq!(
             first_manifest.models.get(student.name()),
-            Some(&student.digest()),
+            Some(&qip_contracts::policy::ModelManifest::digest_of(
+                &student.digest()
+            )),
             "premise: the live process names the student"
         );
         card = registry
@@ -574,7 +578,9 @@ fn a_displaced_incumbent_is_retired_on_the_same_record_and_leaves_the_manifest()
                 .manifest()
                 .models
                 .get(old_student.name()),
-            Some(&old_student.digest()),
+            Some(&qip_contracts::policy::ModelManifest::digest_of(
+                &old_student.digest()
+            )),
             "premise: the incumbent's distillate is in the manifest"
         );
         let later = start().saturating_add(qip_core::Duration::from_hours(1));
@@ -604,7 +610,9 @@ fn a_displaced_incumbent_is_retired_on_the_same_record_and_leaves_the_manifest()
         assert_eq!(manifest.manifest().models.len(), 1);
         assert_eq!(
             manifest.manifest().models.get(new_student.name()),
-            Some(&new_student.digest())
+            Some(&qip_contracts::policy::ModelManifest::digest_of(
+                &new_student.digest()
+            ))
         );
         assert_eq!(manifest.slot().produced_at(), Some(later));
         assert!(!platform.model_promotions().contains_key(&old_reference));
@@ -620,7 +628,9 @@ fn a_displaced_incumbent_is_retired_on_the_same_record_and_leaves_the_manifest()
     assert_eq!(manifest.manifest().models.len(), 1);
     assert_eq!(
         manifest.manifest().models.get(new_student.name()),
-        Some(&new_student.digest())
+        Some(&qip_contracts::policy::ModelManifest::digest_of(
+            &new_student.digest()
+        ))
     );
     let _ = std::fs::remove_dir_all(&directory);
     Ok(())

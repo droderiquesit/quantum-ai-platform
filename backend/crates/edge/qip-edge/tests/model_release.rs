@@ -92,7 +92,7 @@ fn payload(keys: &Keys, packs: BTreeMap<String, ModelPack>) -> Result<PolicyPayl
     let mut payload = PolicyPayload::unproduced(7, CELL, t(10));
     payload.trained_models = Slot::produced(
         ModelManifest {
-            models: BTreeMap::from([(MODEL.to_string(), DIGEST.to_string())]),
+            models: BTreeMap::from([(MODEL.to_string(), ModelManifest::digest_of(DIGEST))]),
             packs,
         },
         t(10),
@@ -126,7 +126,7 @@ fn a_bundle_cell_admits_a_model_only_under_its_own_two_person_release() -> Resul
             .trained_models
             .value()
             .and_then(|manifest| manifest.models.get(MODEL)),
-        Some(&DIGEST.to_string())
+        Some(&ModelManifest::digest_of(DIGEST))
     );
 
     let mut refusals: Vec<(&str, BTreeMap<String, ModelPack>)> = vec![("no pack", BTreeMap::new())];
@@ -227,4 +227,63 @@ impl ArtefactSigner for RelabelledAsModelPack<'_> {
     fn sign_message(&self, message: &[u8]) -> Result<Vec<u8>> {
         self.0.sign_message(message)
     }
+}
+
+/// R12-FABRIC-7060: the manifest's value must be the fixed-shape digest of the
+/// pack's inline digest, and of nothing else. A value of the right shape over other
+/// weights is refused by the release check, and a value that is the canonical
+/// form itself (the shape this slot had before) is refused by the shape check,
+/// not left for the release check to refuse as a mismatch.
+///
+/// Mutations: in `check_releases`, compare the pack's raw inline digest to the
+/// manifest value (the genuine pack is refused, so the premise fails); drop the
+/// `digest_of` comparison for `true` (the other-weights case is admitted); drop
+/// the `check_shape` call in `VerifiedPolicy::verify_with` (the canonical-form
+/// case is then refused as a mismatch, and the shape assertion fails).
+#[test]
+fn a_manifest_value_is_admitted_only_as_the_digest_of_the_packs_inline_digest() -> Result<()> {
+    let keys = keys()?;
+    let root = root(&keys)?;
+    let pack =
+        unsigned_pack(inline(MODEL, DIGEST), "approver@example.com").signed_by(&keys.model_pack)?;
+    let with_value = |value: String| -> Result<PolicyPayload> {
+        let mut payload = PolicyPayload::unproduced(7, CELL, t(10));
+        payload.trained_models = Slot::produced(
+            ModelManifest {
+                models: BTreeMap::from([(MODEL.to_string(), value)]),
+                packs: filed(pack.clone()),
+            },
+            t(10),
+        );
+        payload.signed_by(&keys.policy)
+    };
+    // Premise: the right value is admitted, so the refusals below are about the value.
+    assert!(
+        VerifiedPolicy::verify_with(
+            with_value(ModelManifest::digest_of(DIGEST))?,
+            &root,
+            CELL,
+            t(11)
+        )
+        .is_ok(),
+        "premise: the genuine value was refused"
+    );
+    // Right shape, other weights.
+    let other = ModelManifest::digest_of("some|other|canonical|form");
+    let error = VerifiedPolicy::verify_with(with_value(other)?, &root, CELL, t(11))
+        .expect_err("a manifest value over other weights was admitted");
+    assert!(
+        error.message().contains("manifest digest"),
+        "{}",
+        error.message()
+    );
+    // The canonical form itself, the shape before this row.
+    let error = VerifiedPolicy::verify_with(with_value(DIGEST.to_string())?, &root, CELL, t(11))
+        .expect_err("a canonical-form manifest value was admitted");
+    assert!(
+        error.message().contains("sixty-four"),
+        "{}",
+        error.message()
+    );
+    Ok(())
 }

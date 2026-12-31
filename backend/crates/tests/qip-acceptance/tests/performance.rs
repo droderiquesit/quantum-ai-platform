@@ -2016,7 +2016,10 @@ fn an_edge_work_pass_running_the_largest_model_the_compiler_admits_stays_inside_
     let issued = start().saturating_add(Duration::from_secs(1));
     let mut payload = PolicyPayload::unproduced(1, EDGE_CELL, issued);
     payload.trained_models = Slot::produced(
-        ModelManifest::unreleased(BTreeMap::from([("chain".to_string(), digest)])),
+        ModelManifest::unreleased(BTreeMap::from([(
+            "chain".to_string(),
+            ModelManifest::digest_of(&digest),
+        )])),
         issued,
     );
     let policy = VerifiedPolicy::verify(
