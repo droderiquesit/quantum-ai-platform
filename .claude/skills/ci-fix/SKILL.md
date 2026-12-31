@@ -19,7 +19,7 @@ The request, if one was typed after the command: $ARGUMENTS
 2. Run the same command the job runs (`.github/workflows/algorik-ci.yml` states it). `./scripts/bootstrap-cloud.sh` installs the pinned tools the job uses.
 3. Find the cause with the `incident-diagnosis` skill when it is not plain from the error.
 4. Fix the cause, then run the command again and quote its result line.
-5. Name every changed rule file in the pull request description; a person reads it before merging.
+5. The `policy` job reads the pull request description: name every changed rule file there, then re-run the job.
 
 ## On failure
 

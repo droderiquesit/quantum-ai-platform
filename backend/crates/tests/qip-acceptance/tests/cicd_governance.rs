@@ -37,21 +37,49 @@ fn pr_template_requires_goal_id_and_goal_origin() {
 
 /// R12-GOV-9080: an agent proposing an exception cites the rule it changes.
 ///
-/// The template carries the field. No workflow refuses a pull request that
-/// leaves it out: the owner dropped that check on 2026-12-31 and reads the
-/// description instead. The script that judged it is still tested, because
-/// `scripts/validate.sh` asks it which files are rules.
+/// The template carries the field and algorik-ci.yml's `policy` job refuses a
+/// pull request that changes a rule file without naming it there. What the
+/// script decides is `scripts/rule-citation.test.mjs`, run by the `scripts`
+/// job; this holds the wiring, which those tests cannot see.
+///
+/// Mutation: drop the step's last line, or move the step to another job.
 #[test]
-fn the_pull_request_template_asks_which_rule_a_change_edits() {
+fn a_pull_request_that_changes_a_rule_must_name_it_and_ci_refuses_one_that_does_not() {
     let text = template();
     let lines: Vec<&str> = text.lines().map(str::trim).collect();
     // The whole delimited line: the script reads the text after this exact
     // label, so a reworded label would leave every body uncited.
     assert!(
         lines.contains(&"**Rule changed:** none"),
-        "PR template must carry the '**Rule changed:** none' line a reviewer reads"
+        "PR template must carry the '**Rule changed:** none' line the policy job reads"
     );
 
+    let ci = workflow("algorik-ci.yml");
+    assert!(
+        trigger_block(&ci).contains(&"  pull_request:"),
+        "the citation check is not bound to pull requests, which carry a description"
+    );
+    let policy: Vec<&str> = ci
+        .lines()
+        .skip_while(|line| *line != "  policy:")
+        .skip(1)
+        .take_while(|line| line.is_empty() || line.starts_with("   "))
+        .map(str::trim)
+        .collect();
+    for line in [
+        "if: ${{ !cancelled() && github.event_name == 'pull_request' }}",
+        "git show HEAD^1:scripts/rule-citation.mjs > \"$RUNNER_TEMP/rule-citation.mjs\"",
+        "env -u GH_TOKEN node \"$RUNNER_TEMP/rule-citation.mjs\" --event \"$RUNNER_TEMP/pr.json\" --changed \"$RUNNER_TEMP/changed.txt\"",
+    ] {
+        assert!(
+            policy.contains(&line),
+            "the policy job does not judge the description against the changed paths: `{line}` is gone"
+        );
+    }
+    assert!(
+        !ci.contains("github.event.pull_request.body"),
+        "the body is pasted into the job as an expression; it is a stranger's text and is read from a file only"
+    );
     let tests = qip_acceptance::eng_job_commands("scripts");
     assert!(
         tests.iter().any(|command| command

@@ -105,6 +105,20 @@ jobs:
         working-directory: backend
         run: rustup show active-toolchain || rustup toolchain install
       - run: ./eng verify job policy
+      # The description is asked for, not taken from the event, so a re-run after
+      # an edit reads the new one. The script and its rules are the base's: a
+      # change cannot rewrite the check it is judged by.
+      - name: a changed rule file is named in the description
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq '{pull_request: {body: .body}}' > "$RUNNER_TEMP/pr.json"
+          git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+          git show HEAD^1:scripts/rule-citation.mjs > "$RUNNER_TEMP/rule-citation.mjs"
+          env -u GH_TOKEN node "$RUNNER_TEMP/rule-citation.mjs" --event "$RUNNER_TEMP/pr.json" --changed "$RUNNER_TEMP/changed.txt"
 
   rust_lint:
     needs: select
