@@ -1,0 +1,351 @@
+{
+  "_note": "Inputs to the computed tables in 55-Acquisition-Financing.md. Every value carries its evidence class. Rates are a grid for sensitivity, not quotes. The programme's rules were read on 2026-12-30 in the agency's own text (R-56, R-58 to R-65), and the base rate in the Federal Reserve's release (R-54); what a lender would quote is not known. Nothing here is a forecast of any real business.",
+  "small_deal": {
+    "seller_discretionary_earnings": {
+      "value": 155921,
+      "class": "V",
+      "source": "R-13 median cash flow, second quarter 2026"
+    },
+    "cash_flow_multiple": {
+      "value": 2.7,
+      "class": "V",
+      "source": "R-13 average cash-flow multiple"
+    },
+    "minimum_coverage": {
+      "value": 1.25,
+      "class": "V",
+      "source": "R-58, for a first purchase"
+    },
+    "owner_margin": {
+      "value": 1.5,
+      "class": "A",
+      "source": "the owner's own margin above the lender's floor: the first review's rule, and the value in the example of the screen on main (Q-380)"
+    },
+    "minimum_equity_share": {
+      "value": 0.1,
+      "class": "V",
+      "source": "R-59; a tenth of every cost of the purchase, and here only of the price"
+    },
+    "term_years": {
+      "value": 10,
+      "class": "V",
+      "source": "R-65, the longest the programme allows for a purchase without real estate"
+    },
+    "rate_grid": {
+      "value": [
+        0.08,
+        0.1,
+        0.12,
+        0.14
+      ],
+      "class": "A",
+      "source": "sensitivity grid, not quotes (R-40)"
+    },
+    "owner_pay_grid": {
+      "value": [
+        60000,
+        80000,
+        100000
+      ],
+      "class": "A",
+      "source": "what the buyer needs to live on, or a hired manager costs"
+    },
+    "base_rate": 0.1,
+    "base_owner_pay": 80000,
+    "earnings_declines": [
+      0,
+      0.1,
+      0.2,
+      0.3
+    ]
+  },
+  "programme_today": {
+    "read_on": "2026-12-30",
+    "base_rate": {
+      "value": 0.0725,
+      "class": "V",
+      "source": "R-54, the prime rate on 2026-12-28"
+    },
+    "spread_tiers": {
+      "value": [
+        [
+          50000,
+          0.065
+        ],
+        [
+          250000,
+          0.06
+        ],
+        [
+          350000,
+          0.045
+        ],
+        [
+          5000000,
+          0.03
+        ]
+      ],
+      "class": "V",
+      "source": "R-55 and R-65, the most a lender may add to the base rate, by size of loan"
+    },
+    "guaranteed_share": {
+      "value": 0.75,
+      "class": "V",
+      "source": "R-08, for a loan above 150,000 dollars"
+    },
+    "fee_tiers": {
+      "value": [
+        [
+          150000,
+          0.02
+        ],
+        [
+          700000,
+          0.03
+        ]
+      ],
+      "class": "V",
+      "source": "R-56, a share of the guaranteed part, for a loan longer than a year. Above 700,000 dollars the fee has two bands and is not needed here"
+    }
+  },
+  "expansion": {
+    "minimum_coverage": {
+      "value": 1.15,
+      "class": "V",
+      "source": "R-58, for a company of two full fiscal years buying all of another in its own four-digit industry group"
+    },
+    "least_equity_share": {
+      "value": 0,
+      "class": "V",
+      "source": "R-59, the lender may ask for none where the buying company stays liquid and its net worth is not negative"
+    }
+  },
+  "large_deal": {
+    "revenue": {
+      "value": 10000000,
+      "class": "V",
+      "source": "the brief's search profile"
+    },
+    "margin_grid": {
+      "value": [
+        0.1,
+        0.15,
+        0.2
+      ],
+      "class": "A",
+      "source": "illustrative earnings margins"
+    },
+    "multiple": {
+      "value": 5.8,
+      "class": "V",
+      "source": "R-14, taken as a multiple of earnings [A]"
+    },
+    "programme_loan_cap": {
+      "value": 5000000,
+      "class": "V",
+      "source": "R-08"
+    },
+    "rate": 0.1,
+    "term_years": 10
+  },
+  "scenarios": [
+    {
+      "name": "Conventional acquisition",
+      "buyer": 0.25,
+      "investors": 0,
+      "senior": 0.75,
+      "seller": 0,
+      "senior_term": 7,
+      "seller_term": 0,
+      "seller_standby": false,
+      "guaranteed": true
+    },
+    {
+      "name": "Seller-financed acquisition",
+      "buyer": 0.2,
+      "investors": 0,
+      "senior": 0,
+      "seller": 0.8,
+      "senior_term": 0,
+      "seller_term": 7,
+      "seller_standby": false,
+      "guaranteed": false
+    },
+    {
+      "name": "Low buyer-capital acquisition",
+      "buyer": 0.05,
+      "investors": 0,
+      "senior": 0.9,
+      "seller": 0.05,
+      "senior_term": 10,
+      "seller_term": 10,
+      "seller_standby": true,
+      "guaranteed": true
+    },
+    {
+      "name": "Investor-backed acquisition",
+      "buyer": 0.05,
+      "investors": 0.25,
+      "senior": 0.7,
+      "seller": 0,
+      "senior_term": 10,
+      "seller_term": 0,
+      "seller_standby": false,
+      "guaranteed": true
+    },
+    {
+      "name": "Independent sponsor acquisition",
+      "buyer": 0.01,
+      "investors": 0.39,
+      "senior": 0.6,
+      "seller": 0,
+      "senior_term": 7,
+      "seller_term": 0,
+      "seller_standby": false,
+      "guaranteed": false
+    },
+    {
+      "name": "Mixed debt and equity acquisition",
+      "buyer": 0.1,
+      "investors": 0.15,
+      "senior": 0.6,
+      "seller": 0.15,
+      "senior_term": 10,
+      "seller_term": 5,
+      "seller_standby": false,
+      "guaranteed": true
+    },
+    {
+      "name": "All-equity acquisition",
+      "buyer": 1.0,
+      "investors": 0,
+      "senior": 0,
+      "seller": 0,
+      "senior_term": 0,
+      "seller_term": 0,
+      "seller_standby": false,
+      "guaranteed": false
+    },
+    {
+      "name": "Acquisition followed by refinancing",
+      "buyer": 0.2,
+      "investors": 0,
+      "senior": 0,
+      "seller": 0.8,
+      "senior_term": 0,
+      "seller_term": 5,
+      "seller_standby": false,
+      "guaranteed": false,
+      "refinance": {
+        "after_years": 3,
+        "term": 10
+      }
+    }
+  ],
+  "valuation": {
+    "unverified_shares": {
+      "value": [
+        0,
+        0.1,
+        0.2,
+        0.3
+      ],
+      "class": "A",
+      "source": "a grid: the share of stated earnings that turns out not to verify; no base rate was found for it"
+    }
+  },
+  "hurdle": {
+    "probabilities": {
+      "value": [
+        1.0,
+        0.8,
+        0.5,
+        0.2,
+        0.1
+      ],
+      "class": "A",
+      "source": "a grid of chances that a use of capital pays off at all"
+    },
+    "years": {
+      "value": [
+        1,
+        3,
+        5
+      ],
+      "class": "A",
+      "source": "a grid of years until it pays"
+    },
+    "platform_scenarios": {
+      "value": [
+        "100",
+        "250",
+        "1000"
+      ],
+      "class": "V",
+      "source": "scenarios of finops-inputs.json"
+    }
+  },
+  "ventures": {
+    "tracked_products": {
+      "value": 8699,
+      "class": "V",
+      "source": "R-36; founders chose to publish, so the sample is better than the field"
+    },
+    "products_with_revenue": {
+      "value": 3787,
+      "class": "V",
+      "source": "R-36"
+    },
+    "median_monthly_revenue": {
+      "value": 145,
+      "class": "V",
+      "source": "R-36, among products with revenue"
+    },
+    "share_above_100k_a_year": {
+      "value": 0.024,
+      "class": "V",
+      "source": "R-36, a separate count of 10,150 listed products"
+    },
+    "margin": {
+      "value": 0.7,
+      "class": "A",
+      "source": "the margin document 93 assumes for its break-even"
+    },
+    "platform_scenario": {
+      "value": "250",
+      "class": "V",
+      "source": "scenario of finops-inputs.json"
+    },
+    "attempts": {
+      "value": 3,
+      "class": "A",
+      "source": "the most experiments Phase 8 allows"
+    }
+  },
+  "exit": {
+    "years_held": {
+      "value": [
+        1,
+        3,
+        5,
+        7,
+        10
+      ],
+      "class": "A",
+      "source": "a grid"
+    },
+    "selling_fee": {
+      "value": 0.1,
+      "class": "A",
+      "source": "the middle of the 8% to 12% range of R-11; the minimum fee is ignored"
+    },
+    "earnings_changes": {
+      "value": [
+        0,
+        -0.2
+      ],
+      "class": "A",
+      "source": "unchanged, and the decline at which the example of document 55 cannot pay both owner and lender"
+    }
+  }
+}

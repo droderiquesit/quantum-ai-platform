@@ -1,0 +1,535 @@
+# Source of the generated block in 108-Prioritized-Backlog.md.
+# `bp4.py backlog` renders it; `bp4.py check --only backlog` proves it is whole.
+#   P <phase number>
+#   E <epic title>
+#   F <feature title> | <priority P0..P3 or PX>
+#   S <who> | <wants> | <so that> | <acceptance> | <level L1..L5>
+#   T <engineering task>
+# Identifiers are assigned by position, so add at the end of a list, never in the middle.
+# A token like {80} becomes a link to document 80.
+
+P 0
+E Direction decided
+F Owner decision packet | P0
+S owner | each of the four open decisions that gate Phase 0 put to me with a default, the cost of waiting and what it unblocks | I can decide them in one sitting | Four records exist, each marked accepted, amended or declined, with a date; the two already answered on 2026-12-30 are linked, not asked again | L5
+T Draft the packet from the decision register, one page a decision
+T Claim a decision-record number in the index for each, in its own commit
+T Write each record with its section on what would make it wrong
+S owner | the non-goals in the working agreement and the vision document amended to match my answer of 2026-12-30 | no agent reads two missions | The working agreement, the vision document and the product-direction rule agree with ADR 0769, checked by the documentation suite | L5
+T Propose the amended text as a diff for the owner
+T Extend the documentation acceptance suite to compare the stated users and non-goals of the three texts
+F Public repository hygiene | P0
+S owner | nothing public that should not be: the identifiers in at least five tracked files, and purchased template material whose licence forbids redistribution, in `vendor/templates`, the landing site and the portal | I can choose between a private repository and a cleaned one | Either the repository is private, or the identifier scan passes and no purchased file is left in any of the three places, and a note records what history retains and which licence the code carries (`OD-10`, `R-39`) | L5
+T Write the one-page choice, with the cost of a private repository (`R-20`)
+T Replace the identifiers with placeholders in the files the scan names
+T Add the identifier patterns to the secret scan and prove the scan fails on a planted example
+T List every purchased file in the three places, then move or replace each one
+S owner | the abandoned development project closed, or funded on purpose | nothing I own holds data, exposes keys or fails every day without anyone having decided it | The owner's check of the console is recorded with a date, and no scheduled workflow fails every day (`OD-11`, `R-45`) | L5
+T Write the three console checks the owner runs, and what each answer means
+T Switch off the publish and drift triggers until Phase 1 needs them
+T Apply the committed review rule, or delete the daily check that looks for it
+E Breadth connected and cheap to keep
+F Crate classes enforced | P0
+S developer | the crate classification read by the pipeline | each crate's tests run when they can catch something, and every crate stays open to work | A fault planted in a core crate stops the pull request; the same fault in a crate on the slow schedule is caught the same night, or at once if the change touches it | L4
+T Commit the classification where the pipeline reads it
+T Add the acceptance test that every crate on disk is classified
+T Add the path filter by class, and mutation-verify both directions
+F Default path narrowed | P0
+S developer | the default pull-request path to run the core crates and the boundary suites only | a change costs minutes, not a quarter of an hour | Job-minutes a pull request fall under the budget set after measurement, with the full suite nightly | L4
+T Classify the 332 acceptance suites as boundary, text scan or other (`Q-56`)
+T Split the workflow into the default path and a nightly full run
+T Record job-minutes before and after
+F Session start reduced | P1
+S developer | a session to open with less context | more of its budget is work | Input tokens to open a session are measured before and after, against 117,072 | L3
+T Measure what each loaded file contributes
+T Move reference material behind path-scoped rules
+E Baselines recorded
+F Fitness functions | P0
+S owner | the nine fitness functions of {80} measured weekly, each with a budget | drift is seen in the week it happens | Nine values with dates exist, and a breach opens work | L2
+T Implement each function as a command that prints a number
+T Schedule the weekly run and write the values to a record
+F Measure baseline | P0
+S owner | every measure in {98} that can be measured today given a dated value | a later claim of improvement has something to be compared with | A baseline table holds a value, a date and the command for each measurable row | L2
+T List which measures are measurable now
+T Record each value with its command
+S owner | the last three months of real cost across every account in one total | the budget starts from a fact | A total exists with its sources (`Q-25`) | L5
+T Give the owner the list of accounts and statements to read
+T Enter the totals as real cost entries once the ledger exists
+F Stop rules dated | P0
+S owner | the stop rules written with dates before work starts | stopping is a decision already made | The checkpoints of {97} carry dates and say which one forces a decision (`Q-50`) | L5
+T Draft the dated checkpoints, counted from the first day of Phase 1
+T Add them to the footer of the weekly digest
+
+P 1
+E The lean process
+F Composition root | P0
+S developer | one always-on process built from an allow-list of crates | it builds fast and a person can read it | The root links fewer than twenty crates and not the decision kernel, held by a test | L4
+T Decide the allow-list (`Q-07`) and the HTTP stack (`Q-55`) in a decision record
+T Create the root: configuration read once and refused if invalid, ports bound and storage proven writable before it reports healthy
+T Add the manifest test and mutation-verify it by linking the kernel
+F System of record | P0
+S developer | the store that `OD-19` chose, with migrations | every new record has one home | Migrations apply to an empty store and to a restored backup, and every table carries a tenant column and a class | L4
+T Write the client decision record if a new client crate is needed (ADR 0109)
+T Create the migration runner and the first schemas of {105}
+T Add the outbox and the envelope reuse (`Q-57`)
+F Object store | P0
+S developer | raw documents stored immutably under their content hash | the raw layer outlives every schema | A stored object cannot be overwritten, and its hash is its name | L3
+T Implement put-once storage with hash naming
+T Test that an overwrite is refused
+E Money metered
+F Cost ledger | P0
+S owner | every model call, job and bill recorded as a cost entry | I know what a thing costs before I ask for more of it | Every model call in a week has an entry, and the total matches the vendor's usage figure within a stated tolerance | L2
+T Meter at the gateway: tokens by tier, cache reads and writes, batches
+T Enter infrastructure and subscription costs monthly from statements
+T Reconcile the week's total against the vendor's figure
+F Budgets that stop work | P0
+S owner | a job refused when it would cross its budget | a month cannot cost three | A test job over budget is refused, the refusal is a record, and raising a budget needs the owner | L5
+T Implement the budget check before dispatch
+T Record refusals as events
+T Mutation-verify by removing the check
+F Model gateway wired | P0
+S developer | every model call to go through the one gateway, by price tier | no key or price is scattered through the code | A search finds no model call outside the gateway, and the root links the gateway crate | L4
+T Link the existing gateway crate into the root
+T Make caching and batches the default for work that can wait
+T Add the acceptance test that no other crate opens a model connection
+E Operable
+F Nightly paper cycle | P1
+S owner | the existing decision cycle run once a night on paper and recorded | the built platform produces evidence instead of waiting | Seven consecutive nights are recorded, each labelled paper trading | L2
+T Choose the binary and where it runs (`Q-53`, `Q-08`)
+T Record each run's outcome and duration
+F Forecast ledger | P1
+S owner | every forecast recorded with its horizon, and later with its score | confidence is earned | No forecast past its horizon lacks a score, by nightly check | L2
+T Implement the ledger of {11}
+T Call the scorer that exists and is not called
+T Add the nightly check
+F Backup and restore | P0
+S owner | a backup every night that is restored in test | a backup never restored is only a hope | The restore drill passes and its duration is recorded (`F64`) | L2
+T Implement encrypted backup to the object store
+T Implement the restore test into a scratch store, comparing row counts and hashes
+F Weekly digest | P1
+S owner | one message a week with cost, what ran, what failed and what needs me | I can run this in the time I have | The digest arrives weekly and every number in it has a record behind it | L2
+T Compose the digest from records only
+T Add the dated stop rules to its footer
+F Failure detection inventory | P1
+S owner | each failure scenario's detection to exist as a measure or a check, or to be listed as missing | no Version A scenario can happen unseen | Every row of {97} that applies to Version A names a detection that runs, or has an open story | L2
+T Compare the detection column of the failure register with what the code measures
+T Open a story for each detection that Version A needs and lacks
+
+P 2
+E Authority kernel
+F Protected list | P0
+S owner | the nineteen protected acts as a closed list in code | nothing reaches them by configuration | A request of a protected kind without a token is refused, and adding a kind is a code change the owner approves | L5
+T Write the list as a closed type with no default arm
+T Map every existing gate to it, or record why not (`Q-05`)
+F Approval tokens | P0
+S owner | my approval to be a signature from my device over the exact request | the platform cannot approve for me | Forged, replayed, expired and altered approvals are each refused by their own test | L5
+T Implement signing and verification over the canonical request bytes
+T Add a nonce and an expiry
+T Write the four negative tests and mutation-verify each
+F Three principals | P0
+S owner | owner, agent and service to be different principals with different ceilings | an agent cannot act as me | A request from an agent principal cannot carry or raise a level above its ceiling, by test | L5
+T Implement principals and ceilings
+T Test that a level cannot be raised by its holder
+F Key recovery | P0
+S owner | a second key kept offline and a tested way to enrol a new one | losing a phone does not lock the enterprise | The recovery drill passes (`F47`) | L5
+T Implement enrolment with the offline key
+T Write and run the drill
+E Identity and accounts
+F Passkey sign-in | P0
+S owner | to sign in with a passkey and nothing else | there is no password to steal | No password path exists (ADR 0038) | L5
+T Wire the existing sign-in to the new root
+T Test that a password request is refused
+F Account registry | P1
+S owner | every account the enterprise holds listed with its purpose, cost and where its credential lives | nothing is paid for or exposed without my knowing | The registry holds references only, and a write containing a credential pattern is refused | L3
+T Create the registry tables and the reference type of {17} and {20}
+T Add the credential-pattern refusal at write, and test it
+T Give the owner the inventory form
+F Read-only mail intake | P2
+S owner | alert mail to reach the platform read-only | sourcing can use alerts while the platform cannot send | The process holds no send scope, by test | L5
+T Implement intake with a read-only scope ({18})
+T Classify each message and treat its content as untrusted
+E Oversight
+F Approvals inbox and stop switch | P0
+S owner | to approve, refuse and stop from my phone | control does not depend on being at a desk | A request is approved on a phone by a signature, and the stop switch halts every job within a minute, by drill, and no restart lifts it | L5
+T Add the inbox view over request records
+T Implement stop as a stored state every job checks before it works, read back at start-up
+T Run the stop drill
+F Independent challenge | P1
+S owner | every `L4` and `L5` request to carry a challenge written by a role that did not write the request | I read the case against before I decide | A request with no challenge, or with one by its own author, cannot be presented | L4
+T Implement the challenge record and the author check of {85}
+T Test both refusals
+
+P 3
+E Thesis and pipeline
+F Thesis | P1
+S owner | my acquisition criteria written as a thesis the platform screens against | candidates are judged the same way every week | A thesis record states size, sector, geography, price and what disqualifies | L5
+T Build the thesis form and record
+T Version it, so that a change re-screens open candidates
+F Company and deal records | P1
+S developer | one record per company however many sources mention it | the same business is not valued twice | Duplicates across two sources merge, by test | L3
+T Create the company and deal tables of {45}
+T Wire entity resolution with the existing crate
+E Lawful intake
+F Source register | P1
+S owner | each source to carry its licensing posture and the date its terms were read, before use | nothing is collected that the terms forbid | A source without a posture cannot be scheduled (`R-21`, `R-46`) | L5
+T Record posture, terms date and permitted use for each source
+T Refuse scheduling without them, and test the refusal
+F Alert intake | P1
+S owner | listings from the alerts I set up to become candidate records | I do not copy them by hand | A sample of alerts becomes records with source and date, and nothing is fetched from a site whose terms forbid it | L3
+T Parse the alert formats the owner's saved searches produce
+T Mark every field that was inferred
+F Public registries | P2
+S owner | public registry and statistical facts attached to a candidate | a listing's claims meet an outside fact | Each attached fact names its source and date | L2
+T Add the first two registry connectors, inside their published rate limits (`R-23`)
+E Screening
+F Scoring and digest | P1
+S owner | a weekly ranked digest with reasons, and the declined list with reasons | I spend my hour on the best five | Four digests are rated by the owner, and the ranking beats a random order on those ratings | L2
+T Implement the screens as deterministic rules from the thesis
+T Implement the score and its explanation
+T Collect the owner's rating for each candidate
+F Value of information | P2
+S owner | each source's cost and yield in one ledger | I pay only for sources that produce candidates | The ledger shows cost per qualified candidate by source | L2
+T Attribute each candidate to its sources
+T Compute cost and yield weekly
+
+P 4
+E Documents in
+F Intake and classification | P1
+S owner | to hand over a document and have it stored unchanged, classified and traceable | every figure can be traced to a page | The stored hash matches the upload, and the class is set before any model reads the document | L3
+T Implement upload to the immutable store
+T Classify on intake and record who may read it
+F Tier control for confidential documents | P0
+S owner | a confidential document read only by the model tiers I allowed | a contract is not broken by a routing default | A request to send it to another tier is refused, by test (`OD-12`, `R-27`) | L5
+T Enforce the allowed-tier list at the gateway
+T Test the refusal and mutation-verify it
+E Figures out
+F Extraction with reconciliation | P1
+S owner | extracted statements whose totals are checked against their lines | a transposed digit is caught by arithmetic | Seeded errors in test documents are caught, and each fact carries its page and line | L2
+T Have the reader return where an amount stands, and let code read it from the document there
+T Reconcile subtotals, totals and the ties between periods
+T Build the seeded-error test set
+F Adjustments | P1
+S owner | every add-back as a separate, sourced, challengeable adjustment | optimism is visible line by line | An adjustment without a source is refused | L3
+T Implement the adjustment schedule of {49}
+T Flag adjustments above a stated share of earnings
+E Valuation
+F Deterministic methods | P1
+S owner | a value range from the methods of {49}, with sensitivities | the range moves only when an input does | The same inputs give the same bytes, and three cases reproduce from records alone | L2
+T Implement the methods as pure functions over decimals
+T Write golden-file tests from the worked example
+T Record the engine version on every memo
+F Build or buy | P2
+S owner | each case compared with building a competing company | I do not pay for what I could build for less | The memo contains the comparison and its assumptions | L2
+T Implement the comparison from the case's own figures
+F Valuation memo | P1
+S owner | a memo that states the range, what drives it, what would change it and what is unknown | I can decide whether to look further in ten minutes | A memo figure without a source is refused | L2
+T Compose the memo from records
+T Refuse unsourced figures, and test it
+
+P 5
+E Rules as data
+F Rule table | P1
+S owner | lending programme rules as rows with effective dates and sources | a rule change is a data change I can see | A case replays under the rules of any date | L3
+T Load the rules with their sources and effective dates
+T Add a staleness measure for each rule
+E Structures
+F Structure and coverage | P1
+S owner | each feasible structure with its debt schedule and coverage | I see what the debt does before I ask a lender | The worked example of {55} reproduces to the cent, and a breach of the coverage or injection rule is flagged | L2
+T Implement schedules and coverage as pure functions
+T Write the golden-file test against the worked example
+F Stress | P1
+S owner | each structure under falling revenue, rising rates and a lost customer | I know the margin before it is tested for real | Each stress shows months of cover and the first covenant to break | L2
+T Implement the stress set
+T Report the weakest case first
+F Eligibility as derived values | P1
+S owner | my eligibility held as yes or no and a ceiling, and nothing else | personal facts never enter the repository or the store | No personal-fact field exists in the schema (`OD-03`) | L5
+T Implement the derived-value form
+T Test that free text is refused in it
+
+P 6
+E Diligence
+F Workplan and findings | P1
+S owner | a diligence plan for each case, with findings ranked by severity | nothing material is forgotten | A case with an open critical finding cannot be recommended | L3
+T Implement workplans from {50} to {54}
+T Implement the finding register and the block
+F Adviser hand-off | P2
+S owner | a packet an accountant or a lawyer can start from | I pay them for judgement, not for assembly | The packet lists documents, facts, open questions and what the platform could not verify | L5
+T Compose the packet
+T Record what the owner sent, to whom and when
+E Capital
+F Pools and hurdle | P1
+S owner | the eight pools with balances, and a hurdle that includes doing nothing | every use of money meets the same test | A proposal shows its return against the hurdle and against the best declined alternative | L5
+T Implement pools and balances as recorded facts ({72})
+T Implement the hurdle and the comparison ({73})
+F Recommendation | P1
+S owner | a memo that can say no, and says what would change the answer | a refusal is as well argued as an approval | The memo carries the challenge and the allocation test | L4
+T Compose the memo
+T Require the challenge record before presentation
+
+P 7
+E Research
+F Counterparty briefs | P2
+S owner | a brief on a seller, broker, lender or investor before I speak to them | I arrive prepared | Each claim in a brief has a source | L2
+T Implement counterparty records and briefs ({47})
+F Lender and investor fit | P2
+S owner | lenders and investors ranked by fit to the case | I approach the few that could say yes | The ranking states its criteria and sources | L2
+T Implement the fit criteria of {56} and {57}
+E Drafts and log
+F Drafts for the owner | P2
+S owner | drafts of enquiries and packets, marked as drafts | I send my own words, improved | The process cannot send, and investor material is blocked until the counsel flag is set | L5
+T Implement drafts and their review flags
+T Test that no send capability exists
+F Contact log | P2
+S owner | a log of whom I contacted, when and what was said | the record is true although the act was mine | Each entry is made by the owner and carries a time | L5
+T Implement the log
+T Add it to the case timeline
+
+P 8
+E Experiments
+F Experiment record | P1
+S owner | each income experiment to carry a hypothesis, a cap, a measure and an end date written first | I cannot move the goalposts | An experiment without the four cannot start | L5
+T Implement the record and the refusal ({71})
+F Route ranking | P1
+S owner | income routes ranked by cost to test and by evidence so far | I try the cheapest test first | A ranked list gives the evidence class of each claim | L2
+T Rank the routes of {71}
+F Receipts | P1
+S owner | every receipt recorded as real money and reconciled | income is a fact in the books | Each receipt ties to a statement line | L5
+T Implement receipt entry
+T Reconcile monthly
+
+P 9
+E Calibrated forecasts
+F Calibration | P1
+S owner | stated confidence corrected by past accuracy | a claimed 80% means 80% | The calibration applied to a forecast is recorded with it | L3
+T Compute calibration for each forecast family
+T Apply it and record the adjustment
+E Sandbox
+F Isolated research | P1
+S developer | a sandbox with no network and no secrets | research code cannot leak or act | A job that tries either fails, by test (`OD-17`) | L4
+T Build the sandbox runner of {33}
+T Write the two escape tests
+F Pre-registration | P2
+S owner | a hypothesis recorded before its test | a result found by searching is labelled as one | A result with no earlier record is labelled exploratory | L2
+T Implement the registry
+T Label results by the order of the records
+
+P 10
+E Books
+F Real and simulated money | P0
+S developer | real and simulated amounts as different types | they cannot be added by accident | Code that adds them does not compile | L4
+T Introduce the two types over the existing decimal money type
+T Add the compile-fail test
+F Double entry and close | P1
+S owner | books that close monthly and reconcile to the cost ledger | the numbers I decide on are true | Two closes reconcile | L3
+T Implement accounts, entries and the close ({44})
+T Reconcile to the cost ledger and to statements
+E Enterprise risk
+F Limits that fire | P0
+S owner | liquidity, leverage, covenant and concentration limits checked before a proposal exists | a limit is protection and not decoration | Each limit has a test that fires it and a mutation that proves the test | L5
+T Implement each limit of {42}
+T Write the firing test and the mutation for each
+F Only tightens alone | P0
+S owner | software able to tighten a limit and never to loosen one | a model cannot argue its way to more risk | A loosening without the owner's token is refused, by test | L5
+T Implement the one-way rule
+T Test both directions
+
+P 11
+E Memory
+F Provenance on every item | P2
+S owner | each remembered item to carry its source and class | memory can be checked | An item without provenance is refused | L3
+T Implement the item record of {26}
+T Refuse, and test the refusal
+F Poisoning defence | P1
+S owner | fetched text unable to write instructions into memory | a web page cannot steer the platform | The injection test set is refused | L4
+T Mark untrusted content by type
+T Build and run the injection test set
+F Retrieval evaluated | P2
+S owner | retrieval measured on my real questions | the index is built only if it helps | Precision on the set is reported beside full-text search | L2
+T Collect the question set
+T Run both and report
+
+P 12
+E Proof
+F Replay | P0
+S owner | a recorded decision rebuilt from the log alone to the same bytes | reproducible is a test and not a word | The replay test passes, and fails when one log record is altered | L4
+T Replace the substring assertion with a real replay
+T Mutation-verify by altering one record
+F World model persistence | P1
+S developer | the world model to survive a restart | a restart does not erase what was known | State after a restart equals state before, by test | L4
+T Persist and restore the snapshot
+F Pre-registered test | P1
+S owner | the cycle's paper results against baselines I chose in advance | the verdict is not chosen after the fact | A report exists at the end of the window, whichever way it falls (`Q-67`) | L5
+T Record the plan before the window opens
+T Score after costs against buy-and-hold and the best declined alternative
+F Roster by contribution | P2
+S owner | agents ranked by scored contribution, and the roster capped | I pay for agents that add information | The ranking is recomputed from scores, and an agent under the floor is retired | L4
+T Attribute outcomes to agents ({27})
+T Apply the cap
+
+P 13
+E Judged change
+F Change classes | P1
+S owner | each kind of change mapped to a level | merge authority is a rule and not a habit | A change to control code cannot merge without the owner's approval, by test | L5
+T Encode the class table of {84}
+T Enforce it in the pipeline
+F Protected tests | P1
+S owner | tests the author of a change cannot edit | passing means something | A change that edits its own protected test is refused | L5
+T Define the protected paths
+T Enforce and test
+E Repair
+F Bounded repair loop | P2
+S owner | a failing check repaired within a budget, or handed to me | repair does not become a spending loop | A repair stops at its budget and reports | L3
+T Implement the loop with a budget and a retry cap ({77})
+F Rollback drill | P1
+S owner | a release undone in one step, and practised | a bad release costs minutes | The drill passes and its time is recorded | L4
+T Implement rollback for the single process ({83})
+T Run the drill monthly
+
+P 14
+E Routing
+F Evaluation sets | P1
+S owner | a small evaluation set for each of the costliest tasks | a tier is chosen by measurement | Three sets exist with scoring rules | L3
+T Build the sets from real work, with the owner's ratings
+F Routing by evidence | P1
+S owner | each task routed to the cheapest tier that passes its set | each dollar buys the most quality | A routing change with no result is refused | L4
+T Implement the routing table as versioned data ({31})
+T Refuse unevidenced changes, and test it
+E Learning
+F Champion and challenger | P2
+S owner | a learning change accepted only if it beats the current one on held-out data | the system does not learn its own noise | One change is accepted or rejected with its evidence | L4
+T Implement the held-out comparison of {32}
+T Keep the author away from the evaluation run
+F Drift | P2
+S owner | to be told when inputs or accuracy drift | a quiet decay is seen | A drift alert fires on a seeded shift | L2
+T Implement two drift measures
+T Seed a shift and test
+
+P 15
+E Phone first
+F First screen | P1
+S owner | nine measures on one screen | I see the state of the enterprise in a minute | The nine are the owner's choice (`Q-51`) and each reads a record | L2
+T Build the screen from records
+T Run browser tests at a phone's width
+F Views by record | P2
+S owner | a view for each record that exists, and none for records that do not | no dashboard shows an invented number | Every view names its record | L2
+T Map the dashboards of {95} to records
+T Build those whose records exist
+F Development commands | P2
+S owner | to start a story, see its evidence and stop it from a phone | development does not need a desk | The commands of {94} that have a safe meaning work from the mobile app | L4
+T Implement the commands that have a safe meaning
+T Refuse the rest with the reason
+
+P 16
+E Review
+F Gates with evidence | P0
+S owner | each readiness gate passed or failed with its evidence line | ready is a table and not a feeling | No gate is passed without a quoted line | L5
+T Run every gate of {110}
+T Compile the report
+F Drills | P0
+S owner | the eight drills run before anything that matters | the first failure is a rehearsal | Each drill has a result and a time | L4
+T Run the drills of {97}: restore, order boundary, injection, key loss, runaway budget, weakened control, lost host, and the stop
+F Independent security review | P0
+S owner | the authority kernel reviewed by a role that did not write it | the lock is tested by someone who wants it to fail | Findings are recorded and closed, or accepted by the owner | L5
+T Commission the review
+T Track findings to closure
+
+P 17
+E Real acts recorded
+F Decision packet | PX
+S owner | each real act put to me as a packet: the act, the reasons, the alternatives, the challenge and what cannot be undone | I sign knowing the worst case | No real act is recorded without its packet | L5
+T Compose the packet from the case
+T Require the unwind plan before presentation
+F Recording the owner's act | PX
+S owner | to record what I did, with its evidence, as a real entry | the books stay true | Each act ties to a statement line | L5
+T Implement the recording form
+T Reconcile within the month
+F No outbound path | P0
+S owner | proof that the platform cannot send, pay or place an order | a recording tool stays a recording tool | The capability test passes in every release, and the three paper layers are unchanged | L5
+T Keep the capability test in the default path
+
+P 18
+E One company
+F Read-only connections | PX
+S owner | the company's accounting and bank data read and never written | the platform cannot break the business | No write scope exists, by test | L5
+T Implement a read-only connector for each system
+F Weekly company report | PX
+S owner | cash, covenants and plan against actual each week | I see trouble a quarter early | Each figure traces to the company's records | L2
+T Implement the report of {62}
+T Implement covenant headroom forecasts
+F Hundred-day plan | PX
+S owner | the first hundred days as tracked commitments | the plan is not forgotten in the first month | Each item has an owner, a date and a state | L3
+T Implement the plan tracker of {61}
+
+P 19
+E Initiatives
+F Initiative as experiment | PX
+S owner | each improvement run as an experiment with a baseline | I keep what pays | No initiative starts without a baseline | L4
+T Implement the initiative record of {60}
+F Measured value | PX
+S owner | the value of each initiative measured by someone other than its proposer | savings are real | The measurer is not the proposer, by rule | L4
+T Implement independent measurement
+
+P 20
+E Add-ons
+F Add-on pipeline | PX
+S owner | add-on candidates screened as strictly as the first purchase | scale does not lower the bar | The same screens apply, by test | L3
+T Reuse sourcing with an add-on thesis ({65})
+F Integration cost | PX
+S owner | integration cost inside every case | a roll-up is not only arithmetic | A case without it cannot be recommended | L4
+T Implement the integration model of {64}
+
+P 21
+E Structure and exit
+F Consolidation | PX
+S owner | consolidated books across entities | I see the whole | Consolidation reconciles to each entity | L3
+T Implement entities and consolidation ({67})
+F Hold or sell | PX
+S owner | a yearly hold-or-sell review for each asset | selling is a decision and not a surprise | Each asset has a review with its numbers | L5
+T Implement the review of {68}
+F Recycling | PX
+S owner | proceeds returned to the pools by the allocation rule | a sale funds the best next use | Proceeds pass through the same allocation test | L5
+T Route proceeds through allocation ({69})
+
+P 22
+E Fund research
+F Fund memo | PX
+S owner | an outside fund judged net of fees against a public-market equivalent | I see what illiquidity is paid | The memo shows net figures only | L2
+T Implement the fund cash-flow model of {66}
+F Commitment pacing | PX
+S owner | unfunded commitments counted in my liquidity limit | a capital call cannot surprise me | The limit includes them, by test | L5
+T Add commitments to the liquidity limit
+
+P 23
+E Twins
+F Scored twin | PX
+S owner | a model of the company's cash that is scored like a forecast | I trust it as far as its record | A twin without a score cannot inform a recommendation | L3
+T Implement the cash twin of {34}
+T Score it weekly
+
+P 24
+E Research track
+F Baseline first | P3
+S owner | every advanced or quantum method run beside a classical baseline | having used it is never the result | No result is recorded without its baseline | L2
+T Run each method and its baseline on the same instances ({36})
+F Yearly verdict | P3
+S owner | a yearly note for each method: adopt, keep watching or stop | research has an end | Each method has a verdict and a cap | L5
+T Write the note from the records
+
+P 25
+E Migration
+F Parallel run | PX
+S owner | the new deployment run beside the old for a week | cut-over is uneventful | No difference in records across the week | L5
+T Restore into the managed store
+T Compare records daily
+F Staging | PX
+S developer | a staging environment | a release is tried before it is used | A release passes staging before production | L4
+T Create staging from the existing modules ({87})
+
+P 26
+E Distribution
+F Second region | PX
+S owner | a second region only when a measured limit needs it | cost follows need | The trigger is recorded before any build | L5
+T Record the measured limit
+F Broker behind the outbox | PX
+S developer | the outbox moved behind a broker with the same event names | consumers do not change | Event names and schemas are unchanged, by test | L5
+T Implement the bridge
