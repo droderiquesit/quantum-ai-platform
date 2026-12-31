@@ -64,6 +64,7 @@ set -euo pipefail
 : "${HEALTH_ADDR:?set HEALTH_ADDR to QIP_EVENT_FABRIC_HEALTH_LISTEN of the brokers}"
 WINDOW_SECONDS="${WINDOW_SECONDS:-300}"
 REQUIRE_ACKS="${REQUIRE_ACKS:-0}"
+[[ "$REQUIRE_ACKS" =~ ^[01]$ ]] || { echo "FAIL: REQUIRE_ACKS is 0 or 1" >&2; exit 1; }
 
 SERVING_METRIC="qip_event_fabric_serving"
 ACK_METRIC="qip_event_fabric_quorum_ack_ms_count"

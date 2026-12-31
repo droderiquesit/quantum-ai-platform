@@ -39144,7 +39144,9 @@ mod decide_tests {
             .clone();
         assert_eq!(
             manifest.models.get("student-full"),
-            Some(&"student-full-digest".to_string()),
+            Some(&qip_contracts::policy::ModelManifest::digest_of(
+                "student-full-digest"
+            )),
             "premise: the restart names a complete record's student"
         );
         assert!(

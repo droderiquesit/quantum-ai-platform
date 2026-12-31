@@ -5087,7 +5087,10 @@ impl Cell {
             else {
                 continue;
             };
-            let digest = model.digest();
+            // The manifest names the model by the fixed-shape digest of its
+            // canonical form, computed by the one function the kernel issues it
+            // with (R12-FABRIC-7060); the canonical form is what the pack signs.
+            let digest = qip_contracts::policy::ModelManifest::digest_of(&model.digest());
             let Some(manifest) = manifest else {
                 return Err(Error::denied(format!(
                     "strategy {} carries model `{}` inline and this cell holds no model \

@@ -335,7 +335,101 @@ pub struct ModelManifest {
     pub packs: BTreeMap<String, ModelPack>,
 }
 
+/// The prefix every manifest digest carries (R12-FABRIC-7060).
+pub const MANIFEST_DIGEST_PREFIX: &str = "sha256:";
+
+/// The most bytes a [`ModelManifest`] may serialise to, packs included.
+///
+/// A manifest rides inside a policy payload, and a payload rides one control
+/// frame, which the fabric's transport bounds at `CONTROL_MAX_BODY` (64 KiB,
+/// `qip_transport::event_fabric::protocol`). Half of that is the manifest's, so
+/// the other half is every other slot's. The split is measured, not chosen:
+/// `the_manifest_bound_and_every_other_slot_fit_one_control_frame` in
+/// `qip-acceptance`'s `downward_signed_path` suite serialises a payload with
+/// every other slot produced and fails if that and this bound together pass the
+/// frame. A cell reads the size before it parses, so a manifest past it is
+/// refused without being allocated.
+pub const MAX_MANIFEST_BYTES: usize = 32 * 1024;
+
 impl ModelManifest {
+    /// The manifest's value for a model whose `DistilledModel::digest()` is
+    /// `canonical`: [`MANIFEST_DIGEST_PREFIX`] and the SHA-256 of that string,
+    /// in lowercase hex.
+    ///
+    /// The canonical form is `name|kind|<f64 bits>...`, which grows with the
+    /// model and carries no fixed shape, so it cannot be checked at the wire.
+    /// The pack keeps signing the canonical form byte for byte
+    /// ([`InlineModel::digest`]), so no pack signed before this stops verifying;
+    /// the manifest names the model by this fixed-shape digest of it. The kernel
+    /// that issues the manifest and the cell that checks it call this one
+    /// function, so two implementations cannot drift (R12-FABRIC-7060).
+    pub fn digest_of(canonical: &str) -> String {
+        format!(
+            "{MANIFEST_DIGEST_PREFIX}{}",
+            sha256_hex(canonical.as_bytes())
+        )
+    }
+
+    /// Whether `value` is the shape [`Self::digest_of`] produces: the prefix and
+    /// exactly sixty-four lowercase hexadecimal digits.
+    pub fn is_manifest_digest(value: &str) -> bool {
+        value
+            .strip_prefix(MANIFEST_DIGEST_PREFIX)
+            .is_some_and(|hex| {
+                hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            })
+    }
+
+    /// Refuse a manifest whose shape is not one the kernel issues: a blank
+    /// model name, a value that is not [`Self::digest_of`]'s shape, or a size
+    /// past [`MAX_MANIFEST_BYTES`].
+    pub fn check_shape(&self) -> Result<()> {
+        if let Some(name) = self.models.keys().find(|name| name.trim().is_empty()) {
+            return Err(Error::invalid(format!(
+                "the manifest names a model with a blank name ({name:?}); a model is named or it \
+                 is not in the manifest"
+            )));
+        }
+        if let Some((name, value)) = self
+            .models
+            .iter()
+            .find(|(_, value)| !Self::is_manifest_digest(value))
+        {
+            return Err(Error::invalid(format!(
+                "the manifest names model `{name}` at {value:?}, which is not `{MANIFEST_DIGEST_PREFIX}` \
+                 and sixty-four lowercase hex digits; a manifest value is ModelManifest::digest_of \
+                 over the model's canonical digest, never the canonical form itself"
+            )));
+        }
+        let size = serde_json::to_vec(self)
+            .map_err(|error| Error::invalid(format!("the manifest cannot be serialised: {error}")))?
+            .len();
+        if size > MAX_MANIFEST_BYTES {
+            return Err(Error::invalid(format!(
+                "the manifest is {size} bytes, past the {MAX_MANIFEST_BYTES}-byte bound a policy \
+                 frame has room for"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Decode a manifest from bytes, refusing a size past [`MAX_MANIFEST_BYTES`]
+    /// before parsing, an unknown field, and any shape [`Self::check_shape`]
+    /// refuses.
+    pub fn decode(bytes: &[u8]) -> Result<Self> {
+        if bytes.len() > MAX_MANIFEST_BYTES {
+            return Err(Error::invalid(format!(
+                "a manifest of {} bytes is past the {MAX_MANIFEST_BYTES}-byte bound; it is \
+                 refused unread",
+                bytes.len()
+            )));
+        }
+        let manifest: Self = serde_json::from_slice(bytes)
+            .map_err(|error| Error::invalid(format!("the manifest does not decode: {error}")))?;
+        manifest.check_shape()?;
+        Ok(manifest)
+    }
+
     /// A manifest naming `models` with no release packs — the shape every
     /// pre-amendment payload had, and the one a shared-key cell still reads.
     pub fn unreleased(models: BTreeMap<String, String>) -> Self {
@@ -368,13 +462,15 @@ impl ModelManifest {
                 ))
             })?;
             match &pack.inline_model {
-                Some(inline) if inline.name == *name && inline.digest == *digest => {}
+                Some(inline)
+                    if inline.name == *name && Self::digest_of(&inline.digest) == *digest => {}
                 Some(inline) => {
                     return Err(Error::denied(format!(
                         "the release pack filed under model `{name}` (digest {digest}) names \
-                         `{}` at digest {}; a pack is the release of the model it names, not of \
-                         the slot it was filed under",
-                        inline.name, inline.digest
+                         `{}` at manifest digest {}; a pack is the release of the model it \
+                         names, not of the slot it was filed under",
+                        inline.name,
+                        Self::digest_of(&inline.digest)
                     )));
                 }
                 None => {

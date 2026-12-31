@@ -175,7 +175,13 @@ fn a_plan_is_admitted_only_when_the_manifest_names_its_model_at_its_own_digest()
     // the promoted weights are not these weights.
     let mut cell = cell()?;
     cell.apply_policy(
-        manifest_policy(1, BTreeMap::from([("regime".to_string(), other.digest())]))?,
+        manifest_policy(
+            1,
+            BTreeMap::from([(
+                "regime".to_string(),
+                ModelManifest::digest_of(&other.digest()),
+            )]),
+        )?,
         t(11),
     )?;
     let (strategy, program) = strategy_with(Some(model.clone()))?;
@@ -184,10 +190,10 @@ fn a_plan_is_admitted_only_when_the_manifest_names_its_model_at_its_own_digest()
         .expect_err("a model at an unpromoted digest deployed");
     assert_eq!(error.code(), "denied");
     assert!(
-        error
-            .message()
-            .contains(&format!("at digest {}", model.digest()))
-            && error.message().contains("does not name it"),
+        error.message().contains(&format!(
+            "at digest {}",
+            ModelManifest::digest_of(&model.digest())
+        )) && error.message().contains("does not name it"),
         "{}",
         error.message()
     );
@@ -198,7 +204,10 @@ fn a_plan_is_admitted_only_when_the_manifest_names_its_model_at_its_own_digest()
     cell.apply_policy(
         manifest_policy(
             2,
-            BTreeMap::from([("other-model".to_string(), model.digest())]),
+            BTreeMap::from([(
+                "other-model".to_string(),
+                ModelManifest::digest_of(&model.digest()),
+            )]),
         )?,
         t(12),
     )?;
@@ -211,7 +220,13 @@ fn a_plan_is_admitted_only_when_the_manifest_names_its_model_at_its_own_digest()
 
     // The genuine article: name and digest both match, and the plan installs.
     cell.apply_policy(
-        manifest_policy(3, BTreeMap::from([("regime".to_string(), model.digest())]))?,
+        manifest_policy(
+            3,
+            BTreeMap::from([(
+                "regime".to_string(),
+                ModelManifest::digest_of(&model.digest()),
+            )]),
+        )?,
         t(13),
     )?;
     let (strategy, program) = strategy_with(Some(model))?;
@@ -248,7 +263,10 @@ fn a_reflex_cell_evaluates_a_named_model_for_fill_probability_purpose() -> Resul
     cell.apply_policy(
         manifest_policy(
             1,
-            BTreeMap::from([("fill-probability".to_string(), fill_prob_model.digest())]),
+            BTreeMap::from([(
+                "fill-probability".to_string(),
+                ModelManifest::digest_of(&fill_prob_model.digest()),
+            )]),
         )?,
         t(11),
     )?;

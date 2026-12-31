@@ -1940,7 +1940,14 @@
     ],
     "remaining": "The address patch, after the transport ruling; poller to TlsHttpClient if (b).",
     "waits_on": "A ruling on (a) or (b)."
-   }
+   },
+   "round_2026_12_19k": {
+    "claim": "STILL-PARTIAL",
+    "reason": "Ruling 33.474 (option b) built in the apps patch. LedgerLagPoller::spawn now takes the node's LinkSecurity: an https:// URL is scraped with TlsHttpClient and the node's workload certificate (qip-tls client config, 2 s timeouts), a plaintext http:// URL is admitted only for a loopback host, and an https:// URL on a node with no workload certificate (a plaintext link) is refused, so a node without one stops at start-up. main.rs builds the link from the certificate the fabric link already started, or from the TLS source, or plaintext. ledger-lag-halt.sh is unchanged. Tests: round trip over the in-tree minted PKI (mutual TLS server, handler counted), a certificate from another authority never reaches the handler and holds the cell as a failed scrape (with the genuine node read first so the refusal is about the certificate), off-loopback plaintext and certificate-less https refused. Mutations: TLS arm built with the plain client, loopback check dropped, https detection dropped: each failed. NOT written: the address patch, which needs a private DNS name for the ledger's certificate SAN host in the node's network, the node's SAN in the ledger's admitted-peers table for reads, a firewall rule node to read-API port, QIP_LEDGER_METRICS_URL in the node's startup template, and the deletion of the manifest_wiring entry, ordered after the ledgerd deploy and node-enable patches; each needs a terraform 1.9.8 scratch chain. Paper boundary intact: the three layers (the Terraform live refusal, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the qip-edge Cell constructors) are untouched.",
+    "remaining": "The address patch (DNS name, admitted peers, firewall, startup env, manifest_wiring entry removal).",
+    "waits_on": "A build round for the Terraform address patch."
+   },
+   "notes_round_2026_12_19k": "The held-control r103 tests belong to R12-RES-7113 (below), not this row."
   },
   {
    "id": "R12-RES-10131",
@@ -1960,6 +1967,42 @@
    ],
    "remaining": "ADR 0119 mirror slices 2-6 on two local fabricd; apply the patch at release.",
    "waits_on": "A build lane for the mirror slices; the release step."
+  },
+  {
+   "id": "R12-RES-7113",
+   "claim": "STILL-PARTIAL",
+   "reason": "Reader r103's three build items, as an apps patch (wave1204-B83-R12-RES-7113-held-control-apps.patch, tests only): held_control_never_exceeds_its_bound_while_the_spool_reads_exhausted (the queue reaches MAX_INBOUND_CAPACITY, stays at or under it every turn, and the newest of the policies offered while frozen is applied after recovery); a_policy_held_for_an_exhausted_spool_is_counted_as_a_refused_control_event (qip_edge_event_fabric_control_refused_total{reason=fabric_exhausted} is zero before and above zero after); a_halt_is_applied_on_every_turn_the_loop_holds_control_and_survives_the_release (the centre's halt is applied while control is held, on every turn after it lands, and survives the release). Mutations, each failing its test: drop the saturating_sub room; delete the control_refused call; delete apply_halts in the frozen arm; never pop held_control. The order of apply_halts against push_back inside one turn is not observable from outside the loop, so the halt test holds the per-turn invariant and says so. Arrival order is not tested (33.477). The first draft of the halt test failed at baseline, because a turn can hold an early poll that carried neither frame; it waits for the halt to land first, and the three tests passed five runs in a row. Paper boundary intact: the three layers (the Terraform live refusal, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the qip-edge Cell constructors) are untouched.",
+   "tests": [
+    "apps/qip-edge-node tests/decision_loop.rs (in the patch): the three above"
+   ],
+   "mutations": [
+    "room; control_refused; apply_halts; pop_front: each failed the right test, restored with cmp"
+   ],
+   "remaining": "Apply the patch at release; reader re-read.",
+   "waits_on": "Reader r104.",
+   "landed_2026_12_31": "This round was never pushed; it was rebuilt from the lane's own session record. Its patch is not carried: held_control_never_exceeds_its_bound_while_the_spool_reads_exhausted and the refused-control count were already written into qip-edge-node tests/decision_loop.rs on 2026-12-23. The third test, a_halt_is_applied_on_every_turn_the_loop_holds_control_and_survives_the_release, had no counterpart and is now in that file."
+  },
+  {
+   "id": "R12-FABRIC-7060",
+   "claim": "STILL-PARTIAL",
+   "reason": "Built. A ModelManifest value is 'sha256:' and sixty-four lowercase hex over DistilledModel::digest()'s canonical form, made by ModelManifest::digest_of, which the kernel issues the manifest with (model_serving) and the cell checks it with (check_models_promoted) alike. The pack keeps signing the canonical form byte for byte (InlineModel.digest unchanged), so no signed pack stops verifying; check_releases compares the manifest value to digest_of(pack.inline_model.digest) and the cell refuses a mismatch. check_shape refuses a blank name, any other value shape and a size past MAX_MANIFEST_BYTES (32 KiB); decode refuses an oversize buffer unread. VerifiedPolicy::verify applies the shape check under either trust root. MAX_MANIFEST_BYTES is measured against the frame: a policy payload rides one control frame bounded at CONTROL_MAX_BODY (64 KiB), and an acceptance test serialises a payload with every other slot produced and fails if that remainder plus the bound passes the frame, and that the bound holds at least sixty-four entries. Fixtures that put the canonical form in a manifest were re-driven in qip-edge, qip-kernel and qip-acceptance (about fifteen asserts); the apps fixtures (qip-edge-node lane0, qip-api mesh) are a patch, so until it is applied those two tests read the old shape and fail in the committed tree. The pack format version is not bumped: nothing signed changes. Not done: a wire-level migration for a payload signed before this change (a manifest in the old shape is refused, which is the restrictive reading; none is deployed). Paper boundary intact: the three layers (the Terraform live refusal, AutonomyLevel::deployable in qip-api, qip-fastbrain and qip-deepbrain, and the qip-edge Cell constructors) are untouched.",
+   "code": [
+    "backend/crates/libs/qip-contracts/src/policy.rs: digest_of, is_manifest_digest, check_shape, decode, MAX_MANIFEST_BYTES, check_releases",
+    "backend/crates/edge/qip-edge/src/{cell,policy}.rs",
+    "backend/crates/runtime/qip-kernel/src/model_serving.rs",
+    "docs/blueprint/lanes/wave1204-B83-R12-FABRIC-7060-lane0-fixture-apps.patch (qip-edge-node lane0, qip-api mesh test)"
+   ],
+   "tests": [
+    "qip-contracts tests/model_manifest_shape.rs (3)",
+    "qip-edge tests/model_release.rs: a_manifest_value_is_admitted_only_as_the_digest_of_the_packs_inline_digest",
+    "qip-acceptance downward_signed_path.rs: the_manifest_bound_and_every_other_slot_fit_one_control_frame"
+   ],
+   "mutations": [
+    "digest over other bytes; any length; uppercase hex; decode without the bound; shape without the bound; check_releases on the raw inline digest; the cell on the raw digest; the kernel on the raw digest; verify without the shape check: each failed the right test, restored with cmp"
+   ],
+   "remaining": "Apply the fixture patch at release.",
+   "waits_on": "The release step.",
+   "landed_2026_12_31": "This round was never pushed; it was rebuilt from the lane's own session record and is in the tree with its two apps fixtures, so the fixture patch named above does not exist as a file. The grade is unchanged: no reader has read it since."
   }
  ],
  "notes": [
@@ -2554,5 +2597,27 @@
  "notes_round_2026_12_19j": [
   "R12-EXEC-1067 (lane B29's row, re-cut at the orchestrator's request): the arming patch's main.rs hunk was anchored on lines the catalogue patch adds, so it applied only after it. Re-anchored on the build-identity block's end, it applies alone, before or after the catalogue patch, and in either order with this lane's two apps patches and the ORCH and DATA-8014 node patches; held by release_step_patches the_book_ownership_arming_patch_applies_alone_and_in_either_order_with_its_neighbours (mutation: restoring the old patch fails it). The B135 LEDGER-5014 patch does not apply to the tree for an unrelated reason (it needs qip-cli ledger_lineage.rs from another patch).",
   "R12-RES-7113: the rig already has its drain (rig_with_drainable_gauge hands back a DrainPublisher, and the spool side beats and sets used bytes) and both named tests exist in apps/qip-edge-node/tests/decision_loop.rs. Re-run this round: `if !frozen` flipped to `if frozen` fails the held-policy-released test and the fenced-held test; baseline passes. NOT added: a test that held control is applied in arrival order. With this inbox it is not observable: every poll re-serves every unacknowledged frame, so each held inbound already contains the earlier policies, and a LIFO release writes the same PolicyApplied sequence as FIFO. Proving it needs the loop to journal the order it released held control, which is a change to apps/qip-edge-node/src/scheduler.rs. Left for a ruling rather than writing a test that cannot fail."
+ ],
+ "gates_round_2026_12_19k": [
+  {
+   "run": "cargo fmt --all --check",
+   "result": "clean"
+  },
+  {
+   "run": "cargo clippy -p qip-contracts -p qip-edge -p qip-kernel -p qip-edge-node -p qip-acceptance --all-targets -- -D warnings",
+   "result": "zero warnings (apps patches applied)"
+  },
+  {
+   "run": "cargo test -p qip-contracts -p qip-edge -p qip-kernel --no-fail-fast",
+   "result": "0 failed"
+  },
+  {
+   "run": "cargo test -p qip-edge-node -p qip-api -p qip-deepbrain -p qip-fastbrain --no-fail-fast, all five B83 apps patches applied",
+   "result": "1421 passed; 2 failed: qip-api's the_first_order_into_a_catalogued_universe (a market-snapshot refusal, fails on the committed tree too and touches no manifest) and qip-api mesh's manifest test, which this round then fixed in the fixture patch and passes"
+  },
+  {
+   "run": "cargo test -p qip-acceptance --test release_step_patches",
+   "result": "95 passed; 0 failed"
+  }
  ]
 }

@@ -351,7 +351,12 @@ fn a_promoted_distillate_the_api_ships_is_installed_by_a_cell_and_a_model_the_ma
         .value()
         .ok_or_else(|| Error::invalid("the slot shipped unproduced after a promotion"))?;
     assert_eq!(manifest.models.len(), 1, "{:?}", manifest.models);
-    assert_eq!(manifest.models.get(MODEL), Some(&student.digest()));
+    assert_eq!(
+        manifest.models.get(MODEL),
+        Some(&qip_contracts::policy::ModelManifest::digest_of(
+            &student.digest()
+        ))
+    );
 
     // The cell: verified, applied, and the plan carrying the model installed.
     let mut cell = cell()?;
@@ -359,7 +364,9 @@ fn a_promoted_distillate_the_api_ships_is_installed_by_a_cell_and_a_model_the_ma
     assert_eq!(
         cell.trained_models()
             .and_then(|held| held.models.get(MODEL)),
-        Some(&student.digest()),
+        Some(&qip_contracts::policy::ModelManifest::digest_of(
+            &student.digest()
+        )),
         "premise: the cell holds the manifest the API shipped"
     );
     let (strategy, program) = plan_carrying(student.clone())?;
@@ -377,7 +384,9 @@ fn a_promoted_distillate_the_api_ships_is_installed_by_a_cell_and_a_model_the_ma
     ] {
         assert_ne!(
             manifest_entry(&cell, model.name()),
-            Some(model.digest()),
+            Some(qip_contracts::policy::ModelManifest::digest_of(
+                &model.digest()
+            )),
             "premise: {case} is absent from the manifest"
         );
         let mut fresh = self::cell()?;
@@ -445,7 +454,12 @@ fn a_bundle_cell_installs_the_shipped_distillate_only_once_its_two_person_releas
         .trained_models
         .value()
         .ok_or_else(|| Error::invalid("the slot shipped unproduced after a promotion"))?;
-    assert_eq!(named.models.get(MODEL), Some(&student.digest()));
+    assert_eq!(
+        named.models.get(MODEL),
+        Some(&qip_contracts::policy::ModelManifest::digest_of(
+            &student.digest()
+        ))
+    );
     assert!(
         named.packs.is_empty(),
         "premise: no release pack was admitted, so none is shipped"

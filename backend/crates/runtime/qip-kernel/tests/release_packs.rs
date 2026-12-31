@@ -274,7 +274,9 @@ fn a_promoted_distillate_reaches_the_manifest_only_when_a_verified_release_pack_
             .manifest()
             .models
             .get(student.name()),
-        Some(&student.digest())
+        Some(&qip_contracts::policy::ModelManifest::digest_of(
+            &student.digest()
+        ))
     );
 
     // A release that covers some other artifact: the promotion is withheld.
@@ -324,7 +326,9 @@ fn a_promoted_distillate_reaches_the_manifest_only_when_a_verified_release_pack_
     let issue = platform.model_manifest()?;
     assert_eq!(
         issue.manifest().models.get(student.name()),
-        Some(&student.digest())
+        Some(&qip_contracts::policy::ModelManifest::digest_of(
+            &student.digest()
+        ))
     );
     assert_eq!(
         issue

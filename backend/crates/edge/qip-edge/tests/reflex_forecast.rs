@@ -237,7 +237,12 @@ fn forecasting_cell(models: &[(&str, DistilledModel)]) -> Result<Cell> {
         ModelManifest::unreleased(
             models
                 .iter()
-                .map(|(_, model)| (model.name().to_string(), model.digest()))
+                .map(|(_, model)| {
+                    (
+                        model.name().to_string(),
+                        ModelManifest::digest_of(&model.digest()),
+                    )
+                })
                 .collect::<BTreeMap<_, _>>(),
         ),
         t(5),

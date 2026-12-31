@@ -1898,6 +1898,17 @@ and a circuit that is not `Closed` makes every other region unreadable to the
 cell until it closes. It touches no workflow, tfvars or deployed setting, and it
 applies before or after the other node patches.
 
+### Round 11 (lane B83): what is in the tree, and the one patch that is not
+
+The manifest digest shape of R12-FABRIC-7060 is in the tree with the two test
+fixtures that read it (`qip-edge-node` lane0, `qip-api` mesh), so there is no
+apply step for either. The lane's held-control tests are not carried as a patch:
+two of the three were written into `qip-edge-node/tests/decision_loop.rs` on
+2026-12-23, and the third, that a halt is applied on every turn the loop holds
+control, is there beside them.
+`wave1204-B83-R12-RES-10127-ledger-lag-apps.patch` now reads the ledger's read API
+over mutual TLS (decision 33.474) and its address patch is not yet written.
+
 ### R12-RES-10127: the post-deploy read (decision 33.470)
 
 `PROJECT=<project> ENVIRONMENT=dev scripts/post-deploy/ledger-lag-halt.sh`, run by

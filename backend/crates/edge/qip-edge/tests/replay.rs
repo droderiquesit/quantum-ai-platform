@@ -128,7 +128,13 @@ fn deploying_a_plan_with_a_model_journals_the_plan_digest_and_the_model_digest()
     let model = regime_model(0.1)?;
     let mut cell = cell()?;
     cell.apply_policy(
-        manifest_policy(1, BTreeMap::from([("regime".to_string(), model.digest())]))?,
+        manifest_policy(
+            1,
+            BTreeMap::from([(
+                "regime".to_string(),
+                ModelManifest::digest_of(&model.digest()),
+            )]),
+        )?,
         t(11),
     )?;
     let (strategy, program) = strategy_with(Some(model.clone()))?;

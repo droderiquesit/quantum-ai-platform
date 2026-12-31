@@ -325,7 +325,8 @@ fn the_quorum_post_deploy_check_reads_only_series_and_tables_the_broker_uses() {
 /// Mutations: change the comparison to `-ge` (the ack-before-commit case
 /// passes and the second assertion fails); drop the REQUIRE_ACKS branch (the
 /// zero-ack case exits 1 where it must exit 0); ignore REQUIRE_ACKS (the
-/// strict zero-ack case exits 0 where it must exit 1).
+/// strict zero-ack case exits 0 where it must exit 1); drop the 0-or-1 check
+/// (the malformed switch exits 0 where it must be refused).
 #[test]
 fn the_quorum_check_passes_only_when_every_acknowledgement_follows_a_commit() {
     let dir = std::env::temp_dir().join(format!("qip-quorum-check-{}", std::process::id()));
@@ -426,6 +427,13 @@ fi
     assert!(
         code == Some(1) && out.contains("acknowledged nothing"),
         "REQUIRE_ACKS=1 must fail the zero-ack case: {out}"
+    );
+    // A mistyped switch is refused. Read as "not 1" it would report UNMEASURED
+    // and exit 0 on the one run that was asked to require acknowledgements.
+    let (code, out) = run("b1", "10,10,10", "40,40", Some("yes"));
+    assert!(
+        code == Some(1) && out.contains("REQUIRE_ACKS is 0 or 1"),
+        "a malformed switch must be refused, not read as lax: {out}"
     );
     let (code, out) = run("b0 b2", "1,1,1", "1,1", None);
     assert!(

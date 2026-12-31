@@ -327,7 +327,12 @@ fn a_trained_microstructure_model_reaches_the_manifest_only_under_a_verified_rel
     )?;
     let issue = platform.model_manifest()?;
     let manifest = issue.manifest();
-    assert_eq!(manifest.models.get(student.name()), Some(&student.digest()));
+    assert_eq!(
+        manifest.models.get(student.name()),
+        Some(&qip_contracts::policy::ModelManifest::digest_of(
+            &student.digest()
+        ))
+    );
     assert_eq!(
         manifest
             .packs
