@@ -3046,7 +3046,7 @@
       "backend/crates/apps/qip-edge-node/tests/degraded.rs:380",
       "backend/crates/apps/qip-ledgerd/src/telemetry.rs:122 LEDGER_LAG gauge"
     ],
-    "gap": "2026-12-19 (wave 1204, lane B83, 208c1f7). Remaining: the address patch that sets QIP_LEDGER_METRICS_URL on the node from the ledger's metrics listener, and a post-deploy check of qip_edge_halted{source=ledger_lag} (decision 33.470); apply the apps patch at release Waits on: lane B83 Earlier gap text, which may be stale: 2026-10-25 (lane L6): not wired. The default is the mesh variables on qip-api, but the Cloud Run API serves no mesh (catalogue.tf) and the cells it would reach need execution_nodes_enabled (protected tfvars, billed nodes), so a paper-only default has nothing to talk to until a node is deployed. Earlier: Ledger-lag threshold wire into the cell; transfer gating.",
+    "gap": "2026-12-19 (wave 1204, lane B83, 208c1f7); the apps patch reads the ledger over mutual TLS since the lane's last round (decision 33.474), rebuilt 2026-12-31. Remaining: the address patch that sets QIP_LEDGER_METRICS_URL on the node from the ledger's metrics listener, and a post-deploy check of qip_edge_halted{source=ledger_lag} (decision 33.470); apply the apps patch at release Waits on: lane B83 Earlier gap text, which may be stale: 2026-10-25 (lane L6): not wired. The default is the mesh variables on qip-api, but the Cloud Run API serves no mesh (catalogue.tf) and the cells it would reach need execution_nodes_enabled (protected tfvars, billed nodes), so a paper-only default has nothing to talk to until a node is deployed. Earlier: Ledger-lag threshold wire into the cell; transfer gating.",
     "implemented": true,
     "tested": true,
     "integrated": true,

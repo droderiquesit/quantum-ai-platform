@@ -5,11 +5,11 @@ waits for the owner, what can be done without asking, and how to change this set
 without breaking it. What was read and checked is in
 [audit-progress](audit-progress.md).
 
-## 1. Where things stand on 2026-12-30
+## 1. Where things stand on 2026-12-31
 
 | Thing | State |
 |---|---|
-| This review | All 117 documents are written and every gate passes ([audit-progress](audit-progress.md)). It is on the branch `claude/friendly-einstein-cuz49c`, not on `main`. No pull request was opened, because nobody asked for one |
+| This review | All 117 documents are written and every gate passes ([audit-progress](audit-progress.md)). On `main` since 2026-12-31, by pull request 371, because the owner asked for everything to be merged |
 | What it is worth | Advice. Blueprint v14.0 governs, under ADR 0769 and [the owner's decisions of 2026-12-30](../blueprint/owner-decisions-2026-12-30.md) |
 | The first review of the same brief | On `main`, in [`../blueprint-v4/`](../blueprint-v4/README.md). Untouched. [Compared here](reconciliation.md) |
 | Pull request 370 | Merged on 2026-12-30. The gate passed again on `main` afterwards |
@@ -27,9 +27,8 @@ The defaults and reasons are in the [decision register](decision-register.md).
 | 3 | `OD-20`: put the small start in force by a short record of its own | Phase 1. Until then three regions and a daily profit quota are the written rule |
 | 4 | `OD-21`: open one route to income | The first dollar from outside, whatever is built |
 | 5 | ADR 0768 and ADR 0770: accept, change or decline | The locks of v14.0, and the removal of evidence |
-| 6 | Whether this set goes to `main` | Its safety, not its authority: a branch can be cleaned away. It adds documents and changes no code |
-| 7 | Three branches already merged: delete them | Nothing. The code host refuses this to agents on purpose, so only the owner can |
-| 8 | A draft of a v15.0 blueprint, held by another session | ADR 0769 asks for one blueprint updated in place, so landing an edition is a decision and not a chore |
+| 6 | The branches already merged: delete them | Nothing. The code host refuses this to agents on purpose, so only the owner can |
+| 7 | What the v15.0 draft becomes: the detailed design under v14.0, a replacement for it, or a draft that stays one | Nothing. It is on `main` in `docs/blueprint/drafts/v15/`, not in force. ADR 0769 asks for one blueprint updated in place |
 
 ## 3. The next prompt
 
@@ -48,7 +47,6 @@ quoted, a pull request only when the owner asks.
 | Hold the two deal models together | [`tools/deal-inputs.json`](tools/deal-inputs.json) and the crate's tests | 27 deals agreed to the cent, by a throwaway program. A committed test would keep it so |
 | Measure the starting point (`FE-0.3.2`) | [98](98-Performance-Metrics.md) | Every row that can be measured today, with its date and its command |
 | Make the simulation gate able to fail | [109](109-Testing-Strategy.md) | Seven of the eight tests behind that deployment gate cannot fail |
-| Remove a leftover note from `main` | `docs/claude/handoff/claude-determined-dijkstra-1r9opo.md` | `scripts/handoff.sh` says that `main` carries none. All its open items are in the backlog |
 | Correct two sentences that say nothing was ever applied | `.claude/rules/domains/data-and-streaming.md`, `docs/ops/RUNBOOK.md` | Development ran until 2026-11-14 ([02](02-Existing-Architecture-Audit.md) section 2.1) |
 
 One more is urgent and is **not** in this list, because it changes a control: a
