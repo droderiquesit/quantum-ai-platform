@@ -5049,7 +5049,7 @@ fn the_pipeline_starts_with_the_least_permission_it_can() {
     // Every workflow, because the default token is the one a job gets when
     // nobody thought about it. A job that needs more asks for it by name.
     let workflows = files_with_extension(".github/workflows", "yml");
-    assert!(workflows.len() >= 7, "premise: the workflows were read");
+    assert!(workflows.len() >= 6, "premise: the workflows were read");
     for path in workflows {
         let text = std::fs::read_to_string(&path).expect("readable");
         let default: Vec<&str> = text
@@ -6061,7 +6061,7 @@ fn no_workflow_depends_on_a_repository_variable() {
     // Every workflow, not a list: one outside the list is one where the whole
     // failure mode is available again.
     let workflows = files_with_extension(".github/workflows", "yml");
-    assert!(workflows.len() >= 7, "premise: the workflows were read");
+    assert!(workflows.len() >= 6, "premise: the workflows were read");
     for path in workflows {
         let workflow = std::fs::read_to_string(&path).expect("readable");
         assert!(
@@ -6326,7 +6326,7 @@ fn the_pipeline_authenticates_without_a_long_lived_key() {
     // expires, is copied by anyone who can read the secret, and leaves no trace
     // of which run used it.
     let workflows = files_with_extension(".github/workflows", "yml");
-    assert!(workflows.len() >= 7, "premise: the workflows were read");
+    assert!(workflows.len() >= 6, "premise: the workflows were read");
     for path in workflows {
         let workflow = std::fs::read_to_string(&path).expect("readable");
         for key in [

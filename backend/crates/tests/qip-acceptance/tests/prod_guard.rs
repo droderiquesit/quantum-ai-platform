@@ -164,7 +164,6 @@ fn only_the_triggers_that_exist_today_can_reach_an_environment() {
             "algorik-comprehensive.yml",
             &["schedule", "workflow_dispatch"],
         ),
-        ("algorik-rules.yml", &["pull_request"]),
         ("algorik-delivery.yml", &["workflow_dispatch"]),
         ("algorik-control.yml", &["workflow_dispatch", "schedule"]),
         (

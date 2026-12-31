@@ -230,6 +230,10 @@ the properties below is checked anywhere today.
   without the files listed in `REWRITTEN_UNDER_A_PATCH`
   (`qip-acceptance/src/lib.rs`).
 
+- `cicd_governance::a_pull_request_that_changes_a_rule_must_name_it_and_ci_refuses_one_that_does_not`
+  is now `the_pull_request_template_asks_which_rule_a_change_edits`. The owner
+  dropped the check that refused such a pull request, and the agent boundary.
+
 ## Rewritten under a new name
 
 | Was | Is |

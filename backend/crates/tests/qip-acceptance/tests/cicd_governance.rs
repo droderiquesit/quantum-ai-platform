@@ -37,40 +37,21 @@ fn pr_template_requires_goal_id_and_goal_origin() {
 
 /// R12-GOV-9080: an agent proposing an exception cites the rule it changes.
 ///
-/// The template carries the field and ci's `rule-citation` job refuses a pull
-/// request that changes a rule file without naming it there. The job's
-/// behaviour is `scripts/rule-citation.test.mjs`, run by the `scripts` job;
-/// this holds the wiring — that the field cannot leave the template and the
-/// job cannot leave ci, or stop reading the body from the event file — which
-/// the script's own tests cannot see.
+/// The template carries the field. No workflow refuses a pull request that
+/// leaves it out: the owner dropped that check on 2026-12-31 and reads the
+/// description instead. The script that judged it is still tested, because
+/// `scripts/validate.sh` asks it which files are rules.
 #[test]
-fn a_pull_request_that_changes_a_rule_must_name_it_and_ci_refuses_one_that_does_not() {
+fn the_pull_request_template_asks_which_rule_a_change_edits() {
     let text = template();
     let lines: Vec<&str> = text.lines().map(str::trim).collect();
     // The whole delimited line: the script reads the text after this exact
     // label, so a reworded label would leave every body uncited.
     assert!(
         lines.contains(&"**Rule changed:** none"),
-        "PR template must carry the '**Rule changed:** none' line the rule-citation job reads"
+        "PR template must carry the '**Rule changed:** none' line a reviewer reads"
     );
 
-    let rules = workflow("algorik-rules.yml");
-    assert!(
-        trigger_block(&rules).contains(&"  pull_request:"),
-        "the citation check is not bound to pull requests, the only event with a body"
-    );
-    let commands: Vec<&str> = rules.lines().map(str::trim).collect();
-    assert!(
-        commands.contains(
-            &"run: node scripts/rule-citation.mjs --event \"$GITHUB_EVENT_PATH\" --changed \"$RUNNER_TEMP/changed.txt\""
-        ),
-        "algorik-rules.yml does not judge the event's body against the changed paths"
-    );
-    assert!(
-        !rules.contains("github.event.pull_request.body"),
-        "the body is pasted into the job as an expression; it is a stranger's text and is \
-         read from the event file only"
-    );
     let tests = qip_acceptance::eng_job_commands("scripts");
     assert!(
         tests.iter().any(|command| command
@@ -124,7 +105,6 @@ fn the_human_release_pipeline_never_depends_on_the_autonomous_development_plane(
 
     for file in [
         "algorik-ci.yml",
-        "algorik-rules.yml",
         "algorik-integration.yml",
         "algorik-delivery.yml",
         "algorik-comprehensive.yml",
