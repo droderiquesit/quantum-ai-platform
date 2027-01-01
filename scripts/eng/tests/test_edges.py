@@ -180,6 +180,37 @@ class Projects(unittest.TestCase):
             project.Project(Board(5), self.policy).reconcile(True)
 
 
+    def test_a_refused_link_or_view_is_reported_and_the_rest_is_still_built(self):
+        """A token with only `project` may not link a repository, and a refused
+        view once stopped the labels and the work items behind it."""
+        board, real = Board(self.rid), Board.graphql
+
+        def graphql(query, v):
+            if "linkProjectV2" in query:
+                raise EngError("FORBIDDEN")
+            return real(board, query, v)
+
+        def rest(method, path, body):
+            raise EngError("HTTP 404")
+        board.graphql, board.rest = graphql, rest
+        r = project.Project(board, self.policy).reconcile(True)
+        self.assertLessEqual({"Priority", "Spec ref"}, set(r["project"]["fields"]))
+        refused = [w for w in r["warnings"] if w.startswith("not done: ")]
+        self.assertEqual(len(refused), 1 + len(load_json(HERE / "project.json")["views"]))
+        self.assertIn("FORBIDDEN", refused[0])
+        self.assertIn("HTTP 404", refused[1])
+
+    def test_a_refusal_says_what_github_said(self):
+        """Every 403 used to read as a missing scope."""
+        for said, kind in (("gh: Must have admin rights (HTTP 403)", EngError), ("gh: Bad credentials (HTTP 401)", Blocked),
+                           ("gh: Your token has not been granted the required scopes to execute this query.", Blocked)):
+            done = subprocess.CompletedProcess([], 1, "", said)
+            with mock.patch.object(project.subprocess, "run", return_value=done), self.assertRaises(EngError) as caught:
+                project.Transport().rest("POST", "users/9/projectsV2/1/views", {})
+            self.assertIs(type(caught.exception), kind)
+            self.assertIn(said, str(caught.exception))
+
+
 class BoardSync(Lab):
     def test_the_board_follows_the_store_and_a_board_edit_moves_no_work(self):
         board = Board(self.policy.repository["id"])

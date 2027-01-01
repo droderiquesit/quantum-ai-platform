@@ -43,9 +43,12 @@ class Transport:
             text = done.stderr + done.stdout
             if "GraphQL is not available" in text or "not permitted through this proxy" in text or "sessions are bound" in text:
                 raise Blocked("this environment's GitHub proxy does not allow the Projects API; run this from the algorik-control workflow or a normal terminal")
-            if "scope" in text.lower() or "HTTP 401" in text or "HTTP 403" in text:
-                raise Blocked("the credential lacks the `project` scope: set ALGORIK_PROJECT_TOKEN to a classic token with only `project`")
-            raise EngError(f"Projects API failed: {text.strip()[:300]}")
+            # What GitHub said goes first. A refused view once read here as a
+            # missing scope, for a token that had just created six fields.
+            said = f"GitHub refused {' '.join(args[:3])}: {text.strip()[:300]}"
+            if "required scopes" in text or "HTTP 401" in text:
+                raise Blocked(f"{said}. ALGORIK_PROJECT_TOKEN has to be a live classic token with only `project`")
+            raise EngError(said)
         return json.loads(done.stdout)
 
     def graphql(self, query: str, variables: dict) -> dict:
@@ -88,6 +91,7 @@ class Project:
         """What is missing, and with `apply`, the writes that add it."""
         data, found = self.find()
         actions: list[str] = []
+        self.refused: list[str] = []
         if found is None:
             actions.append(f"create private project {self.spec['title']!r}")
             if not apply:
@@ -103,7 +107,8 @@ class Project:
         if self.policy.repository["id"] not in {r["databaseId"] for r in detail["repositories"]["nodes"]}:
             actions.append("link the repository")
             if apply:
-                self.t.graphql("mutation($p:ID!,$r:ID!){linkProjectV2ToRepository(input:{projectId:$p,repositoryId:$r}){repository{id}}}", {"p": pid, "r": data["repository"]["id"]})
+                self._optional("link the repository (its Projects tab, Link a project, does the same)", lambda: self.t.graphql(
+                    "mutation($p:ID!,$r:ID!){linkProjectV2ToRepository(input:{projectId:$p,repositoryId:$r}){repository{id}}}", {"p": pid, "r": data["repository"]["id"]}))
         actions += self._fields(detail, apply)
         if apply:
             detail = self.detail(pid)
@@ -113,8 +118,17 @@ class Project:
         risky = [w["name"] for w in detail["workflows"]["nodes"] if w["enabled"] and w["name"] in ("Item closed", "Pull request merged", "Auto-add to project")]
         return {"project": {"id": pid, "number": detail["number"], "url": detail["url"], "public": detail["public"], "owner": detail["owner"].get("login"), "items": detail["items"]["totalCount"],
                             "fields": [f["name"] for f in detail["fields"]["nodes"] if f], "views": [v["name"] for v in detail["views"]["nodes"]]},
-                "actions": actions, "warnings": [f"built-in workflow {w!r} is on and can move an item to Done without acceptance" for w in risky],
+                "actions": actions, "warnings": self.refused + [f"built-in workflow {w!r} is on and can move an item to Done without acceptance" for w in risky],
                 "limits": self.spec["not_available_through_the_api"]}
+
+    def _optional(self, what: str, call) -> None:
+        """The link and the views are how a person finds and reads the board.
+        Without one the board still tracks work, so a refusal is reported and
+        the rest goes on."""
+        try:
+            call()
+        except EngError as error:
+            self.refused.append(f"not done: {what}: {error}")
 
     def detail(self, pid: str) -> dict:
         return self.t.graphql(DETAIL, {"id": pid})["node"]
@@ -165,7 +179,7 @@ class Project:
                     body["group_by"] = [ids[view["group_by"]]]
                 if view.get("columns"):
                     body["vertical_group_by"] = [ids[view["columns"]]]
-                self.t.rest("POST", f"users/{user_id}/projectsV2/{detail['number']}/views", body)
+                self._optional(f"create view {view['name']}", lambda body=body: self.t.rest("POST", f"users/{user_id}/projectsV2/{detail['number']}/views", body))
         return actions
 
 

@@ -196,10 +196,10 @@ class Workflows(unittest.TestCase):
                 self.assertNotIn(word, code, file)
 
     def test_one_push_does_not_start_two_validations(self):
-        """`on: push` is main and the setup branch; `pull_request` is the rest."""
+        """`on: push` is main; `pull_request` is the rest."""
         on = {f: wf[True] for f, wf in self.files.items()}
         pushed = {f: o["push"]["branches"] for f, o in on.items() if isinstance(o, dict) and "push" in o}
-        self.assertEqual(pushed["algorik-ci.yml"], ["chore/autonomous-ai-engineering-environment"])
+        self.assertNotIn("algorik-ci.yml", pushed)
         self.assertEqual(pushed["algorik-integration.yml"], ["main"])
         self.assertEqual(sum("pull_request" in o for o in on.values() if isinstance(o, dict)), 1, "a pull request starts one workflow")
 
