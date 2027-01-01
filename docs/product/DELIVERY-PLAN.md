@@ -16,9 +16,9 @@ The order of the work, and why. Live status is on the [board](https://github.com
 6. [`ALG-INQUIRY-GATEWAY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/459)
 7. [`ALG-COMMAND-ASK-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/527)
 8. [`ALG-COMMAND-SPLIT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/533)
-9. `ALG-MOBILE-LOST-01`
-10. `ALG-MOBILE-NOTICES-01`
-11. `ALG-MOBILE-NATIVE-01`
+9. [`ALG-MOBILE-LOST-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/631)
+10. [`ALG-MOBILE-NOTICES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/629)
+11. [`ALG-MOBILE-NATIVE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/634)
 
 Work that most other tasks wait for: `ALG-AUTH-TYPES-01` (101), `ALG-AUTH-LIMITS-01` (83), `ALG-AUTH-POLICY-01` (70), `ALG-AUTH-HALT-01` (68), `ALG-AUTH-WARRANT-01` (65), `ALG-AUTH-SERVICE-01` (51), `ALG-INQUIRY-CALC-01` (36), `ALG-AUTH-APPROVE-01` (33).
 
@@ -107,10 +107,10 @@ Who owns a contract that several features use is listed in [SHARED-DESIGN.md](SH
 | [`OD-ERASE`](https://github.com/droderiquesit/quantum-ai-platform/issues/554): How is content erased from the sealed event record when the law requires it? | Nothing at the start. Plans assume a key for each subject that can be destroyed |
 | [`OD-MODELS`](https://github.com/droderiquesit/quantum-ai-platform/issues/555): Which outside model providers may receive which kinds of data, and who is the second provider for challenges? | Nothing at the start. Only public data may leave; a person does the challenging |
 | [`OD-QUANTUM`](https://github.com/droderiquesit/quantum-ai-platform/issues/556): May a quantum-style optimizer stay inside the running decision cycle? It runs there today beside a classical one; the blueprint keeps it in the laboratory | Nothing at the start. The switch is built, and today's behavior continues until the owner decides |
-| `OD-ACTIVITIES`: Which activities, markets, venues and regions come first? Are sports and event contracts, and an investor portal, wanted at all? | Nothing at the start. Simulated venues and recorded data; sports and the investor portal stay closed |
-| `OD-QACCESS`: Should Google be asked for access to its quantum service? It needs a sponsor there | Nothing at the start. Simulation only; no hardware is used |
-| `OD-LANGS`: May Python be used in the laboratory image? Google's quantum tools need it, and today's rule is Rust everywhere but the browser | `ALG-QUANTUM-IMAGE-01` |
-| `OD-MOBILE`: Build native apps for Android and iOS, or stay with the installed web page? Native means two more languages and two store accounts | `ALG-MOBILE-NATIVE-01` |
+| [`OD-ACTIVITIES`](https://github.com/droderiquesit/quantum-ai-platform/issues/641): Which activities, markets, venues and regions come first? Are sports and event contracts, and an investor portal, wanted at all? | Nothing at the start. Simulated venues and recorded data; sports and the investor portal stay closed |
+| [`OD-QACCESS`](https://github.com/droderiquesit/quantum-ai-platform/issues/642): Should Google be asked for access to its quantum service? It needs a sponsor there | Nothing at the start. Simulation only; no hardware is used |
+| [`OD-LANGS`](https://github.com/droderiquesit/quantum-ai-platform/issues/643): May Python be used in the laboratory image? Google's quantum tools need it, and today's rule is Rust everywhere but the browser | `ALG-QUANTUM-IMAGE-01` |
+| [`OD-MOBILE`](https://github.com/droderiquesit/quantum-ai-platform/issues/644): Build native apps for Android and iOS, or stay with the installed web page? Native means two more languages and two store accounts | `ALG-MOBILE-NATIVE-01` |
 
 ## When something goes wrong
 

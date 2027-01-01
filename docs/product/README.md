@@ -54,26 +54,26 @@ Algorik is meant to become a worldwide enterprise that researches, invests, trad
 
 | Feature | Outcome | Components: part, missing | Criteria | Tasks | Issue |
 |---|---|---|---|---|---|
-| [`ALG-REGION`](../../specs/018-regional-intelligence/spec.md) | Regions think and act on their own, inside limits that age | 5, 0 | 25 | [6](../../specs/018-regional-intelligence/tasks.md) | not published |
-| [`ALG-REFLEX`](../../specs/020-fast-paths/spec.md) | Fast decisions are compiled, bounded and never wait | 4, 0 | 17 | [7](../../specs/020-fast-paths/tasks.md) | not published |
-| [`ALG-EXECUTE`](../../specs/022-execution-control/spec.md) | Every control for real execution is proven on simulated venues | 6, 1 | 28 | [8](../../specs/022-execution-control/tasks.md) | not published |
-| [`ALG-PLANS`](../../specs/023-multi-leg-opportunities/spec.md) | Plans of 2 to 20 legs are valued with every way they can fail | 3, 0 | 17 | [6](../../specs/023-multi-leg-opportunities/tasks.md) | not published |
-| [`ALG-MARKETS`](../../specs/024-markets-and-hedging/spec.md) | All markets, hedges and goods use one set of records | 2, 0 | 19 | [7](../../specs/024-markets-and-hedging/tasks.md) | not published |
+| [`ALG-REGION`](../../specs/018-regional-intelligence/spec.md) | Regions think and act on their own, inside limits that age | 5, 0 | 25 | [6](../../specs/018-regional-intelligence/tasks.md) | [#562](https://github.com/droderiquesit/quantum-ai-platform/issues/562) |
+| [`ALG-REFLEX`](../../specs/020-fast-paths/spec.md) | Fast decisions are compiled, bounded and never wait | 4, 0 | 17 | [7](../../specs/020-fast-paths/tasks.md) | [#564](https://github.com/droderiquesit/quantum-ai-platform/issues/564) |
+| [`ALG-EXECUTE`](../../specs/022-execution-control/spec.md) | Every control for real execution is proven on simulated venues | 6, 1 | 28 | [8](../../specs/022-execution-control/tasks.md) | [#566](https://github.com/droderiquesit/quantum-ai-platform/issues/566) |
+| [`ALG-PLANS`](../../specs/023-multi-leg-opportunities/spec.md) | Plans of 2 to 20 legs are valued with every way they can fail | 3, 0 | 17 | [6](../../specs/023-multi-leg-opportunities/tasks.md) | [#567](https://github.com/droderiquesit/quantum-ai-platform/issues/567) |
+| [`ALG-MARKETS`](../../specs/024-markets-and-hedging/spec.md) | All markets, hedges and goods use one set of records | 2, 0 | 19 | [7](../../specs/024-markets-and-hedging/tasks.md) | [#568](https://github.com/droderiquesit/quantum-ai-platform/issues/568) |
 
 ### Rival models, quantum and learning
 
 | Feature | Outcome | Components: part, missing | Criteria | Tasks | Issue |
 |---|---|---|---|---|---|
-| [`ALG-TOURNEY`](../../specs/019-competing-models/spec.md) | Rival models answer blind, and the mix must beat the best of them | 1, 0 | 19 | [5](../../specs/019-competing-models/tasks.md) | not published |
-| [`ALG-QUANTUM`](../../specs/021-hybrid-quantum-ai/spec.md) | Quantum and classical methods compete on the same problem, honestly labelled | 1, 0 | 18 | [6](../../specs/021-hybrid-quantum-ai/tasks.md) | not published |
-| [`ALG-LEARN`](../../specs/027-outcome-learning/spec.md) | Results change the future only when they survive a test for luck | 1, 0 | 19 | [6](../../specs/027-outcome-learning/tasks.md) | not published |
+| [`ALG-TOURNEY`](../../specs/019-competing-models/spec.md) | Rival models answer blind, and the mix must beat the best of them | 1, 0 | 19 | [5](../../specs/019-competing-models/tasks.md) | [#563](https://github.com/droderiquesit/quantum-ai-platform/issues/563) |
+| [`ALG-QUANTUM`](../../specs/021-hybrid-quantum-ai/spec.md) | Quantum and classical methods compete on the same problem, honestly labelled | 1, 0 | 18 | [6](../../specs/021-hybrid-quantum-ai/tasks.md) | [#565](https://github.com/droderiquesit/quantum-ai-platform/issues/565) |
+| [`ALG-LEARN`](../../specs/027-outcome-learning/spec.md) | Results change the future only when they survive a test for luck | 1, 0 | 19 | [6](../../specs/027-outcome-learning/tasks.md) | [#571](https://github.com/droderiquesit/quantum-ai-platform/issues/571) |
 
 ### The working environment
 
 | Feature | Outcome | Components: part, missing | Criteria | Tasks | Issue |
 |---|---|---|---|---|---|
-| [`ALG-SHELL`](../../specs/025-financial-operating-system/spec.md) | One working environment shows and steers the whole enterprise | 2, 2 | 23 | [8](../../specs/025-financial-operating-system/tasks.md) | not published |
-| [`ALG-MOBILE`](../../specs/026-mobile-and-portals/spec.md) | The phone is a full instrument, and outsiders have their own rooms | 2, 0 | 21 | [9](../../specs/026-mobile-and-portals/tasks.md) | not published |
+| [`ALG-SHELL`](../../specs/025-financial-operating-system/spec.md) | One working environment shows and steers the whole enterprise | 2, 2 | 23 | [8](../../specs/025-financial-operating-system/tasks.md) | [#569](https://github.com/droderiquesit/quantum-ai-platform/issues/569) |
+| [`ALG-MOBILE`](../../specs/026-mobile-and-portals/spec.md) | The phone is a full instrument, and outsiders have their own rooms | 2, 0 | 21 | [9](../../specs/026-mobile-and-portals/tasks.md) | [#570](https://github.com/droderiquesit/quantum-ai-platform/issues/570) |
 
 ### Improvement, assurance and operation
 
