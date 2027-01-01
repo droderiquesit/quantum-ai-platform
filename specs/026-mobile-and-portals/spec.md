@@ -68,7 +68,7 @@ The brake is on every screen and never claims more than it knows.
 **Acceptance Scenarios**:
 
 1. **AC-005** **Given** a hold on the brake, **When** the network is weak, **Then** another route is tried, and the app says *not confirmed* until the stop is confirmed
-2. **AC-006** **Given** a locked phone, a watch or a widget, **When** the brake is used, **Then** the phone must be unlocked first, and only the full stop is offered: `H1` from a watch or widget, any halt level from the unlocked app
+2. **AC-006** **Given** a locked phone, a watch or a widget, **When** the brake is used, **Then** the phone must be unlocked first, then a watch or widget offers only `H1`, and the unlocked app offers every halt level
 
 ---
 
@@ -194,7 +194,7 @@ Portals
 Targets come from the blueprint's design values. None has been measured.
 
 - **SC-001**: The five journeys of §61.10 that start on a phone are completed on real devices within their targets.
-- **SC-002**: No test makes a phone approve from a notice, widget, watch or the shell, and none makes a phone alone loosen a limit or open trading, in any place.
+- **SC-002**: The server refuses every attempt to approve from a notice, widget, watch or the shell, and every attempt by a phone alone to loosen a limit or open trading.
 - **SC-003**: A lost phone is useless within one minute.
 - **SC-004**: From inside each portal no address of the core answers.
 

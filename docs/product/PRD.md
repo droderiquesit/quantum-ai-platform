@@ -23,7 +23,7 @@ One owner with limited money and time faces decisions whose stakes differ ten-th
 | Manager of an owned company | That company's decisions | Gets useful plans and verified savings without exposing its data to sister companies |
 | Engineer or coding agent | How one bounded change is built | Can start from one issue and one specification |
 
-In the smallest setup one person holds every role. Delays, a second device and outside reviewers then stand in for separate people.
+In the smallest setup one person holds every role. Delays, a challenge from another model and outside people then give what independence there is. A second device proves only that the owner meant it.
 
 ## 3. Scope
 

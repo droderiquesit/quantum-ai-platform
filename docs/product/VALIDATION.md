@@ -1,0 +1,88 @@
+# Independent check of the design
+
+Done on 2027-01-01, on documents only. It answers two questions: is the design complete and consistent, and can continuous development start?
+
+**In short.** Three readers who had not written the documents found 76 points, 32 of them material. All were corrected. The design covers every area of the directive. **It is not proof that anything works**: none of the 120 components is complete in the code, no speed or return has been measured, and the readers were AI agents of one family and not outside experts.
+
+## What was done
+
+| Round | Reader | Looked at | Points, material |
+|---|---|---|---|
+| 1 | Architecture role | Vision, economics, finance, intelligence, AI, quantum, learning, markets, companies, science | 27, 12 |
+| 1 | Security role | History, technology, interface, phone, network, security, reliability, cost, requirements, backlog | 30, 15 |
+| 2 | Review role, fresh | Whether the corrections of round 1 are right; five named items in each of seven parts of the directive | 19, 5 |
+
+The corrections of round 2 were checked by the author and by the structure script. The five material ones were read again by the round 2 reader: all five are resolved, and three small wording gaps that came up were closed.
+
+## The findings that mattered most
+
+| Finding | Correction |
+|---|---|
+| The worked plan reserved its average exit cost and not the worst one | It reserves $475 and not $190 (§59.4, `WE-35`) |
+| Five "independent" keys had three owners in one stream, and a second phone counted as a second person | Each key has its own signer and release. §58.3 states the weakness that stays when one person runs everything |
+| A legal answer needed only a name | It needs the adviser's own signature (`specs/022`, AC-021) |
+| A decision that always refuses passed every test | All five valid keys must admit a simulated order, and a production value must not compile (AC-022, AC-028) |
+| An envelope for a real venue depended on a setting | It cannot be built outside tests (`specs/018`, AC-021) |
+| Nothing tested the `PAPER TRADING` label, or that no order control exists | Both are criteria now (`specs/025`, AC-020 and AC-021; `specs/026`, AC-021) |
+| Quantum agents, hybrid training, rival world models and network measurement had no work | Each has a criterion and a task (`specs/018`, `019`, `021`) |
+| Anyone with a password reset might have added a device | A device needs an existing device, a security key and a wait (`specs/026`, AC-019, AC-020) |
+
+## Thirty areas
+
+*Designed* means: in the blueprint, with requirements, criteria and tasks. *Open* names what documents cannot settle.
+
+| Area | Design | Open |
+|---|---|---|
+| Original vision | Complete for 110 capabilities | Small ideas in archived notes, see [limits](RECONCILIATION.md#what-this-comparison-could-not-do) |
+| Historical blueprints | Reconciled; 15 contradictions settled | `OD-LIVE`, `OD-MOBILE`, `OD-LANGS` |
+| Economics | Designed | Real costs of regions and venues (`UNK-40`) |
+| Finance | Designed, one life cycle for each class | `OD-ACTIVITIES` |
+| Distributed intelligence | Designed, 46 brains and 11 regions | Which regions run first |
+| Speed of intelligence | Designed | Nothing measured (`UNK-39`) |
+| AI architecture | Designed | `OD-MODELS` |
+| Google Quantum AI | Designed, in simulation | `OD-QACCESS`; no advantage is claimed |
+| Hybrid training | Designed, one complete run | `OD-LANGS` for Google's Python tools |
+| Continuous learning | Designed | Real outcomes do not exist yet |
+| Agents | Designed, 21 families and 11 quantum agents | `OD-MODELS` |
+| Data | Designed, 74 sources | Licences must be read before use |
+| Market connections | Designed, simulated venues only | `OD-LIVE` |
+| Trading | Designed | `OD-LIVE` |
+| Plans with many legs | Designed, 2 to 20 legs | Real fill rates |
+| Financial management | Designed | `OD-PARAMS` |
+| Risk | Designed | `OD-PARAMS` |
+| Buying companies | Designed | `OD-OUTREACH` |
+| Creating companies | Designed | `OD-PARAMS` |
+| Scientific discovery | Designed; read in less depth than the rest | — |
+| Technology | Designed | `OD-STORE` |
+| Desktop environment | Designed: 59 applications, 232 screens, rules and wireframes | Not tried by a person |
+| Phone | Designed | `OD-MOBILE`; not tried by a person |
+| Network | Designed, with measurement | Nothing measured |
+| Security | Designed | An outside security review |
+| Reliability | Designed | No recovery drill has run |
+| Cost | Limits designed | Prices of regions, data and venues |
+| Requirements | 431, each with a criterion and a task | Draft constitution (`OD-CONSTITUTION`) |
+| Specifications | 27 packages, structure checked | Checklists wait for a reviewer |
+| Engineering backlog | 210 tasks, no cycle | All on hold |
+
+## Is the product ready for continuous development?
+
+**Ready in documents, not switched on.** The first step can start when the owner says so.
+
+| Condition | State |
+|---|---|
+| A first task that nothing blocks | Yes: [`ALG-AUTH-TYPES-01`](DELIVERY-PLAN.md#the-first-two-tasks), with `ALG-MEMORY-HISTORY-01` |
+| Every task has files, criteria, a proof and a way to fail | Yes, 210 of 210 |
+| Every task has an issue on hold | See the links in the [delivery plan](DELIVERY-PLAN.md) |
+| The engine | Installed and paused. It starts only by the owner's command |
+| Automatic merging, deployment, real money | Off. Nothing here changes that |
+| Rules ratified | No. The constitution is a draft; the rules in `.claude/rules` are in force |
+| Specifications approved by a person | No. 27 packages wait for a reader |
+
+**Sensible order**: read the first package, decide `OD-CONSTITUTION` and `OD-PARAMS`, then start two tasks with automatic merging off. Look at the result before more follow. Decisions about real execution, regions, quantum access and native apps can wait; they hold up three tasks and no early one.
+
+## What was not checked
+
+- No product test was needed by the documents. The three suites that guard paper trading were run: 42 passed, 0 failed.
+- Blueprint chapters 1 to 51 were checked when they were written, and now only where Part X touches them.
+- Outside facts in Part X carry a grade of evidence. Those marked `[S]` or `[U]` were not read at their source.
+- No lawyer, tax adviser, auditor or security firm has read any of this.

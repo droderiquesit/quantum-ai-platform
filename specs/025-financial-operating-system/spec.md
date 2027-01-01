@@ -54,6 +54,7 @@ A persistent shell holds windows, workspaces and the brake.
 3. **AC-003** **Given** an application that fails, **When** it is open in a workspace, **Then** it closes alone, and the shell, other windows and brake stay
 4. **AC-004** **Given** any screen at any size, **When** the brake is needed, **Then** it is in the same place and needs no search
 5. **AC-020** **Given** every window, also detached, saved, shared or exported, **When** it is drawn, **Then** it shows `PAPER TRADING` or its other environment, and a window without a label is not drawn
+6. **AC-023** **Given** two screens, or light, dark and high-contrast themes, **When** a workspace is used across them, **Then** links and the brake work on both screens, every theme passes the contrast rule, and a browser without window placement uses ordinary windows
 5. **AC-005** **Given** a workspace that is shared, **When** someone else opens it, **Then** each window is checked against that person's rights
 6. **AC-022** **Given** a delegate, successor, analyst, operator, company manager or assurance reader, **When** each opens every view and action of §61.12, **Then** the server allows exactly their row, and a class that was not granted cannot be approved
 
@@ -161,9 +162,10 @@ Assistant
 Pictures
 
 - **FR-012**: Pictures MUST come from the same records as tables, lead to evidence, state their freshness and have an equal in words. (AC-017 to AC-019)
-- **FR-013**: No control that submits, changes or cancels an order MUST exist. (AC-021)
+- **FR-013**: A control that submits, changes or cancels an order MUST NOT exist. (AC-021)
 - **FR-014**: The environment MUST be named in every window, and posture MUST read `PAPER TRADING`. (AC-020)
 - **FR-015**: Each role MUST have exactly the rights of §61.12. (AC-022)
+- **FR-016**: Several screens and three themes MUST work as §61.2 says. (AC-023)
 
 ### Key Entities
 

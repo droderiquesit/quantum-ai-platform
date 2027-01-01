@@ -14,7 +14,7 @@
 ## Requirement Clarity
 
 - [ ] CHK003 - Is "equal total cost" defined with its parts? [Clarity, Spec §AC-008]
-- [ ] CHK004 - Is the line between quantum-inspired and simulated quantum clear? [Clarity, Spec §Terms]
+- [ ] CHK004 - Is the line between quantum-inspired and quantum simulation clear? [Clarity, Spec §Terms]
 
 ## Requirement Consistency
 

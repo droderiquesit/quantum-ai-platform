@@ -269,7 +269,7 @@ Targets come from the blueprint's design values. None has been measured.
 
 ## Assumptions
 
-- One person may hold every steward role. Independence then comes from delays, a second device, a challenge from another vendor's model and outside reviewers, as §36.6 defines.
+- One person may hold every steward role. Independence then comes from delays, a challenge from another vendor's model and outside reviewers, as §36.6 defines. A second device proves intention only.
 - The class bands, delays, design limits and expiry defaults are the blueprint's proposals. The owner may tighten them at once.
 - Cash, balances and positions come from `ALG-LEDGER`; until it exists, `RL-01` fails and new exposure is denied. That is the intended behavior.
 - The 14 owner parameter families are unset today. This feature is complete when it refuses correctly without them.

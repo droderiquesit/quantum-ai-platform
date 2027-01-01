@@ -43,7 +43,7 @@ Scope is the Solo profile in Google Cloud. Design loads come from blueprint §38
 | `NFR-35` | Fast path | Wire in to wire out on recorded peak load, 99th percentile, where such a path runs | 50 µs | Replay on the target machine | `REFLEX` | `SLO-20` |
 | `NFR-36` | Regional plan | From event to a plan inside one region, 99th percentile; links between regions are measured apart | 50 ms | Replay with real network delay | `PLANS`, `REGION` | `SLO-21` |
 | `NFR-37` | Position agreement | Accounts with no unexplained difference, checked each hour | 100%; a miss stops the account | Four-view comparison | `EXECUTE` | `SLO-22` |
-| `NFR-38` | Unknown orders | Settled as filled, refused or cancelled within 60 s, and never sent again | 99.9% | Fault injection in the simulated venue | `EXECUTE` | `SLO-23` |
+| `NFR-38` | Unknown orders | Orders without an answer are acknowledged, filled, refused or cancelled within 60 s, and never sent again | 99.9% | Fault injection in the simulated venue | `EXECUTE` | `SLO-23` |
 | `NFR-39` | Region alone | Drills where a cut-off region behaves as written | 100% | Monthly drill | `REGION`, `ASSURE` | `SLO-24` |
 | `NFR-40` | Notices on the phone | Shown within 15 s | 99% over 30 days | Device receipts | `MOBILE` | `SLO-25` |
 | `NFR-41` | Linked windows | All linked panels follow a selection, 75th percentile | 300 ms | Browser measurement | `SHELL` | `SLO-26` |

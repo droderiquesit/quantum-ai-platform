@@ -72,7 +72,7 @@ No activity is allowed unless five separate holders agree, and today none is.
 2. **AC-006** **Given** no activation by the owner, **When** any program starts, **Then** every activity is off, and no setting can turn one on
 3. **AC-007** **Given** a rehearsal with synthetic keys and resting simulated orders, **When** one key is withdrawn and the next check runs, **Then** no new risk is allowed, and resting simulated orders are cancelled
 4. **AC-022** **Given** the 32nd combination, all five synthetic keys valid in a rehearsal, **When** a simulated order is asked for, **Then** it is admitted for the simulated venue only, and the same answer cannot be expressed for production
-5. **AC-027** **Given** one signing identity, **When** it offers two of the five keys, **Then** the set is refused, and a failure of one release stream cannot produce more than one key
+5. **AC-027** **Given** one signing identity, **When** it offers two of the five keys, **Then** the set is refused, and no single signing identity or release can produce more than one key
 
 ---
 
@@ -90,6 +90,8 @@ Fourteen checks run in a separate program with its own prices and its own count 
 2. **AC-009** **Given** a permit that was used, changed or is older than its life, **When** an order arrives with it, **Then** it is refused
 3. **AC-010** **Given** a risk check that cannot read its limits, prices or halt state, **When** an order is asked for, **Then** it is refused
 4. **AC-011** **Given** the check restarts, **When** the first order arrives, **Then** exposure has been rebuilt from venue and journal first
+5. **AC-024** **Given** a simulated strategy, **When** its day, its fall from the peak or its stage reaches a limit of §58.4, **Then** new risk stops, sizes halve or trading halts as written there, and only the owner loosens it
+6. **AC-025** **Given** a payment destination registered less than 24 hours ago, or asked for by a strategy, **When** a simulated transfer is asked for, **Then** it is refused
 
 ---
 
@@ -103,7 +105,7 @@ Each order has one number for life, and an unanswered one is counted as filled u
 
 **Acceptance Scenarios**:
 
-1. **AC-012** **Given** an order sent without an answer, **When** time passes, **Then** it is *unknown*, counted in full for risk, asked about, and never sent again under a new number
+1. **AC-012** **Given** an order sent without an answer, **When** the set time passes, **Then** a query goes out; the order has been *unknown* and counted in full for risk since it was sent, and it is never sent again under a new number
 2. **AC-013** **Given** a fill that arrives twice, late or after a cancel, **When** it is recorded, **Then** it counts once
 3. **AC-014** **Given** a connection that breaks, **When** it returns, **Then** messages are replayed, and state is compared before new orders
 4. **AC-015** **Given** a simulated venue with its own behavior, **When** its adapter is tested, **Then** one shared suite passes, including every kind of error, and a feature it lacks is refused and not imitated
@@ -124,9 +126,7 @@ Own record, venue, custodian and bank are kept apart and compared.
 1. **AC-016** **Given** a difference between two views, **When** it is found, **Then** the account opens no new position, and the worse view counts until it is closed
 2. **AC-017** **Given** a trade that is done but not settled, **When** cash is computed, **Then** it is not spendable until it settles
 3. **AC-018** **Given** a closed day, **When** it is posted, **Then** the books balance, by currency and account
-4. **AC-024** **Given** a simulated strategy, **When** its day, its fall from the peak or its stage reaches a limit of §58.4, **Then** new risk stops, sizes halve or trading halts as written there, and only the owner loosens it
-5. **AC-025** **Given** a payment destination registered less than 24 hours ago, or asked for by a strategy, **When** a simulated transfer is asked for, **Then** it is refused
-6. **AC-026** **Given** all of this software off, **When** a person follows the printed list, **Then** it names every simulated position with its venue, telephone number field and closing instruction
+4. **AC-026** **Given** the books, **When** the list for an emergency is printed, **Then** every simulated position is on it once, with its venue and closing instruction, and nothing else is
 
 ---
 
@@ -188,7 +188,7 @@ Law
 - **FR-014**: An order MUST be in the journal before it is sent. (AC-023)
 - **FR-015**: Stages, loss brakes, waiting times for destinations and a way to close without software MUST be proven in simulation. (AC-024 to AC-026)
 - **FR-016**: One identity MUST NOT supply two keys. (AC-027)
-- **FR-017**: A production label, permit or activation MUST NOT be constructible outside tests while `OD-LIVE` is open. (AC-028)
+- **FR-017**: A production label, permit or activation MUST NOT be constructible outside tests while ADR 0003 stands. (AC-028)
 
 ### Key Entities
 

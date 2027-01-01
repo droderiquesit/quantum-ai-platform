@@ -4,7 +4,7 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `90b63993ad95ae70` |
+| `spec.md` | `1e330aa7e465c33a` |
 | `plan.md` | `20be1b1c64b473b8` |
 | `tasks.md` | `45a90da9162be48f` |
 | `data-model.md` | `50cf1e149c8b7d39` |

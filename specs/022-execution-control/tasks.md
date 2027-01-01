@@ -58,11 +58,11 @@ None.
 
 - [ ] T003 [US3] Run the fourteen checks in a separate program for simulated orders with its own prices and exposure, in `backend/crates/apps/qip-riskd/` (new)
   - Key: ALG-EXECUTE-CHECK-01
-  - Covers: AC-008, AC-009, AC-010, AC-011
+  - Covers: AC-008, AC-009, AC-010, AC-011, AC-024, AC-025
   - Fields: data-model.md `Permit.order_digest`, `Permit.expires_at`, `Permit.state`, `Permit.environment`
   - Needs: T002, ALG-AUTH-LIMITS-01
   - Risk: High
-  - Proof: `cargo test -p qip-riskd`; a million random orders, each input missing, a restart with open orders, a used permit; a permit for production cannot be made
+  - Proof: `cargo test -p qip-riskd`; a million random orders, each input missing, a restart with open orders, a used permit; a permit for production cannot be made; each brake just before and after its limit, a destination of 23 and 25 hours
   - Break: read exposure from the strategy
 
 ## Phase 6: User Story 4 - Never lose or double an order (Priority: P1)
@@ -95,11 +95,11 @@ None.
 
 - [ ] T006 [US5] Keep four views apart, stop an account on a difference and hold unsettled money, in `backend/crates/services/qip-capital/src/ledger/views.rs` (new)
   - Key: ALG-EXECUTE-VIEWS-01
-  - Covers: AC-016, AC-017, AC-018, AC-024, AC-025, AC-026
+  - Covers: AC-016, AC-017, AC-018, AC-026
   - Fields: data-model.md `Position view.source`, `Position view.quantity`, `Position view.settles_at`
   - Needs: T004, ALG-LEDGER-BOOKS-01
   - Risk: High
-  - Proof: `cargo test -p qip-capital`; one lost and one repeated report, a trade before settlement, a closed day in two currencies; each brake just before and after its limit, a destination of 23 and 25 hours, the printed list against the books
+  - Proof: `cargo test -p qip-capital`; one lost and one repeated report, a trade before settlement, a closed day in two currencies; the printed list against the books
   - Break: take the newer of two views
 
 ## Phase 8: User Story 6 - Let the law answer first (Priority: P2)

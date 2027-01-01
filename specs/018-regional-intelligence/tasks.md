@@ -63,7 +63,7 @@ None.
   - Fields: data-model.md `Envelope.loss_budget`
   - Needs: T002, ALG-AUTH-LIMITS-01
   - Risk: High
-  - Proof: `cargo test -p qip-capital`; parallel callers, random message orders, a silent region, a halt with messages down; an envelope for a real venue without the owner's limit; the three boundary suites unchanged
+  - Proof: `cargo test -p qip-capital`; parallel callers, random message orders, a silent region, a halt with messages down; a compile-fail test and source scan for an envelope that names a real venue, a simulated one without the owner's limit; the three boundary suites unchanged
   - Break: free the budget when a region stops answering
 
 ## Phase 6: User Story 4 - Share what was learned (Priority: P2)
@@ -78,7 +78,7 @@ None.
   - Fields: data-model.md `Regional belief.distribution`, `Regional belief.ends_at`, `Regional belief.author`
   - Needs: T001
   - Risk: Standard
-  - Proof: `cargo test -p qip-peer`; a belief without each required part, a full link, a lesson that fails locally; a planted labelled record in each kind of message
+  - Proof: `cargo test -p qip-peer`; a belief without each required part, a full link, a lesson that fails locally; a planted confined record in each kind of message, a journal that passes
   - Break: send messages in arrival order
 
 ## Phase 7: User Story 5 - Tell time honestly (Priority: P2)
@@ -89,11 +89,11 @@ None.
 
 - [ ] T005 [P] [US5] Carry the error of each time, show unknown order and stop a path whose clock is outside its bound, in `backend/crates/edge/qip-sequencing/src/clock.rs`
   - Key: ALG-REGION-TIME-01
-  - Covers: AC-015, AC-016, AC-023, AC-024
+  - Covers: AC-015, AC-016, AC-023, AC-024, AC-025
   - Fields: data-model.md `Time reading.error`
   - Needs: none
   - Risk: Standard
-  - Proof: `cargo test -p qip-sequencing`; events closer than the error, a drifting clock; a path with added delay, loss and jitter on a simulated link, a placement proposal without its cost
+  - Proof: `cargo test -p qip-sequencing`; events closer than the error, a drifting clock; a path with added delay, loss and jitter on a simulated link, a placement proposal without its cost; a lookup with the global layer down
   - Break: order by the value alone
 
 ## Phase 8: User Story 6 - Come back after a loss (Priority: P2)

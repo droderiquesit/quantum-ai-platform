@@ -29,11 +29,11 @@ None.
 
 - [ ] T001 [US1] Hold windows, link groups, the context and the brake in `frontend/portal/src/shell/` (new) and keep the shell when an application fails
   - Key: ALG-SHELL-FRAME-01
-  - Covers: AC-001, AC-002, AC-003, AC-004, AC-020
+  - Covers: AC-001, AC-002, AC-003, AC-004, AC-020, AC-023
   - Fields: data-model.md `Workspace.windows`, `Workspace.links`, `Workspace.context`
   - Needs: none
   - Risk: Standard
-  - Proof: `npx playwright test tests/shell.spec.ts`; restart, a failing application, a locked window, four widths, keyboard only; the label in a detached window, a window without one
+  - Proof: `npx playwright test tests/shell.spec.ts`; restart, a failing application, a locked window, four widths, keyboard only; the label in a detached window, a window without one; two screens, three themes, a browser without window placement
   - Break: pass the selection as text
 - [ ] T002 [US1] Store workspaces by version and decide rights for each person and view in `backend/crates/apps/qip-api/src/workspaces.rs` (new)
   - Key: ALG-SHELL-SAVE-01

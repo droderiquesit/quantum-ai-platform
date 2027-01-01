@@ -52,7 +52,7 @@ A market is usable only when its fees, hours, settlement, rules and legal answer
 1. **AC-001** **Given** a market without fees, hours, settlement or a source for its result, **When** it is registered, **Then** it can be studied and not used, and the missing fact is named
 2. **AC-002** **Given** a class of market that the law or the owner has not allowed, **When** a proposal uses it, **Then** it is refused with the reason
 3. **AC-003** **Given** the map of all classes, **When** it is read, **Then** each class shows its state: studied, simulated, or closed and by whom
-4. **AC-019** **Given** each class of §60.1 and §60.2, among them real estate, private lending, venture shares and digital assets with staking, **When** one synthetic life cycle runs, **Then** it is entered, valued, stressed, settled, taxed and closed through the same interfaces, and a missing custody route or tax treatment refuses it
+4. **AC-019** **Given** each class of §60.2 that can be held, services excluded, among them real estate, private lending, venture shares and digital assets with staking, **When** one synthetic life cycle runs, **Then** it is entered, valued, stressed, settled, taxed and closed through the same interfaces, and a missing custody route or tax treatment refuses it
 
 ---
 

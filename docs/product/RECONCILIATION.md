@@ -228,7 +228,7 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 | Question | Earlier answers | Now | Decision in the blueprint |
 |---|---|---|---|
 | Is paper trading the product? | v4: investing stays on paper. ADR 0769: no | It is one of seven environments | `DEC-55` |
-| Real execution | ADR 0768: four doors and five locks. v14, v15: proof ladder and envelope. v4: not designed | Designed with five keys for each activity. Off. Refused by the code until `OD-LIVE` | `DEC-56` |
+| Real execution | ADR 0768: four doors and five locks. v14, v15: proof ladder and envelope. v4: not designed | Designed with five keys for each activity. Off. Refused by the code until `OD-LIVE` is answered, a new decision record replaces ADR 0003, and the connection has its own specification | `DEC-56` |
 | One brain or many? | v10.1, v12: regional. v14: regions later. v4: one center | Three layers in the design. One process may carry all regions while the profile is small | `DEC-57` |
 | How many brains? | v12: 18 and more. v14: eight engines | 46 responsibilities on shared mechanisms, not 46 services | `DEC-58` |
 | How many legs? | v10.1: 8 paths. v12: 2 to 20 | 2 to 20, chosen by expected value | `DEC-62` |
@@ -247,7 +247,7 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 
 There is no active register of decision records (`OD-ADR`), so they are written here as **proposals**. Neither has any effect until the owner decides.
 
-1. **Real execution may exist, switched off** (`OD-LIVE`). *Today*: ADR 0003 and three layers in the code refuse every live order. *Proposal*: one activity at a time may be activated with five keys held by different parties. *Before that*: every control of `ALG-EXECUTE` proven on simulated venues, a legal answer, a loss limit, and a specification for the one connection wanted. *If refused*: nothing else in the plan changes.
+1. **Real execution may exist, switched off** (`OD-LIVE`). *Today*: ADR 0003 and three layers in the code refuse every live order. *Proposal*: one activity at a time may be activated with five keys, each signed by a different identity. In a one-person profile the owner still influences two of them, and §58.3 says so. *Before that*: every control of `ALG-EXECUTE` proven on simulated venues, a legal answer, a loss limit, and a specification for the one connection wanted. *If refused*: nothing else in the plan changes.
 2. **Native phone apps** (`OD-MOBILE`). *Today*: the phone is an installed web page. *Proposal*: Android and iOS apps on a shared core. *Cost*: two languages, two store accounts, more upkeep. *If refused*: the web page keeps every function except widgets and keys held by the hardware.
 
 ## Every page that exists today
