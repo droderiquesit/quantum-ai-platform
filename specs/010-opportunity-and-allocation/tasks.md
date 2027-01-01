@@ -1,0 +1,117 @@
+# Tasks: Opportunity and Allocation
+
+**Input**: Design documents from `specs/010-opportunity-and-allocation/`
+
+**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
+
+**Tests**: Required. Each task carries its own tests. *Break* names the fault that must make those tests fail before the task is done.
+
+**Organization**: One task is one reviewable change. Tasks are grouped by user story.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: may run at the same time as other open tasks, because files and contracts do not overlap
+- **Key**: durable work key, also used by the issue. **Needs**: tasks or work keys that must be finished first
+
+## Phase 1: Setup (Shared Infrastructure)
+
+No separate setup. New code starts in the first task that needs it.
+
+## Phase 2: Foundational (Blocking Prerequisites)
+
+None.
+
+## Phase 3: User Story 1 - Describe every opportunity the same way (Priority: P1) 🎯 MVP
+
+**Goal**: unlike choices stand side by side in the same terms.
+
+**Independent Test**: enter the six published candidates and rebuild the published table.
+
+- [ ] T001 [US1] Keep opportunities of any class with sixteen criteria, cautious defaults, named options and doing nothing in `backend/crates/services/qip-opportunity-engine/src/record.rs` (new)
+  - Key: ALG-ALLOC-RECORD-01
+  - Covers: AC-001 to AC-007
+  - Fields: data-model.md `Opportunity.criteria`, `Opportunity.comparator`, `Opportunity.state`, `Opportunity.reason`
+  - Needs: none
+  - Risk: Standard
+  - Proof: `cargo test -p qip-opportunity-engine`; the six published candidates, an unknown for each criterion in turn, a vague strategic claim, a profitable unlawful case, an unclassified one
+  - Break: give strategic value without an option a number above zero
+
+## Phase 4: User Story 2 - Keep what was refused (Priority: P2)
+
+**Goal**: the ranking is measured, not admired.
+
+**Independent Test**: re-score a year of refusals against known outcomes.
+
+- [ ] T002 [US2] Compare refusals and advances with outcomes and with a simple rule in `backend/crates/services/qip-opportunity-engine/src/rescore.rs` (new)
+  - Key: ALG-ALLOC-RESCORE-01
+  - Covers: AC-008, AC-009
+  - Needs: T001
+  - Risk: Standard
+  - Proof: `cargo test -p qip-opportunity-engine rescore`; a year of synthetic outcomes, one in which the simple rule wins
+  - Break: leave refusals out of the comparison
+
+## Phase 5: User Story 3 - Choose the best combination (Priority: P1)
+
+**Goal**: the owner sees the best plan and its close rivals.
+
+**Independent Test**: rebuild the published allocation and its 36 possible combinations.
+
+- [ ] T003 [US3] Choose among real uses under owner limits, listing near-ties, binding limits and the price of each, in `backend/crates/services/qip-capital/src/uses.rs` (new), with the journeys in `backend/crates/tests/qip-acceptance/tests/allocation_journeys.rs` (new)
+  - Key: ALG-ALLOC-ALLOCATE-01
+  - Covers: AC-010 to AC-016
+  - Fields: data-model.md `Allocation run.near_ties`, `Allocation run.limit_prices`, `Allocation run.gap`, `Allocation run.missing`
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-capital`; the published example with all changed limits, full listing against the solver on 1,000 random problems, no feasible plan, every missing setting, an unverified candidate; existing capital tests pass unchanged
+  - Break: hide plans within 5% of the best
+
+## Phase 6: User Story 4 - See where money goes (Priority: P1)
+
+**Goal**: every dollar spent has a reason.
+
+**Independent Test**: replay a provider's bill with known labels.
+
+- [ ] T004 [P] [US4] Give every bill line an owner, compare invoices, forecast the month and mark what is not measured in `backend/crates/services/qip-money-engine/src/spend.rs` (new), with wider keys in `backend/crates/services/qip-cost-router/src/ledger.rs`
+  - Key: ALG-ALLOC-COST-01
+  - Covers: AC-017 to AC-021
+  - Fields: data-model.md `Cost record.owner`, `Cost record.measurement`
+  - Needs: none
+  - Risk: Standard
+  - Proof: `cargo test -p qip-money-engine -p qip-cost-router`; a synthetic export with missing labels, a duplicate line, late data, a month that passes the ceiling
+  - Break: show an unmeasured cost as zero
+
+## Phase 7: User Story 5 - Ask whether it was worth it (Priority: P3)
+
+**Goal**: the platform proves it is worth its cost.
+
+**Independent Test**: run a test quarter with cost above value.
+
+- [ ] T005 [US5] Compare each quarter's cost with verified value, counted once and shared, and propose the next lower ceiling in `backend/crates/services/qip-money-engine/src/worth.rs` (new)
+  - Key: ALG-ALLOC-WORTH-01
+  - Covers: AC-022, AC-023
+  - Fields: data-model.md `Value record.shares`
+  - Needs: T004
+  - Risk: Standard
+  - Proof: `cargo test -p qip-money-engine worth`; a quarter below cost, the same dollar claimed twice, value without evidence
+  - Break: count a shared dollar for each claimant
+
+## Phase 8: Polish & Cross-Cutting Concerns
+
+None. Each task documents its own behavior.
+
+## Dependencies & Execution Order
+
+- T001 and T004 do not depend on each other. T003 and T002 need T001. T005 needs T004.
+- Real runs wait for the owner's settings; the published example does not.
+
+## Parallel Example
+
+```text
+At the start:   T001 beside T004 (separate crates)
+After T001:   T003 beside T002
+```
+
+## Implementation Strategy
+
+**First useful result**: T004. The platform already spends, so its bill is the first real use.
+**Then** T001 and T003 on the published example, then T002 and T005.
