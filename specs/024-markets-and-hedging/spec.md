@@ -77,6 +77,7 @@ Rules are read before prices, size allows for a total loss, and personal limits 
 8. **AC-022** **Given** a method, **When** it asks for real use, **Then** it is refused before 500 paper bets that were recorded before the result and beat the closing price
 9. **AC-023** **Given** the worked bet of §60.4, **When** it is priced, **Then** break-even, profit for each bet, tax and what remains equal the blueprint
 10. **AC-024** **Given** secret information, another person's account or a hidden location, **When** a bet would use it, **Then** it is refused
+11. **AC-025** **Given** a state or country and an operator, **When** the map of places is read, **Then** it is open, paper only or closed with date and source; an answer for one place never opens another, and a missing answer means paper only
 
 ---
 
@@ -150,6 +151,7 @@ Events
 - **FR-005**: Personal limits MUST be tightened by anyone and raised only by the person, and losses MUST never raise a size. (`CTL-96`; AC-007, AC-008)
 - **FR-006**: Operators' rules on automation MUST be followed. (AC-009)
 - **FR-015**: Bets on sites that are by hand only MUST end as a card for a person. (§60.4; AC-021, AC-024)
+- **FR-017**: Every state, country and operator MUST have its own legal state on one map. (`DEC-72`; AC-025)
 - **FR-016**: A betting method MUST be proven against closing prices, and every price MUST include tax. (§60.4; AC-022, AC-023)
 
 Hedging
@@ -205,5 +207,5 @@ Targets come from the blueprint's design values. None has been measured.
 
 ## Open owner decisions
 
-- **OD-ACTIVITIES**: which classes of market to open first, and in which state event and sports markets may open. The owner wants them; until the law of that state is answered they are studied with paper bets. Affects FR-002.
+- **OD-ACTIVITIES**: which classes of market to open first, and in which states and countries event and sports markets may open first. The owner wants them worldwide; until the law of a place is answered, that place is studied with paper bets. Affects FR-002.
 - **OD-PARAMS**: the yearly budget for protection against rare events. Until set, hedges are compared and not proposed. Affects FR-008.

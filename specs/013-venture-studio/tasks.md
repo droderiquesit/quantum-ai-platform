@@ -100,9 +100,33 @@ None.
 
 None. Each task documents its own behavior.
 
+## Phase 9: User Story 6 - Our own marketing and sales (Priority: P2)
+
+**Goal**: honest marketing and sales that pay for themselves.
+
+**Independent Test**: run two synthetic channels, one that causes sales and one that only claims them.
+
+- [ ] T006 [US6] Prepare content with proven claims and judge channels by customers they caused, in `backend/crates/services/qip-money-engine/src/marketing.rs` (new)
+  - Key: ALG-VENTURE-MARKETING-01
+  - Covers: AC-026, AC-027, AC-028
+  - Fields: data-model.md `Channel test.caused`, `Channel test.compared_with`
+  - Needs: T003
+  - Risk: Standard
+  - Proof: `cargo test -p qip-money-engine marketing`; a claim without proof, two planted channels, a channel that loses money
+  - Break: count clicks as customers
+- [ ] T007 [US6] Keep one customer record for each business, respect *stop* everywhere and end every message as a draft, in `backend/crates/services/qip-money-engine/src/sales.rs` (new)
+  - Key: ALG-VENTURE-SALES-01
+  - Covers: AC-029, AC-030, AC-031, AC-032
+  - Fields: data-model.md `Customer record.consent`, `Customer record.stopped_at`
+  - Needs: T002
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine sales`; a stop in one department and a contact by another, an unapproved list, two businesses with one customer; a scan that finds no code able to send
+  - Break: check *stop* in one department only
+
 ## Dependencies & Execution Order
 
 - T001 comes first. T002 and T003 need it, and T004 needs both.
+- T006 needs T003, and T007 needs T002.
 - T005 needs T002 and the opportunity record of `ALG-ALLOC`.
 
 ## Parallel Example

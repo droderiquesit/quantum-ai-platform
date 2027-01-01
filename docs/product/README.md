@@ -16,7 +16,7 @@ Algorik is meant to become a worldwide enterprise that researches, invests, trad
 | [traceability.yaml](traceability.yaml) | Every link between blueprint, code, finding, requirement and task, for programs |
 | [Constitution](../../.specify/memory/constitution.md) | Engineering rules, not ratified yet |
 
-**In numbers**: 28 features, 474 requirements, 810 acceptance criteria, 222 tasks. Product code was read at commit `95a323da`. The target is `docs/blueprint-v4.md`.
+**In numbers**: 28 features, 482 requirements, 825 acceptance criteria, 226 tasks. Product code was read at commit `95a323da`. The target is `docs/blueprint-v4.md`.
 
 **Start here**: [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/405), with [`ALG-MEMORY-HISTORY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/449) beside it.
 
@@ -45,10 +45,10 @@ Algorik is meant to become a worldwide enterprise that researches, invests, trad
 | Feature | Outcome | Components: part, missing | Criteria | Tasks | Issue |
 |---|---|---|---|---|---|
 | [`ALG-INVEST`](../../specs/009-investment-research/spec.md) | An edge is proven on paper before anyone believes it | 3, 0 | 30 | [6](../../specs/009-investment-research/tasks.md) | [#396](https://github.com/droderiquesit/quantum-ai-platform/issues/396) |
-| [`ALG-ALLOC`](../../specs/010-opportunity-and-allocation/spec.md) | Every use of money and attention is compared with doing nothing | 3, 0 | 30 | [5](../../specs/010-opportunity-and-allocation/tasks.md) | [#397](https://github.com/droderiquesit/quantum-ai-platform/issues/397) |
+| [`ALG-ALLOC`](../../specs/010-opportunity-and-allocation/spec.md) | Every use of money and attention is compared with doing nothing | 3, 0 | 37 | [7](../../specs/010-opportunity-and-allocation/tasks.md) | [#397](https://github.com/droderiquesit/quantum-ai-platform/issues/397) |
 | [`ALG-ACQUIRE`](../../specs/011-company-acquisition/spec.md) | The owner knows the most a business is worth, and why | 2, 3 | 47 | [7](../../specs/011-company-acquisition/tasks.md) | [#398](https://github.com/droderiquesit/quantum-ai-platform/issues/398) |
 | [`ALG-OPERATE`](../../specs/012-company-operations-and-exit/spec.md) | Owned companies improve without being mixed | 0, 2 | 34 | [7](../../specs/012-company-operations-and-exit/tasks.md) | [#399](https://github.com/droderiquesit/quantum-ai-platform/issues/399) |
-| [`ALG-VENTURE`](../../specs/013-venture-studio/spec.md) | Products are tested with customers and stopped early | 0, 1 | 25 | [5](../../specs/013-venture-studio/tasks.md) | [#400](https://github.com/droderiquesit/quantum-ai-platform/issues/400) |
+| [`ALG-VENTURE`](../../specs/013-venture-studio/spec.md) | Products are tested with customers and stopped early | 0, 1 | 32 | [7](../../specs/013-venture-studio/tasks.md) | [#400](https://github.com/droderiquesit/quantum-ai-platform/issues/400) |
 
 ### Regions, markets and execution
 
@@ -58,7 +58,7 @@ Algorik is meant to become a worldwide enterprise that researches, invests, trad
 | [`ALG-REFLEX`](../../specs/020-fast-paths/spec.md) | Fast decisions are compiled, bounded and never wait | 4, 0 | 17 | [7](../../specs/020-fast-paths/tasks.md) | [#564](https://github.com/droderiquesit/quantum-ai-platform/issues/564) |
 | [`ALG-EXECUTE`](../../specs/022-execution-control/spec.md) | Every control for real execution is proven on simulated venues | 6, 1 | 28 | [8](../../specs/022-execution-control/tasks.md) | [#566](https://github.com/droderiquesit/quantum-ai-platform/issues/566) |
 | [`ALG-PLANS`](../../specs/023-multi-leg-opportunities/spec.md) | Plans of 2 to 20 legs are valued with every way they can fail | 3, 0 | 18 | [6](../../specs/023-multi-leg-opportunities/tasks.md) | [#567](https://github.com/droderiquesit/quantum-ai-platform/issues/567) |
-| [`ALG-MARKETS`](../../specs/024-markets-and-hedging/spec.md) | All markets, hedges and goods use one set of records | 2, 0 | 24 | [8](../../specs/024-markets-and-hedging/tasks.md) | [#568](https://github.com/droderiquesit/quantum-ai-platform/issues/568) |
+| [`ALG-MARKETS`](../../specs/024-markets-and-hedging/spec.md) | All markets, hedges and goods use one set of records | 2, 0 | 25 | [8](../../specs/024-markets-and-hedging/tasks.md) | [#568](https://github.com/droderiquesit/quantum-ai-platform/issues/568) |
 
 ### Rival models, quantum and learning
 
@@ -95,7 +95,7 @@ Each feature folder also holds its plan, research, data model, contracts, a quic
 | Blueprint identifiers with an owner | 1,198 of 1,198 |
 | Components of the blueprint judged against the code | 121 of 121 |
 | First-party crates judged | 79 of 79. Files: 6,231 assigned to a group, none left over |
-| Requirements with a criterion and a task | 474 of 474 |
+| Requirements with a criterion and a task | 482 of 482 |
 | Components **proven complete** in the code | **0 of 121** |
 | Findings with work | 121 of 121 |
 | Checklist questions, first 17 features | 204. An independent reader found 97 well answered. The other 107 were then answered; a second reader passed 92 and gave exact corrections for 15, which are applied |

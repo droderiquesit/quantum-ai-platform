@@ -60,11 +60,11 @@ None.
 
 - [ ] T004 [US2] Compare prices of sites, prove a method on paper bets against the closing price, count tax and write bet cards, in `backend/crates/services/qip-prediction/src/bet_card.rs` (new)
   - Key: ALG-MARKETS-BETS-01
-  - Covers: AC-021, AC-022, AC-023, AC-024
+  - Covers: AC-021, AC-022, AC-023, AC-024, AC-025
   - Fields: data-model.md `Bet card.amount`, `Bet card.ends_at`, `Bet card.placed`, `Bet card.worst_price`
   - Needs: T002, T003
   - Risk: High
-  - Proof: `cargo test -p qip-prediction bet_card`; the worked bet to the cent, 499 and 500 paper bets, a bet recorded after its result, an ended card; a scan that finds no sign-in to a betting site
+  - Proof: `cargo test -p qip-prediction bet_card`; the worked bet to the cent, 499 and 500 paper bets, a bet recorded after its result, an ended card; a scan that finds no sign-in to a betting site; two places with different answers and one without
   - Break: judge a method by wins alone
 
 ## Phase 5: User Story 3 - Protect the whole enterprise (Priority: P1)

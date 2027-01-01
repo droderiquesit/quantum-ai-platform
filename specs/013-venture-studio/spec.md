@@ -127,6 +127,26 @@ After demand is shown, building competes with buying, partnering, investing, lic
 6. **AC-023** **Given** a tool of the platform that is sold to others, **When** a customer uses it, **Then** the customer's data never reaches our own bids, trades or research
 7. **AC-024** **Given** a public record of forecasts, **When** it is published, **Then** it includes the misses, every reader gets the same text, and a lawyer's answer on advice rules is on file
 
+---
+
+### User Story 6 - Our own marketing and sales (Priority: P2)
+
+Each business has people who are told about it honestly, led to a payment and kept.
+
+**Why this priority**: a good product nobody hears about earns nothing.
+
+**Independent Test**: run two synthetic channels, one that causes sales and one that only claims them.
+
+**Acceptance Scenarios**:
+
+1. **AC-026** **Given** a page, post or message, **When** it is written, **Then** each claim has its proof, advertising is marked, and one without proof is not published
+2. **AC-027** **Given** two channels, **When** they are compared, **Then** only customers the channel really caused count, against a group that did not see it
+3. **AC-028** **Given** a channel where a new customer costs more than they bring, **When** the period ends, **Then** its spending stops
+4. **AC-029** **Given** a customer, **When** the record is opened, **Then** it runs from first contact to last payment for that business alone
+5. **AC-030** **Given** a person who said stop, **When** any department prepares a contact, **Then** it is refused
+6. **AC-031** **Given** a text or a list of recipients that the owner has not approved, **When** sending is asked for, **Then** it ends as a draft
+7. **AC-032** **Given** a person who asks whether they talk with software, **When** the answer is written, **Then** it says yes
+
 ### Edge Cases
 
 - A venture uses data whose rights forbid resale: it is held until rights are confirmed in writing.
@@ -165,6 +185,10 @@ Added after the coverage review
 
 - **FR-012**: Rights MUST be checked before anything is filed or published. (AC-021)
 - **FR-013**: Stopped ideas MUST reopen with their cause, customers' data MUST stay apart, and a mandate MUST replace signatures only inside its limits. (§64.4, §64.5, §64.7; AC-022, AC-023, AC-024, AC-025)
+
+- **FR-014**: Marketing MUST publish only proven claims and count only customers it caused. (§65.4; AC-026, AC-027, AC-028)
+- **FR-015**: Each customer MUST have one record for each business, and a *stop* MUST hold everywhere. (AC-029, AC-030)
+- **FR-016**: Sales MUST send only approved text to approved recipients, and MUST NOT pretend to be a person. (AC-031, AC-032)
 
 ### Key Entities
 

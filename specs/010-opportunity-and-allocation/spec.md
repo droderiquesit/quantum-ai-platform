@@ -132,6 +132,26 @@ Each quarter the platform's cost is compared with verified value.
 3. **AC-027** **Given** a request for one more unit of data, compute, training, research or regional reach, **When** it is judged, **Then** the chance that it changes a decision times the value of that change, less cost and waiting, is compared with the best other use, and a resource that fails its stop rule for a quarter is proposed for removal
 4. **AC-030** **Given** a full year, **When** the yearly question is asked, **Then** the result is compared with an index fund, Treasury bills and the owner's hours, and ending is one of the answers
 
+---
+
+### User Story 6 - Every department knows the others (Priority: P1)
+
+One card for each department shows what it earned, spent, needs and can spare, and collected profit is divided by one fixed order.
+
+**Why this priority**: a company that does not know where it earns cannot decide where to grow.
+
+**Independent Test**: replay the example month of §65.3 and follow one dollar from payment to last use.
+
+**Acceptance Scenarios**:
+
+1. **AC-031** **Given** the books of a day, **When** cards are built, **Then** each department shows earned, spent, left over, needs for 90 days, what it can spare and warnings, from records only
+2. **AC-032** **Given** real, paper and forecast results, **When** they are shown, **Then** they are never added together, and only collected and matched real money is divided
+3. **AC-033** **Given** the example month of §65.3, **When** it is divided, **Then** all six amounts equal the blueprint and add up to the whole
+4. **AC-034** **Given** an earmark, **When** it is followed, **Then** its source payment, purpose, date and last use are shown, and an unused one returns to the common pool at its date
+5. **AC-035** **Given** two departments that need the same dollar, **When** it is given, **Then** both were compared by the same rules, and the other sees the reason
+6. **AC-036** **Given** an owned company, personal data or a sealed test, **When** another department asks for it through the board, **Then** it is refused
+7. **AC-037** **Given** no signed shares, **When** the division finishes, **Then** it is shown to the owner and moves nothing
+
 ### Edge Cases
 
 - Six signals describe one company: they merge and count as one source.
@@ -176,6 +196,11 @@ Added after the coverage review
 - **FR-016**: Research with a small expected return MUST have its own ceiling. (AC-026)
 - **FR-017**: One more unit of a resource MUST be bought only when its expected gain beats the best other use, and MUST have a stop rule. (§62.8; AC-027)
 - **FR-018**: Expiring benefits, the amount that is enough, and the yearly comparison MUST be part of allocation. (§64.9; AC-028, AC-029, AC-030)
+
+- **FR-019**: Every department MUST have one card built from records and readable by the others, except behind the three walls. (§65.2; AC-031, AC-035, AC-036)
+- **FR-020**: Only collected and matched real money MUST be divided, in one fixed order. (§65.3; AC-032, AC-033)
+- **FR-021**: Every earmark MUST be traceable and MUST end. (AC-034)
+- **FR-022**: Without signed shares the division MUST move nothing. (`OD-EARMARK`; AC-037)
 
 ### Key Entities
 
@@ -222,4 +247,5 @@ Targets come from the blueprint's design values. None has been measured.
 
 ## Open owner decisions
 
+- **OD-EARMARK**: how profit is divided. Until signed, the division is shown and moves nothing. Affects FR-022.
 - **OD-PARAMS**: buckets, limits, price of risk, tolerated risk, price of time and hours available. Until set, only published examples run. Affects FR-007.

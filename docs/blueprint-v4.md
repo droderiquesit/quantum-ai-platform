@@ -273,6 +273,7 @@ Each chapter and appendix links to its own anchor, and the cross-references thro
 - [62. Worldwide deployment and self-managing technology](#c62): 62.1 Physical shape · 62.2 Network · 62.3 Platform and languages · 62.4 Application structure · 62.5 Data at worldwide scale · 62.6 Boundaries of authority · 62.7 Technology that looks after itself · 62.8 What intelligence costs, and when to buy more · 62.9 Failure and acceptance
 - [63. Fifteen examples from end to end](#c63): 63.1 How to read them · 63.2 WE-34 A world event reaches every brain · 63.3 WE-35 An opportunity with four legs in two regions · 63.4 WE-36 A region alone for two hours and ten minutes · 63.5 WE-37 An order that was never answered · 63.6 WE-38 A hybrid quantum experiment from question to gate · 63.7 WE-39 A large model becomes a small regional one · 63.8 WE-40 A challenger beats the champion · 63.9 WE-41 A company from first sight to first year · 63.10 WE-42 From research to a product people pay for · 63.11 WE-43 Running the enterprise from a phone for a day · 63.12 WE-44 A desk with money, research, risk and advice side by side · 63.13 WE-45 A question answered with proof · 63.14 WE-46 A real result becomes a lesson · 63.15 WE-47 A quantum experiment that lost · 63.16 WE-48 A technology incident · 63.17 What the examples show together
 - [64. The enterprise that expands itself](#c64): 64.1 One loop, from a surprise to a business · 64.2 Gathering all the time · 64.3 Noticing what nobody asked about · 64.4 Ways to earn: an open list · 64.5 The ticket · 64.6 Building and testing by itself · 64.7 Scaling by itself: the mandate · 64.8 Learning faster, and proving it · 64.9 More recovered ideas, and where they work · 64.10 WE-49 A way to earn that nobody had listed · 64.11 Failure and acceptance
+- [65. One company that knows itself](#c65): 65.1 The departments · 65.2 The company board: everyone knows everyone · 65.3 Where profit goes: earmarks · 65.4 Marketing and sales of our own · 65.5 How a plan becomes work · 65.6 Failure and acceptance
 
 **Part XI — Catalogs and registers**
 
@@ -14782,6 +14783,8 @@ For wagering by a person: the owner sets limits for money and time; the system c
 
 FanDuel's fantasy terms forbid robots, scripts and other automated means, more than one account, and hiding one's location **[V: REF-161]**. The sportsbook terms of both companies still have to be read for the owner's state **[U]**. Until they are, both count as *by hand only*. The system never logs in to such a site, never uses another person's account and never hides a place.
 
+**Anywhere in the world.** The owner wants every state, country and operator considered. So the system keeps a **map of places**: for each state or country and each operator it records whether a licence exists, who may play, whether software may trade, the limits, the tax, the currency and how money gets in and out. Each place is *open*, *paper only* or *closed*, with a date and a source. Research and paper bets run for all of them from the start. Real money opens place by place, where three things are true: the operator is licensed there, the law there lets this person or company take part, and the person is really there if the rules ask for it. Most rules look at where the player *is*, not where the company is, so a permit in one place never opens another. Hiding a location would lose the winnings and may be a crime.
+
 **What a bet card says.** Event, side, site, the worst price still worth taking, the amount, the reason in one sentence, and the minute it ends. After it ends, or when the price is worse, the card says *no bet*. The person enters what was really placed, and the wallet counts it.
 
 **Where an advantage can come from.** The platform already gathers weather, news, schedules, injuries and prices. Each source gets its own test:
@@ -16184,6 +16187,109 @@ All figures are invented. The example shows the finished design with a mandate i
 - Two mandates, a split idea and an expired mandate never add up to more than one set of caps.
 - With a mandate, a planted winner grows and a planted loser stops, each by the rule fixed before the start.
 - No sequence of steps lets the loop raise its own ceiling.
+
+
+<a id="c65"></a>
+
+# 65. One company that knows itself
+
+On 1 January 2027 the owner asked that the enterprise work like a whole company whose job is to find ways to earn: with a finance department, technology, sales and marketing, where every part knows what the others earn and need. This chapter joins existing parts into that company. It adds no new program to the catalog.
+
+## 65.1 The departments
+
+| Department | Its job | Brains and parts | Measured by |
+|---|---|---|---|
+| **Head office** | Choose where money, time and attention go | `BN-14`, `BN-46`, `EC-05` | Value created above cost |
+| **Finance** | Books, wallet, bills, tax set aside, forecasts | `BN-07`, `BN-15`, `BN-16`; `EC-01` to `EC-03`, `EC-19`, `EC-26` | Nothing late, nothing unexplained |
+| **Investing and trading** | Markets, prediction markets, betting | `BN-05`, `BN-09` to `BN-13`, `BN-19`, `BN-20`, `BN-43`, `BN-44` | Profit after all costs |
+| **Company buying and running** | Find, buy, improve, sell | `BN-25` to `BN-27`; `EC-09` to `EC-15` | Cash returned |
+| **Products and new ventures** | Turn needs into things people pay for | `BN-28`, `BN-30`; `EC-12`, `EL-11` | Customers who stay |
+| **Marketing** | Make the right people know and trust an offer | `BN-29`, `BN-23` | New customers that advertising really caused, and their cost |
+| **Sales** | Lead a person from interest to payment, and keep them | `BN-29`; `EC-12` | Payments collected, customers kept |
+| **Customer care** | Answer, repair, refund, listen | `BN-29`, `BN-26` | Solved the first time; reasons for leaving |
+| **Commerce** | Buy and resell goods | `BN-45`; `EC-24` | Margin for each dollar and day |
+| **Research and data** | Know the world before others do | `BN-01` to `BN-06`, `BN-21`, `BN-22`, `BN-24`, `BN-32`; `EV-12` | Findings that were used |
+| **Technology** | Build, run, secure and train the platform | `BN-31`, `BN-34`, `BN-35`, `BN-39`, `BN-40` | Working, safe, cheaper each quarter |
+| **Risk, law and control** | Say no when needed | `BN-18`, `BN-41`, `BN-42`; `AU-01`, `AU-02`, `AS-02` | Limits that held |
+
+Risk, law and control never report to a department that earns. A department may not judge its own result.
+
+## 65.2 The company board: everyone knows everyone
+
+Each department keeps one card, rebuilt every day from records and never typed by hand:
+
+| On the card | Comes from |
+|---|---|
+| Earned, spent and left over: this month and this year | `EC-01`, `EC-16` |
+| Real money, paper money and forecast, never added together | Environment label of each record |
+| Money needed in the next 90 days: when, where, for what | `EC-26`, `EC-19` |
+| Money, data, tools or hours it can spare | The department |
+| What it has learned that could help others | `EL-10` |
+| Warnings | `AU-02`, `AS-02` |
+
+Every department reads every card and may act on it. Research sees that a source earned money for commerce and offers it to investing. Sales sees which product leaves most for each customer. Finance sees in March that buying a company in June needs cash. When two departments want the same dollar, `EC-05` compares both by the same rules, and the loser sees why.
+
+Three walls stay. One owned company cannot see another's customers or books ([Section 32.3](#c32)). Personal data stays where it was collected. Nobody sees sealed tests before they are used.
+
+Work that one department does for another is charged at cost, so that a profit is a real one.
+
+## 65.3 Where profit goes: earmarks
+
+Money that was earned, collected and matched with a statement is divided in one fixed order. Paper results are never divided.
+
+| Step | What | Rule |
+|---|---|---|
+| 1 | Shared costs | Paid first |
+| 2 | Tax | A share is set aside the same day; the adviser sets it |
+| 3 | Reserve | Filled up to the owner's floor |
+| 4 | Growth of the line that earned it | Only a budget step that was already approved ([Section 64.7](#c64)) |
+| 5 | Owner | A share the owner sets |
+| 6 | Common pool | Goes to the best use in the whole company ([Chapter 28](#c28)) |
+
+*Example month (synthetic).* Software earned $4,000, an owned company paid out $6,000, contests $500, goods $1,300. Market research cost $800 and earned nothing. Together: **$11,000**.
+
+| Step | Amount | Left |
+|---|---:|---:|
+| Shared costs | $2,000 | $9,000 |
+| Tax at 30% of $9,000 **[A]** | $2,700 | $6,300 |
+| Reserve was short by $1,500 | $1,500 | $4,800 |
+| Approved growth step for software | $1,200 | $3,600 |
+| Owner, 25% of the rest **[A]** | $900 | $2,700 |
+| Common pool | $2,700 | $0 |
+
+Each earmark is a label in the books with a purpose, a date and an owner. It can be followed from the customer's payment to its last use. An earmark that is not used by its date goes back to the common pool. An owned company first keeps what its own bills, loans and agreements need; only what its board pays out enters this order.
+
+Moving money between purposes needs the owner today ([Section 27.3](#c27)). `OD-EARMARK` asks the owner to sign the shares once, so that the division runs by itself. Until then it is calculated and shown.
+
+## 65.4 Marketing and sales of our own
+
+| Step | The system does | Limit |
+|---|---|---|
+| Who needs this? | Describes the customer from payments and talks, not from guesses | No secret profiles of private people |
+| What do we say? | Writes pages, posts, videos, messages in each language | True claims only, each with its proof; advertising is marked as such |
+| Where? | Tests channels with small, equal budgets | Inside the mandate ([Section 64.7](#c64)) |
+| Did it work? | Compares with people who did not see it | Clicks are not counted as success |
+| Talk | Answers questions, sends offers, books calls | Says that it is software when asked; the owner approves text and recipients until `OD-MANDATE` is answered |
+| Close | Prepares the offer and the invoice | Terms approved by the owner |
+| Keep | Helps, renews, asks why someone leaves | One clear way to cancel |
+
+One record follows each customer from first contact to last payment, for each business apart. A channel grows only while a new customer brings more than they cost. People stay free to say *stop*, and it holds for every department.
+
+## 65.5 How a plan becomes work
+
+The company uses its own planning system for everything it builds: blueprint, then specification, plan, tasks and tickets, each pointing to the one before ([Section 64.5](#c64)). A department that wants something writes a request on the board. Head office ranks it. An accepted request becomes a specification, and nobody builds from a conversation.
+
+## 65.6 Failure and acceptance
+
+| If this goes wrong | Then |
+|---|---|
+| A card is old or does not match the books | It is shown as not verified, and nothing is decided on it |
+| Two departments count the same dollar | The books decide; shares add up to one |
+| A department makes itself look good | Cards come from records only; assurance reads a sample |
+| A claim in an advertisement cannot be proven | It is not published |
+| Someone said *stop* and is contacted again | Contact stops everywhere, and an incident opens |
+
+**Acceptance.** The example month is reproduced to the cent. Every dollar of a test year can be followed from payment to last use. Paper results never enter a division. Each of twelve planted needs is seen by a department that can help within one day. No message leaves without an approved text and a recipient who may be contacted.
 
 
 # Part XI — Catalogs and registers
@@ -19014,6 +19120,7 @@ The owner's second directive is traced here by its own section numbers. Sections
 | `DIR-116` | §26 One authoritative blueprint | This document; views in [Section I.15](#aI) | — | — | [Section I.15](#aI) | Met |
 | `DIR-117` | Owner, 1 January 2027: continuous gathering and learning; any legal way to earn; finds, tickets, builds, tests and scales by itself | [Chapter 64](#c64) | `EL-11` | `CTL-102` to `CTL-104` | `WE-49` | Met in design; off until a mandate (`OD-MANDATE`) |
 | `DIR-118` | Owner, 1 January 2027: one global wallet and ledger as the single source of capital for every exchange and system; hands off for money and spending, hands on for steps such as buying a company | [Section 27.13](#c27) | `EC-01`, `EC-02`, `EC-25`, `EC-26`, `EF-08` | `CTL-90` | Section 27.13 | Met in design; moves nothing until `OD-WALLET` |
+| `DIR-119` | Owner, 1 January 2027: a whole company with finance, technology, sales and marketing, where every system knows what the others earn and need, and profit is earmarked | [Chapter 65](#c65) | `EC-01`, `EC-05`, `EC-12`, `EC-16`, `EC-26` | `CTL-104` | Section 65.3 | Met in design; shown and calculated only until `OD-EARMARK` |
 
 ## I.15 Architecture views
 

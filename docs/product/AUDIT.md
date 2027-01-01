@@ -6,7 +6,7 @@ What exists at commit `95a323da`, measured against `docs/blueprint-v4.md`. Writt
 
 ## The most important findings
 
-1. **There is no single place that says yes or no.** Limits, approvals and stops exist as separate parts for a trading book. Nothing decides about every action of an enterprise. `ALG-AUTH` builds it, and 110 of 222 tasks wait for its first task.
+1. **There is no single place that says yes or no.** Limits, approvals and stops exist as separate parts for a trading book. Nothing decides about every action of an enterprise. `ALG-AUTH` builds it, and 112 of 226 tasks wait for its first task.
 2. **History can be overwritten.** When a figure is corrected, the store for calculated inputs keeps only the new value, and its own tests expect that. A study of the past can then use knowledge nobody had. `F-EV-08`, `ALG-MEMORY-HISTORY-01`.
 3. **Originals are not kept.** What a source sends is converted and then discarded, so a figure cannot be traced back to what was received. `F-EV-03`, `ALG-EVIDENCE-RAW-01`.
 4. **Companies, ventures and purchases have almost no code.** 7 of the 26 economy components are missing.

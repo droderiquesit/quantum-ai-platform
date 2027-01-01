@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `3af006cd9498137d` |
+| `spec.md` | `a8094f51bc8c5c9d` |
 | `plan.md` | `78bafef4aa5dae1e` |
-| `tasks.md` | `b55acc6a5a70ab8b` |
-| `data-model.md` | `0f852608f5d4511d` |
+| `tasks.md` | `0564fd93240f7cdc` |
+| `data-model.md` | `da229dd42ba35f85` |
 
-**Result**: 18 of 18 requirements and 30 of 30 criteria have tasks. 5 tasks, none unmapped. No constitution conflict.
+**Result**: 22 of 22 requirements and 37 of 37 criteria have tasks. 7 tasks, none unmapped. No constitution conflict.
 
 Checked with care: real uses and paper strategies never share an allocation run; the forty classes of §24.2 are used where the component text says thirty.
 

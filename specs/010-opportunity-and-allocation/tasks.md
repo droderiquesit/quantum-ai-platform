@@ -99,9 +99,32 @@ None.
 
 None. Each task documents its own behavior.
 
+## Phase 9: User Story 6 - Every department knows the others (Priority: P1)
+
+**Goal**: one honest picture of the whole company.
+
+**Independent Test**: replay the example month of §65.3 and follow one dollar from payment to last use.
+
+- [ ] T006 [US6] Build one card for each department from books, costs and needs, with three walls, in `backend/crates/services/qip-money-engine/src/company_board.rs` (new)
+  - Key: ALG-ALLOC-BOARD-01
+  - Covers: AC-031, AC-032, AC-035, AC-036
+  - Fields: data-model.md `Department card.environment`, `Department card.verified`
+  - Needs: T004, T003, ALG-LEDGER-TIMING-01
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine company_board`; twelve planted needs, a paper profit, an old card, a question through each wall
+  - Break: add a paper result to real earnings
+- [ ] T007 [US6] Divide collected profit in the fixed order and follow every earmark to its end in `backend/crates/services/qip-money-engine/src/earmarks.rs` (new)
+  - Key: ALG-ALLOC-EARMARK-01
+  - Covers: AC-033, AC-034, AC-037
+  - Fields: data-model.md `Earmark.minor`, `Earmark.source_payment`, `Earmark.use_by`
+  - Needs: T006, ALG-LEDGER-BUCKETS-01
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-money-engine earmarks`; the example month to the cent, a loss month, a payment returned later, an unused earmark, no signed shares
+  - Break: divide before a payment is matched
+
 ## Dependencies & Execution Order
 
-- T001 and T004 do not depend on each other. T003 and T002 need T001. T005 needs T004.
+- T001 and T004 do not depend on each other. T003 and T002 need T001. T005 needs T004. T006 needs T003 and T004. T007 needs T006.
 - Real runs wait for the owner's settings; the published example does not.
 
 ## Parallel Example
