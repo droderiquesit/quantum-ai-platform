@@ -36,11 +36,11 @@ No separate setup. New crates are created by the first task that needs them.
 
 - [ ] T002 [US1] Evaluate signed rule data, derive level and class, and add up split proposals in `backend/crates/services/qip-authority/src/rules.rs` (new)
   - Key: ALG-AUTH-POLICY-01
-  - Covers: AC-001, AC-002, AC-003, AC-007, AC-008
+  - Covers: AC-001, AC-002, AC-003, AC-007, AC-008, AC-047, AC-049
   - Fields: data-model.md `Policy decision.rule_version`, `Policy decision.missing`, `Limit.value`
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-authority rules`; each rule has allow, deny and missing-data cases and loading refuses a rule without them
+  - Proof: `cargo test -p qip-authority rules`; each rule has allow, deny and missing-data cases and loading refuses a rule without them; a planted contradiction; a rule, an envelope, a parameter and an approval that name a live effect
   - Break: return allow when no rule matches
 - [ ] T003 [US1] Evaluate limits `RL-01` to `RL-24` and reserve headroom in one step behind a store port with a local implementation in `backend/crates/services/qip-authority/src/limits.rs` (new)
   - Key: ALG-AUTH-LIMITS-01
@@ -66,18 +66,18 @@ No separate setup. New crates are created by the first task that needs them.
 
 - [ ] T005 [US2] Hold the ordered halt state with its triggers, sequence, release rules and acknowledgments in `backend/crates/services/qip-authority/src/halt.rs` (new), following `contracts/halt.md`
   - Key: ALG-AUTH-HALT-01
-  - Covers: AC-011, AC-012, AC-015, AC-038
+  - Covers: AC-011, AC-012, AC-015, AC-038, AC-041, AC-042
   - Fields: data-model.md `Halt.level`, `Halt.sequence`, `Halt.technical`, `Halt.acknowledgments`, `Halt.release_approval`
   - Needs: T001
   - Risk: Restricted
-  - Proof: `cargo test -p qip-authority halt`; every transition in the table, each trigger of section 35.7, state kept across a restart
+  - Proof: `cargo test -p qip-authority halt`; every transition in the table, each trigger of section 35.7, state kept across a restart; 2, 3, 7 and 30 days of silence on a test clock; a program that never confirms
   - Break: let a later lower trigger replace a higher state
 - [ ] T006 [US2] Give every program one halt reader that treats unreadable, old or backward state as `H2`, in `backend/crates/libs/qip-warrant/src/halt_reader.rs` (new), and serve direct reads from `backend/crates/apps/qip-authorityd/`
   - Key: ALG-AUTH-HALTREAD-01
-  - Covers: AC-009, AC-010, AC-013, AC-014, AC-040
+  - Covers: AC-009, AC-010, AC-013, AC-014, AC-040, AC-050
   - Needs: T004, T005
   - Risk: Restricted
-  - Proof: `cargo test -p qip-warrant halt_reader` and the halt journey in `backend/crates/tests/qip-acceptance/tests/authority_journeys.rs`, with the channel removed, with the service stopped, and with a drawdown at 50%, 75% and 100%
+  - Proof: `cargo test -p qip-warrant halt_reader` and the halt journey in `backend/crates/tests/qip-acceptance/tests/authority_journeys.rs`, with the channel removed, with the service stopped, and with a drawdown at 50%, 75% and 100%; a program without the statement
   - Break: keep the last known state for ever
 - [ ] T007 [US2] Carry the existing trading kill switch and incident halts into the one halt state, in shadow first, in `backend/crates/apps/qip-api/src/routes.rs` and `backend/crates/runtime/qip-kernel/src/platform.rs`
   - Key: ALG-AUTH-HALTJOIN-01
@@ -103,10 +103,10 @@ No separate setup. New crates are created by the first task that needs them.
   - Break: mark a warrant consumed after the effect instead of with it
 - [ ] T009 [US3] Serve challenge, approve, refuse, revoke and halt release from `backend/crates/apps/qip-authorityd/`, with spent challenges kept across a restart
   - Key: ALG-AUTH-APPROVE-01
-  - Covers: AC-011, AC-019, AC-021, AC-022
+  - Covers: AC-011, AC-019, AC-021, AC-022, AC-045, AC-046
   - Needs: T004, T005, T008
   - Risk: Restricted
-  - Proof: `cargo test -p qip-authorityd approvals`; an assertion for one purpose is refused for another, and a replay after a restart is refused
+  - Proof: `cargo test -p qip-authorityd approvals`; an assertion for one purpose is refused for another, and a replay after a restart is refused; a digest nobody confirmed; an answer in hour 71
   - Break: keep spent challenges in memory only
 - [ ] T010 [US3] Build the approval console in `frontend/approvals/` (new) that renders proposals from records and signs with a passkey
   - Key: ALG-AUTH-CONSOLE-01
@@ -126,7 +126,7 @@ No separate setup. New crates are created by the first task that needs them.
   - Key: ALG-AUTH-BUDGET-01
   - Covers: AC-029, AC-030, AC-031
   - Fields: data-model.md `Budget.parent`, `Budget.limit`, `Budget.reserved`, `Budget.spent`, `Reservation.expires_at`
-  - Needs: T004
+  - Needs: T004, T009
   - Risk: High
   - Proof: `cargo test -p qip-authority budgets`; 50 parallel reservations, expiry, a parent with less room than its child
   - Break: check only the lowest level
@@ -153,7 +153,7 @@ No separate setup. New crates are created by the first task that needs them.
   - Risk: Restricted
   - Proof: `cargo test -p qip-authority changes`; the old value governs until hour 24 and the second confirmation, and a software identity is refused
   - Break: start the delay at the second confirmation instead of the first
-- [ ] T014 [US5] Hold the signed objective set, its seven-step amendment and the daily comparison in `backend/crates/services/qip-authority/src/objectives.rs` (new)
+- [ ] T014 [US5] Hold the signed objective set, and its seven-step amendment, and answer what the signed set is, in `backend/crates/services/qip-authority/src/objectives.rs` (new)
   - Key: ALG-AUTH-OBJECTIVES-01
   - Covers: AC-035, AC-036
   - Fields: data-model.md `Objective set.digest`, `Objective set.signers`, `Objective set.amendment_steps`
@@ -171,6 +171,35 @@ No separate setup. New crates are created by the first task that needs them.
   - Risk: High
   - Proof: the shared store tests pass on both implementations; a measured report at 20 decisions a second, labelled with the environment it ran in
   - Break: weaken the isolation level of the consume step
+
+## Phase 9: Additions from the coverage review
+
+**Goal**: close gaps an independent reader found in the blueprint's examples, failure register and control matrix.
+
+- [ ] T016 [US3] Write small models of the warrant, halt and reservation rules, check the five properties in every order of events, and replay their traces against the code, in `backend/crates/services/qip-authority/tests/protocol_model.rs` (new). A model checker is a new dependency and needs its own approval; an exhaustive search in plain Rust is the default
+  - Key: ALG-AUTH-MODEL-01
+  - Covers: AC-043
+  - Needs: T005, T008
+  - Risk: High
+  - Proof: `cargo test -p qip-authority --test protocol_model`; each property broken on purpose is found, and the run prints how many states it visited
+  - Break: let two requests use one warrant
+
+- [ ] T017 [US4] Keep standing authorizations for notices, returns and changes that need no person, with fixed targets, content and rate, in `backend/crates/services/qip-authority/src/standing.rs` (new)
+  - Key: ALG-AUTH-STANDING-01
+  - Covers: AC-044
+  - Fields: data-model.md `Standing authorization.targets`, `Standing authorization.content_digest`, `Standing authorization.rate`
+  - Needs: T008
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-authority standing`; another recipient, changed content, one notice above the rate, a revoked authorization, a payment offered under one
+  - Break: accept changed content
+
+- [ ] T018 [US4] Feed the limits with confirmed ledger balances and deny when a figure is missing or old, in `backend/crates/apps/qip-authorityd/src/balances.rs` (new)
+  - Key: ALG-AUTH-BALANCES-01
+  - Covers: AC-048
+  - Needs: T004, ALG-LEDGER-BUCKETS-01
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-authorityd balances`; a missing, an old and an unconfirmed balance, and a hold in both records that settles once
+  - Break: use the last known balance when none arrives
 
 ## Dependencies & Execution Order
 

@@ -29,11 +29,11 @@ None.
 
 - [ ] T001 [US1] Keep claims with state, grade by weakest link, dependencies without circles and the grade needed for each decision class in `backend/crates/services/qip-belief/` (new)
   - Key: ALG-BELIEF-CLAIMS-01
-  - Covers: AC-001 to AC-005, AC-015
+  - Covers: AC-001 to AC-005, AC-015, AC-026
   - Fields: data-model.md `Claim.grade`, `Claim.evidence`, `Claim.depends_on`, `Claim.available_at`, `Claim.class_ok`, `Claim.state`
   - Needs: none
   - Risk: High
-  - Proof: `cargo test -p qip-belief`; every grade against every class, a model's statement, a circle through three claims, the record down
+  - Proof: `cargo test -p qip-belief`; every grade against every class, a model's statement, a circle through three claims, the record down; a true passage cited for a false claim
   - Break: use the average grade
 
 ## Phase 4: User Story 2 - Compute confidence (Priority: P1)
@@ -44,11 +44,11 @@ None.
 
 - [ ] T002 [US2] Compute confidence from stored parts, with copies, repetition, calibration cap and age, in `backend/crates/services/qip-belief/src/confidence.rs` (new), using `backend/crates/libs/qip-evidence/src/fabric.rs` and `backend/crates/services/qip-world-model/src/lattice.rs`
   - Key: ALG-BELIEF-CONFIDENCE-01
-  - Covers: AC-006 to AC-010
+  - Covers: AC-006 to AC-010, AC-027
   - Fields: data-model.md `Claim.confidence_parts`, `Calibration record.count`
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-belief confidence`; ten copies, the same claim again, 90% that came true 70%, 29 and 30 scored forecasts, half-life by kind
+  - Proof: `cargo test -p qip-belief confidence`; ten copies, the same claim again, 90% that came true 70%, 29 and 30 scored forecasts, half-life by kind; one wrong source behind both
   - Break: count each copy as new evidence
 
 ## Phase 5: User Story 3 - Correct everything downstream (Priority: P1)
@@ -60,9 +60,9 @@ None.
 - [ ] T003 [US3] Carry a retraction to every dependent claim, proposal and unused approval, and annotate past decisions, in `backend/crates/runtime/qip-kernel/src/evidence_removal.rs` with journeys in `backend/crates/tests/qip-acceptance/tests/belief_journeys.rs` (new)
   - Key: ALG-BELIEF-CORRECT-01
   - Covers: AC-011 to AC-014
-  - Needs: T001, ALG-MEMORY-LINEAGE-01, ALG-AUTH-WARRANT-01
+  - Needs: T001, ALG-MEMORY-LINEAGE-01, ALG-AUTH-WARRANT-01, ALG-EVIDENCE-DELETE-01
   - Risk: High
-  - Proof: `cargo test -p qip-acceptance --test belief_journeys`; dependents at depth 1, 2 and 10, an open proposal, an approval in use at that moment, time to the last one printed
+  - Proof: `cargo test -p qip-acceptance --test belief_journeys`; dependents at depth 1, 2 and 10, an open proposal, an approval in use at that moment, time to the last one, which fails the run above the target of the specification
   - Break: stop after the first level
 
 ## Phase 6: User Story 4 - Forecast and be scored (Priority: P1)
@@ -73,11 +73,11 @@ None.
 
 - [ ] T004 [P] [US4] Issue, lock, score once and list overdue forecasts against a fixed dull alternative, and retire weak types, in `backend/crates/services/qip-belief/src/forecast.rs` (new), fed by `backend/crates/services/qip-prediction/src/scoring.rs` and `backend/crates/services/qip-learning-engine/src/evaluation.rs`
   - Key: ALG-BELIEF-FORECAST-01
-  - Covers: AC-016 to AC-020
+  - Covers: AC-016 to AC-020, AC-028, AC-029
   - Fields: data-model.md `Forecast.distribution`, `Forecast.resolves_on`, `Forecast.truth_source`, `Forecast.baseline`, `Forecast.cutoff`, `Forecast.score`
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-belief forecast`; a replayed year, an edit after cutoff, a missing outcome, a corrected outcome, a type without skill
+  - Proof: `cargo test -p qip-belief forecast`; a replayed year, an edit after cutoff, a missing outcome, a corrected outcome, a type without skill; a point forecast offered to a D2 decision; another reader who asks for it
   - Break: choose the dull alternative at scoring
 
 ## Phase 7: User Story 5 - Keep contradictions in the open (Priority: P2)

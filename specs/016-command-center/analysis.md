@@ -4,15 +4,19 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `b078115f7c5abb7c` |
+| `spec.md` | `9dd94860b13c16bf` |
 | `plan.md` | `11c7548707972652` |
-| `tasks.md` | `8dda5785421356e7` |
-| `data-model.md` | `051e79988633a5bf` |
+| `tasks.md` | `5e52a844a44b0cdc` |
+| `data-model.md` | `224c58289f629113` |
 
-**Result**: 13 of 13 requirements and 22 of 22 criteria have tasks. 9 tasks, none unmapped. No constitution conflict.
+**Result**: 14 of 14 requirements and 23 of 23 criteria have tasks. 9 tasks, none unmapped. No constitution conflict.
 
 Corrected in this revision: task paths written in shorthand are now exact.
 
 Checked with care: no route here approves, pays, sends or releases; the acting routes leave the read API only after authority and effect have their own programs, so no control is lost on the way; the paper label is tested on every route.
 
 Open, not blocking: `OD-OUTREACH`, `OD-PARAMS`, `OD-DIRECTION`.
+
+Second run, after an independent reader compared all packages with the blueprint's examples, failure register, controls, questions and data catalog: the gaps found were added as new criteria and tasks. Identifiers of earlier criteria did not change.
+
+Third run, after two more independent readers answered the questions of the checklist: terms without a definition are now defined under "Terms and limits", and statements that disagreed with each other or with the cited section were corrected. The boxes of the checklist stay open; ticking them is the owner's decision.

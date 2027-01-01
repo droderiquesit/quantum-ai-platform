@@ -43,11 +43,11 @@ None.
 
 - [ ] T002 [US2] Combine signed packs, cancel items by pair, translate currency and mark gaps in `backend/crates/services/qip-money-engine/src/group.rs` (new)
   - Key: ALG-OPERATE-GROUP-01
-  - Covers: AC-006 to AC-010
+  - Covers: AC-006 to AC-010, AC-028
   - Fields: data-model.md `Report pack.signer`, `Report pack.version`, `Group report.complete`, `Group report.differences`, `Group report.rates`
   - Needs: T001, ALG-LEDGER-CLOSE-01
   - Risk: High
-  - Proof: `cargo test -p qip-money-engine group`; a planted difference of one cent, a late pack, two currencies, a corrected pack, the same packs in another order
+  - Proof: `cargo test -p qip-money-engine group`; a planted difference of one cent, a late pack, two currencies, a corrected pack, the same packs in another order; a pack with invented sales
   - Break: report complete with a pack missing
 
 ## Phase 5: User Story 3 - Count only real savings (Priority: P1)
@@ -112,6 +112,19 @@ None.
 ## Phase 9: Polish & Cross-Cutting Concerns
 
 None. Each task documents its own behavior.
+
+## Phase 10: Additions from the coverage review
+
+**Goal**: close gaps an independent reader found in the blueprint's examples, failure register and control matrix.
+
+- [ ] T007 [US2] Test loan terms each month on the lender's definitions, compute repairs, and rerun stresses after a shock, in `backend/crates/services/qip-companies/src/covenants.rs` (new)
+  - Key: ALG-OPERATE-COVENANTS-01
+  - Covers: AC-029, AC-030
+  - Fields: data-model.md `Covenant test.definition_ref`, `Covenant test.headroom`
+  - Needs: T002, ALG-ACQUIRE-STRUCTURE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-companies covenants`; a term just met and just missed, the lender's definition against the usual one, a jump of two points in interest
+  - Break: use the usual definition in place of the lender's
 
 ## Dependencies & Execution Order
 

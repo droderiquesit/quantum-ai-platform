@@ -108,6 +108,7 @@ Urgent matters arrive by two ways. The rest wait.
 3. **AC-017** **Given** matters of low severity, **When** they happen, **Then** they wait for the digest and stay out of quiet hours
 4. **AC-018** **Given** any notice, **When** it is delivered, **Then** it carries an identifier and a severity, and no content
 5. **AC-019** **Given** more work for the owner than 300 minutes this week, **When** it is queued, **Then** it is ranked by value for each minute, and what waits is shown
+6. **AC-023** **Given** a planted bad proposal among real ones, **When** the owner approves it, **Then** no permit is issued, the owner is told at once, and fewer approvals a day are offered until the next test. Duties are never delayed by the lower number.
 
 ---
 
@@ -165,6 +166,10 @@ Summaries
 - **FR-012**: A number in a summary MUST match a cited record. (AC-020, AC-021)
 - **FR-013**: Paper results MUST be labelled everywhere. (AC-022)
 
+Added after the coverage review
+
+- **FR-014**: The owner's attention MUST be tested, kindly. (AC-023)
+
 ### Key Entities
 
 - **Home state**: posture, decisions, cash, limits, duties, spending, attention, age of each.
@@ -172,6 +177,17 @@ Summaries
 - **Notice**: identifier, severity, ways tried, acknowledged at.
 - **Attention entry**: item, minutes asked, minutes spent, value.
 - **Summary**: text, cited records, check result.
+
+### Terms and limits
+
+Section numbers are those of the blueprint. "Proposed" marks a value of this specification that the owner may change.
+
+- **Order of the home screen**: posture, decisions, duties, cash, limits, spending, attention, age of the oldest input. Posture with PAPER TRADING always stays first; anything late or broken moves directly below it.
+- **Late**: cash, 3 business days since it was proven (§35.5); limits and spending, 1 hour; duties and attention, 1 day; posture and decisions, 60 seconds; anything else, twice its source's interval (proposed). The last known figure stays visible with its age.
+- **Severity**: the four levels of §37.3.
+- **Lost or borrowed phone, shared screen**: a lost phone is removed from any other registered device, or by the second administrator. Money, duties and decisions hide after two minutes, and approval always needs the passkey.
+- **Without holding**: two separate taps with a pause, a switch or a keyboard do the same as holding.
+- **Ten seconds**: at least five people, ten states each, on a phone. Nine in ten answers are right within ten seconds (proposed).
 
 ## Success Criteria *(mandatory)*
 

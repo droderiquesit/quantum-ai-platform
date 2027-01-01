@@ -103,11 +103,11 @@ None.
 
 - [ ] T007 [US5] Compose plan, method, limits, checkpoints, stopping and brief in `backend/crates/runtime/qip-kernel/src/inquiry.rs` (new), using `backend/crates/libs/qip-agents/src/budget.rs` and `backend/crates/services/qip-cost-router/src/router.rs`, with journeys in `backend/crates/tests/qip-acceptance/tests/inquiry_journeys.rs` (new)
   - Key: ALG-INQUIRY-RUN-01
-  - Covers: AC-020 to AC-024
+  - Covers: AC-020 to AC-024, AC-025
   - Fields: data-model.md `Research run.plan_digest`, `Research run.checkpoint`, `Research run.limits`, `Research run.complete`
   - Needs: T003, T006, T001
   - Risk: High
-  - Proof: `cargo test -p qip-acceptance --test inquiry_journeys`; each limit reached, a stop at every step and resume, a hostile document, three idle steps, and the benchmark of quality for each dollar printed
+  - Proof: `cargo test -p qip-acceptance --test inquiry_journeys`; each limit reached, a stop at every step and resume, a hostile document, three idle steps, and the benchmark of quality for each dollar, which fails the run below `SC-005`; a run that tries to start itself
   - Break: pay again for a finished step after a resume
 
 ## Phase 8: Polish & Cross-Cutting Concerns

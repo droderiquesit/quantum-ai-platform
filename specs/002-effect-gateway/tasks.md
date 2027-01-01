@@ -60,7 +60,7 @@ No separate setup. New code starts in the first task that needs it.
   - Key: ALG-EFFECT-RECON-01
   - Covers: AC-007 to AC-010
   - Fields: data-model.md `Receipt.provider_ref`, `Receipt.observed_at`, `Adapter.lookup`
-  - Needs: T002
+  - Needs: T002, ALG-LEDGER-STATEMENT-01
   - Risk: High
   - Proof: `cargo test -p qip-effects reconcile`; late, lost, duplicate and contradictory answers; the port offers no way to act
   - Break: treat a missing answer as not done
@@ -79,10 +79,10 @@ No separate setup. New code starts in the first task that needs it.
   - Risk: High
   - Proof: `cargo test -p qip-effects message`; a changed word, an added recipient, a mass send and a do-not-contact person are refused. A real mailbox needs `OD-OUTREACH`
   - Break: compare recipients by count instead of identity
-- [ ] T006 [US3] Send the owner a content-free notice under a standing envelope in `backend/crates/services/qip-effects/src/notice.rs` (new)
+- [ ] T006 [US3] Send the owner a content-free notice under a standing authorization in `backend/crates/services/qip-effects/src/notice.rs` (new)
   - Key: ALG-EFFECT-NOTICE-01
   - Covers: AC-014
-  - Needs: T004, ALG-AUTH-ENVELOPE-01
+  - Needs: T004, ALG-AUTH-STANDING-01
   - Risk: Standard
   - Proof: `cargo test -p qip-effects notice`; planted amounts, names and content never appear in a payload
   - Break: put the title of the proposal in the notice
@@ -96,7 +96,7 @@ No separate setup. New code starts in the first task that needs it.
 - [ ] T007 [US4] Require a warrant, proof of origin and evaluation for each stage in `scripts/eng/engctl/release.py`, and a second approval for the gateway itself, still against the in-memory platform
   - Key: ALG-EFFECT-DEPLOY-01
   - Covers: AC-015, AC-016, AC-017
-  - Needs: T003
+  - Needs: T003, ALG-EVOLVE-BUILD-01, ALG-ASSURE-ATTEST-01
   - Risk: High
   - Proof: `python3 -m unittest scripts.eng.tests.test_edges`; missing origin refused, failed signal returns to the previous version within the drill limit, old and machine approvals refused
   - Break: accept the previous stage's warrant
@@ -121,7 +121,7 @@ No separate setup. New code starts in the first task that needs it.
 
 **Independent Test**: run the probes against an environment that has none of the five things, then against one where each is planted.
 
-- [ ] T009 [P] [US6] Look for an address, route, identity, secret or image for live execution, in configuration and in a running environment, run daily by the program, in `backend/crates/services/qip-effects/src/absence.rs` (new) with an acceptance suite `backend/crates/tests/qip-acceptance/tests/live_absence.rs` (new)
+- [ ] T009 [P] [US6] Look for an address, route, identity, secret or image for live execution, in configuration and in a running environment, as a probe that `ALG-ASSURE-PROBES-01` also runs each day, in `backend/crates/services/qip-effects/src/absence.rs` (new) with an acceptance suite `backend/crates/tests/qip-acceptance/tests/live_absence.rs` (new)
   - Key: ALG-EFFECT-ABSENCE-01
   - Covers: AC-020, AC-021, AC-022
   - Fields: data-model.md `Probe result.found`, `Probe result.looked_for`, `Probe result.ran_at`

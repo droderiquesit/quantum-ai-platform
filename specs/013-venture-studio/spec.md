@@ -50,7 +50,7 @@ Stop rules are fixed before the first money, and a stopped venture stops spendin
 **Acceptance Scenarios**:
 
 1. **AC-001** **Given** a venture without fixed stop rules, **When** money is asked for, **Then** it is refused
-2. **AC-002** **Given** a stop rule that becomes true, **When** the daily check runs, **Then** the venture stops, and no spending occurs after one day
+2. **AC-002** **Given** a stop rule that becomes true, **When** the daily check runs, **Then** the venture stops, and no new spending starts later than one day after the rule became true
 3. **AC-003** **Given** a request to change a stop rule after money was released, **When** it is made, **Then** it is refused; a new tranche may propose new rules for the future
 4. **AC-004** **Given** a stop, **When** it happens, **Then** customers are told and money owed is refunded, each as an approved act, and lessons are recorded
 5. **AC-005** **Given** checks that each pass while the cash plan crosses its limit, **When** they are evaluated, **Then** the cash limit stops the venture
@@ -121,6 +121,7 @@ After demand is shown, building competes with buying, partnering, investing, lic
 2. **AC-018** **Given** no route that beats doing nothing, **When** the comparison ends, **Then** the need is rejected with its reason
 3. **AC-019** **Given** a near-tie, **When** it is shown, **Then** the route that is easier to reverse is preferred
 4. **AC-020** **Given** a venture that runs steadily within its bounds, **When** it is handed over, **Then** it becomes an owned business with its records, and leaves the studio
+5. **AC-021** **Given** an invention, a name or a text with possible rights, **When** it would be filed, licensed or made public, **Then** it waits for a search of earlier work, the names of the people who made it, a lawyer's review and the owner's approval.
 
 ### Edge Cases
 
@@ -156,6 +157,10 @@ Choice
 - **FR-010**: Every tested need MUST be compared across six routes, doing nothing included. (AC-017 to AC-019)
 - **FR-011**: A steady venture MUST be handed over with its records. (AC-020)
 
+Added after the coverage review
+
+- **FR-012**: Rights MUST be checked before anything is filed or published. (AC-021)
+
 ### Key Entities
 
 - **Venture**: problem, buyer, job, price idea, stage, stop rules, state, lessons.
@@ -164,6 +169,18 @@ Choice
 - **Unit economics**: period, price, contribution, acquisition cost, churn, lowest cash point.
 - **Route comparison**: route, net value, how easily reversed, reason.
 
+### Terms and limits
+
+Section numbers are those of the blueprint. "Proposed" marks a value of this specification that the owner may change.
+
+- **Measures for stop rules**: the cost of winning a customer, retention, margin, payback and cash (§25.6), and a last date.
+- **Evidence for each stage**: the table of §25.3.
+- **Start of the day**: the one day counts from the time of the measurement that made the rule true. Bills for commitments made before that are paid and listed apart; they are not new spending.
+- **Which limit governs**: the smallest of tranche, stage and total. The cash limit overrides all.
+- **Refunds, chargebacks, partial months**: refunds and chargebacks lower the revenue of the month they belong to. A partial month is not counted for retention or payback.
+- **Two products or two buyers**: each has its own stop rules and economics. The venture stops when the combined cash limit is reached.
+- **Steady**: every registered measure inside its bounds for three closed months in a row (proposed).
+
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
@@ -171,7 +188,7 @@ Choice
 Targets come from the blueprint's design values. None has been measured.
 
 - **SC-001**: The published venture, including its lowest cash point of $117,691, is rebuilt from its assumptions.
-- **SC-002**: No stopped venture shows spending after one day.
+- **SC-002**: No stopped venture shows new spending later than one day after the rule became true. Refunds and earlier commitments are listed apart.
 - **SC-003**: No venture has received money without stop rules.
 - **SC-004**: No demand test is passed on interest alone.
 

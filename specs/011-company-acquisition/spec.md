@@ -76,6 +76,7 @@ Money in equals money out, and every guarantee is on the first screen.
 4. **AC-011** **Given** a price that no structure can carry, **When** the search ends, **Then** it says so, names the limit that fails first and the highest price that works
 5. **AC-012** **Given** a low-cash structure, **When** it is shown, **Then** the owner's share, control, guarantees and cost to others stand beside the return
 6. **AC-013** **Given** a debt that falls due before it can be repaid, **When** the structure is shown, **Then** the gap and its date are shown
+7. **AC-034** **Given** any acquisition price, **When** it is calculated, **Then** it includes a case with higher wages and slower hiring, from a cited source.
 
 ---
 
@@ -188,7 +189,11 @@ Search and parties
 
 Negotiation
 
-- **FR-014**: A brief MUST keep the ceiling current and name every walk-away condition that is true. (AC-031, AC-032)
+- **FR-014**: A brief MUST keep the ceiling current and name every walk-away condition that is true. The ceiling MUST NOT appear in anything prepared for another party. (AC-031, AC-032)
+
+Added after the coverage review
+
+- **FR-015**: A price MUST survive higher wages. (AC-034)
 
 ### Key Entities
 
@@ -197,6 +202,19 @@ Negotiation
 - **Structure**: layers of money, rates, schedules, tests by case, guarantees.
 - **Document and finding**: document, page, grade, amount, severity, state, adviser.
 - **Counterparty**: roles, criteria, checks, history, conflicts, each with source and date.
+
+### Terms and limits
+
+Section numbers are those of the blueprint. "Proposed" marks a value of this specification that the owner may change.
+
+- **Limits of the ceiling**: the table of §29.9 with its values, among them coverage of 1.35, 1.10 and 1.00, each with its source. Loan rules, sanctions lists and market multiples each carry a source date and an expiry date: 90 days, 1 day and 180 days (proposed). An expired one blocks what uses it.
+- **Evidence for each stage** (proposed). Qualified: the mandate test. Briefed: a source for each fact and a first value. Researched: a signed confidentiality agreement and the seller's figures. Structured: normalized earnings and a ceiling. Financed: written terms from each provider. Letter of intent: statements, tax returns and a first proof of cash. Purchase agreement: the ten areas of §29.10 with no fatal finding open. Funds flow: signed terms, final ceiling, verified payees.
+- **Add-backs**: count when their grade meets the class of the decision (§10.3): `G4` for D3 and D4. A signed agreement or invoice reaches `G4` when it is matched to a bank payment.
+- **First screen**: visible on a phone 360 points wide without scrolling. Every guarantee is on it, before the price; the rest of the screen shortens to make room.
+- **Possible match**: any name, birth date, address or identifier that the official list's own matching advice does not rule out. Only a person clears it, and writes why.
+- **Hidden ceiling**: every document for the other side, a lender or a broker is checked for the figure before approval.
+- **Keeping what the law asks**: a document under a legal duty is kept alone, closed to all other use, and named in the certificate.
+- **Scans and other languages**: both are read, marked with the quality of the reading, and never count above `G2` until a person checked the figures (proposed).
 
 ## Success Criteria *(mandatory)*
 

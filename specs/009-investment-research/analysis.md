@@ -4,11 +4,15 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `de6ab76de75f3cc2` |
+| `spec.md` | `5b58cd37ca1437e6` |
 | `plan.md` | `9a33f5d08c5a6923` |
-| `tasks.md` | `2daa63b372f5cc75` |
+| `tasks.md` | `9395e74cc6713bd4` |
 | `data-model.md` | `da89f517f48f8ec2` |
 
-**Result**: 12 of 12 requirements and 25 of 25 criteria have tasks. 6 tasks, none unmapped. No constitution conflict. The paper boundary is unchanged in all three layers.
+**Result**: 14 of 14 requirements and 27 of 27 criteria have tasks. 6 tasks, none unmapped. No constitution conflict. The paper boundary is unchanged in all three layers.
 
 Open, not blocking: the share of volume a paper order may take has no value in the source; today's setting stays. Fund commitments are refused until `OD-PARAMS` is decided.
+
+Second run, after an independent reader compared all packages with the blueprint's examples, failure register, controls, questions and data catalog: the gaps found were added as new criteria and tasks. Identifiers of earlier criteria did not change.
+
+Third run, after two more independent readers answered the questions of the checklist: terms without a definition are now defined under "Terms and limits", and statements that disagreed with each other or with the cited section were corrected. The boxes of the checklist stay open; ticking them is the owner's decision.

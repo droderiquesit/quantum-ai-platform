@@ -91,6 +91,7 @@ Under the owner's limits, the best plan is shown with its close rivals and the p
 5. **AC-014** **Given** an owner setting that is missing, **When** allocation runs, **Then** the affected kinds are refused and the missing setting is named
 6. **AC-015** **Given** a candidate whose numbers cannot be verified, **When** allocation runs, **Then** it is left out and listed as left out
 7. **AC-016** **Given** a chosen plan, **When** it is accepted, **Then** each commitment in it is still a proposal of its own
+8. **AC-024** **Given** the owner's stated risk choices, **When** a year has passed, or two answers contradict each other, **Then** the owner is asked again with concrete choices, and the last allocation is shown under each answer.
 
 ---
 
@@ -109,6 +110,8 @@ Every cost belongs to a question, capability, company or obligation, and the mon
 3. **AC-019** **Given** a cost that nobody measured, **When** it is shown, **Then** it says "not measured", never zero
 4. **AC-020** **Given** a forecast above the ceiling, **When** it appears, **Then** the owner sees it with the lines that cause it, before the ceiling is reached
 5. **AC-021** **Given** late billing data, **When** costs are shown, **Then** the last estimate plus a safety margin is used and marked as an estimate
+6. **AC-025** **Given** measured spending that the platform's own limit missed, **When** it reaches 110% of the ceiling, **Then** a limit at the provider stops it, and the missing limit is a failed control.
+7. **AC-026** **Given** spending on simulated quantum studies above 1% of the monthly ceiling, or on investment research above 10% of discretionary effort, **When** the next run is asked for, **Then** it is refused.
 
 ---
 
@@ -148,7 +151,7 @@ Allocation
 
 - **FR-005**: Allocation MUST respect every owner limit and show feasible rivals, binding limits and the price of each limit. (AC-010, AC-012, AC-013)
 - **FR-006**: Small problems MUST be solved exactly, and larger ones MUST state the remaining gap. (AC-011)
-- **FR-007**: Owner settings MUST NOT be estimated; a missing one blocks what depends on it. (AC-014)
+- **FR-007**: Owner settings MUST NOT be estimated; a missing one blocks what depends on it. The one exception is owner time: without a value it counts at its highest verified alternative and is shown as such. (AC-014)
 - **FR-008**: Unverified candidates MUST be left out visibly. (AC-015)
 - **FR-009**: Allocation MUST propose only. It MUST NOT move or commit money. (AC-016)
 
@@ -159,12 +162,31 @@ Costs
 - **FR-012**: Spending for the month MUST be forecast, and the owner warned before the ceiling. (AC-020)
 - **FR-013**: Each quarter, cost MUST be compared with value counted once. (AC-022, AC-023)
 
+Added after the coverage review
+
+- **FR-014**: Risk choices MUST be asked with concrete examples and asked again each year. (AC-024)
+- **FR-015**: Spending MUST also be limited at the provider. (AC-025)
+
+Added after the coverage review
+
+- **FR-016**: Research with a small expected return MUST have its own ceiling. (AC-026)
+
 ### Key Entities
 
 - **Opportunity**: class, thesis, criteria, net value range, comparator, state, expiry, reason if refused.
 - **Allocation run**: candidates, limits, best plan, rivals, price of each limit, gap.
 - **Cost record**: provider line, amount, owner of the cost, budget, measured or estimated.
 - **Value record**: what it earned or saved, evidence, and the shares it is split into.
+
+### Terms and limits
+
+Section numbers are those of the blueprint. "Proposed" marks a value of this specification that the owner may change.
+
+- **Net value**: the sum of §7.2: expected discounted cash effects against doing nothing, after tax where known; less the price of tail risk; less the cost of analysis; less management hours at their value; plus options created; less options destroyed, including capital tied up. Every term names its source.
+- **Settings that block**: mandate blocks outreach and diligence spending; the monthly ceiling blocks metered activity beyond free allotments; capital blocks spending beyond that ceiling; the liquidity floor blocks any capital commitment; the price of risk and tolerated risk block class D2 and above; loss limits block D1 and above where a loss is possible; guarantee policy blocks structures with a guarantee. The full list is §7.3.
+- **Shared or unattributed**: a shared cost has owners and a rule that divides it. An unattributed cost has no owner yet; above 5% in a day it is reported (§40.7).
+- **Ranks better**: the simple rule is expected value divided by cost. Better means a higher total net value of the top ten, over at least 20 closed items, with a lower 95% bound above zero (proposed).
+- **Invoices**: refunds and credits are new lines in the month they arrive. Foreign amounts use the rate the bank charged; before that, the rate of the day, marked as an estimate.
 
 ## Success Criteria *(mandatory)*
 

@@ -115,3 +115,13 @@ Counts of answers by outcome and rule; reservations held, settled and expired; h
 | A separate program | It alone may sign | Inside `qip-api`, a fault in the public API would hold the signing right |
 | A separate web application | Approvals need their own origin (`FR-012`) | A page in the portal shares its scripts and session |
 | A second set of limits | The blueprint's limits cover the enterprise, the existing ones a trading book | Changing tested trading limits would weaken what is proven |
+
+## Added after the coverage review
+
+Standing authorizations, ledger balances as an input to limits, and a model of the concurrent rules.
+
+- `backend/crates/services/qip-authority/src/standing.rs`: authorizations for notices, returns and standard changes, kept apart from envelopes so that money can never pass through one
+- `backend/crates/apps/qip-authorityd/src/balances.rs`: reads confirmed balances from `qip-ledgerd`; without them every limit that needs them denies
+- `backend/crates/services/qip-authority/tests/protocol_model.rs`: an exhaustive search over small cases in plain Rust. A model checker as a dependency would need its own approval
+
+The constitution check above still holds: no live path, no new outside service, no new dependency.

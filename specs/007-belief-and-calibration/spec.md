@@ -55,6 +55,7 @@ Each claim has a state, a grade, its evidence, what it depends on and when it wa
 3. **AC-003** **Given** a claim with several pieces of evidence, **When** its grade is set, **Then** the grade is that of the weakest necessary piece, never an average
 4. **AC-004** **Given** a decision of a given class, **When** its inputs are checked, **Then** every input that could reverse it has the grade that class needs, or a person accepted the gap in writing
 5. **AC-005** **Given** the claim record is unavailable, **When** a proposal of class D2 or above is made, **Then** it waits
+6. **AC-026** **Given** a citation whose passage does not support the claim, **When** the claim is recorded, **Then** the citation is refused and the grade falls.
 
 ---
 
@@ -73,6 +74,7 @@ Confidence starts from how often such things are true, moves with evidence, and 
 3. **AC-008** **Given** a domain whose 90% claims came true 70% of the time, **When** a 90% claim is shown, **Then** it reads 70%, with the original beside it
 4. **AC-009** **Given** a domain with fewer than 30 scored forecasts, **When** a claim is shown for a class D1 decision, **Then** confidence is capped at 70%
 5. **AC-010** **Given** a claim that has aged, **When** it is read, **Then** its strength has fallen at the rate for that kind of fact
+6. **AC-027** **Given** a claim and a check that rest on the same source, **When** the check is counted, **Then** it is marked weak and raises no confidence.
 
 ---
 
@@ -109,6 +111,8 @@ A forecast is a distribution with a date, a source of truth and a fixed dull alt
 3. **AC-018** **Given** a date that arrives, **When** the outcome is known, **Then** the forecast is scored against the dull alternative; if the outcome is missing, it is listed as overdue
 4. **AC-019** **Given** the forecast method is unavailable, **When** a forecast is needed, **Then** the dull forecast is given and named as such
 5. **AC-020** **Given** a forecast type whose skill is not above zero with 90% confidence, or whose intervals miss by more than 5 points, **When** it is reviewed, **Then** it is retired
+6. **AC-028** **Given** a forecast from outside that has no range, **When** a decision of class D2 or higher uses it, **Then** the decision is refused and the missing range is named.
+7. **AC-029** **Given** a quarter of the owner's approvals with known outcomes, **When** the quarter ends, **Then** the comparison is shown to the owner and to nobody else.
 
 ---
 
@@ -171,13 +175,23 @@ Correction
 Forecasts
 
 - **FR-008**: A forecast MUST state a distribution, a date and a source of truth, and MUST NOT change after its cutoff. (`BR-07`; AC-016, AC-017)
-- **FR-009**: Every forecast MUST be scored once when its date arrives, or listed as overdue. (`INV-10`; AC-018)
+- **FR-009**: Every forecast MUST be scored once when its date arrives, or listed as overdue. A corrected outcome adds a new score beside the first; the first stays. (`INV-10`; AC-018)
 - **FR-010**: Forecasting MUST fall back to the dull forecast by name, and retire types that do not beat it. (AC-019, AC-020)
 
 Contradictions and causes
 
 - **FR-011**: A contradiction MUST be typed, kept and, when material, MUST block decisions of class D3 and above. (AC-021, AC-022)
 - **FR-012**: A causal effect MUST come from a stated design with an interval and refutation tests, or be recorded as unknown. (AC-023 to AC-025)
+
+Added after the coverage review
+
+- **FR-013**: A cited passage MUST support the claim it is given for. (AC-026)
+- **FR-014**: A check MUST say which sources it shares with what it checks. (AC-027)
+- **FR-015**: Larger decisions MUST NOT rest on a forecast without a range. (AC-028)
+
+Added after the coverage review
+
+- **FR-016**: The owner's own judgment MUST be measured, privately. (AC-029)
 
 ### Key Entities
 
@@ -186,6 +200,17 @@ Contradictions and causes
 - **Calibration record**: domain, author, stated confidence, outcomes.
 - **Contradiction**: the two claims, type, discriminating observation, resolution.
 - **Causal estimate**: design, assumptions, effect, interval, refutations.
+
+### Terms and limits
+
+Section numbers are those of the blueprint. "Proposed" marks a value of this specification that the owner may change.
+
+- **States of a claim**: draft → active → contested, superseded or retracted. Contested may return to active. Superseded and retracted are final, and nothing is deleted.
+- **Input that could reverse**: moving it to the edge of its 90% range changes the choice. The calculation does this for every input, so two people get the same list (proposed method).
+- **Material contradiction**: its two sides lead to different choices.
+- **30 and 80 forecasts**: as in §10.3. Below 30 in a subject, confidence is capped at 70%; class D3 needs 80, or a reference class from outside data.
+- **Small numbers**: calibration is always shown with the number of forecasts and its 95% range.
+- **Retraction while an approval is used**: if the permit is not yet consumed, the revocation wins and nothing is sent. If it is consumed, the effect is completed and recorded, and the owner is told at once.
 
 ## Success Criteria *(mandatory)*
 

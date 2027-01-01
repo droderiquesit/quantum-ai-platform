@@ -74,7 +74,7 @@ None.
 - [ ] T005 [P] [US3] Hold to stop from every screen, list the confirmations, and lead a release to the approval screen, in `frontend/portal/src/components/chrome/KillSwitch.tsx` and `backend/crates/apps/qip-api/src/routes.rs`
   - Key: ALG-COMMAND-BRAKE-01
   - Covers: AC-011 to AC-014
-  - Needs: ALG-AUTH-HALT-01, ALG-AUTH-HALTJOIN-01
+  - Needs: ALG-AUTH-HALT-01, ALG-AUTH-HALTJOIN-01, T001
   - Risk: Restricted
   - Proof: `npx playwright test tests/brake.spec.ts`, `cargo test -p qip-api halt`; each screen, a part that stays silent, a stop beside a release
   - Break: show the stop as done before the confirmations
@@ -85,13 +85,13 @@ None.
 
 **Independent Test**: send a day of mixed notices.
 
-- [ ] T006 [P] [US4] Rank notices by severity and value for each minute, hold back the rest, and hand urgent ones to two ways, in `backend/crates/apps/qip-api/src/notices.rs` (new) and `frontend/portal/src/app/(portal)/notices/page.tsx` (new)
+- [ ] T006 [P] [US4] Rank notices by severity and value for each minute, hold back the rest, hand urgent ones to two ways, and refuse a permit for a planted proposal, in `backend/crates/apps/qip-api/src/notices.rs` (new), `backend/crates/services/qip-authority/src/warrants.rs` (new) of `ALG-AUTH` and `frontend/portal/src/app/(portal)/notices/page.tsx` (new)
   - Key: ALG-COMMAND-NOTICES-01
-  - Covers: AC-015 to AC-019
+  - Covers: AC-015 to AC-019, AC-023
   - Fields: data-model.md `Notice.severity`, `Notice.ways`, `Notice.acknowledged_at`, `Attention entry.minutes_asked`
-  - Needs: T001, ALG-EFFECT-NOTICE-01
+  - Needs: T001, ALG-EFFECT-NOTICE-01, ALG-AUTH-WARRANT-01
   - Risk: High
-  - Proof: `cargo test -p qip-api notices`; quiet hours with each severity, no acknowledgment, 301 minutes, a notice with content
+  - Proof: `cargo test -p qip-api notices`; quiet hours with each severity, no acknowledgment, 301 minutes, a notice with content; an approved and a refused planted proposal
   - Break: hold the highest severity in quiet hours
 
 ## Phase 7: User Story 5 - Summaries that cannot invent (Priority: P2)
@@ -114,7 +114,7 @@ None.
 - [ ] T008 Prove that every screen, notice, summary and export with a paper result says paper, in `frontend/portal/tests/paper-label.spec.ts` (new) and `backend/crates/tests/qip-acceptance/tests/paper_boundary.rs`
   - Key: ALG-COMMAND-LABEL-01
   - Covers: AC-022
-  - Needs: T002, T007
+  - Needs: T002, T007, ALG-INVEST-WALL-01
   - Risk: Restricted
   - Proof: `npx playwright test tests/paper-label.spec.ts`, `cargo test -p qip-acceptance --test paper_boundary`; every route in the route list, one export, one summary
   - Break: leave the label out of exports

@@ -145,6 +145,7 @@ Search returns exact passages the reader may see, and says what it did not find.
 2. **AC-028** **Given** the benchmark, **When** it runs, **Then** at least 90% of the right passages are within the first 20, reported by kind of question
 3. **AC-029** **Given** a material question, **When** it is searched, **Then** a second search looks for contrary evidence
 4. **AC-030** **Given** search by meaning is unavailable, **When** a question is asked, **Then** word search answers, and the reply says so and limits its confidence
+5. **AC-031** **Given** a search index built with another version of the meaning model than the question uses, **When** a search runs, **Then** search by meaning is refused, the mismatch is named, and word search answers as in AC-030.
 
 ### Edge Cases
 
@@ -191,6 +192,10 @@ Search
 - **FR-014**: Rights, company and time MUST be applied before ranking, and results MUST be exact passages with digest and date. (`INV-12`; AC-027)
 - **FR-015**: Search MUST say what it did not find, look for contrary evidence on material questions and state when it is degraded. (AC-028 to AC-030)
 
+Added after the coverage review
+
+- **FR-016**: Search MUST refuse an index that does not match the question. (AC-031)
+
 ### Key Entities
 
 - **Observation**: a fact with its times, source and what it corrects.
@@ -200,6 +205,16 @@ Search
 - **Passage index**: pointers to exact passages, with rights and company labels.
 - **Lineage record**: what went in, what came out, by which process.
 - **Dataset version**: fixed contents, purpose, owner, rights summary.
+
+### Terms and limits
+
+Section numbers are those of the blueprint. "Proposed" marks a value of this specification that the owner may change.
+
+- **Times**: the seven times of §13.3. What was known at a time is the row with the latest `available_at` not after it, and never a row recorded after it.
+- **Fifteen kinds of memory**: the table of §14.5. **Five protected classes**: the list of §14.7.
+- **Material question**: one that a decision of class D2 or above, or a claim that supports one, depends on (proposed).
+- **Joining records**: 99% or more joins when no field strongly disagrees; from 60% to below 99% a person or a second source decides; below 60% they stay apart, linked as a possible match (§14.3).
+- **Size of the tests**: 500 pairs separate 99% from about 97.5%, so `SC-004` passes when at least 99% of the merges are right and the lower 95% bound is at least 97.5% (proposed). The search test has at least 200 questions, scored by kind (proposed).
 
 ## Success Criteria *(mandatory)*
 

@@ -4,13 +4,17 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `c7af40bf1f9ee379` |
-| `plan.md` | `f2addeb12fe0fcce` |
-| `tasks.md` | `0703ab4c4be9c5ce` |
-| `data-model.md` | `9a7627c5c374d934` |
+| `spec.md` | `fe87d56f54c00bf1` |
+| `plan.md` | `7024b38a361e8148` |
+| `tasks.md` | `e280c1d6d253fdf5` |
+| `data-model.md` | `b4ad034c863470b3` |
 
-**Result**: 16 of 16 requirements and 26 of 26 criteria have tasks. 7 tasks, none unmapped. No constitution conflict.
+**Result**: 20 of 20 requirements and 30 of 30 criteria have tasks. 8 tasks, none unmapped. No constitution conflict.
 
 Corrected in this revision: statement matching supplies the last confirmed day that availability needs, so it now follows T003; the time target of the specification has a proof in T002; "soft-closed" is used the same way in specification, model and tasks.
 
-Open, not blocking: business days across countries are not defined by the source (checklist `CHK005`). `OD-STORE` blocks deployment only.
+Open, not blocking: `OD-STORE` blocks deployment only.
+
+Second run, after an independent reader compared all packages with the blueprint's examples, failure register, controls, questions and data catalog: the gaps found were added as new criteria and tasks. Identifiers of earlier criteria did not change.
+
+Third run, after two more independent readers answered the questions of the checklist: terms without a definition are now defined under "Terms and limits", and statements that disagreed with each other or with the cited section were corrected. The boxes of the checklist stay open; ticking them is the owner's decision.

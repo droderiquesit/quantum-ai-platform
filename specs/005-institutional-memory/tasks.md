@@ -68,7 +68,7 @@ No separate setup. New code starts in the first task that needs it.
   - Key: ALG-MEMORY-LINEAGE-01
   - Covers: AC-012 to AC-015
   - Fields: data-model.md `Lineage record.input_digests`, `Dataset version.members_digest`, `Dataset version.owner`
-  - Needs: T002
+  - Needs: T002, ALG-EVIDENCE-USES-01
   - Risk: High
   - Proof: `cargo test -p qip-mesh catalog`; random figures reach a digest in three steps, a bad source lists all it touched, a build without lineage fails
   - Break: log missing lineage and continue
@@ -119,11 +119,11 @@ No separate setup. New code starts in the first task that needs it.
 
 - [ ] T008 [US6] Filter by rights, company and time, search by words and by meaning, fuse, look for the contrary and return exact spans in `backend/crates/libs/qip-ai/src/retrieval.rs`
   - Key: ALG-MEMORY-SEARCH-01
-  - Covers: AC-027 to AC-030
+  - Covers: AC-027 to AC-030, AC-031
   - Fields: data-model.md `Passage.company`, `Passage.rights`, `Passage.span_digest`, `Passage.available_at`
   - Needs: T004
   - Risk: High
-  - Proof: `cargo test -p qip-ai retrieval`; benchmark recall by kind of question, two companies with no crossing in results or counts, meaning search off
+  - Proof: `cargo test -p qip-ai retrieval`; benchmark recall by kind of question, two companies with no crossing in results or counts, meaning search off; an index of another version. The run fails when recall is below `SC-005`
   - Break: filter after ranking
 
 ## Phase 9: Polish & Cross-Cutting Concerns

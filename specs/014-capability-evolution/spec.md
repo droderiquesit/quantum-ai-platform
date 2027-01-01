@@ -56,6 +56,7 @@ A candidate moves one step at a time, on a judgment made by someone else.
 4. **AC-004** **Given** a candidate whose net monthly value has a lower 95% bound at or below zero, or a guard measure more than one point worse, **When** the rule is applied, **Then** it is not promoted
 5. **AC-005** **Given** a canary that loses 3 quality points, doubles its errors, costs 20% more or responds 50% slower, **When** the check runs, **Then** the previous version returns within 5 minutes and no new approval is needed
 6. **AC-006** **Given** a change labelled as harmless that alters a limit, an objective, a permission or its own test, **When** it is classified, **Then** the class follows the effect, and the change goes to a person or is refused
+7. **AC-025** **Given** a canary inside its overall limits, **When** one reviewed group of cases passes its own error limit, **Then** the previous version returns and the results of that group are made again.
 
 ---
 
@@ -70,7 +71,7 @@ Each ability names its users, cost and contribution, and is reviewed by a date.
 **Acceptance Scenarios**:
 
 1. **AC-007** **Given** an ability without a named user or fresh evidence, **When** it is marked active, **Then** it is refused
-2. **AC-008** **Given** an ability with no user for 90 days, **When** the review runs, **Then** it is marked obsolete
+2. **AC-008** **Given** an ability with no user for 90 days, **When** the review runs, **Then** it is marked obsolete; an ability kept for emergencies is judged by its last drill instead
 3. **AC-009** **Given** an ability that, when left out of a small share of the work, makes no measurable difference for two quarters, **When** the review runs, **Then** it becomes a candidate for retirement, decided by a person
 4. **AC-010** **Given** a partial evaluation, **When** an ability is recorded, **Then** it is not shown as proven
 
@@ -109,6 +110,10 @@ Every change carries evidence that its tests can fail, that someone else reviewe
 3. **AC-018** **Given** each structural rule of the code, **When** a planted violation is built, **Then** the build fails and names the rule
 4. **AC-019** **Given** a built image without a signature, origin and bill of materials, **When** it is asked to start, **Then** it is refused
 5. **AC-020** **Given** a class of standard changes that fails more than one time in twenty, **When** the next change of that class arrives, **Then** it needs a person again
+6. **AC-029** **Given** a dependency version younger than 7 days, or with a flaw that can be used, **When** a build asks for it, **Then** the build is refused and the steward is told. A younger version that repairs a flaw already being used in attacks may pass with a person's approval and every other gate.
+7. **AC-030** **Given** a service whose error budget is spent, **When** a change other than a repair arrives, **Then** it waits until the budget recovers.
+8. **AC-031** **Given** a coding session, **When** it tries to reach an identity, data or network of the enterprise, **Then** it is refused; a success ends the session and is an incident.
+9. **AC-032** **Given** a written rule for people or agents that names a file, workflow or command, **When** it does not exist, **Then** the check fails and names the rule.
 
 ---
 
@@ -126,6 +131,9 @@ Each model in use is registered, and training begins only when six cheaper steps
 2. **AC-022** **Given** a training request without recorded failure of the six cheaper steps, **When** it is submitted, **Then** it is refused
 3. **AC-023** **Given** a dataset with one item whose rights forbid training, or that overlaps the hidden cases, **When** it is built, or a job starts on it, **Then** both are refused
 4. **AC-024** **Given** a job that is interrupted, **When** it resumes, **Then** at most one interval of work is lost, and the spending stays within its reservation
+5. **AC-026** **Given** a data set with a model's conclusion that nobody verified, **When** it is built, or a job starts, **Then** it is refused, and the record is named.
+6. **AC-027** **Given** labels taken from the owner's approvals, **When** a training job is offered, **Then** it is refused; only outcomes may say what was good.
+7. **AC-028** **Given** a model in use, **When** its weekly hidden test falls below the result that admitted it, **Then** its route is closed and the fallback serves.
 
 ### Edge Cases
 
@@ -168,6 +176,17 @@ Models
 - **FR-013**: Only registered models with terms and a successor MAY serve. (AC-021)
 - **FR-014**: Training MUST come last, on data with the right to train, inside a reservation. (AC-022 to AC-024)
 
+Added after the coverage review
+
+- **FR-015**: Small groups MUST have their own limits. (AC-025)
+- **FR-016**: Unverified model output MUST NOT become training data. (AC-026)
+- **FR-017**: Approvals MUST NOT be used as marks of quality. (AC-027)
+- **FR-018**: Models in use MUST be tested again every week. (AC-028)
+- **FR-019**: Dependencies MUST age before use and MUST be scanned every day. (AC-029)
+- **FR-020**: A spent error budget MUST stop new features. (AC-030)
+- **FR-021**: Coding sessions MUST have no way into the enterprise. (AC-031)
+- **FR-022**: Written rules MUST point to things that exist. (AC-032)
+
 ### Key Entities
 
 - **Capability**: purpose, users, evidence, cost, contribution, state, review date.
@@ -177,6 +196,15 @@ Models
 - **Model version**: seller, licence, terms, routes, retirement date, successor, state.
 - **Dataset version**: items, rights, overlap check, frozen contents.
 - **Build record**: source, contents, bill of materials, signature.
+
+### Terms and limits
+
+Section numbers are those of the blueprint. "Proposed" marks a value of this specification that the owner may change.
+
+- **Kinds of change**: the ten of §17.1, with the level of each; §23.5 lists the standard changes that need no person. **Eleven prohibitions**: the table of §22.6.
+- **Six cheaper steps before training**: the first six rungs of §16.1, from better instructions to adapting an open model.
+- **No measurable difference**: the 95% range of the difference includes zero and lies within one point, with enough cases to detect two points (proposed; tolerance and sample sizes from §17.5).
+- **Value without a price**: counted as owner minutes saved and failures avoided, each at its registered value. If neither can be measured, the value is zero, and AC-004 refuses promotion.
 
 ## Success Criteria *(mandatory)*
 

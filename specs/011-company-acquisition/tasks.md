@@ -52,10 +52,10 @@ None.
   - Break: print a guarantee only when it is above zero cash
 - [ ] T003 [US2] Run the published stresses and the simulation with chances of breach by covenant level in `backend/crates/services/qip-private-markets/src/stress.rs` (new)
   - Key: ALG-ACQUIRE-STRESS-01
-  - Covers: AC-010
+  - Covers: AC-010, AC-034
   - Needs: T002, ALG-LAB-SIMULATE-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-private-markets stress`; each published stress, the simulation within its stated error, the same start gives the same result
+  - Proof: `cargo test -p qip-private-markets stress`; each published stress, the simulation within its stated error, the same start gives the same result; a wage rise that removes the margin
   - Break: lower the loss when a customer leaves
 
 ## Phase 5: User Story 3 - Search every day within the mandate (Priority: P1)

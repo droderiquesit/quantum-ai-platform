@@ -21,11 +21,11 @@ No separate setup. New code starts in the first task that needs it.
 
 - [ ] T001 Keep the register of controls with owner and interval, treat an overdue test as failed, and run tests with their own seeded failures in `backend/crates/services/qip-assurance/` (new) and `backend/crates/apps/qip-assured/` (new)
   - Key: ALG-ASSURE-CONTROLS-01
-  - Covers: AC-010, AC-012, AC-013, AC-014
+  - Covers: AC-010, AC-012, AC-013, AC-014, AC-025, AC-032
   - Fields: data-model.md `Control test.interval`, `Control test.last_run`, `Control test.seeded_failure`, `Control test.owner`
   - Needs: -
   - Risk: High
-  - Proof: `cargo test -p qip-assurance controls`; an overdue test, a missed seeded failure, a test with a real effect, a link to a producer crate
+  - Proof: `cargo test -p qip-assurance controls`; an overdue test, a missed seeded failure, a test with a real effect, a link to a producer crate; an action behind an overdue control; each of the four exercises overdue
   - Break: show an overdue control as unknown
 
 ## Phase 3: User Story 1 - Hidden cases stay hidden (Priority: P1) 🎯 MVP
@@ -74,11 +74,11 @@ No separate setup. New code starts in the first task that needs it.
 
 - [ ] T005 [US3] Try each of the 24 forbidden paths against the written layout and a local stand-in in `backend/crates/services/qip-assurance/src/probes.rs` (new)
   - Key: ALG-ASSURE-PROBES-01
-  - Covers: AC-011
+  - Covers: AC-011, AC-027, AC-028
   - Fields: data-model.md `Control test.control_id`, `Control test.result`
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-assurance probes`; every path once blocked and once opened by a planted mistake
+  - Proof: `cargo test -p qip-assurance probes`; every path once blocked and once opened by a planted mistake; an adapter without a check; a probe that times out
   - Break: count a probe that could not run as blocked
 
 ## Phase 6: User Story 4 - A record nobody can alter unseen (Priority: P1)
@@ -104,11 +104,11 @@ No separate setup. New code starts in the first task that needs it.
 
 - [ ] T007 [US5] Rehearse recovery in isolation and check books, seal, limits, used permissions and the halt in `backend/crates/services/qip-release-assurance/src/restore.rs` and `backend/crates/services/qip-assurance/src/recovery.rs` (new)
   - Key: ALG-ASSURE-RESTORE-01
-  - Covers: AC-018 to AC-021
+  - Covers: AC-018 to AC-021, AC-030, AC-031
   - Fields: data-model.md `Recovery rehearsal.checks`, `Recovery rehearsal.minutes`, `Recovery rehearsal.result`
-  - Needs: T006, ALG-AUTH-WARRANT-01, ALG-AUTH-HALT-01
+  - Needs: T006, ALG-AUTH-WARRANT-01, ALG-AUTH-HALT-01, ALG-PLATFORM-COPIES-01
   - Risk: Restricted
-  - Proof: `cargo test -p qip-assurance recovery`; an unbalanced book, an old copy with a used permission, a start without a halt, a rehearsal over its time
+  - Proof: `cargo test -p qip-assurance recovery`; an unbalanced book, an old copy with a used permission, a start without a halt, a rehearsal over its time; a duty that is missing after the restore; the drill from a phone
   - Break: let a restored system start without a halt
 
 ## Phase 8: User Story 6 - Notice what nobody approved (Priority: P2)
@@ -119,16 +119,29 @@ No separate setup. New code starts in the first task that needs it.
 
 - [ ] T008 [P] [US6] Compare protected settings with their signed form, ask for a halt, and raise an outside alarm on silence in `backend/crates/services/qip-assurance/src/watch.rs` (new), and add the journeys in `backend/crates/tests/qip-acceptance/tests/assurance_journeys.rs` (new)
   - Key: ALG-ASSURE-WATCH-01
-  - Covers: AC-022 to AC-024
+  - Covers: AC-022 to AC-024, AC-029
   - Fields: data-model.md `Integrity finding.signed_digest`, `Integrity finding.found_digest`, `Integrity finding.halt_requested_at`
   - Needs: T001, ALG-AUTH-HALT-01
   - Risk: High
-  - Proof: `cargo test -p qip-acceptance --test assurance_journeys`; a changed setting, a setting without a signed form, silence of 14 and 15 minutes
+  - Proof: `cargo test -p qip-acceptance --test assurance_journeys`; a changed setting, a setting without a signed form, silence of 14 and 15 minutes; one signature without a partner
   - Break: repair the setting, or report it without asking for a halt
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
 None. Each task documents its own behavior.
+
+## Phase 10: Additions from the coverage review
+
+**Goal**: close gaps an independent reader found in the blueprint's examples, failure register and control matrix.
+
+- [ ] T009 [US3] Write a second, independent risk check, compare it with the first for decisions of class D2 and higher, and block on a difference, in `backend/crates/services/qip-assurance/src/second_check.rs` (new)
+  - Key: ALG-ASSURE-SECOND-01
+  - Covers: AC-026
+  - Fields: data-model.md `Second check.difference`, `Second check.inputs_digest`
+  - Needs: T001, ALG-AUTH-LIMITS-01
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-assurance second_check`; a planted fault in either one, the same inputs, a missing answer, and no shared code with `backend/crates/libs/qip-risk/`
+  - Break: accept the first answer when the second is missing
 
 ## Dependencies & Execution Order
 

@@ -56,6 +56,7 @@ A source is fetched only while an active record says what it is, what may be don
 4. **AC-004** **Given** material that may not be used for training or passed on, **When** a dataset or export is built, or a training job starts, **Then** it is refused in each case
 5. **AC-005** **Given** data combined from several sources, **When** a use is checked, **Then** the most restrictive right of any part applies
 6. **AC-006** **Given** a page that tells the collector to go somewhere else, **When** it is read, **Then** no request goes there
+7. **AC-030** **Given** a source whose terms changed, or cannot be read, at the weekly check, **When** the check ends, **Then** use stops, except to evaluate it, until a person has read the new terms.
 
 ---
 
@@ -108,6 +109,7 @@ Signals pushed from outside are verified, put in order and completed after a gap
 1. **AC-017** **Given** a message with a false signature, an old time or a repeated identifier, **When** it arrives, **Then** it is refused
 2. **AC-018** **Given** duplicates, disorder and a ten-minute gap, **When** the stream recovers, **Then** the result is the same as if everything had arrived once and in order
 3. **AC-019** **Given** more messages than can be handled, **When** they keep arriving, **Then** memory stays bounded and the sender is slowed, with any loss reported as a gap
+4. **AC-027** **Given** a daily total whose last file has not arrived, **When** a money decision asks for it, **Then** it is marked incomplete and not used, and late data marks everything that used the earlier total.
 
 ---
 
@@ -154,11 +156,13 @@ Retention ends on schedule. A deletion reaches everything derived from the sourc
 
 1. **AC-025** **Given** a lawful request to delete a source, **When** it is carried out, **Then** every derived item is listed, then rebuilt without it or deleted within 30 days, and a certificate says what remains in backups and until when
 2. **AC-026** **Given** a legal hold, **When** retention ends for material under it, **Then** it is kept, and the hold is named
+3. **AC-028** **Given** stored material with personal data nobody needs, or a label set too low, **When** the regular scan runs, **Then** it is set aside, labelled again, and copies made from it are withdrawn.
+4. **AC-029** **Given** a person's request about their own data, **When** it is accepted, **Then** everything held about that person is found, and shown, corrected or removed, unless the law requires keeping it.
 
 ### Edge Cases
 
 - A source changes its format without notice: the new fields are kept, the affected readings stop, the steward is told.
-- A licence changes while material is in use: training and passing on stop at once; internal use follows the terms.
+- A licence changes while material is in use: training and passing on stop at once; all other use stops too, except to evaluate it, until a person has read the new terms.
 - Two sources repeat one original: they are linked, and count once.
 - A clock is wrong: the interval is marked suspect and kept out of tests against the past.
 - A file that attacks its reader: it is opened only where it can reach nothing.
@@ -194,6 +198,16 @@ Discovery and deletion
 - **FR-011**: Discovery MUST end in a proposal; only a person MUST be able to activate a source, accept terms or open an account. (AC-023, AC-024)
 - **FR-012**: Retention, legal holds and deletion MUST cover derived items and end in a certificate. (`CTL-44`; AC-025, AC-026)
 
+Added after the coverage review
+
+- **FR-013**: Money decisions MUST use complete periods only. (AC-027)
+- **FR-014**: Stored material MUST be scanned for unneeded personal data and wrong labels. (AC-028)
+- **FR-015**: A person's request MUST be answered by person and not only by source. (AC-029)
+
+Added after the coverage review
+
+- **FR-016**: Changed terms MUST stop use until someone has read them. (AC-030)
+
 ### Key Entities
 
 - **Source**: provider, hosts, method, pace, limits, worth, state.
@@ -203,6 +217,17 @@ Discovery and deletion
 - **Check result**: what was checked, the outcome, the action.
 - **Source proposal**: the gap it closes, its value, cost and terms.
 - **Deletion certificate**: what was removed, rebuilt or still ages out.
+
+### Terms and limits
+
+Section numbers are those of the blueprint. "Proposed" marks a value of this specification that the owner may change.
+
+- **Twelve rights**: the twelve fields and values of §11.7. Its defaults apply, except that internal analysis also starts as prohibited.
+- **Most restrictive**: for a list of values, the one that allows least; for a time, the shorter; for a boundary, the narrower (§11.7).
+- **Leaving quarantine**: the data steward, after the named check passes again. A hostile item never leaves; its replacement is collected anew.
+- **Hostile input**: a file that runs or expands beyond its limit, or values built to pass checks. Text that gives instructions is marked untrusted (AC-010) and is not held for that alone. The fixed collection holds at least 20 of each of the three (proposed).
+- **A lost right during processing**: the work stops at its next step and its result is kept from readers. **A legal hold during deletion**: the hold wins, the item is hidden from everyone but counsel, and the certificate says so.
+- **30 days** of AC-025 start when the request is accepted as lawful.
 
 ## Success Criteria *(mandatory)*
 
@@ -214,7 +239,7 @@ Targets come from the blueprint's design values. None has been measured.
 - **SC-002**: A year of stored inputs converted twice gives identical results.
 - **SC-003**: Every planted corrupt or hostile input is held or marked, at or above the rate the steward sets (rate not yet set).
 - **SC-004**: Every planted deletion reaches every derived item within 30 days.
-- **SC-005**: At least one in four sources on trial changes a decision or is retired within 90 days.
+- **SC-005**: Every trial ends within 90 days in a changed decision or in retirement.
 
 ## Assumptions
 
@@ -234,5 +259,5 @@ Targets come from the blueprint's design values. None has been measured.
 
 ## Open owner decisions
 
-- **OD-AUTOSOURCE**: today's finder registers, promotes and retires sources by rule alone. The blueprint lets software only propose. The owner chooses whether free sources with clear terms may still start by rule. Affects AC-023; the stricter reading is specified.
+- **OD-AUTOSOURCE**: today's finder registers, promotes and retires sources by rule once a person has approved their category. The blueprint lets software only propose. The owner chooses whether free sources with clear terms may still start by rule. Affects AC-023; the stricter reading is specified.
 - **OD-PARAMS**: the budget for paid data.

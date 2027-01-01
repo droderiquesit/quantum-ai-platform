@@ -95,3 +95,11 @@ Refused reads and payments across companies, packs due and late, differences by 
 | Added complexity | Why needed | Simpler alternative rejected because |
 |---|---|---|
 | A new service crate | No existing one may see several companies | In the ledger it could open books directly, which the wall forbids |
+
+## Added after the coverage review
+
+A monthly test of loan terms.
+
+- `backend/crates/services/qip-companies/src/covenants.rs`: uses the lender's definitions stored with the structure, never a house definition
+
+The constitution check above still holds: no live path, no new outside service, no new dependency.

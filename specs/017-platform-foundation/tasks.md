@@ -44,11 +44,11 @@ None.
 
 - [ ] T002 [US2] Write state and message together, and handle each message once for its effect, in `backend/crates/libs/qip-events/src/outbox.rs` (new)
   - Key: ALG-PLATFORM-OUTBOX-01
-  - Covers: AC-006, AC-007
+  - Covers: AC-006, AC-007, AC-033
   - Fields: data-model.md `Message.event_id`, `Message.subject`, `Message.payload_digest`
   - Needs: -
   - Risk: High
-  - Proof: `cargo test -p qip-events outbox`; 1,000 crashes between record and message, doubles, wrong order
+  - Proof: `cargo test -p qip-events outbox`; 1,000 crashes between record and message, doubles, wrong order; a version that breaks an old reader
   - Break: send the message before the state is stored
 - [ ] T003 [US2] Refuse unknown forms, and keep dead letters with owner, age limit and replay, in `backend/crates/libs/qip-events/src/dead_letter.rs` (new) and `backend/crates/libs/qip-events/src/event_fabric/schema_id.rs`
   - Key: ALG-PLATFORM-DEADLETTER-01
@@ -56,7 +56,7 @@ None.
   - Fields: data-model.md `Dead letter.owner`, `Dead letter.first_seen`, `Message.schema_version`
   - Needs: T002
   - Risk: Standard
-  - Proof: `cargo test -p qip-events dead_letter`; an unknown version, a message without an owner, 7 days and one second, a replay that fails again
+  - Proof: `cargo test -p qip-events dead_letter`; an unknown version, a message without an owner, one second past each of the three limits, a replay that fails again
   - Break: drop a message of an unknown form
 
 ## Phase 5: User Story 3 - Accounts and secrets under control (Priority: P1)
@@ -67,19 +67,19 @@ None.
 
 - [ ] T004 [P] [US3] Register accounts without secrets, check recovery and renewals daily, and compare with bills and identities in `backend/crates/services/qip-accounts/` (new)
   - Key: ALG-PLATFORM-ACCOUNTS-01
-  - Covers: AC-010 to AC-012
+  - Covers: AC-010 to AC-012, AC-029
   - Fields: data-model.md `Account.holder`, `Account.recovery_via`, `Account.renews_on`, `Account.tier`, `Account.administrators`
   - Needs: ALG-LEDGER-DUTIES-01
   - Risk: High
-  - Proof: `cargo test -p qip-accounts`; a secret in each field, a circle of recovery, one mailbox for most important accounts, an unknown charge, an unused account at 90 days
+  - Proof: `cargo test -p qip-accounts`; a secret in each field, a circle of recovery, one mailbox for most important accounts, an unknown charge, an unused account at 90 days; a provider without a plan
   - Break: accept a circle that contains only accounts of tier A
 - [ ] T005 [P] [US3] Replace secrets with an overlap, tie each to one account and user, and find canaries in every store, in `backend/crates/libs/qip-core/src/secret.rs` and `scripts/check-secrets.sh`
   - Key: ALG-PLATFORM-SECRETS-01
-  - Covers: AC-013, AC-014
+  - Covers: AC-013, AC-014, AC-028
   - Fields: data-model.md `Secret reference.consumer`, `Secret reference.overlap_until`, `Secret reference.canary`
   - Needs: T004
   - Risk: Restricted
-  - Proof: `cargo test -p qip-core secret`, `./scripts/check-secrets.sh`; requests during an overlap, a canary in a log, a trace, a record and a prompt, two users for one secret
+  - Proof: `cargo test -p qip-core secret`, `./scripts/check-secrets.sh`; requests during an overlap, a canary in a log, a trace, a record and a prompt, two users for one secret; a replaced key with work in progress
   - Break: stop using the old version before the overlap ends
 
 ## Phase 6: User Story 4 - See everything, leak nothing (Priority: P1)
@@ -96,13 +96,13 @@ None.
   - Risk: High
   - Proof: `cargo test -p qip-observability`, `cargo test -p qip-acceptance --test platform_journeys trail`; one request across every part, a secret in a message, a label and an error text
   - Break: remove values after they are written
-- [ ] T007 [US4] Treat 15 minutes without telemetry as a failure that stops new exposure, and measure objectives from outside with owner and runbook, in `backend/crates/libs/qip-observability/src/silence.rs` (new) and `backend/crates/libs/qip-observability/src/slo.rs`
+- [ ] T007 [US4] Treat 15 minutes without telemetry as a failure that stops new exposure, and measure objectives from outside with owner and runbook, in `backend/crates/libs/qip-observability/src/silence.rs` (new) and `backend/crates/libs/qip-observability/src/slo.rs`, with the alarms of the provider in `infrastructure/terraform/modules/observability/main.tf`
   - Key: ALG-PLATFORM-SILENCE-01
-  - Covers: AC-017, AC-018
+  - Covers: AC-017, AC-018, AC-032, AC-034
   - Fields: data-model.md `Objective.measured_by`, `Objective.owner`, `Objective.runbook`
   - Needs: T006, ALG-AUTH-HALT-01
   - Risk: High
-  - Proof: `cargo test -p qip-observability silence`; 14 and 15 minutes, one silent part among many, an objective measured by itself, an alarm without a runbook
+  - Proof: `cargo test -p qip-observability silence`; 14 and 15 minutes, one silent part among many, an objective measured by itself, an alarm without a runbook; telemetry lost during model calls; each of the five with the platform stopped; `terraform test` in the module fails when one of the five alarms is removed
   - Break: count silence as health
 
 ## Phase 7: User Story 5 - Doors and walls that are checked (Priority: P2)
@@ -127,11 +127,11 @@ None.
   - Break: match a part of the name
 - [ ] T010 [US5] Compare a saved live state with the reviewed layout each day and report differences with an owner in `backend/crates/services/qip-accounts/src/drift.rs` (new)
   - Key: ALG-PLATFORM-DRIFT-01
-  - Covers: AC-022
+  - Covers: AC-022, AC-030
   - Fields: data-model.md `Drift finding.reviewed_digest`, `Drift finding.live_digest`, `Drift finding.owner`
   - Needs: T008, T004
   - Risk: Standard
-  - Proof: `cargo test -p qip-accounts drift`; a changed, an added and a removed setting from synthetic files, and an unreadable file
+  - Proof: `cargo test -p qip-accounts drift`; a changed, an added and a removed setting from synthetic files, and an unreadable file; a raised limit in a synthetic state
   - Break: report no difference when the live state cannot be read
 
 ## Phase 8: User Story 6 - Copies that nobody can erase (Priority: P2)
@@ -142,16 +142,29 @@ None.
 
 - [ ] T011 [P] [US6] Describe copies in another project and region that their maker cannot delete, check them daily, and rehearse a full rebuild locally, in `infrastructure/terraform/modules/backup` and `backend/crates/services/qip-accounts/src/copies.rs` (new)
   - Key: ALG-PLATFORM-COPIES-01
-  - Covers: AC-023 to AC-025
+  - Covers: AC-023 to AC-025, AC-031, AC-035
   - Fields: data-model.md `Copy.location`, `Copy.checked_at`
   - Needs: T008
   - Risk: High
-  - Proof: `cargo test -p qip-accounts copies`, `cargo test -p qip-acceptance --test layout_rules copies`; a maker with a right to delete, a shortened period, a late and an unreadable copy, a rebuild from the written steps
+  - Proof: `cargo test -p qip-accounts copies`, `cargo test -p qip-acceptance --test layout_rules copies`; a maker with a right to delete, a shortened period, a late and an unreadable copy, a rebuild from the written steps; a flaw dated after the last clean image; a copy that restores to the same commit
   - Break: give the maker the right to delete
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
 None. Each task documents its own behavior.
+
+## Phase 10: Additions from the coverage review
+
+**Goal**: close gaps an independent reader found in the blueprint's examples, failure register and control matrix.
+
+- [ ] T012 [US3] Describe sealed emergency access, raised rights that end after 60 minutes, and the quarterly review of rights, and rehearse them on synthetic identities in `backend/crates/services/qip-accounts/src/elevation.rs` (new) and `infrastructure/terraform/modules/identity`
+  - Key: ALG-PLATFORM-BREAKGLASS-01
+  - Covers: AC-026, AC-027
+  - Fields: data-model.md `Elevation.ends_at`, `Elevation.notified_ways`
+  - Needs: T004, ALG-EFFECT-NOTICE-01, T008
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-accounts elevation`, `terraform validate`; 60 minutes and one second, one way silent, a right without a review for a quarter
+  - Break: let raised rights last until somebody ends them
 
 ## Dependencies & Execution Order
 

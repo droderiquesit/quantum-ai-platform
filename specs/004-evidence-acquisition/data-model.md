@@ -8,7 +8,7 @@ Common fields are in `SD-05`. Retention: by each rights record; the register and
 | **Rights record** (`DE-02`) | `source_id`, `permissions{12}`, `terms_digest`, `read_by`, `read_on`, `valid_to` | Default of each permission is prohibited |
 | **Raw object** (`DE-03`) | `digest`, `source_id`, `fetched_at`, `bytes_ref` or `not_kept_reason`, `terms_digest`, `state` | Written before acknowledgment |
 | **Check result** | `digest`, `check`, `version`, `outcome`, `action` | quarantined → released by a person, or rejected |
-| **Canonical event** (`DE-05`) | `event_id`, `subject`, `attribute`, `value`, `unit`, `times{}`, `fingerprint`, `corrects`, `mapping_version` | One for each fingerprint; corrections point back |
+| **Canonical event** (`DE-04`) | `event_id`, `subject`, `attribute`, `value`, `unit`, `times{}`, `fingerprint`, `corrects`, `mapping_version` | One for each fingerprint; corrections point back |
 | **Source proposal** | `gap`, `expected_value`, `cost`, `terms_digest`, `trial_ends` | Cannot change a source's state |
 | **Deletion certificate** | `source_id`, `derived[]`, `rebuilt[]`, `deleted[]`, `backups_until`, `due_on` | Complete only when every derived item has an outcome |
 

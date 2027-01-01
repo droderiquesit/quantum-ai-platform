@@ -4,13 +4,17 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `2aad90f3cf90a928` |
+| `spec.md` | `4c5a8f99e38e6c82` |
 | `plan.md` | `94fa47d1b23a2d41` |
-| `tasks.md` | `32c287c6b884bc96` |
-| `data-model.md` | `8c084bd17890721e` |
+| `tasks.md` | `76af89b284fcaae7` |
+| `data-model.md` | `47092f5e6c0b6f84` |
 
 **Result**: 12 of 12 requirements and 22 of 22 criteria have tasks. 9 tasks, none unmapped. No constitution conflict.
 
 Corrected in this revision: the absence probe needs the program that runs it daily, so it now follows T003 (was after T001); a clarification pointed at the wrong requirement.
 
 Open, not blocking: a real mailbox waits for `OD-OUTREACH`. `SC-004` can be measured only once an environment exists.
+
+Second run, after an independent reader compared all packages with the blueprint's examples, failure register, controls, questions and data catalog: the gaps found were added as new criteria and tasks. Identifiers of earlier criteria did not change.
+
+Third run, after two more independent readers answered the questions of the checklist: terms without a definition are now defined under "Terms and limits", and statements that disagreed with each other or with the cited section were corrected. The boxes of the checklist stay open; ticking them is the owner's decision.

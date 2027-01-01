@@ -60,7 +60,7 @@ specs/003-enterprise-ledger/
 backend/crates/services/qip-money-engine/src/books.rs        # new: entities' accounts, entries, periods
 backend/crates/services/qip-money-engine/src/buckets.rs      # new: purposes, availability, reservations
 backend/crates/services/qip-money-engine/src/matching.rs     # new: statement lines, matches, breaks
-backend/crates/services/qip-money-engine/src/obligations.rs  # new: duties, calendar, offline copy
+backend/crates/services/qip-money-engine/src/obligations.rs  # new: duties, calendar, offline copy; its reminders keep running in every halt state
 backend/crates/services/qip-money-engine/src/entities.rs     # new: interests, officers, look-through
 backend/crates/apps/qip-ledgerd/src/                         # hosts the enterprise stream beside the paper one
 backend/crates/tests/qip-acceptance/tests/ledger_journeys.rs # new
@@ -103,3 +103,11 @@ Postings and refusals by reason, time to post, chain check result and age, open 
 |---|---|---|
 | Two kinds of books in one program | Paper results and enterprise money must never be added together by accident | One set with a flag would rely on every reader checking it |
 | Per-entity chain beside the event log | An entity's books must be provable on their own after a sale | The global chain proves order, not one entity's completeness |
+
+## Added after the coverage review
+
+A daily cash projection.
+
+- `backend/crates/services/qip-treasury/src/projection.rs`: the crate that already plans cash gets the 13-week and 24-month view, built from buckets and duties
+
+The constitution check above still holds: no live path, no new outside service, no new dependency.

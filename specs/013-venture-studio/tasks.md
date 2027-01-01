@@ -89,11 +89,11 @@ None.
 
 - [ ] T005 [P] [US5] Compare six routes, prefer the reversible one in a near-tie, and hand over steady ventures with their records in `backend/crates/services/qip-venture/src/routes.rs` (new)
   - Key: ALG-VENTURE-ROUTES-01
-  - Covers: AC-017 to AC-020
+  - Covers: AC-017 to AC-020, AC-021
   - Fields: data-model.md `Route comparison.routes`, `Route comparison.reason`
   - Needs: T002, ALG-ALLOC-RECORD-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-venture routes`; no route above zero, a near-tie, a need without a passed test, a hand-over
+  - Proof: `cargo test -p qip-venture routes`; no route above zero, a near-tie, a need without a passed test, a hand-over; a publication before the search
   - Break: leave doing nothing out
 
 ## Phase 8: Polish & Cross-Cutting Concerns

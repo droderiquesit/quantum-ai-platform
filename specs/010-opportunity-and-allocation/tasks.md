@@ -58,11 +58,11 @@ None.
 
 - [ ] T003 [US3] Choose among real uses under owner limits, listing near-ties, binding limits and the price of each, in `backend/crates/services/qip-capital/src/uses.rs` (new), with the journeys in `backend/crates/tests/qip-acceptance/tests/allocation_journeys.rs` (new)
   - Key: ALG-ALLOC-ALLOCATE-01
-  - Covers: AC-010 to AC-016
+  - Covers: AC-010 to AC-016, AC-024
   - Fields: data-model.md `Allocation run.near_ties`, `Allocation run.limit_prices`, `Allocation run.gap`, `Allocation run.missing`
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-capital`; the published example with all changed limits, full listing against the solver on 1,000 random problems, no feasible plan, every missing setting, an unverified candidate; existing capital tests pass unchanged
+  - Proof: `cargo test -p qip-capital`; the published example with all changed limits, full listing against the solver on 1,000 random problems, no feasible plan, every missing setting, an unverified candidate; existing capital tests pass unchanged; two contradicting answers
   - Break: hide plans within 5% of the best
 
 ## Phase 6: User Story 4 - See where money goes (Priority: P1)
@@ -73,11 +73,11 @@ None.
 
 - [ ] T004 [P] [US4] Give every bill line an owner, compare invoices, forecast the month and mark what is not measured in `backend/crates/services/qip-money-engine/src/spend.rs` (new), with wider keys in `backend/crates/services/qip-cost-router/src/ledger.rs`
   - Key: ALG-ALLOC-COST-01
-  - Covers: AC-017 to AC-021
+  - Covers: AC-017 to AC-021, AC-025, AC-026
   - Fields: data-model.md `Cost record.owner`, `Cost record.measurement`
   - Needs: none
   - Risk: Standard
-  - Proof: `cargo test -p qip-money-engine -p qip-cost-router`; a synthetic export with missing labels, a duplicate line, late data, a month that passes the ceiling
+  - Proof: `cargo test -p qip-money-engine -p qip-cost-router`; a synthetic export with missing labels, a duplicate line, late data, a month that passes the ceiling; an account without a provider limit; spending at the edge of each ceiling
   - Break: show an unmeasured cost as zero
 
 ## Phase 7: User Story 5 - Ask whether it was worth it (Priority: P3)

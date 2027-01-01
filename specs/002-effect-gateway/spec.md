@@ -35,7 +35,7 @@ Answers come from the governing source, not from the owner.
 
 - Q: What does the gateway do when it cannot read the halt state? → A: It behaves as in `H2` and performs nothing that creates exposure (§8.5, INV-16). Edge Cases and AC-005.
 - Q: When may a request be made again after a lost answer? → A: Only after the reconciler has established that it did not happen, and with a warrant that is still valid (§45.6, `EF-06`). FR-004, AC-008.
-- Q: How is a payment made by a person treated? → A: The approved payment list is the warrant, the bank line is the receipt, and the reconciler joins them (walkthrough `WE-23`). FR-011.
+- Q: How is a payment made by a person treated? → A: The approved payment list is the warrant, the bank line is the receipt. The ledger matches the line (`ALG-LEDGER`), and the reconciler joins that match to the warrant (walkthrough `WE-23`). FR-011.
 - Q: May today's refusal of outreach be lifted by this feature? → A: No. It stands in ADR 0114 until the owner changes it. OD-OUTREACH.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -153,7 +153,7 @@ The place where live trading would connect is marked, empty and tested every day
 Checking and acting
 
 - **FR-001**: The gateway MUST be the only component that can use an outside credential able to change something. (AC-002, AC-022)
-- **FR-002**: It MUST check signature, scope, parameters, time, use and halt state in a fixed order, and again at the moment it consumes the warrant. (`INV-01`; AC-002, AC-003, AC-005)
+- **FR-002**: It MUST check in this fixed order: known kind, signature, halt state, expiry, parameters, use; then quota and contact history. It MUST check halt state and use again at the moment it consumes the warrant. (`INV-01`; AC-002, AC-003, AC-005)
 - **FR-003**: It MUST consume a warrant in the same step that records the intended effect. (`BR-06`; AC-001, AC-004, AC-006)
 - **FR-004**: It MUST NOT retry an effect whose outcome is unknown. (AC-004, AC-007, AC-008)
 
@@ -181,6 +181,13 @@ Absence
 - **Adapter**: one kind of effect and the one credential it may use.
 - **Contact record**: who was contacted, when, why, and whether they refused further contact.
 - **Probe result**: what was looked for, where, when, and what was found.
+
+### Terms and limits
+
+Section numbers are those of the blueprint. "Proposed" marks a value of this specification that the owner may change.
+
+- **Five things the probe looks for** (AC-020): an address that takes orders, a network route to it, an identity with trading scope, a secret with trading scope, and an image that holds an order client.
+- **Times**: the 24 hours of `SC-003` start when the effect was sent or the receipt arrived, whichever is first. The 5 minutes of `SC-004` start when the stop signal is read and end when the previous version serves everything and answers its health check.
 
 ## Success Criteria *(mandatory)*
 

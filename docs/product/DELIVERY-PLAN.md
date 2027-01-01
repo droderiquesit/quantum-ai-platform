@@ -1,0 +1,107 @@
+# Delivery plan
+
+The order of the work, and why. Live status is on the [board](https://github.com/users/droderiquesit/projects/1) and in the issues, not here. Nothing starts from this page: the engine stays paused until the owner starts it.
+
+**Size**: 141 tasks in 17 features. 23 are restricted and need the owner's review before merging.
+
+## The longest chain
+
+9 steps. Nothing shortens delivery more than keeping this chain moving.
+
+1. `ALG-AUTH-TYPES-01`
+2. `ALG-AUTH-POLICY-01`
+3. `ALG-AUTH-WARRANT-01`
+4. `ALG-AUTH-CHANGE-01`
+5. `ALG-EVOLVE-PROMOTE-01`
+6. `ALG-ASSURE-JUDGE-01`
+7. `ALG-ASSURE-ATTEST-01`
+8. `ALG-EFFECT-DEPLOY-01`
+9. `ALG-EVOLVE-RETURN-01`
+
+Work that most other tasks wait for: `ALG-AUTH-TYPES-01` (71), `ALG-AUTH-LIMITS-01` (58), `ALG-AUTH-POLICY-01` (56), `ALG-AUTH-HALT-01` (55), `ALG-AUTH-WARRANT-01` (52), `ALG-AUTH-SERVICE-01` (39), `ALG-LEDGER-BOOKS-01` (23), `ALG-AUTH-APPROVE-01` (22).
+
+## The smallest useful result
+
+A person asks whether an action is allowed and gets a reasoned answer, and nothing can happen.
+
+- **Works**: a proposal within every rule gets "yes", with the rules and limits that were applied.
+- **Fails safely**: an action with a parameter nobody has set gets "no", naming the parameter. Two proposals of $400,000 that belong together are judged as one.
+
+It needs `ALG-AUTH-TYPES-01`, `ALG-AUTH-POLICY-01`, `ALG-AUTH-LIMITS-01` and `ALG-AUTH-SERVICE-01`. It runs beside today's controls and changes none of them.
+
+## The first two tasks
+
+| | First | Companion |
+|---|---|---|
+| Work | `ALG-AUTH-TYPES-01` | `ALG-MEMORY-HISTORY-01` |
+| Why | 71 tasks wait for it | It repairs a proven fault, `F-EV-08`, and shares no file with the first |
+| Package | `specs/001-authority-and-halt`, T001 | `specs/005-institutional-memory`, T001 |
+| Proves | AC-003, AC-016, AC-018 | AC-001 to AC-005 |
+| Files | `backend/crates/libs/qip-warrant/` (new), `backend/Cargo.toml` and lockfile | `backend/crates/services/qip-world-model/src/features.rs` and its tests |
+| Must not change | The three layers that refuse live trading; `qip-compliance` approvals; the signing key classes | Point-in-time reads; the hash-chained log |
+| Role | `backend-engineer`; review by `security-engineer` | `data-ai-engineer`; review by `code-reviewer` |
+| Skills | `implement-slice`, `test-change`, `security-review` | `implement-slice`, `test-change` |
+| Model class | Strongest available, high effort: a mistake here is copied by 71 tasks | Standard, high effort |
+| Blocked by | Nothing | Nothing |
+| Proof | `cargo test -p qip-warrant`; published canonical-form vectors, every altered field, forged signature, expired and not-yet-valid warrant; no value names a live financial effect | `cargo test -p qip-world-model`; the three questions before and after each correction, the same answer a year later, a question older than the window |
+| Must fail when | leave one field out of the digest | keep only the latest version for an instant |
+| Merge order | Either first | Either first |
+| Undo | Revert the commit; no program uses the crate yet | Revert the commit; no stored data changes its form |
+
+**What the owner says when they want it to start** (a later session, not now):
+
+> Start ALG-AUTH-TYPES-01 and ALG-MEMORY-HISTORY-01 from the delivery plan. Open one pull request for each and do not merge.
+
+## Order of all work
+
+A step can start when every task it needs is merged. Tasks in one step do not need each other. The engine runs two at a time, so a step is a menu and not a schedule.
+
+| Step | Tasks |
+|---|---|
+| 1 | **AUTH** TYPES; **LEDGER** BOOKS, ENTITIES; **EVIDENCE** REGISTER; **MEMORY** HISTORY; **INQUIRY** CALC, QUESTIONS, TOOLS; **BELIEF** CLAIMS, CAUSE; **LAB** REGISTER, QUANTUM; **INVEST** PAPER; **ALLOC** RECORD, COST; **EVOLVE** RULES, GATES; **ASSURE** CONTROLS; **PLATFORM** WORKFLOW, OUTBOX, LAYOUT |
+| 2 | **AUTH** POLICY, LIMITS, HALT; **EFFECT** CORE; **LEDGER** STREAM, BUCKETS; **EVIDENCE** USES, RAW, PACE, PROPOSE; **MEMORY** ASOF, RELATIONS; **INQUIRY** SHOWN; **BELIEF** CONFIDENCE, FORECAST, CONFLICT; **LAB** ISOLATE, DISCOVER; **INVEST** COUNT; **ALLOC** RESCORE, ALLOCATE, WORTH; **ACQUIRE** EARNINGS, DEAL; **OPERATE** WALL; **VENTURE** STOP; **ASSURE** VAULT, PROBES, SEAL; **PLATFORM** DEADLETTER, DOOR, COPIES |
+| 3 | **AUTH** SERVICE, WARRANT; **LEDGER** STATEMENT, DUTIES; **EVIDENCE** CHECKS; **MEMORY** STUDY, LINEAGE; **INVEST** HONEST; **ACQUIRE** STRUCTURE, PARTIES; **OPERATE** SERVICES; **VENTURE** DEMAND, ECONOMICS; **ASSURE** WATCH, SECOND; **COMMAND** HOMEDATA |
+| 4 | **AUTH** HALTREAD, APPROVE, ENVELOPE, CHANGE, OBJECTIVES, MODEL, STANDING, BALANCES; **LEDGER** CASH; **EVIDENCE** CONVERT; **MEMORY** IDENTITY, MEMORY, SEARCH; **INVEST** RETIRE, FUNDS; **OPERATE** GROWTH; **VENTURE** ROUTES; **ASSURE** RESTORE; **COMMAND** HOME; **PLATFORM** ACCOUNTS |
+| 5 | **AUTH** HALTJOIN, CONSOLE, BUDGET; **EFFECT** GATE; **LEDGER** CLOSE; **EVIDENCE** STREAMS, DELETE; **VENTURE** TRANCHE; **EVOLVE** PROMOTE; **COMMAND** SEARCH; **PLATFORM** SECRETS, DRIFT |
+| 6 | **AUTH** STORE; **EFFECT** SERVICE, RECON; **INQUIRY** GATEWAY; **BELIEF** CORRECT; **LAB** SIMULATE; **ACQUIRE** ROOM; **OPERATE** GROUP; **EVOLVE** CLASSIFY, CAPS, ITEMS, BUILD; **ASSURE** JUDGE; **COMMAND** BRAKE |
+| 7 | **EFFECT** MESSAGE, NOTICE, BUY, ABSENCE; **INQUIRY** ONEDOOR, RUN; **LAB** CHALLENGE; **ACQUIRE** STRESS, BRIEF; **OPERATE** IMPROVE, KEEP, COVENANTS; **EVOLVE** MODELS; **ASSURE** ATTEST; **COMMAND** ASK, SUMMARY; **PLATFORM** TRACE |
+| 8 | **EFFECT** DEPLOY; **INVEST** WALL; **EVOLVE** TRAIN; **COMMAND** NOTICES, SPLIT; **PLATFORM** SILENCE, BREAKGLASS |
+| 9 | **EVOLVE** RETURN; **COMMAND** LABEL |
+
+Names are short: **AUTH** TYPES is `ALG-AUTH-TYPES-01`. What each task needs is in its `tasks.md` and in `traceability.yaml`.
+
+## One at a time
+
+These tasks touch the same file without needing each other. The second one starts after the first is merged.
+
+| File | Tasks |
+|---|---|
+| `backend/crates/apps/qip-api/src/routes.rs` | `ALG-AUTH-HALTJOIN-01`, `ALG-COMMAND-HOMEDATA-01`, `ALG-COMMAND-BRAKE-01`, `ALG-COMMAND-SPLIT-01` |
+| `backend/crates/apps/qip-authorityd` | `ALG-AUTH-SERVICE-01`, `ALG-AUTH-HALTREAD-01`, `ALG-AUTH-APPROVE-01`, `ALG-AUTH-BUDGET-01` |
+| `backend/crates/services/qip-execution-engine/src/broker.rs` | `ALG-INVEST-PAPER-01`, `ALG-INVEST-WALL-01` |
+
+`backend/Cargo.toml` and the lockfile are shared by every task that adds a crate. Such tasks merge one after another, and each updates from `main` first.
+
+Who owns a contract that several features use is listed in [SHARED-DESIGN.md](SHARED-DESIGN.md#who-owns-what-two-features-touch).
+
+## What waits for the owner
+
+| Decision | Holds up |
+|---|---|
+| `OD-LIVE`: Is live financial execution ever wanted? Paper trading is settled by ADR 0003; a yes needs a new decision record first. | Nothing at the start. Stays impossible, as the blueprint says |
+| `OD-PARAMS`: Which values does the owner set for the 14 families of parameters in blueprint §7.3, such as capital, largest loss and monthly ceiling? | Nothing at the start. Actions that need them are denied |
+| `OD-DIRECTION`: Is the blueprint's wider enterprise the product, with the existing trading platform folded in as `ALG-INVEST`? | Nothing at the start. Planning follows the blueprint; nothing existing is removed |
+| `OD-CONSTITUTION`: Ratify the engineering constitution, and which blueprint invariants join it | Nothing at the start. Repository rules bind; invariants are marked as proposals |
+| `OD-ADR`: Where do new decision records go, now that the register is archived? | Nothing at the start. Decisions are recorded in the plan's research file |
+| `OD-STORE`: Which database holds the deployed records: a new PostgreSQL client, or the Spanner adapter that already exists? | `ALG-AUTH-STORE-01` |
+| `OD-OUTREACH`: May approved messages be sent to people outside? ADR 0114 refuses it | Nothing at the start. The product writes drafts only |
+| `OD-AUTOSOURCE`: May free sources with clear terms start without a person? Today's code does this once a person has approved the category; the blueprint does not allow it | Nothing at the start. Software proposes, a person decides |
+| `OD-ERASE`: How is content erased from the sealed event record when the law requires it? | Nothing at the start. Plans assume a key for each subject that can be destroyed |
+| `OD-MODELS`: Which outside model providers may receive which kinds of data, and who is the second provider for challenges? | Nothing at the start. Only public data may leave; a person does the challenging |
+| `OD-QUANTUM`: May a quantum-style optimizer stay inside the running decision cycle? It runs there today beside a classical one; the blueprint keeps it in the laboratory | Nothing at the start. The switch is built, and today's behavior continues until the owner decides |
+
+## When something goes wrong
+
+- A task that fails its proof goes back to *In Progress*. Its branch stays; nothing that depends on it starts.
+- A merged task that turns out wrong is reverted by its own commit. New controls start beside the old ones, so turning one back is a switch.
+- A change of a specification makes its `analysis.md` out of date. The analysis is run again before the next task of that feature starts.

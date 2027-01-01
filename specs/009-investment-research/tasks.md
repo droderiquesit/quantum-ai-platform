@@ -72,12 +72,12 @@ None.
 
 **Independent Test**: try to reach a broker from every place research runs.
 
-- [ ] T004 [P] [US4] Refuse paper records as positions outside research and record requests for live trading, proven in `backend/crates/tests/qip-acceptance/tests/paper_boundary.rs`
+- [ ] T004 [P] [US4] Refuse paper records as positions outside research and record requests for live trading in `backend/crates/services/qip-execution-engine/src/broker.rs`, proven in `backend/crates/tests/qip-acceptance/tests/paper_boundary.rs`
   - Key: ALG-INVEST-WALL-01
-  - Covers: AC-016, AC-017, AC-018
-  - Needs: ALG-EFFECT-ABSENCE-01
+  - Covers: AC-016, AC-017, AC-018, AC-026
+  - Needs: ALG-EFFECT-ABSENCE-01, ALG-MEMORY-LINEAGE-01, ALG-ACQUIRE-ROOM-01
   - Risk: High
-  - Proof: `cargo test -p qip-acceptance --test paper_boundary`; a probe from each research place, a paper record offered as a holding, a live request refused and recorded; the three existing layers unchanged
+  - Proof: `cargo test -p qip-acceptance --test paper_boundary`; a probe from each research place, a paper record offered as a holding, a live request refused and recorded; the three existing layers unchanged; a deal document, and a summary made from it
   - Break: accept a record whose mark is missing
 
 ## Phase 7: User Story 5 - Stop believing in time (Priority: P2)
@@ -103,11 +103,11 @@ None.
 
 - [ ] T006 [P] [US6] Record commitments, calls, distributions and values, compute measures, and reserve stressed calls in `backend/crates/services/qip-private-markets/src/funds.rs` (new), replacing the partial record in `backend/crates/services/qip-lifecycle/src/horizon.rs`
   - Key: ALG-INVEST-FUNDS-01
-  - Covers: AC-022 to AC-025
+  - Covers: AC-022 to AC-025, AC-027
   - Fields: data-model.md `Fund flow.kind`, `Fund flow.as_of`, `Fund flow.corrects`
   - Needs: ALG-LEDGER-DUTIES-01, ALG-INQUIRY-CALC-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-private-markets`; the published program, waterfall and measures, all calls early, no mandate, an irregular series with two rates of return
+  - Proof: `cargo test -p qip-private-markets`; the published program, waterfall and measures, all calls early, no mandate, an irregular series with two rates of return; an amount, a notice and a purpose that do not match
   - Break: treat an estimated value as cash
 
 ## Phase 9: Polish & Cross-Cutting Concerns
@@ -117,7 +117,7 @@ None. Each task documents its own behavior.
 ## Dependencies & Execution Order
 
 - T001 waits for the register in `ALG-LAB`. T002 follows T001.
-- T003 needs nothing. T004 waits for the absence probe of `ALG-EFFECT`.
+- T003 needs nothing. T004 waits for the absence probe of `ALG-EFFECT`, the lineage of `ALG-MEMORY` and the deal room of `ALG-ACQUIRE`.
 - T005 needs T002 and T003. T006 stands alone once duties exist.
 
 ## Parallel Example

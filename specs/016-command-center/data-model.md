@@ -1,6 +1,6 @@
 # Data model: Command Center
 
-Common fields are in `SD-05`. Retention: requests and notices 2 years; attention entries 2 years; home state on the phone until the next one or sign-out.
+Common fields are in `SD-05`. Retention: requests, notices and attention entries 13 months; home state on the phone until the next one or sign-out.
 
 | Entity | Key fields | Rules |
 |---|---|---|

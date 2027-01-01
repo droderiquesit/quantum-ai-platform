@@ -62,6 +62,8 @@ A component or a person proposes an action with exact parameters. The system say
 8. **AC-039** **Given** a limit breached by a price or a monthly close, **When** it is re-evaluated, **Then** new exposure of that kind is blocked, the owner is informed, a remediation proposal is opened and nothing is sold.
 9. **AC-040** **Given** a drawdown at 50%, 75% and 100% of its limit, **When** a new exposure is proposed, **Then** the owner is informed, needed, and `H1` holds, in that order.
 10. **AC-008** **Given** several proposals within 30 days that share a purpose, counterparty or record, **When** their total reaches a higher class, **Then** each is treated at the class of the total.
+11. **AC-047** **Given** two active rules that contradict each other, **When** the rule set is loaded, **Then** it is refused and both rules are named.
+12. **AC-049** **Given** a rule, envelope, parameter or approval that names a live financial effect, **When** it is submitted or loaded, **Then** it is refused and recorded.
 
 ---
 
@@ -81,8 +83,11 @@ An authorized person presses stop, or a defined condition trips. The chosen halt
 4. **AC-012** **Given** `H1` entered for a purely technical cause, **When** the cause clears and the control passes its re-test, **Then** the state returns to `H0` without a person; if the cause was not technical, it does not.
 5. **AC-013** **Given** a component that cannot read the halt state, **When** it is about to act outward, **Then** it behaves as in `H2`.
 6. **AC-014** **Given** `H2` or above, **When** an effect is requested, **Then** only pre-warranted protective obligations and content-free notices proceed.
-7. **AC-038** **Given** `H4`, **When** the registered successor releases it, **Then** the state becomes `H2` and no lower; a release to `H1` or `H0` is refused.
+7. **AC-038** **Given** `H4`, and 72 hours after a successor asked to take over, on day 30 or later, without an answer from the owner, **When** the registered successor releases it, **Then** the state becomes `H2` and no lower; a release to `H1` or `H0` is refused.
 8. **AC-015** **Given** each automatic trigger in the blueprint's section 35.7, **When** it is raised, **Then** the state it names is entered and a lower state never replaces a higher one.
+9. **AC-041** **Given** an owner who has acknowledged nothing for 3, 7 and 30 days, **When** each day is reached, **Then** `H1`, `H2` and `H4` are entered in turn, and a registered successor is told from day 7.
+10. **AC-042** **Given** a halt, **When** a program has not confirmed within 60 seconds, **Then** its credentials are withdrawn and the highest severity is raised.
+11. **AC-050** **Given** a program that does not state which of its activities each halt level stops, **When** it starts, **Then** it refuses to start and names the missing statement.
 
 ---
 
@@ -106,6 +111,9 @@ A person reads a proposal rendered from its records and approves it with a fresh
 8. **AC-023** **Given** a person who created a proposal under a role that is separate from approval, **When** they try to approve it as an independent reviewer, **Then** it is refused.
 9. **AC-024** **Given** a restore of the warrant records from a backup, **When** service resumes, **Then** every unconsumed warrant is void.
 10. **AC-025** **Given** the approval screen, **When** it shows a proposal, **Then** the exact parameters, payee, do-nothing comparison, worst case, limits with headroom, unknowns and challenge all come from records, nothing is preselected and bulk approval is impossible.
+11. **AC-043** **Given** a change to the warrant, halt or reservation rules, **When** the change is offered, **Then** a small model of those rules is checked in every order of events first, and the change waits until the five stated properties hold.
+12. **AC-045** **Given** the approvals of a week, **When** the week ends, **Then** the owner confirms a digest of them, and the outside reviewer samples them each quarter.
+13. **AC-046** **Given** a registered successor who asks to take over, **When** 30 days without the owner have not passed, or 72 hours since the request have not passed, or the owner answers, **Then** the request stays closed.
 
 ---
 
@@ -125,6 +133,8 @@ Routine work runs inside envelopes and budgets the owner approved. Spend, comput
 4. **AC-029** **Given** a budget, **When** concurrent requests together exceed it, **Then** the accepted ones never total more than the budget.
 5. **AC-030** **Given** work in a loop, **When** it reaches its reservation, **Then** it is stopped there and no other budget is drawn on.
 6. **AC-031** **Given** the budget record is unavailable, **When** a reservation is requested, **Then** it is refused.
+7. **AC-044** **Given** a notice, the return of a version, or a change that needs no person, **When** permission is asked for, **Then** it comes only from a standing authorization that fixes the recipients or targets, the content and the rate, and that the owner gave.
+8. **AC-048** **Given** a limit that needs a balance, **When** the ledger's figure is missing, old or unconfirmed, **Then** the answer is no, and the missing figure is named.
 
 ---
 
@@ -165,7 +175,7 @@ Refusal and limits
 
 - **FR-001**: The system MUST accept an action only as a typed proposal with exact parameters, a purpose linked to a record, an amount at risk and a do-nothing comparison. (`INV-02`, `INV-09`; AC-003, AC-022)
 - **FR-002**: The system MUST assign the level from the proposal's type and the class from its amount at risk and reversibility, and MUST ignore any level or class the proposer states. (AC-007, AC-008)
-- **FR-003**: The system MUST answer allow, deny or needs a person, citing the rule and its version, and MUST deny when no rule allows. (`INV-16`; AC-001)
+- **FR-003**: The system MUST answer allow, deny or needs a person, citing the rule and its version, and MUST deny when no rule allows. For a type that no rule knows, the answer is *needs a person*, and nothing happens. (`INV-16`; AC-001)
 - **FR-004**: The system MUST deny an action that depends on an unset owner parameter and MUST NOT infer, estimate or default one. (§7.3; AC-002)
 - **FR-005**: The system MUST evaluate every applicable limit `RL-01` to `RL-24` on the state that would exist after the proposal and all pending reservations, using recorded data only. (AC-004, AC-005, AC-007)
 - **FR-006**: Checking limits and reserving their headroom MUST be one indivisible step. (AC-006)
@@ -201,7 +211,22 @@ Rules
 Evidence and boundary
 
 - **FR-023**: Every proposal, decision, limit result, approval, warrant change and halt transition MUST leave a record that reproduces the decision, including refusals. (Constitution V; every AC)
-- **FR-024**: The system MUST NOT offer any rule, envelope, parameter or approval that permits live financial execution. (`INV-17`; Constitution I)
+- **FR-024**: The system MUST NOT offer any rule, envelope, parameter or approval that permits live financial execution. (AC-049; `INV-17`; Constitution I)
+
+Added after the coverage review
+
+- **FR-025**: The owner's silence MUST stop the enterprise in steps, without anyone deciding it. (AC-041)
+- **FR-026**: A program that does not confirm a halt MUST lose its access. (AC-042)
+
+Added after the coverage review
+
+- **FR-027**: Rules that run at the same time MUST be checked as a model before they change. (AC-043)
+- **FR-028**: Routine notices and repairs MUST rest on a standing authorization, never on an envelope. (AC-044)
+- **FR-029**: Approvals MUST be looked at again, by the owner and by someone else. (AC-045)
+- **FR-030**: A successor MUST wait 72 hours, and the owner can stop it. (AC-046)
+- **FR-031**: Contradicting rules MUST be found before they are used. (AC-047)
+- **FR-032**: Limits MUST use the ledger's confirmed balances and nothing else. (AC-048)
+- **FR-033**: Any reader MAY ask what the answer would be, with nothing reserved. The risk steward, and the belief service after a retraction, MAY revoke a warrant and do nothing else to it. A program that does not state what each halt level stops MUST NOT start. (AC-018, AC-050)
 
 ### Key Entities
 
@@ -214,6 +239,19 @@ Evidence and boundary
 - **Envelope**: a standing approval for routine effects, with what remains.
 - **Halt state**: the current state, cause, who or what engaged it, acknowledgments, release.
 - **Protected objective set**: mission, invariants, prohibitions, parameters, signed as one.
+
+### Terms and limits
+
+Section numbers are those of the blueprint. "Proposed" marks a value of this specification that the owner may change.
+
+- **Levels and classes**: the tables of §36.2 and §36.3. The type of a proposal sets its level; amount and reversibility set its class. Between two, the higher one counts.
+- **Envelope, approval or neither**: §36.5 lists what an envelope may cover and what it never may. Anything else at level L5 needs its own approval. Level L1 needs a registered purpose and a budget. L2 needs an envelope the owner approved. L3 needs an entry in the standard-change catalog. L4 needs an independent evaluation and a person's review (§36.2).
+- **Record of a refusal**: the digest of the proposal, the rule or missing rule, its version, the time and the proposer. Same record as an approval, without the assertion.
+- **First values**: until the owner enters a parameter for the first time, everything that needs it is refused. The first entry is a loosening: 24 hours and a second confirmation.
+- **Who may stop**: any person signed in on a registered device (§41.5). Who may release: the owner, the successor as in AC-038, or nobody but time and a repeated test for a technical cause.
+- **Technical cause**: a source or service that did not answer or was stale. Any cause that involves a difference in money, an identity, a permit or a changed rule is not technical (proposed).
+- **Fresh**: an assertion is at most 120 seconds old, as today. An input to a limit is fresh within the time in the table of §35.5.
+- **In force or proposed**: the repository rules are in force. The blueprint's bands, delays and limits apply from the first day as design values. The owner may tighten them at once; until the bands are confirmed, nothing of class D2 or above is authorized.
 
 ## Success Criteria *(mandatory)*
 

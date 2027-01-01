@@ -51,7 +51,7 @@ Each long task is a stored sequence with an owner, and continues where it stoppe
 **Acceptance Scenarios**:
 
 1. **AC-001** **Given** a workflow killed at any step, **When** it restarts, **Then** the records equal those of an uninterrupted run
-2. **AC-002** **Given** a definition without trigger, owner, key, time limit, retries, escalation or stop condition, **When** it is registered, **Then** it is refused, naming what is missing
+2. **AC-002** **Given** a definition without trigger, owner, prerequisites, budget, key, time limit, retries, escalation or stop condition, **When** it is registered, **Then** it is refused, naming what is missing
 3. **AC-003** **Given** a wait of a year, or for a person, **When** time passes and the software is replaced, **Then** the wait ends correctly under the version it started with
 4. **AC-004** **Given** a step that fails for good, **When** its retries end, **Then** its declared compensation runs once, and the escalation reaches its level
 5. **AC-005** **Given** workflows that protect money, **When** the scheduler is down, **Then** the events themselves still start them
@@ -72,6 +72,7 @@ State and its message are written together, and a message nobody can handle has 
 2. **AC-007** **Given** the same message delivered twice, or out of order, **When** it is handled, **Then** the result is the same
 3. **AC-008** **Given** a message of an unknown or incompatible form, **When** it arrives, **Then** it is refused and kept as a dead letter
 4. **AC-009** **Given** a dead letter older than its limit, **When** the check runs, **Then** its named owner is told, and it can be replayed
+5. **AC-033** **Given** a new version of a message type, **When** a program would send it, **Then** it has a registered shape, an order key and a proof that old readers still work, or it is refused.
 
 ---
 
@@ -90,6 +91,10 @@ Every outside account is registered, and every secret has one user.
 3. **AC-012** **Given** an important account that recovers only through itself, or a renewal coming near, **When** the daily check runs, **Then** it is reported in time
 4. **AC-013** **Given** a canary secret that appears in a prompt, log, trace, record or repository, **When** the scan runs, **Then** it is an incident of the highest severity
 5. **AC-014** **Given** a secret that is replaced, **When** both versions overlap, **Then** no request fails
+6. **AC-026** **Given** sealed emergency access, **When** it is opened, **Then** two separate ways tell the owner, it ends within 60 minutes, and each action is listed for review.
+7. **AC-027** **Given** a person with raised rights, or a right nobody reviewed for a quarter, **When** 60 minutes or the quarter end, **Then** the right ends.
+8. **AC-028** **Given** a signing or encryption key, **When** its period ends, **Then** a new one takes over without an interruption, and the yearly list of methods and keys is current.
+9. **AC-029** **Given** a provider the enterprise depends on, **When** the yearly review is due, **Then** a written way to leave it exists, with the time and cost, or its absence is shown.
 
 ---
 
@@ -107,6 +112,8 @@ One identifier follows a request from the phone to the receipt, and secrets neve
 2. **AC-016** **Given** a secret or a restricted value on its way into a log, trace or label, **When** it is written, **Then** it is removed at the source
 3. **AC-017** **Given** telemetry that stops arriving, **When** 15 minutes pass, **Then** new exposure stops and the steward is told
 4. **AC-018** **Given** each service objective, **When** it is measured, **Then** the figure comes from outside the part it describes, and its alarm has an owner and a runbook
+5. **AC-032** **Given** telemetry that has stopped arriving, **When** the loss is found, **Then** model calls stop, while books, limits and duties go on.
+6. **AC-034** **Given** one of the five grave signals, which are a false signature, an effect without a permit, a broken record, a silent halt and lost telemetry, **When** it happens while the platform itself is down, **Then** the cloud provider's own alarm reaches the owner.
 
 ---
 
@@ -124,6 +131,7 @@ The layout of accounts, networks and rights is written down, and each rule refus
 2. **AC-020** **Given** a request to leave through the door, **When** it is made, **Then** only a registered destination passes, matched exactly and within its size limit
 3. **AC-021** **Given** each pair of areas that must never connect, **When** the layout is checked, **Then** no written path joins them
 4. **AC-022** **Given** a live setting that differs from its reviewed form, **When** the daily comparison runs, **Then** it is reported with an owner, and nothing is changed automatically
+5. **AC-030** **Given** a protected setting loosened outside the reviewed path, **When** it is found, **Then** a halt of effects (`H2`) is asked for and the signed value is ready for one approval.
 
 ---
 
@@ -140,6 +148,8 @@ Copies live elsewhere, and the identity that makes them cannot delete them.
 1. **AC-023** **Given** any identity that can change the original, **When** it tries to delete or shorten a copy, **Then** it is refused
 2. **AC-024** **Given** a copy that is late, missing or unreadable, **When** the daily check runs, **Then** it is reported the same day
 3. **AC-025** **Given** a full rebuild from the repository, copies and offline keys, **When** it is rehearsed locally, **Then** it succeeds from the written steps
+4. **AC-031** **Given** a flaw found in a dependency, **When** the platform must be rebuilt, **Then** an image built before the flaw and kept for 90 days is used.
+5. **AC-035** **Given** the code repository, **When** each night, **Then** a complete copy is stored outside its host.
 
 ### Edge Cases
 
@@ -187,6 +197,22 @@ Copies
 - **FR-015**: Copies MUST be out of reach of the identities that change the originals. (AC-023, AC-024)
 - **FR-016**: The platform MUST be rebuildable from what is written down. (AC-025)
 
+Added after the coverage review
+
+- **FR-017**: Emergency access MUST be sealed, short and loud, and rehearsed. (AC-026)
+- **FR-018**: Raised rights MUST end by themselves, and all rights MUST be reviewed each quarter. (AC-027)
+- **FR-019**: Keys MUST be replaced on schedule and listed each year. (AC-028)
+- **FR-020**: Every important provider MUST have a way out. (AC-029)
+- **FR-021**: A loosened setting MUST stop new exposure until it is put back. (AC-030)
+- **FR-022**: Clean images MUST be kept for 90 days. (AC-031)
+- **FR-023**: Model calls MUST stop when nobody can see them. (AC-032)
+
+Added after the coverage review
+
+- **FR-024**: Every message type MUST be registered before use. (AC-033)
+- **FR-025**: Grave alarms MUST also travel without the platform. (AC-034)
+- **FR-026**: The code MUST have a copy outside its host. (AC-035)
+
 ### Key Entities
 
 - **Workflow definition**: version, trigger, owner, steps, limits, escalation, stop condition.
@@ -198,6 +224,16 @@ Copies
 - **Objective**: indicator, target, owner, runbook.
 - **Copy**: store, time, place, checked at.
 - **Drift finding**: setting, reviewed value, live value, owner.
+
+### Terms and limits
+
+Section numbers are those of the blueprint. "Proposed" marks a value of this specification that the owner may change.
+
+- **Nine properties**: trigger, owner, prerequisites, budget, key against repetition, time limit, retries, escalation, stop condition.
+- **Accounts**: the fourteen classes of §34.2, each with its tier. An account in no class counts as tier A until a person decides.
+- **Restricted value**: anything of the classes confidential, restricted or secret in §33.4.
+- **Limit of a dead letter**: older than 2 days is reported; money topics, 4 hours (§12.9); authority and effect messages, 1 hour (proposed).
+- **What is live today is not known** from this repository. `ALG-PLATFORM-ACCOUNTS-01` and `ALG-PLATFORM-DRIFT-01` find out, with a person who can read the cloud.
 
 ## Success Criteria *(mandatory)*
 

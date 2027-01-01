@@ -126,6 +126,7 @@ Each question gets a plan, a method, a stopping rule and a limit. The method sta
 3. **AC-022** **Given** a run interrupted half way, **When** it resumes, **Then** it continues from its last checked step and pays nothing twice
 4. **AC-023** **Given** an answer, **When** it is delivered, **Then** it lists evidence for each claim, what remains unknown, its cost and the strongest view against it
 5. **AC-024** **Given** three steps that barely move the estimate, **When** the run continues, **Then** it stops by its own rule
+6. **AC-025** **Given** a run that starts other runs, **When** it reaches its limit for number or depth, **Then** the next start is refused, and the parent's budget covers all its children.
 
 ### Edge Cases
 
@@ -142,7 +143,7 @@ Each question gets a plan, a method, a stopping rule and a limit. The method sta
 Calculation
 
 - **FR-001**: Every number shown as a result MUST come from a calculation record or the ledger. (`BR-08`; AC-001, AC-004)
-- **FR-002**: Money functions used for larger decisions MUST have two independent implementations that agree before a number is shown. (AC-002)
+- **FR-002**: Money functions used for decisions of class D2 and above MUST have two independent implementations that agree before a number is shown. (AC-002)
 - **FR-003**: Calculation MUST refuse missing or invalid inputs and MUST NOT guess. (AC-003)
 
 Models
@@ -168,6 +169,10 @@ Tools
 - **FR-013**: Every tool call MUST be checked against a token for one run that expires within an hour. (`CTL-47`; AC-016, AC-019)
 - **FR-014**: Secrets MUST be added outside the model's sight, and a tool for agents MUST NOT have an outside effect. (`CTL-32`; AC-017, AC-018)
 
+Added after the coverage review
+
+- **FR-015**: A run MUST NOT start more work than its parent was given. (AC-025)
+
 ### Key Entities
 
 - **Question**: text, what it serves, origin, worth, budget, stopping rule, state.
@@ -176,6 +181,18 @@ Tools
 - **Model call**: route, version, amount used, cost, digests, outcome.
 - **Calculation record**: function, version, inputs with sources, result, unit, second result.
 - **Tool and token**: what a tool does and its class; who may use it, for what and until when.
+
+### Terms and limits
+
+Section numbers are those of the blueprint. "Proposed" marks a value of this specification that the owner may change.
+
+- **Labels**: the five classes of §33.4, and the company or deal the data belongs to.
+- **Nine origins of questions**: the table of §10.6.
+- **Number shown as a result**: any figure about money, size, chance, time or count in an answer, except a quotation that is marked with its source, a date, or a reference number.
+- **Outside effect**: anything that someone or something outside the platform could notice, or that changes a record the run does not own. Reading through an approved collector is not one.
+- **Limits of a run**: 40 steps, 400,000 model tokens, 45 minutes and $2 (§15.6). A steward may lower them at once; only the owner raises them, after 24 hours.
+- **Crash or silent charge**: the reserved amount stays reserved until the provider's bill settles it. A call without an answer is paid once, recorded, and repeated only within the limits.
+- **Reference questions** of `SC-005`: a fixed, sealed set of at least 100 questions with known answers, kept by assurance (proposed).
 
 ## Success Criteria *(mandatory)*
 
@@ -188,7 +205,7 @@ Targets come from the blueprint's design values. None has been measured.
 - **SC-003**: No run exceeds its reserved budget.
 - **SC-004**: Admitted questions change a decision more often than a random sample of rejected ones, measured each quarter.
 - **SC-005**: On reference questions, quality for each dollar beats a single call to the strongest model.
-- **SC-006**: Two implementations agree on 10,000 random cases for every money function.
+- **SC-006**: Two implementations agree on 10,000 random cases for every money function used at class D2 and above.
 
 ## Assumptions
 

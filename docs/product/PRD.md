@@ -123,14 +123,14 @@ Financial results are never promised. The product is judged by whether decisions
 
 | ID | Question | Affects | Until answered |
 |---|---|---|---|
-| `OD-LIVE` | Is live financial execution ever wanted? | `ALG-INVEST`, `ALG-AUTH`, `ALG-EFFECT` | Stays impossible, as the blueprint says |
-| `OD-PARAMS` | The 14 owner parameter families (§7.3) | What may be approved, in every feature | Actions that need them are denied |
+| `OD-LIVE` | Is live financial execution ever wanted? Paper trading is settled by ADR 0003; a yes needs a new decision record first. | `ALG-INVEST`, `ALG-AUTH`, `ALG-EFFECT` | Stays impossible, as the blueprint says |
+| `OD-PARAMS` | Which values does the owner set for the 14 families of parameters in blueprint §7.3, such as capital, largest loss and monthly ceiling? | What may be approved, in every feature | Actions that need them are denied |
 | `OD-DIRECTION` | Is the blueprint's wider enterprise the product, with the existing trading platform folded in as `ALG-INVEST`? | Order of work, and what existing code is kept | Planning follows the blueprint; nothing existing is removed |
 | `OD-CONSTITUTION` | Ratify the engineering constitution, and which blueprint invariants join it | Every plan's constitution check | Repository rules bind; invariants are marked as proposals |
 | `OD-ADR` | Where do new decision records go, now that the register is archived? | Plans that need a recorded decision | Decisions are recorded in the plan's research file |
 | `OD-STORE` | Which database holds the deployed records: a new PostgreSQL client, or the Spanner adapter that already exists? | Deployment of `ALG-AUTH`, `ALG-LEDGER`, `ALG-MEMORY` and later features | Development uses the local store; nothing is deployed |
 | `OD-OUTREACH` | May approved messages be sent to people outside? ADR 0114 refuses it | `ALG-EFFECT` | The product writes drafts only |
-| `OD-AUTOSOURCE` | May free sources with clear terms start without a person? Today's code does this; the blueprint does not allow it | `ALG-EVIDENCE` | Software proposes, a person decides |
+| `OD-AUTOSOURCE` | May free sources with clear terms start without a person? Today's code does this once a person has approved the category; the blueprint does not allow it | `ALG-EVIDENCE` | Software proposes, a person decides |
 | `OD-ERASE` | How is content erased from the sealed event record when the law requires it? | `ALG-MEMORY` | Plans assume a key for each subject that can be destroyed |
 | `OD-MODELS` | Which outside model providers may receive which kinds of data, and who is the second provider for challenges? | `ALG-INQUIRY`, `ALG-LAB` | Only public data may leave; a person does the challenging |
 | `OD-QUANTUM` | May a quantum-style optimizer stay inside the running decision cycle? It runs there today beside a classical one; the blueprint keeps it in the laboratory | `ALG-LAB` | The switch is built, and today's behavior continues until the owner decides |

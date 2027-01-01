@@ -98,3 +98,11 @@ Controls by state and age, forbidden paths tried, seeded failures found, sets by
 | Added complexity | Why needed | Simpler alternative rejected because |
 |---|---|---|
 | A second program | The judge must not share a process, identity or store with what it judges | A module in the main program could be changed by the code it judges |
+
+## Added after the coverage review
+
+A second, independent risk check.
+
+- `backend/crates/services/qip-assurance/src/second_check.rs`: shares inputs with `qip-risk`, and no code
+
+The constitution check above still holds: no live path, no new outside service, no new dependency.

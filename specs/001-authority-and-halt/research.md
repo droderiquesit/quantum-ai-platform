@@ -22,7 +22,7 @@ Sources: blueprint §3.10, 7.3, chapters 35 and 36, §45.6, 45.7, 45.9; the comp
 
 ### R4. Halting without the message channel
 
-- **Decision**: the effect side reads the halt record directly before each effect and again inside the transaction that consumes a warrant. Others may cache it for at most 60 seconds. A sequence number exposes a missed update. Unreadable means `H2`.
+- **Decision**: the effect side reads the halt record directly before each effect and again inside the transaction that consumes a warrant. Others may cache it for at most 30 seconds, so a halt is confirmed everywhere within 60. A sequence number exposes a missed update. Unreadable means `H2`.
 - **Rationale**: §45.9 and `INV-08`. It makes the guarantee exact: a committed halt stops every warrant not yet consumed.
 - **Alternatives**: broadcast only (a partition hides the halt).
 

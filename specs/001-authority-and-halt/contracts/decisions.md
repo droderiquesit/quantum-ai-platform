@@ -11,7 +11,7 @@ Version 1. Adding an optional field is compatible. A new effect type, rule condi
 | `reserve`, `settle`, `release` | Metered callers, own lines only | Budget, amount, key | Reservation state | `no_headroom`, `expired`, `not_owner` |
 | `challenge` | Console | Proposal digest | One-time challenge bound to digest and purpose | `not_approvable`, `challenge_unread`, `too_early` |
 | `approve`, `refuse` | Console, a person | Assertion, decision | Approval, then warrant or *waiting until* | `assertion_invalid`, `digest_changed`, `own_proposal`, `second_person_needed`, `replayed` |
-| `revoke` | Owner, risk steward | Warrant or envelope | New state | `already_consumed` |
+| `revoke` | Owner, risk steward, or the belief service after a retraction (it can only revoke) | Warrant or envelope | New state | `already_consumed` |
 | `limits` | Any reader | Scope | Values in force, waiting changes, age | — |
 | `change_limit` | Steward or owner | New value, reason | In force, or waiting until | `loosening_needs_owner`, `second_confirmation_missing` |
 

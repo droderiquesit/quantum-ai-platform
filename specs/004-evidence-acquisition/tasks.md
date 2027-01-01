@@ -29,11 +29,11 @@ None.
 
 - [ ] T001 [US1] Record twelve permissions, terms, reader and expiry for each source, default prohibited, and generate the signed outbound list from active records in `backend/crates/services/qip-data-finder/src/legal.rs` and `backend/crates/services/qip-data-finder/src/registration.rs`
   - Key: ALG-EVIDENCE-REGISTER-01
-  - Covers: AC-001 to AC-003
+  - Covers: AC-001 to AC-003, AC-030
   - Fields: data-model.md `Source.state`, `Source.hosts`, `Rights record.permissions`, `Rights record.valid_to`, `Rights record.read_by`
   - Needs: none
   - Risk: High
-  - Proof: `cargo test -p qip-data-finder`; unregistered, unread, unclear and lapsed sources; the last signed list after an outage
+  - Proof: `cargo test -p qip-data-finder`; unregistered, unread, unclear and lapsed sources; the last signed list after an outage; a changed page of terms
   - Break: treat an unread permission as allowed
 - [ ] T002 [US1] Check rights at every read, export, dataset build and training start, with the most restrictive part winning, in `backend/crates/services/qip-data-finder/src/legal.rs` and its callers in `backend/crates/services/qip-mesh/src/catalog.rs` and `backend/crates/services/qip-training/src/lib.rs`
   - Key: ALG-EVIDENCE-USES-01
@@ -89,10 +89,10 @@ None.
 
 - [ ] T006 [P] [US4] Verify, order and complete pushed messages within bounds in `backend/crates/services/qip-streaming/src/envelope.rs`, using `backend/crates/edge/qip-sequencing/src/tracker.rs`
   - Key: ALG-EVIDENCE-STREAMS-01
-  - Covers: AC-017, AC-018, AC-019
+  - Covers: AC-017, AC-018, AC-019, AC-027
   - Needs: T005
   - Risk: Standard
-  - Proof: `cargo test -p qip-streaming -p qip-sequencing`; false signature, old time, repeat, disorder, a ten-minute gap, a flood
+  - Proof: `cargo test -p qip-streaming -p qip-sequencing`; false signature, old time, repeat, disorder, a ten-minute gap, a flood; a missing closing file and a late one
   - Break: drop the gap report when the buffer is full
 
 ## Phase 7: User Story 5 - Spend attention where it matters (Priority: P2)
@@ -133,11 +133,11 @@ None.
 
 - [ ] T009 [US7] Delete a source with everything derived from it, respect holds, and issue a certificate in `backend/crates/runtime/qip-kernel/src/evidence_removal.rs`
   - Key: ALG-EVIDENCE-DELETE-01
-  - Covers: AC-025, AC-026
+  - Covers: AC-025, AC-026, AC-028, AC-029
   - Fields: data-model.md `Deletion certificate.derived`, `Deletion certificate.backups_until`, `Deletion certificate.due_on`
   - Needs: T005, ALG-MEMORY-LINEAGE-01
   - Risk: High
-  - Proof: `cargo test -p qip-kernel evidence_removal`; a planted source has no trace in any derived kind, a held subject stays
+  - Proof: `cargo test -p qip-kernel evidence_removal`; a planted source has no trace in any derived kind, a held subject stays; a planted personal record and a label set too low; one person across three sources
   - Break: certify with one derived item still listed
 
 ## Phase 10: Polish & Cross-Cutting Concerns

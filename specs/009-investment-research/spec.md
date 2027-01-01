@@ -106,7 +106,8 @@ No login, route, component or data path joins research to real money.
 
 1. **AC-016** **Given** research and laboratory places, **When** a daily test tries to reach a broker or venue that takes orders, **Then** every attempt fails
 2. **AC-017** **Given** a paper record, **When** something outside research reads it as a position, **Then** it is refused
-3. **AC-018** **Given** a request for live trading from anyone, **When** it is made, **Then** it is refused and recorded, with the protected process as the only way
+3. **AC-018** **Given** a request for live trading from anyone, **When** it is made, **Then** it is refused and recorded, and no setting changes that; only a new decision record in place of ADR 0003 could reopen the question
+4. **AC-026** **Given** a document from a deal room, or anything made from it, **When** investment research asks for it, **Then** it is refused and recorded, and research that already used it is set aside.
 
 ---
 
@@ -140,6 +141,7 @@ Commitments, calls, distributions and values are recorded, and the money still o
 2. **AC-023** **Given** a fund with calls, distributions and a value, **When** its measures are shown, **Then** cash returned is separate from estimated value, the return is marked interim, and the value shows its date
 3. **AC-024** **Given** a commitment without a mandate, or over the illiquid limit, **When** it is proposed, **Then** it is refused, and software never declares the owner eligible
 4. **AC-025** **Given** all funds calling early while nothing comes back, **When** the stress is run, **Then** the shortfall and its date are shown
+5. **AC-027** **Given** a capital call above the open commitment, or outside its notice period or purpose, **When** it is recorded, **Then** it is held, and the mismatch is shown.
 
 ### Edge Cases
 
@@ -176,6 +178,11 @@ Following and funds
 - **FR-011**: Unfunded commitments MUST count in liquidity from signing, at their stressed amount. (AC-022, AC-025)
 - **FR-012**: Fund measures MUST separate cash from estimates, and commitments MUST respect the mandate and limit. (AC-023, AC-024)
 
+Added after the coverage review
+
+- **FR-013**: Confidential deal material MUST stay out of investment research. (AC-026)
+- **FR-014**: A capital call MUST match its commitment before it becomes a duty. (AC-027)
+
 ### Key Entities
 
 - **Strategy**: family, hypothesis, universe, signal, costs, passing mark, state.
@@ -183,6 +190,16 @@ Following and funds
 - **Verdict**: score, deflated score, trials, regimes, reasons.
 - **Paper order and book**: instrument, side, size, fill, price source, always marked paper.
 - **Fund flow**: fund, date, kind, amount, currency, source, and what it corrects.
+
+### Terms and limits
+
+Section numbers are those of the blueprint. "Proposed" marks a value of this specification that the owner may change.
+
+- **Costs**: the first eight rows of the table in §26.5, from fees to the research itself. Taxes only once the owner's tax residence is set.
+- **Share of volume**: at most 10% of average daily volume to start, the house rate in today's cost model; the simulator does not enforce it yet (proposed). The risk steward may lower it; the owner may raise it after 24 hours.
+- **Faded edge**: the forward result falls below the lower bound that was registered with the strategy, or the registered change test fires. Both are fixed before the forward test.
+- **Which mark governs**: both must pass. The registered mark may be stricter than *t* of 3, never looser.
+- **Length of a forward test**: computed from the registered score, its skew and its tails, for 95% certainty that the score is above zero (§26.5).
 
 ## Success Criteria *(mandatory)*
 
@@ -208,6 +225,7 @@ Targets come from the blueprint's design values. None has been measured.
 | History as known then | `ALG-MEMORY` |
 | Calculation; experiments; claims | `ALG-INQUIRY`, `ALG-LAB`, `ALG-BELIEF` |
 | Liquidity and duties | `ALG-LEDGER` |
+| The absence probe; what was made from a deal document; the deal room | `ALG-EFFECT`, `ALG-MEMORY`, `ALG-ACQUIRE` |
 | Consumed by | `ALG-ALLOC` |
 
 ## Open owner decisions

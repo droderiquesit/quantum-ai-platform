@@ -56,7 +56,7 @@ None.
   - Fields: data-model.md `Challenge.provider`, `Challenge.blind_view`, `Challenge.severity`, `Challenge.vindicated_by`
   - Needs: ALG-INQUIRY-GATEWAY-01, ALG-BELIEF-CLAIMS-01
   - Risk: High
-  - Proof: `cargo test -p qip-reasoning-engine`; the blind request holds neither conclusion nor confidence, same provider refused, a fixed set of planted flaws with the share found printed
+  - Proof: `cargo test -p qip-reasoning-engine`; the blind request holds neither conclusion nor confidence, same provider refused, a fixed set of planted flaws, where a share below `SC-001` fails the run
   - Break: include the conclusion in the first request
 
 ## Phase 5: User Story 3 - Try it before doing it (Priority: P2)
@@ -95,7 +95,7 @@ None.
 
 **Independent Test**: replay a year of abandoned questions.
 
-- [ ] T006 [P] [US5] Turn abandoned questions and poor decisions into proposals, and remove capabilities without a contribution after two quarters, in `backend/crates/services/qip-expansion/src/desk.rs` and `backend/crates/services/qip-expansion/src/promotion.rs`
+- [ ] T006 [P] [US5] Turn abandoned questions and poor decisions into proposals, and propose the removal of a pack without a contribution after two quarters (the decision is made in `ALG-EVOLVE-CAPS-01`), in `backend/crates/services/qip-expansion/src/desk.rs` and `backend/crates/services/qip-expansion/src/promotion.rs`
   - Key: ALG-LAB-DISCOVER-01
   - Covers: AC-022, AC-023
   - Fields: data-model.md `Capability proposal.mechanisms`, `Capability proposal.review_on`

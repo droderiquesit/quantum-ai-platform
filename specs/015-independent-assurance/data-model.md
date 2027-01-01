@@ -1,6 +1,6 @@
 # Data model: Independent Assurance
 
-Common fields are in `SD-05`. Retention: seals, attestations and control results 7 years; judgments as long as the candidate is in use, and 7 years after.
+Common fields are in `SD-05`. Retention: seals are permanent; attestations and control results 7 years; judgments as long as the candidate is in use, and 7 years after.
 
 | Entity | Key fields | Rules |
 |---|---|---|
@@ -11,8 +11,9 @@ Common fields are in `SD-05`. Retention: seals, attestations and control results
 | **Control test** (`DE-67`) | `control_id`, `owner`, `interval`, `last_run`, `result`, `seeded_failure` | Older than `interval` reads as failed |
 | **Recovery rehearsal** (`DE-69`) | `copy_ref`, `minutes`, `checks[]`, `result` | Passed needs every check |
 | **Integrity finding** (`DE-70`) | `setting`, `signed_digest`, `found_digest`, `halt_requested_at` | `halt_requested_at` is required |
+| **Second check** | `proposal_ref`, `inputs_digest`, `first`, `second`, `difference` | Both answers use the same `inputs_digest`; any `difference` blocks |
 
-Constrained fields, each cited by the task that enforces it: `Attestation.expires_at`, `Attestation.purpose`, `Attestation.result_ref`, `Attestation.signer`, `Control test.control_id`, `Control test.interval`, `Control test.last_run`, `Control test.owner`, `Control test.result`, `Control test.seeded_failure`, `Hidden set.exposures`, `Hidden set.runs_this_quarter`, `Hidden set.state`, `Integrity finding.found_digest`, `Integrity finding.halt_requested_at`, `Integrity finding.signed_digest`, `Judgment.contents_digest`, `Judgment.detectable_size`, `Judgment.judge`, `Judgment.totals`, `Recovery rehearsal.checks`, `Recovery rehearsal.minutes`, `Recovery rehearsal.result`, `Seal.day`, `Seal.last_position`, `Seal.signatures`, `Seal.witness_receipt`.
+Constrained fields, each cited by the task that enforces it: `Attestation.expires_at`, `Attestation.purpose`, `Attestation.result_ref`, `Attestation.signer`, `Control test.control_id`, `Control test.interval`, `Control test.last_run`, `Control test.owner`, `Control test.result`, `Control test.seeded_failure`, `Hidden set.exposures`, `Hidden set.runs_this_quarter`, `Hidden set.state`, `Integrity finding.found_digest`, `Integrity finding.halt_requested_at`, `Integrity finding.signed_digest`, `Judgment.contents_digest`, `Judgment.detectable_size`, `Judgment.judge`, `Judgment.totals`, `Recovery rehearsal.checks`, `Recovery rehearsal.minutes`, `Recovery rehearsal.result`, `Seal.day`, `Seal.last_position`, `Seal.signatures`, `Seal.witness_receipt`, `Second check.difference`, `Second check.inputs_digest`.
 
 ## State changes
 

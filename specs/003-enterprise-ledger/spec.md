@@ -88,11 +88,12 @@ Statement lines, receipts and entries are matched by rule. What does not match i
 
 **Acceptance Scenarios**:
 
-1. **AC-013** **Given** statements with planted errors of all six kinds, **When** they are compared, **Then** every error is found and given the right class
+1. **AC-013** **Given** statements with planted errors of all six kinds (timing, missing entry, missing statement line, amount, duplicate, unknown), **When** they are compared, **Then** every error is found and given the right class
 2. **AC-014** **Given** a difference nobody can explain, **When** the day ends, **Then** it stays visible and ages; no balancing entry is made
 3. **AC-015** **Given** a suggested match from a model, **When** nobody confirms it, **Then** it stays a suggestion
 4. **AC-016** **Given** a difference older than three business days, **When** the owner opens the screen, **Then** it is at the top, and new exposure from that account is blocked
 5. **AC-017** **Given** the bank feed is unavailable, **When** a person uploads the bank's own export, **Then** it is read by the same rules, and the source of each line is recorded
+6. **AC-028** **Given** a difference traced to a wrong posting rule, **When** a person confirms it, **Then** that version of the rule stops posting and its new entries wait as open differences.
 
 ---
 
@@ -111,6 +112,8 @@ Every duty to pay, file, renew or notify has a document, a date, a buffer and re
 3. **AC-020** **Given** a seven-day outage, **When** the owner uses the last offline copy, **Then** nothing due in that time is missing from it
 4. **AC-021** **Given** any halt state, **When** an obligation falls due, **Then** the calendar still shows it and still warns
 5. **AC-022** **Given** a changed bank account on an invoice, **When** it is recorded, **Then** payment is held until the change is confirmed by another channel
+6. **AC-027** **Given** confirmed balances and recorded duties, **When** the daily projection runs, **Then** expected and stressed cash for 13 weeks and 24 months show each shortfall with its date, and a loan that ends within 18 months is raised.
+7. **AC-029** **Given** the register of assets and contracts, **When** the yearly insurance review is due, **Then** each important asset or duty without cover, or with too little, is listed.
 
 ---
 
@@ -139,8 +142,9 @@ The system prepares a month; the owner signs it. Between the two, the month is s
 
 **Acceptance Scenarios**:
 
-1. **AC-025** **Given** a month with an open difference or unmatched transfer between entities, **When** close is requested, **Then** it is refused and the reason is named
+1. **AC-025** **Given** a month with an unexplained difference, or a transfer between entities that does not match, **When** close is requested, **Then** it is refused and the reason is named; a payment that is only in transit is listed and does not block
 2. **AC-026** **Given** a month that is ready, **When** the owner signs, **Then** the month locks, and the report carries the rates, rules and entries behind each figure
+3. **AC-030** **Given** a closed month, **When** the report is made, **Then** it shows how many months the reserve would last, and warns below the owner's reserve of 12 months of the ceiling plus 10%.
 
 ### Edge Cases
 
@@ -185,6 +189,16 @@ Entities and periods
 - **FR-015**: Ownership MUST be answerable for any past date from dated documents, separately for economic and voting shares. (AC-023, AC-024)
 - **FR-016**: A soft-closed month MUST accept only adjustments signed by a person. A month MUST close only with no unexplained difference and the owner's signature, and MUST then refuse entries. (AC-005, AC-025, AC-026)
 
+Added after the coverage review
+
+- **FR-017**: Cash MUST be projected every day, normal and stressed. (AC-027)
+- **FR-018**: A faulty posting rule MUST be set aside without touching posted history. (AC-028)
+- **FR-019**: Insurance MUST be compared with what is owned and promised. (AC-029)
+
+Added after the coverage review
+
+- **FR-020**: Every close MUST say how long the money lasts. (AC-030)
+
 ### Key Entities
 
 - **Entry**: entity, date, lines with account, side, amount and currency, source event, rule version.
@@ -195,6 +209,16 @@ Entities and periods
 - **Legal entity and interest**: who holds what share and votes, from when to when.
 - **Period**: open, soft-closed or closed.
 
+### Terms and limits
+
+Section numbers are those of the blueprint. "Proposed" marks a value of this specification that the owner may change.
+
+- **Six kinds of difference**: who resolves each and by when is the table of §27.6. Three business days for timing, missing entry, missing line and amount; at once for duplicate and unknown.
+- **Business day**: a day on which the bank that holds the account is open, in the country of the account.
+- **Offline copy**: duties for the next 30 days, with payee, amount, date, account and how to pay; the balances last proven; and the people to call (proposed).
+- **Refund, reversal, partial payment**: each is a new entry that names the entry it answers. Nothing is changed or netted.
+- **A failed chain check**: the entity is frozen, the last state that checks is found, later entries are rebuilt from statements and receipts, and a person signs the reopening. The broken copy is kept.
+
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
@@ -203,7 +227,7 @@ Targets come from the blueprint's design values. None has been measured.
 
 - **SC-001**: No entry set ever fails to balance in a test with 1,000 parallel postings.
 - **SC-002**: All planted statement errors are found, and none is hidden by a balancing entry.
-- **SC-003**: No unexplained difference is older than 3 business days without the owner seeing it.
+- **SC-003**: Unknown and duplicate differences reach the owner the same day; no other difference is older than 3 business days without the owner seeing it.
 - **SC-004**: A simulated seven-day outage misses no obligation.
 - **SC-005**: 95% of postings and reservations finish within 0.05 seconds at 5 a second.
 - **SC-006**: Ownership answers match hand computation in all twenty test structures.

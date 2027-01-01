@@ -100,3 +100,11 @@ Runs by state and age, late steps, compensations, dead letters by owner and age,
 | Added complexity | Why needed | Simpler alternative rejected because |
 |---|---|---|
 | Two new service crates | Long work and outside accounts have no home today | Adding them to the kernel would join them to the trading cycle |
+
+## Added after the coverage review
+
+Emergency access and raised rights.
+
+- `backend/crates/services/qip-accounts/src/elevation.rs` and `infrastructure/terraform/modules/identity`: written and tested on synthetic identities. Nothing is applied
+
+The constitution check above still holds: no live path, no new outside service, no new dependency.

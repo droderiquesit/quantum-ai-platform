@@ -4,13 +4,17 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `e0c61460ad43f26d` |
-| `plan.md` | `1be3d0a3f8035612` |
-| `tasks.md` | `3dc2671e86f19bdf` |
-| `data-model.md` | `d3c6305872a9ee7e` |
+| `spec.md` | `2997234bc580faef` |
+| `plan.md` | `5537c7a48bd639b1` |
+| `tasks.md` | `a24e0568d5de0e74` |
+| `data-model.md` | `50166d1034e9a45e` |
 
 **Result**: 11 of 11 requirements and 23 of 23 criteria have tasks. 6 tasks, none unmapped. No constitution conflict.
 
 Checked with care: T003 removes a veto that works today. Constitution III forbids a weaker default. The plan therefore lets a decision of class D2 or above proceed only when each objection has a recorded answer, and keeps the veto until that is enforced. The reviewer must confirm it.
 
 Open, not blocking: `OD-QUANTUM` and `OD-MODELS`. Until a second provider is chosen, a person challenges.
+
+Second run, after an independent reader compared all packages with the blueprint's examples, failure register, controls, questions and data catalog: the gaps found were added as new criteria and tasks. Identifiers of earlier criteria did not change.
+
+Third run, after two more independent readers answered the questions of the checklist: terms without a definition are now defined under "Terms and limits", and statements that disagreed with each other or with the cited section were corrected. The boxes of the checklist stay open; ticking them is the owner's decision.

@@ -31,7 +31,7 @@ None.
   - Key: ALG-EVOLVE-PROMOTE-01
   - Covers: AC-001 to AC-004
   - Fields: data-model.md `Candidate.contents_digest`, `Candidate.lineage`, `Candidate.judgment_ref`, `Candidate.stage`
-  - Needs: ALG-AUTH-CHANGE-01
+  - Needs: ALG-AUTH-CHANGE-01, ALG-LAB-DISCOVER-01
   - Risk: Restricted
   - Proof: `cargo test -p qip-improvement promotion`; the published example, a judgment for other contents, a judge in the lineage, each skipped step, a bound of exactly zero
   - Break: compare the judge with the builder only, and not the whole lineage
@@ -45,11 +45,11 @@ None.
   - Break: trust the label given by the author
 - [ ] T003 [US1] Watch a canary, return to the previous version on each trigger, and add the journeys, in `backend/crates/services/qip-improvement/src/canary.rs` (new) and `backend/crates/tests/qip-acceptance/tests/evolution_journeys.rs` (new)
   - Key: ALG-EVOLVE-RETURN-01
-  - Covers: AC-005
+  - Covers: AC-005, AC-025
   - Fields: data-model.md `Candidate.predecessor`, `Candidate.triggers`
   - Needs: T001, ALG-EFFECT-DEPLOY-01
   - Risk: High
-  - Proof: `cargo test -p qip-acceptance --test evolution_journeys`; each trigger just below and at its value, missing readings, a predecessor that is gone
+  - Proof: `cargo test -p qip-acceptance --test evolution_journeys`; each trigger just below and at its value, missing readings, a predecessor that is gone; a fault in less than 1% of cases
   - Break: treat missing readings as healthy
 
 ## Phase 4: User Story 2 - Know what each ability is worth (Priority: P1)
@@ -73,11 +73,11 @@ None.
 
 **Independent Test**: submit improvement items with parts missing.
 
-- [ ] T005 [P] [US3] Accept improvement items only with measure, threshold, alternatives and way back, bound attempts, and keep the radar, in `backend/crates/services/qip-improvement/src/items.rs` (new) and `backend/crates/services/qip-expansion/src/desk.rs` and `backend/crates/services/qip-expansion/src/curriculum.rs`
+- [ ] T005 [US3] Accept improvement items only with measure, threshold, alternatives and way back, bound attempts, and keep the radar, in `backend/crates/services/qip-improvement/src/items.rs` (new) and `backend/crates/services/qip-expansion/src/desk.rs` and `backend/crates/services/qip-expansion/src/curriculum.rs`
   - Key: ALG-EVOLVE-ITEMS-01
   - Covers: AC-011 to AC-015
   - Fields: data-model.md `Improvement item.measure`, `Improvement item.registered_at`, `Improvement item.alternatives`, `Improvement item.attempts`, `Radar entry.own_result_ref`
-  - Needs: T001, ALG-LAB-REGISTER-01
+  - Needs: T001, ALG-LAB-REGISTER-01, ALG-LAB-DISCOVER-01, ALG-INQUIRY-QUESTIONS-01
   - Risk: Standard
   - Proof: `cargo test -p qip-improvement items`; each part missing, a measure changed after the start, a fourth attempt, seller figures only
   - Break: accept a measure registered after the first attempt
@@ -90,25 +90,25 @@ None.
 
 - [ ] T006 [P] [US4] Check the seven structural rules on the real dependency graph, each with a planted violation, in `backend/crates/tests/qip-acceptance/tests/structure_rules.rs` (new), and record which weak `arch_*` suite each one replaces
   - Key: ALG-EVOLVE-RULES-01
-  - Covers: AC-018
+  - Covers: AC-018, AC-032
   - Needs: -
   - Risk: Standard
-  - Proof: `cargo test -p qip-acceptance --test structure_rules`; seven planted violations and a missing file
+  - Proof: `cargo test -p qip-acceptance --test structure_rules`; seven planted violations and a missing file; a rule that names an archived workflow
   - Break: let a missing source file pass
 - [ ] T007 [P] [US4] Require a test that failed before the repair, a reviewer other than the author, and a failure count for each class of standard change in `scripts/eng/engctl/verify.py`, `scripts/eng/engctl/cycle.py` and `scripts/eng/engctl/states.py`
   - Key: ALG-EVOLVE-GATES-01
-  - Covers: AC-016, AC-017, AC-020
+  - Covers: AC-016, AC-017, AC-020, AC-030, AC-031
   - Needs: -
   - Risk: High
-  - Proof: `python3 -m unittest discover -s scripts/eng/tests`; a test that passed before the repair, the author as reviewer, 1 failure in 20 and 2 in 20
+  - Proof: `python3 -m unittest discover -s scripts/eng/tests`; a test that passed before the repair, the author as reviewer, 1 failure in 20 and 2 in 20; a spent budget with a feature and a repair; a session that asks for each
   - Break: accept a repair whose test passed beforehand
 - [ ] T008 [US4] Join source, contents, bill of materials and signature in one record, and refuse to start without it, in `backend/crates/services/qip-improvement/src/builds.rs` (new) and `backend/crates/services/qip-release-assurance/src/bundle.rs`
   - Key: ALG-EVOLVE-BUILD-01
-  - Covers: AC-019
+  - Covers: AC-019, AC-029
   - Fields: data-model.md `Build record.source_commit`, `Build record.materials`, `Build record.signature`
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-improvement builds`; each part missing, and a signature for other contents
+  - Proof: `cargo test -p qip-improvement builds`; each part missing, and a signature for other contents; a version of 6 and of 7 days, a planted flaw
   - Break: accept a tag in place of a digest
 
 ## Phase 7: User Story 5 - Choose models, and train last (Priority: P2)
@@ -119,19 +119,19 @@ None.
 
 - [ ] T009 [P] [US5] Register bought and trained models with terms, retirement date and successor, and give the gateway only the serving ones, in `backend/crates/libs/qip-ai/src/registry.rs`
   - Key: ALG-EVOLVE-MODELS-01
-  - Covers: AC-021
+  - Covers: AC-021, AC-028
   - Fields: data-model.md `Model version.terms_ref`, `Model version.retires_on`, `Model version.successor`, `Model version.state`
   - Needs: T001, ALG-INQUIRY-GATEWAY-01
   - Risk: High
-  - Proof: `cargo test -p qip-ai registry`; each field missing, a past retirement date, a successor without a judgment
+  - Proof: `cargo test -p qip-ai registry`; each field missing, a past retirement date, a successor without a judgment; a model that changes silently
   - Break: let a bought model serve without terms
 - [ ] T010 [US5] Admit training only after six recorded failures, with rights and overlap checked at build and start, a reservation and resumable checkpoints, in `backend/crates/services/qip-training/src/job.rs`, `backend/crates/services/qip-training/src/campaign.rs` and `backend/crates/services/qip-training/src/dataset.rs`
   - Key: ALG-EVOLVE-TRAIN-01
-  - Covers: AC-022 to AC-024
+  - Covers: AC-022 to AC-024, AC-026, AC-027
   - Fields: data-model.md `Dataset version.rights_checked_at`, `Dataset version.overlap_result`, `Dataset version.frozen`
-  - Needs: T009, ALG-EVIDENCE-USES-01, ALG-AUTH-BUDGET-01
+  - Needs: T009, ALG-EVIDENCE-USES-01, ALG-AUTH-BUDGET-01, ALG-MEMORY-LINEAGE-01
   - Risk: High
-  - Proof: `cargo test -p qip-training`; five failures instead of six, a right withdrawn between build and start, one overlapping item, an interrupted tiny job
+  - Proof: `cargo test -p qip-training`; five failures instead of six, a right withdrawn between build and start, one overlapping item, an interrupted tiny job; an unverified conclusion; labels from approvals
   - Break: check rights only when the dataset is built
 
 ## Phase 8: Polish & Cross-Cutting Concerns

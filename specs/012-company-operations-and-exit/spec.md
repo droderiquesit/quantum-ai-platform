@@ -25,7 +25,7 @@ The price of a company is fixed on the day it is bought. Its value is earned aft
 
 **Out of scope**: the books and ownership register themselves (`ALG-LEDGER`), finding add-ons (`ALG-ACQUIRE`), paying and signing (`ALG-EFFECT`), and choosing between uses of money (`ALG-ALLOC`).
 
-**Terms**: A *report pack* is what a company publishes about a closed month. *Intercompany* items are between companies of the group and cancel out. *Verified* means fixed by contract or seen in two closed months. A *covenant* is a promise to a lender about results.
+**Terms**: A *report pack* is what a company publishes about a closed month. *Intercompany* items are between companies of the group and cancel out. *Verified* means seen in two closed months, net of its cost. *Contracted* means fixed by contract and not yet seen in two closes. A *covenant* is a promise to a lender about results.
 
 ## Clarifications
 
@@ -33,7 +33,7 @@ The price of a company is fixed on the day it is bought. Its value is earned aft
 
 Answers come from the governing source, not from the owner.
 
-- Q: Is a saving fixed by contract verified before two closes? → A: Yes. §30.4 defines verified as fixed by contract or seen in two closed months; the component asks for two closes. The contract case is shown as "contracted" until the closes exist, and may support a plan, but not a claim of money received. FR-005, AC-011.
+- Q: Is a saving fixed by contract verified before two closes? → A: No, it is shown apart. §30.4 defines verified as fixed by contract or seen in two closed months; the component asks for two closes. The contract case is shown as "contracted" until the closes exist, and may support a plan, but not a claim of money received. FR-005, AC-011.
 - Q: Who owns the register of companies and guarantees? → A: `ALG-LEDGER` (`EC-18`). This feature reads it and raises differences. FR-003.
 - Q: Does this feature run payroll, sales tools or service desks? → A: No. Companies keep their own systems; this feature records agreements and results (§30.5). FR-008.
 - Q: Is a past review proof that holding was right? → A: No. Its forecasts are scored like others. FR-010.
@@ -73,6 +73,9 @@ Reports are combined only from what each company publishes.
 3. **AC-008** **Given** companies with different currencies, **When** they are combined, **Then** the translation and its rate are shown
 4. **AC-009** **Given** a past group report, **When** it is made again, **Then** it is equal, from the same packs
 5. **AC-010** **Given** a corrected pack, **When** it arrives, **Then** a new version is made, and both remain
+6. **AC-028** **Given** a company's report pack, **When** it is accepted, **Then** its cash agrees with bank deposits, or the difference is shown beside every total that uses it.
+7. **AC-029** **Given** a closed month of a company with debt, **When** its loan terms are tested on the lender's own definitions, **Then** the room left is recorded, and below the warning level the owner sees the ways to repair it with their cost.
+8. **AC-030** **Given** a jump in interest, wages or the loss of a large customer, **When** it is recorded, **Then** the stresses are run again for each company it touches, and a plan written beforehand is opened.
 
 ---
 
@@ -179,6 +182,12 @@ Keeping and leaving
 - **FR-011**: Proceeds MUST be shown from price to cash at closing, with what remains owed. (AC-024, AC-027)
 - **FR-012**: A distribution MUST pass covenants, reserves and lender terms first. (AC-026)
 
+Added after the coverage review
+
+- **FR-013**: A report pack MUST be compared with bank deposits. (AC-028)
+- **FR-014**: Loan terms MUST be tested every month. (AC-029)
+- **FR-015**: A shock MUST rerun the stresses without waiting for the month to close. (AC-030)
+
 ### Key Entities
 
 - **Initiative**: company, baseline, measure, owner, cost, expected and verified effect, class, stop rule, state.
@@ -186,6 +195,19 @@ Keeping and leaving
 - **Group report**: packs used, cancelled items, differences, currency rates, completeness.
 - **Service agreement**: provider, receiver, service, price, term.
 - **Company review**: ten choices with value, risk, hours and the return needed elsewhere.
+
+### Terms and limits
+
+Section numbers are those of the blueprint. "Proposed" marks a value of this specification that the owner may change.
+
+- **What may cross**: only the last column of the table in §30.6: access the company grants and can revoke; published packs; benchmarks from totals the company approved; paired transactions, service and management agreements in writing; detection rules shared as code; and shareholder decisions through the company's governance.
+- **Who reads what**: a minority holder and a lender read what their agreement names, for that company only. The company's officers read their own company.
+- **Verified, contracted, probable, speculative**: seen in two closes, net of cost; fixed by contract but not yet seen; shown in a controlled pilot; everything else. A saving has one class at a time.
+- **Late pack**: not published by the tenth business day after month end, or the day in the company's agreement (proposed).
+- **Ten choices**: hold, expand, reinvest, refinance, recapitalize, merge, partial sale, full sale, restructure, orderly closure (§32.6).
+- **A person with two companies**: two identities and two sessions. One screen never shows both.
+- **A company sold during a month**: it is included up to the day of sale, from a closing pack of that day, and shown apart.
+- **Figures from advisers**: tax on a sale, valuation opinions, legal costs. Each carries the adviser's name, date and scope.
 
 ## Success Criteria *(mandatory)*
 
@@ -196,7 +218,7 @@ Targets come from the blueprint's design values. None has been measured.
 - **SC-001**: Every attempt to read across companies fails and raises the alarm.
 - **SC-002**: The published initiative, add-on, sale and holding tables are rebuilt from their inputs.
 - **SC-003**: A group report is made from the same packs twice with equal results.
-- **SC-004**: No saving is called verified with fewer than two closed months, unless a contract fixes it.
+- **SC-004**: No saving is called verified with fewer than two closed months. A saving fixed by contract is shown as contracted until then.
 
 ## Assumptions
 

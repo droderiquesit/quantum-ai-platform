@@ -76,7 +76,7 @@ backend/crates/tests/qip-acceptance/tests/laboratory_journeys.rs   # new
 | Deterministic red-team checks | First layer of challenge | Stop deciding; record severity and what would vindicate them |
 | Monte Carlo, conditions and harness | Simulation runs | Labels, thresholds, ranked inputs, closed-form checks |
 | `SolverBenchmark` and state vector | Quantum comparison | Noise, equal cost, 20 instances, fixed kinds of verdict |
-| `ExpansionDesk` and capability packs | Proposals | Decision gaps as input; removal after two quarters |
+| `ExpansionDesk` and capability packs | Proposals | Decision gaps as input; a proposal for removal after two quarters |
 | `qip-quantum-profit` benchmark (no production users) | Cost and sampling criteria | Its rules move to `qip-quantum`; what stays unused is listed in the audit |
 
 ## Integration order

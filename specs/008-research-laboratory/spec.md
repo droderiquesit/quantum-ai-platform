@@ -168,6 +168,17 @@ Quantum and discovery
 - **Quantum study**: problem, circuit, noise, classical result, cost, verdict.
 - **Capability proposal**: unmet decision, mechanisms, cost, trial result.
 
+### Terms and limits
+
+Section numbers are those of the blueprint. "Proposed" marks a value of this specification that the owner may change.
+
+- **Locked fields**: hypothesis, refuting observation, population, measures, design, sample size, stopping rule, analysis, smallest effect that matters, and the seeds.
+- **Confirmatory**: registered with all locked fields before any outcome is released. Everything else is exploratory, and stays so; a new confirmatory test needs new data.
+- **Who challenges**: class D2 and above always (§36.3). When no second provider is available, a person who did not take part.
+- **One in five**: chosen by a random seed. Assurance publishes only its digest before the quarter starts, and the seed itself after the last lock of the quarter. Findings that drive money are always included (proposed).
+- **Independently written**: by another component or provider, from the registered text alone (proposed), on new data, a later period or another population; for class D3, by a person or an outside reviewer (§20.5).
+- **Planted flaws**: a sealed set kept by assurance, of at least 50, with a quarter replaced each quarter (proposed).
+
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes

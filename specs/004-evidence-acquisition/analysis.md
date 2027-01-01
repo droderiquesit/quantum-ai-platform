@@ -4,13 +4,17 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `b76ec57412b3474e` |
+| `spec.md` | `92ebfe4399688e61` |
 | `plan.md` | `460e9f8f62a08506` |
-| `tasks.md` | `6eebc36b5a918b0e` |
-| `data-model.md` | `3669d9d36e721c7b` |
+| `tasks.md` | `9089e046ab199219` |
+| `data-model.md` | `cf0bdcafcc880bc8` |
 
-**Result**: 12 of 12 requirements and 26 of 26 criteria have tasks. 9 tasks, none unmapped. No constitution conflict.
+**Result**: 16 of 16 requirements and 30 of 30 criteria have tasks. 9 tasks, none unmapped. No constitution conflict.
 
 Corrected in this revision: source proposals share a crate with pacing, so T008 is no longer marked parallel; a clarification pointed at the wrong requirement.
 
 Open, not blocking: the catch rate in `SC-003` is not set by the source and belongs to the data steward. `OD-AUTOSOURCE` decides whether the switch in T008 is ever turned.
+
+Second run, after an independent reader compared all packages with the blueprint's examples, failure register, controls, questions and data catalog: the gaps found were added as new criteria and tasks. Identifiers of earlier criteria did not change.
+
+Third run, after two more independent readers answered the questions of the checklist: terms without a definition are now defined under "Terms and limits", and statements that disagreed with each other or with the cited section were corrected. The boxes of the checklist stay open; ticking them is the owner's decision.
