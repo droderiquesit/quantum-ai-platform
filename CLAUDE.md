@@ -56,7 +56,8 @@ off. A session may read and dry-run it (`status`, `doctor`, `verify affected`);
 starting work and spending tokens are the owner's call. Starting a delivery
 objective also turns on cleanup of its own merged branches unless held. Give
 each parallel Spec Kit session its own `SPECIFY_FEATURE_DIRECTORY` and set
-`SPECIFY_FEATURE_NO_PERSIST=1`; the constitution is not written yet.
+`SPECIFY_FEATURE_NO_PERSIST=1`; the constitution is a draft the
+owner has not ratified.
 
 ## Principles
 
