@@ -200,6 +200,27 @@ class Projects(unittest.TestCase):
         self.assertIn("FORBIDDEN", refused[0])
         self.assertIn("HTTP 404", refused[1])
 
+    def test_a_view_is_tried_on_the_next_route_only_after_a_404(self):
+        """Any other failure may have created the view; a second try would
+        make two."""
+        documented, login, mine = (f"{o}/projectsV2/1/views" for o in ("users/9", "users/droderiquesit", "user/9"))
+        views = load_json(HERE / "project.json")["views"]
+        for answers, tried, made in (({documented: "HTTP 404"}, [documented, *[login] * len(views)], len(views)),
+                                     ({documented: "HTTP 404", login: "HTTP 404"}, [documented, login, *[mine] * len(views)], len(views)),
+                                     ({documented: "HTTP 502"}, [documented] * len(views), 0)):
+            board, paths = Board(self.rid), []
+
+            def rest(method, path, body, answers=answers, board=board, paths=paths):
+                paths.append(path)
+                if path in answers:
+                    raise EngError(answers[path])
+                Board.rest(board, method, path, body)
+            board.rest = rest
+            r = project.Project(board, self.policy).reconcile(True)
+            self.assertEqual(paths, tried)
+            self.assertEqual(len(r["project"]["views"]) - 1, made)
+            self.assertEqual(len([w for w in r["warnings"] if w.startswith("not done: ")]), len(views) - made)
+
     def test_a_refusal_says_what_github_said(self):
         """Every 403 used to read as a missing scope."""
         for said, kind in (("gh: Must have admin rights (HTTP 403)", EngError), ("gh: Bad credentials (HTTP 401)", Blocked),

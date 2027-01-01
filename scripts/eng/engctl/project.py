@@ -112,7 +112,7 @@ class Project:
         actions += self._fields(detail, apply)
         if apply:
             detail = self.detail(pid)
-        actions += self._views(detail, data["user"]["databaseId"], apply)
+        actions += self._views(detail, [f"users/{data['user']['databaseId']}", f"users/{self.owner}", f"user/{data['user']['databaseId']}"], apply)
         if apply:
             detail = self.detail(pid)
         risky = [w["name"] for w in detail["workflows"]["nodes"] if w["enabled"] and w["name"] in ("Item closed", "Pull request merged", "Auto-add to project")]
@@ -164,7 +164,26 @@ class Project:
                     self.t.graphql("mutation($p:ID!,$n:String!){createProjectV2Field(input:{projectId:$p,dataType:TEXT,name:$n}){projectV2Field{... on ProjectV2Field{id}}}}", {"p": detail["id"], "n": name})
         return actions
 
-    def _views(self, detail: dict, user_id: int, apply: bool) -> list[str]:
+    def _create_view(self, owners: list[str], number: int, body: dict) -> None:
+        """GitHub documents `users/{user_id}` and answered it with a 404. Its
+        other Project routes take the login, or `user/{user_id}`, so those are
+        tried next. A 404 created nothing, so the next try cannot make a second
+        view; any other refusal is final. The one that works goes first after."""
+        refusals = []
+        for owner in list(owners):
+            try:
+                self.t.rest("POST", f"{owner}/projectsV2/{number}/views", body)
+            except EngError as error:
+                refusals.append(str(error))
+                if "HTTP 404" not in str(error):
+                    break
+            else:
+                owners.remove(owner)
+                owners.insert(0, owner)
+                return
+        raise EngError("; then ".join(refusals))
+
+    def _views(self, detail: dict, owners: list[str], apply: bool) -> list[str]:
         actions, have = [], {v["name"] for v in detail["views"]["nodes"]}
         ids = {f["name"]: f["databaseId"] for f in detail["fields"]["nodes"] if f}
         for view in self.spec["views"]:
@@ -179,7 +198,7 @@ class Project:
                     body["group_by"] = [ids[view["group_by"]]]
                 if view.get("columns"):
                     body["vertical_group_by"] = [ids[view["columns"]]]
-                self._optional(f"create view {view['name']}", lambda body=body: self.t.rest("POST", f"users/{user_id}/projectsV2/{detail['number']}/views", body))
+                self._optional(f"create view {view['name']}", lambda body=body: self._create_view(owners, detail["number"], body))
         return actions
 
 
