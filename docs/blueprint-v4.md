@@ -1477,7 +1477,7 @@ The saving is not mainly money. Every additional store is another place where a 
 
 Dependencies in series multiply. A user action that needs identity, one Cloud Run service, one highly available database and one message publish, with agreements of 99.95%, 99.95%, 99.95% and 99.99%, can promise no more than 99.84%, or about 69 minutes a month of permitted unavailability **[E]**. Solo runs its database without a service agreement, so its honest target is lower: 99.5% for reads and 99.0% for effects, which allows 3.6 and 7.2 hours a month.
 
-That is acceptable for a structural reason. Nothing in this enterprise loses money by being briefly unable to act, because no open live position depends on it. The one thing that must survive an outage is the memory of obligations, and that is replicated to paper and phone every week.
+That is acceptable for a structural reason. Nothing in this enterprise loses money by being briefly unable to act, because no activity is activated and so no open live position depends on it. Once one is, [Section 58.9](#c58) applies to it instead. The one thing that must survive an outage is the memory of obligations, and that is replicated to paper and phone every week.
 
 ## 5.8 Bounded external providers
 
@@ -3177,7 +3177,7 @@ Seventy-four source families are described against the seventeen attributes the 
 | `SRC-06` | US government data; page not opened **[U]** | Permitted by default | Yes; keep | None | Context for commodity exposure; low value | None needed |
 | `SRC-07` | Own terms, not opened **[U]** | No | No until licensed | None | Credit spreads as a guide to lender appetite | Treasury plus spread surveys |
 | `SRC-08` | Vendor and exchange terms; commercial scope unconfirmed | Unconfirmed, so no | License needed | None | Backtests that must survive realistic costs | End-of-day data; SRC-10 |
-| `SRC-09` | Exchange agreement, audits | No unless granted | No unless granted; limited | None | None that this enterprise needs: excluded | SRC-08 |
+| `SRC-09` | Exchange agreement, audits | No unless granted | No unless granted; limited | None | None until an activity that needs it is activated | SRC-08 |
 | `SRC-10` | Commercial use in some plans only **[S: REF-085]** | Unconfirmed, so no | Paid add-on; keep per plan | None | Paper portfolios; valuation peers | SRC-08; issuer pages |
 | `SRC-11` | Public domain **[V: REF-124]** | Yes | Yes; keep | None | Joining sources correctly | ISIN under license |
 | `SRC-12` | CC0 **[V: REF-103]** | Yes | Yes; keep | Business data | Counterparty identity, parentage | Registries; SRC-29 |
@@ -3458,7 +3458,7 @@ Every subject the enterprise was asked to cover is mapped to sources, a freshnes
 | Customer demand; subscription trends | `SRC-72`, `SRC-69` | F2 | Capacity, retention action |
 | Market segmentation | `SRC-20`, `SRC-72` | F4 | Whom to serve |
 | Customer acquisition economics | `SRC-72`, `SRC-62` | F3 | Spend, stop or shift channel |
-Sources not named above serve every subject: identity (`SRC-11`, `SRC-12`, `SRC-60`), sanctions (`SRC-45`), geography (`SRC-50`), country context (`SRC-22`), page history (`SRC-61`) and the enterprise's own records (`SRC-68` to `SRC-74`). `SRC-09`, direct exchange feeds, is listed only to record that it was considered and refused.
+Sources not named above serve every subject: identity (`SRC-11`, `SRC-12`, `SRC-60`), sanctions (`SRC-45`), geography (`SRC-50`), country context (`SRC-22`), page history (`SRC-61`) and the enterprise's own records (`SRC-68` to `SRC-74`). `SRC-09`, direct exchange feeds, is not used in the Solo profile. It is considered again only for an activity that the owner has activated and whose measured gain pays for it ([Chapter 55](#c55), [Chapter 58](#c58)).
 
 ## 11.6 Further domains worth having
 
@@ -8770,7 +8770,7 @@ Each objective has one owner and a measurement taken from the signals above, nev
 | `SLO-26` | Linked windows | 75th percentile to update | 300 ms | ST-PLT |
 | `SLO-27` | Assistant evidence | Figures with a valid source in sampled answers | 100% | ST-INT |
 
-**Why Solo's targets are low.** [Section 5.7](#c05) shows that a Solo stack without a database service agreement can honestly promise 99.5% for reads and 99.0% for effects: 3.6 and 7.2 hours a month. Nothing loses money during that time, because no live position depends on the platform and obligations survive on paper.
+**Why Solo's targets are low.** [Section 5.7](#c05) shows that a Solo stack without a database service agreement can honestly promise 99.5% for reads and 99.0% for effects: 3.6 and 7.2 hours a month. Nothing loses money during that time, because no live position depends on the platform while no activity is activated, and obligations survive on paper.
 
 ## 38.5 Error budgets
 
@@ -8816,7 +8816,7 @@ Every objective, alert and workflow has a named role. In the Solo profile all ro
 
 ## 39.1 Recovery starts from what must never be lost
 
-Two facts shape recovery. First, an unavailable enterprise does nothing, and doing nothing is safe, because effects need fresh warrants and no live position depends on the platform ([Section 4.11](#c04)). Second, a few things must survive anything: the record of what happened, the authority to stop, and the obligations falling due. Recovery is ordered around those three.
+Two facts shape recovery. First, an unavailable enterprise does nothing, and doing nothing is safe, because effects need fresh warrants and no live position depends on the platform while no activity is activated ([Section 4.11](#c04)). An activated one follows [Section 58.9](#c58). Second, a few things must survive anything: the record of what happened, the authority to stop, and the obligations falling due. Recovery is ordered around those three.
 
 ## 39.2 What is backed up, how often, and how fast it returns
 
@@ -13129,7 +13129,7 @@ The improvement process itself is judged by realized value per dollar ([Section 
 ### Platform
 
 **`CQ-50` Why depend on one cloud provider?** *Conclusion:* Because a second hosting provider would double the operating burden for little gain. The assignment also makes Google Cloud the exclusive primary platform. The dependency is bounded instead:
-- During a provider-wide failure, nothing loses money, because no open live position depends on the platform ([Section 5.7](#c05)).
+- During a provider-wide failure, nothing loses money while no activity is activated, because no open live position depends on the platform ([Section 5.7](#c05)). Afterwards [Section 58.9](#c58) applies.
 - Obligations are scheduled three business days early and exported weekly ([Section 39.5](#c39)).
 - Data is kept in open formats (Parquet, PostgreSQL, Avro and JSON Schema).
 - Each critical vendor has an exit plan ([Appendix F](#aF)).
@@ -13995,7 +13995,7 @@ flowchart TB
 | qsim 0.22.1 | Fast state-vector simulator for CPU and GPU **[V: REF-052]** | Open source | Exact simulation; sizes and prices in [Section 18.2](#c18) |
 | TensorFlow Quantum 0.7.6 | Hybrid models in TensorFlow; pinned to Cirq 1.5.0 and TensorFlow 2.18 **[V: REF-023]** | Open source | **Own container image only**; it cannot share an environment with Cirq 1.8 |
 | Google Cloud CPU, GPU and TPU | Training and simulation ([Chapter 16](#c16)) | Public, subject to quota | All classical work |
-| Vertex AI and Google foundation models | Managed training, serving and models ([Chapter 15](#c15)) | Public | One route among several, chosen by evaluation |
+| Gemini Enterprise Agent Platform (formerly Vertex AI) and Google foundation models | Managed training, serving and models ([Chapter 15](#c15)) | Public | One route among several, chosen by evaluation |
 
 **Getting hardware access** is an owner decision and an application to Google, tracked as `UNK-37`. Nothing in the design waits for it.
 
@@ -14292,7 +14292,7 @@ The software that exists today in this repository permits paper trading only, in
 | `EN-2` | Deterministic replay | Past, exact | Recorded messages | Recorded or modeled venue | The software does the same again | Anything about profit |
 | `EN-3` | Synthetic market | Invented | Simulated participants | Simulated matching engine | Behavior in rare conditions | Real frequencies |
 | `EN-4` | Digital twin | Parallel | State of the real object | The twin | Consequences of a plan | What the twin leaves out |
-| `EN-5` | Paper | Live | Live | Internal simulator, or a broker's test account | Operation in real time; slower strategies | Impact, queue position, own effect |
+| `EN-5` | Paper | Live | Live | Internal simulator only. A broker's test account would need a route to a broker, which needs its own owner decision | Operation in real time; slower strategies | Impact, queue position, own effect |
 | `EN-6` | Shadow | Live | Live production feeds and real state | Nowhere. The full production path runs to the last step and stops | The production path itself, at full load | Fills |
 | `EN-7` | Production | Live | Live | The venue | Everything | — |
 
@@ -14315,7 +14315,9 @@ A production order can exist only if five conditions, held by different componen
 | 4. **Proof** | The strategy's state is *pilot* or *scaled*, with its evidence | `AS-05` | Drift, drawdown, expired evidence |
 | 5. **Independent risk** | Every pre-trade check passes on independently computed exposure | `AU-08` | Any check fails or cannot be evaluated |
 
-No person or component can turn two keys alone, except that the owner can always *remove* any of them. In a Solo profile the seven-day wait, a second registered device and an outside adviser stand in for a second person. This is the amended invariant `INV-17`.
+No person or component can turn two keys alone, except that the owner can always *remove* any of them. Each key is signed by its own identity, and no identity may sign two. `AU-08` checks the signatures of keys 1 to 4 and can produce only key 5.
+
+In a Solo profile one person stands behind key 1, and the ceiling they write also bounds key 3. That is a real weakness, and a second device of the same person does not remove it: it proves intention, not a second opinion. Independence then rests on key 2, signed by an outside adviser; key 4, signed by the validation identity; key 5, a program with its own data and release; and the seven-day wait. If the adviser's signature is missing, nothing can be activated. This is the amended invariant `INV-17`.
 
 **Activation is narrow.** The first activation is expected to be one account, one venue, one asset class, and an amount whose total loss the owner has written down as acceptable. Each widening is a new activation.
 
@@ -14363,9 +14365,9 @@ sequenceDiagram
 
 *Diagram DG-49, one production order.*
 
-**An order permit is a warrant.** `INV-01` requires an exact, single-use warrant for every external effect. At trading speed a person cannot sign each one. So a person approves an **execution envelope** (D-class, with bounds and expiry), and `AU-08` cuts single-use permits from it, each deducted from the envelope before use. A permit matches one order exactly and expires in 500 ms **[P]**. Payments, transfers and withdrawals never use envelopes: each keeps its own warrant.
+**An order permit is a warrant.** `INV-01` requires an exact, single-use warrant for every external effect. At trading speed a person cannot sign each one. So a person approves the bounds of an **execution envelope** (D-class, with expiry). `AU-09` signs it only if it is inside the risk limits and the determination of `AU-10`, and can make it smaller, never larger. `AU-08` cuts single-use permits from it, each deducted from the envelope before use. A permit matches one order exactly and expires in 500 ms **[P]**. Payments, transfers and withdrawals never use envelopes: each keeps its own warrant.
 
-**Order states:** `created → permitted → journaled → sent → acknowledged → partly filled → filled | canceled | rejected | expired`, with one more that matters most: **`unknown`**. An order is unknown from the moment it is sent until the venue answers. Unknown counts as filled for risk and as unfilled for hedging, until a query, drop copy or statement resolves it. An unknown order is never re-sent under a new identifier.
+**Order states:** `created → permitted → journaled → sent → acknowledged → partly filled → filled | canceled | rejected | expired`, with one more that matters most: **`unknown`**. An order is unknown from the moment it is sent until the venue answers. After a set time without an answer, a query goes out; the count for risk does not wait for it. Unknown counts as filled for risk and as unfilled for hedging, until a query, drop copy or statement resolves it. An unknown order is never re-sent under a new identifier.
 
 ## 58.6 Independent pre-trade checks
 
@@ -14427,7 +14429,7 @@ Providers differ. The enterprise sees one contract with declared capabilities. `
 
 Naming a provider here records what its documents say. It is not a selection, an account or an agreement.
 
-**Adding a venue:** legal review; capability sheet; recorded sessions; replay; conformance suite covering rejects, gaps, duplicates, reconnects and clock error; the venue's own test environment; shadow; then activation under Section 58.3. Changes in a venue's interface run the suite again.
+**Adding a venue:** legal review; capability sheet; recorded sessions; replay; conformance suite covering rejects, gaps, duplicates, reconnects and clock error; the venue's own test environment, if the owner has allowed a route to it; shadow; then activation under Section 58.3. Changes in a venue's interface run the suite again.
 
 ## 58.8 Positions, settlement and custody
 
@@ -14480,7 +14482,7 @@ Crypto and bank transfers are not trades. They pass `EF-08`, need their own warr
 - The paper simulator is deleted from the build, and the production suite passes.
 - A million random sequences of sends, losses, repeats, late fills and restarts never double an order, lose a fill or exceed a limit.
 - The daily absence probe passes for every activity that has not been activated.
-- A person can reduce and close every position by telephone, from an offline list, with all of this software off.
+- A printed list names every simulated position, its venue and how to close it, and is enough to close them on the simulated venues with all of this software off. A call to the real broker is rehearsed before a first activation; it is a condition of it, not a test here.
 
 
 <a id="c59"></a>
@@ -14564,11 +14566,13 @@ With leg probabilities 0.97, 0.98, 0.94 and 0.95, all four fill 84.9% of the tim
 
 A 31 bp headline is worth 7 bp. Reports show both figures.
 
+The average is for valuing, not for reserving. Legs 1 to 3 filled, leg 4 lost and the exit at its stressed price is the worst partial state of this plan: 95 bp, or **$475**. That amount is reserved before the start.
+
 ## 59.5 No plan is atomic
 
 Independent venues cannot commit together. Invariant `INV-18` forbids any component from assuming they do. A plan is accepted only if **every partial state has a priced way out that fits the reserved loss.** The exception is a venue that offers one combined order or a blockchain that executes one transaction, and even then only within that venue, and only once final.
 
-A **plan** holds: legs, each with limits and a role; order of execution (riskiest or least liquid first, easiest hedge last); start conditions; total time; for each partial state, one of *resize*, *reroute*, *hedge*, *hold* or *unwind*; the most it may lose; and the region that leads it.
+A **plan** holds: legs, each with limits and a role; order of execution (riskiest or least liquid first, easiest hedge last); start conditions; total time; for each partial state, one of *complete*, *resize*, *reroute*, *hedge*, *hold* or *unwind*; the most it may lose; and the region that leads it.
 
 ## 59.6 How regions coordinate
 
@@ -14631,7 +14635,7 @@ The partial case loses more than the failed one. That is normal, and it is why t
 | A plan fits only with borrowed capital | Borrowing is an edge with cost and recall risk |
 | Profit depends on moving money between venues quickly | Refused; inventory must already be there |
 
-**Acceptance.** Every partial state of a generated 8-leg plan has an action and a bound, checked by enumeration for all 255 non-empty subsets of filled legs. Twenty-leg plans run in simulation with realistic failures. An accepted plan never exceeds its reserved loss in a million simulated courses, except by a market gap, which is reported as such. Two contracts with different resolution rules are never joined by an edge marked equivalent.
+**Acceptance.** Every partial state of a generated 8-leg plan has an action and a bound, checked by enumeration for all 255 non-empty subsets of filled legs, of which 254 are partial. A leg can also be *partly filled* or *unknown*. Both count at the amount that makes the loss largest, so the bound of a subset covers them, and a test checks this for random amounts. Twenty-leg plans run in simulation with realistic failures. An accepted plan never exceeds its reserved loss in a million simulated courses, except by a market gap, which is reported as such. Two contracts with different resolution rules are never joined by an edge marked equivalent.
 
 
 <a id="c60"></a>
@@ -14772,7 +14776,7 @@ The owner does not want sixty dashboards. They want one environment, like a comp
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ ◧ Algorik   Acquisition review ▾   ⌕ Search or ask…  ⌘K    ● H0  14:02   │ status bar
+│ ◧ Algorik  Acquisition review ▾  ⌕ Search or ask…  PAPER TRADING  ● H0   │ status bar
 ├────┬──────────────────────────────────────┬──────────────────────────────┤
 │ ⌂  │ T-01 · Valuation              ▭ ✕   │ Risk · linked to T-01   ▭ ✕  │
 │ $  │ ┌──────────────────────────────────┐ │ Headroom   ███████░░  71%   │
@@ -14793,7 +14797,7 @@ The owner does not want sixty dashboards. They want one environment, like a comp
 | Part | Behavior |
 |---|---|
 | **Desktop and launcher** | Widgets and applications by suite; the launcher opens with one key, sorts by use, and can be searched |
-| **Status bar** | Workspace, search, environment, halt state, connection, clock. The environment of any figure on screen that is not production is named: *Paper*, *Shadow*, *Simulation* |
+| **Status bar** | Workspace, search, environment, halt state, connection, clock. The environment is always named, in every window, also when detached: **PAPER TRADING**, *Shadow*, *Simulation*. A missing label is an error and never means production |
 | **Dock** | Pinned and open applications; badges only for things that need a person |
 | **Windows** | Move, resize, snap to halves, thirds and quarters, stack as tabs, full screen; layouts survive a restart |
 | **Split and linked views** | Windows join a colored link group. Selecting an object in one updates the others; a lock holds a window on its object |
@@ -14810,6 +14814,34 @@ The owner does not want sixty dashboards. They want one environment, like a comp
 | **Voice** | Push to talk; transcript is shown; confirms by reading back; never approves |
 
 **Inside a window** each application has the same bones: title and object; a one-sentence state in words; the main view; *Why*, *Evidence*, *History* and *Ask*; actions at the lower right; data age at the lower left.
+
+**Saved workspaces**
+
+| Workspace | Left | Right, top | Right, bottom |
+|---|---|---|---|
+| *Morning* | Brief and decisions | Money and obligations | What changed |
+| *Acquisition review* | Valuation, cash flow | Risk, linked | Assistant |
+| *Trading day* | Opportunities and plans, by environment | Exposure and limits | Regions and venue health |
+| *Research* | Experiment and results | Sources and objections | Cost and budget |
+| *Operations* | World view of nodes | Alarms and runbooks | Changes waiting |
+
+```text
+┌───────────────────────────────────────────────┐
+│ Trading day ▾      ⌕      PAPER TRADING ● H0 ⏻│
+├──────────────────────────────┬────────────────┤
+│ Plans                        │ Exposure       │
+│ 4 legs · A→B · expected 7 bp │ 71% headroom   │
+│ ▂▃▅▇▅▃▂   worst −$475        │ by region ▾    │
+│ [Why] [Evidence]             ├────────────────┤
+│                              │ Regions        │
+│                              │ A ● 12 ms      │
+│                              │ B ● 26 ms      │
+├──────────────────────────────┴────────────────┤
+│ Home   Money   Ask   Work   More              │
+└───────────────────────────────────────────────┘
+```
+
+*Wireframe 2, tablet, two linked panes. Values are synthetic.*
 
 ## 61.3 Information architecture
 
@@ -14964,7 +14996,7 @@ Earlier text chose an installed web page. The design now uses native application
 
 ```text
 ┌───────────────────────┐  ┌───────────────────────┐  ┌───────────────────────┐
-│ 9:41        ● H0   ⏻ │  │ ‹ Opportunity         │  │ ‹ Approve             │
+│ PAPER TRADING  ● H0 ⏻ │  │ ‹ Opportunity         │  │ ‹ Approve             │
 │ Good morning.         │  │ T-09 distributor      │  │ Pay 11 suppliers      │
 │ Two things need you.  │  │ Worth  $210k – $640k  │  │ $48,210.00            │
 │ ┌───────────────────┐ │  │ Needs  $1.2m · 9 mo.  │  │ from Operating        │
@@ -14980,7 +15012,7 @@ Earlier text chose an installed web page. The design now uses native application
 └───────────────────────┘  └───────────────────────┘  └───────────────────────┘
 ```
 
-*Wireframe 2, phone: home, opportunity, approval. Values are synthetic.*
+*Wireframe 3, phone: home, opportunity, approval. Values are synthetic.*
 
 **Navigation.** Five places: **Home**, **Money** (money, invest, trade), **Ask** (assistant, hold to speak), **Work** (decisions, opportunities, companies, tasks), **More** (intelligence, knowledge, technology, control). The brake sits at the top right on every screen.
 
@@ -15000,7 +15032,7 @@ Earlier text chose an installed web page. The design now uses native application
 | Approve D3 and above | Console plus security key | Console plus security key | Console plus security key held to the phone | Never |
 | Second confirmation on another device | Yes | Yes | Yes | Never |
 | Stop: halt, suspend, tighten | Yes | Yes | Yes | Halt `H1`, after unlock |
-| Loosen a limit, activate trading, register a destination, change a right | Desktop, with security key and waiting period | Same | Read and second confirmation only | Never |
+| Loosen a limit, activate trading, register a destination, change a right | Desktop, with security key and waiting period | Same | Read, and confirm in the separate console after the desktop has signed; the phone alone is never enough | Never |
 | Enter an order by hand | No such path | No | No | No |
 | Export records | Yes | Yes | One document | No |
 
@@ -15176,7 +15208,7 @@ flowchart TB
 | Failure | Two zones per region; a region is never failed over into another region's markets. The other region can only cancel and reduce, and only with its own stored permission |
 | Measured | One-way delay, loss and jitter per path every second; clock offset per node; venue round trip per session |
 
-**When Google Cloud is not close enough.** Some venues match orders in their own data centers. CME has announced that its listed derivatives will move to a private Google Cloud region at Aurora from late 2027, while co-location continues **[S: REF-160]**; that may change the answer for futures. Elsewhere a venue node means a few owned or rented servers in the venue's building. Such a node has the same software, no standing secrets, an encrypted disk, a hardware clock source, and a slice of the envelope that ages in minutes rather than hours. It is added only when [Section 55.4](#c55) is satisfied.
+**When Google Cloud is not close enough.** Some venues match orders in their own data centers. CME has announced that its listed derivatives will move to a private Google Cloud region at Aurora from late 2027, while co-location continues **[U: REF-160]**; that may change the answer for futures. Elsewhere a venue node means a few owned or rented servers in the venue's building. Such a node has the same software, no standing secrets, an encrypted disk, a hardware clock source, and a slice of the envelope that ages in minutes rather than hours. It is added only when [Section 55.4](#c55) is satisfied.
 
 **Clocks.** Regional nodes use the platform's time service. Each timestamp carries its error. Venue nodes use a hardware source. Two events closer than their combined error are *not ordered*, and no decision may depend on which came first. The accuracy available on ordinary machines must be measured (`UNK-39`).
 
@@ -15236,7 +15268,7 @@ They meet only through contracts with versions and through the event backbone. A
 | Features | One definition; offline and online copies compared daily | Both | — |
 | Backup and recovery | [Chapter 39](#c39) for the core; regions rebuild from journals and venue queries | — | — |
 
-Raw market data stays in the region where its licence and law allow. Personal data never travels with market data. **Residency** is a label on each record that `EV-13` enforces at the boundary of the region.
+Raw market data stays in the region where its licence and law allow. Personal data never travels with market data. **Residency** is a label on each record that `EV-13` enforces at the boundary of the region: a labelled record does not cross it, and the refusal is recorded.
 
 ## 62.6 Boundaries of authority
 
@@ -15348,9 +15380,9 @@ Each example names everything that takes part, and shows what happens to money, 
 1. **Before.** The event is in the calendar, so quotes in affected instruments were withdrawn 60 s earlier.
 2. **0 to 50 ms.** Local nodes see prices jump. They keep quotes away and report a surprise. They do not know why, and do not need to.
 3. **0.4 s.** `EV-04` receives the official text. A small language model in the region extracts the new rate, and a rule checks it against the publisher's data field. They agree.
-4. **2 s.** The Economic Brain publishes the surprise and its path of future rates. Regional brains in Europe and Asia receive it on the backbone within 300 ms and re-price their own beliefs.
+4. **2 s.** A small regional model, distilled from the Economic Brain, publishes the surprise. Regional brains in Europe and Asia receive it on the backbone within 300 ms and re-price their own beliefs. The Economic Brain's own path of future rates follows after four minutes.
 5. **30 s.** Global recomputes exposure: the bonds lose about 0.25% × 3.5 × $2.0 million = **$17,500**, and interest at the company rises **$4,500** a year **[E]**.
-6. **8 minutes.** Three world models give different paths. The structural one expects slower growth, the statistical one a partial reversal. Both stay open, each with a test date.
+6. **The next batch run, two hours later.** Three world models give different paths. The structural one expects slower growth, the statistical one a partial reversal. Both stay open, each with a test date.
 
 | | |
 |---|---|
@@ -15374,9 +15406,9 @@ Each example names everything that takes part, and shows what happens to money, 
 **Situation.** The plan of [Section 59.4](#c59) with Tokyo as Region A and Singapore as Region B, 26 ms apart at best.
 
 1. Tokyo finds the cycle: 31.0 bp before costs, 15.0 after, 7.0 expected.
-2. `AU-08` in both places reserves $50,000 of notional and $190 of loss, the full unwind cost.
+2. `AU-08` in both places reserves $50,000 of notional and $475 of loss, the worst partial state and not the average one.
 3. *Prepare* reaches Singapore at 26 ms; the reservation takes 3 ms; *Ready* is back at 55 ms. Tokyo re-checks its two quotes and sends *Go*. Singapore acts at about 81 ms **[E]**.
-4. The quotes are allowed to be 250 ms old, so the plan fits. At a longer distance, such as Tokyo to London, it would not, and would never have been formed.
+4. The quotes are allowed to be 250 ms old, so the plan fits. A longer link uses more of the same 250 ms. The planner works with the measured time of each link, queues included, and forms no plan that cannot finish inside the limit.
 5. All four legs fill. Profit is $75.00 less nothing unexpected.
 
 | | |
@@ -15388,7 +15420,7 @@ Each example names everything that takes part, and shows what happens to money, 
 | **Decision flow** | Find → price every partial state → reserve → start condition → act → settle |
 | **Models** | Fill-probability model; solver with a deadline |
 | **Quantum** | None. The graph solver was compared with a quantum formulation in the laboratory and is faster |
-| **Money** | Expected $34.95, realized $75.00; $190 at risk |
+| **Money** | Expected $34.95, realized $75.00; $475 reserved |
 | **Authority checks** | Five keys in each region; local reservation |
 | **If it fails** | The four other courses in [Section 59.7](#c59) |
 | **What the owner sees** | *Arbitrage*: one closed plan, with expected against realized per leg |
@@ -15426,7 +15458,7 @@ Each example names everything that takes part, and shows what happens to money, 
 
 **Situation.** A node sends an order to buy 300 units at $41.20, worth $12,360. The connection stalls before any answer.
 
-1. After 800 ms the order becomes *unknown*. Risk counts all 300 as bought. New orders in that instrument stop.
+1. The order has been *unknown* since it was sent, and risk has counted all 300 as bought. After 800 ms without an answer the query starts. New orders in that instrument stop.
 2. The node does **not** send it again. A second order could have brought the position to 480 units, or $19,776, instead of $12,360.
 3. A query by client order number on the second session says: 180 filled, 120 still open. The node cancels the 120 and waits for the confirmation.
 4. `EC-25` compares the fill with the drop copy: 180 units, $7,416. The reservation for the rest is released. Time: 6.2 s.
@@ -15566,7 +15598,7 @@ Each example names everything that takes part, and shows what happens to money, 
 1. **Evidence of need:** 60 complaints, no low-priced tool that handles returns.
 2. **Test before building:** a page and a working mock-up, $1,900 of advertising, 1,200 visitors, 74 sign-ups, 19 who pay $49 a month.
 3. **Arithmetic [E]:** $931 a month; $100 to win a customer; with 80% margin and 6% leaving each month, a customer is worth about $653.
-4. **Build:** $18,000. At 19 customers that takes 24 months to return. At 77 it takes six. The gate releases $6,000 for the first part only, until 40 customers pay.
+4. **Build:** $18,000. If the number of customers were held at 19, that would take 24 months to return, and these 19 alone never return it: 19 × $653 is about $12,400. Held at 77 it takes six. The gate releases $6,000 for the first part only, until 40 customers pay.
 5. **Launch, support, price test, then grow or close.**
 
 | | |
@@ -15647,7 +15679,7 @@ Each example names everything that takes part, and shows what happens to money, 
 1. The assistant repeats the question as understood: listed holdings, today, in dollars, production only.
 2. It asks the attribution service, not the model, for the causes: interest rates −$5,100, dollar −$2,050, news at one company −$1,640, fees −$30, **not explained +$400**. Together −$8,420.
 3. It writes three sentences. Each figure is a link. The unexplained part is named.
-4. It draws a waterfall, which opens as a window. Touching *rates* shows the bonds and the event of [`WE-34`](#c63).
+4. It draws a waterfall, which opens as a window. Touching *rates* shows the bonds and the rate change behind them.
 5. *Should I sell?* It shows the exit conditions of each thesis: none is met. It offers a review and does not recommend a trade it has no tested basis for.
 
 | | |
@@ -15675,7 +15707,7 @@ Each example names everything that takes part, and shows what happens to money, 
 2. The edge was nearly as expected. The **cost** was not.
 3. Splitting by time: 39 trades in the first ten minutes cost 14.8 bp, and 101 others 6.9 bp.
 4. Is this real or a pattern in noise? It was one of eight splits examined, so the bar is raised. It still passes, and there is a mechanism: wide spreads at the open.
-5. Lesson candidate: *do not trade in the first ten minutes*. It is tested on 90 later shadow trades: 6.8 bp.
+5. Lesson candidate: *do not trade in the first ten minutes*. Shadow runs show that the changed pack behaves as meant, but shadow cannot prove fills. So the cost is tested on the next 90 pilot trades at unchanged size: 6.8 bp.
 6. The attestor signs, and the changed pack replaces the old one. The size stays at pilot level until new evidence is in.
 
 | | |
@@ -16590,7 +16622,7 @@ Issue envelopes whose losses add up to less than the limit. *Owner:* ST-RSK. *Ru
 
 ### `AU-10` Legal Eligibility Service
 
-Answer whether this person may do this here today. *Owner:* ST-RSK, determinations by qualified people. *Runs in:* D2, Z4. *Load:* Every plan; cached by day.
+Answer whether this person may do this here today. *Owner:* ST-ASR, determinations signed by qualified people. It is released and signed apart from `AU-08` and `AU-09`, so that one stream cannot supply three keys. *Runs in:* D2, Z4. *Load:* Every plan; cached by day.
 
 - **Does:** Apply recorded determinations; expire them; default to no. **Never:** interpret law.
 - **In:** Determinations, location, entity, instrument. **Out:** Yes or no with reason and expiry. **Interfaces:** `IF-85`. **Events:** `au.eligibility.v1`.
@@ -18264,7 +18296,7 @@ The register holds 131 sources. Numbers absent from the sequence are not assigne
 | `REF-157` | [Kalshi documentation](https://docs.kalshi.com/welcome) | Read 1 Jan 2027 | REST, WebSocket and FIX; demo environment | [V] |
 | `REF-158` | [Alpaca trading interface](https://docs.alpaca.markets/docs/trading-api) | Read 1 Jan 2027 | Separate paper and live accounts | [V] |
 | `REF-159` | [OANDA v20 introduction](https://developer.oanda.com/rest-live-v20/introduction/) | Read 1 Jan 2027 | Accounts, orders, trades, positions and pricing by REST; 76.6% of retail accounts lose money on contracts for difference | [V] The loss figure is the provider's disclosure |
-| `REF-160` | [CME Group cloud migration milestones](https://www.cmegroup.com/media-room/press-releases/2026/10/12/cme-group-announcescloudmigrationmilestones) | 12 Oct 2026 | First markets move to the Aurora cloud region in late 2027; co-location continues | [S] The page could not be opened; read through a search result |
+| `REF-160` | [CME Group cloud migration milestones](https://www.cmegroup.com/media-room/press-releases/2026/10/12/cme-group-announcescloudmigrationmilestones) | 12 Oct 2026 | First markets move to the Aurora cloud region in late 2027; co-location continues | [U] The page could not be opened; read only through a search result |
 
 **Not opened, and stated from general knowledge.** The following are standard results used in calculations; no source was opened for them and a reader should check a textbook before relying on the exact form: the Young–Daly checkpoint interval, the Kelly criterion, the rule of three, normal-approximation sample sizes and the design effect for clustered samples, McNemar's test and the paired comparison of proportions, binomial tail probabilities, Bayesian updating of odds, the expected maximum of normal draws, quantiles of Student's t distribution, expected shortfall under a Student t distribution, the Herfindahl–Hirschman index and the effective number of equally sized customers, the population stability index, Cohen's kappa, the steady state of a Markov chain, the Erlang C queueing formula, the square-root model of market impact, the gain needed to recover from a drawdown, the Takahashi–Alexander model of fund cash flows, the public market equivalent, multiwindow burn-rate alerting, the effective number of independent bets, the ring all-reduce communication volume, split conformal prediction intervals, the rule of about six floating-point operations per parameter per training token, standard bond amortization, state-vector memory of 2ⁿ amplitudes, and the general principles of US partnership, securities and bankruptcy law referred to in Part VI.
 
@@ -18553,7 +18585,7 @@ The owner's second directive is traced here by its own section numbers. Sections
 | `DIR-108` | §18 Acquiring and creating businesses | [Chapters 25](#c25), [29](#c29) to [32](#c32); [Sections 60.6](#c60), [60.7](#c60) | `EC-08` to `EC-14`, `EC-24` | `BR-10` | `WE-41`, `WE-42` | Met |
 | `DIR-109` | §19 Research and invention | [Chapters 20](#c20), [56](#c56); [Section 60.7](#c60) | `CG-09`, `CG-19` | `INV-14` | `WE-47` | Met |
 | `DIR-110` | §20 Financial operating system | [Chapter 61](#c61) | `XP-06` to `XP-11` | `CTL-99`, `CTL-100` | `WE-43` to `WE-45` | Met as design; usability untested |
-| `DIR-111` | §21 Google Cloud worldwide | [Chapters 4](#c04), [5](#c05), [62](#c62) | `FN-02`, `FN-13` | `NP-25` to `NP-29` | `UNK-39`, `UNK-40` | Met |
+| `DIR-111` | §21 Google Cloud worldwide | [Chapters 4](#c04), [5](#c05), [62](#c62) | `FN-02`, `FN-13` | `NP-25` to `NP-29` | `UNK-39`, `UNK-40` | Met as a design; speed and cost not known |
 | `DIR-112` | §22 Security, governance, resilience | [Chapters 33](#c33), [34](#c34), [36](#c36), [39](#c39); [Section 62.6](#c62) | `AU-*`, `AS-*` | [Appendix G](#aG) | `FM-211` | Met |
 | `DIR-113` | §23 Self-managing technology | [Section 62.7](#c62); [Chapters 22](#c22), [23](#c23) | `EL-01` to `EL-10` | `CTL-81` | `WE-48` | Met |
 | `DIR-114` | §24 Economics of intelligence | [Section 62.8](#c62); [Chapter 40](#c40) | `EC-16`, `AU-06` | `INV-13` | [Section 62.8](#c62) | Met |
