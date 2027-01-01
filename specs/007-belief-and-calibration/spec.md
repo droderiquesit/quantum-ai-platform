@@ -1,0 +1,220 @@
+# Feature Specification: Belief and Calibration
+
+**Feature Key**: `ALG-BELIEF` (product outcome `PO-07`)
+
+**Feature Branch**: none; the package lives in `specs/007-belief-and-calibration`
+
+**Created**: 2027-01-01
+
+**Status**: Draft
+
+**Input**: "Claims and forecasts are scored and corrected." Governing source: `docs/blueprint-v4.md`, chapter 10 and section 19.4, components `CG-05`, `CG-08` and `CG-12`.
+
+## Purpose, actors and scope
+
+The costliest errors come from a confident sentence nobody checked. This feature keeps an account of what the enterprise believes, why, and how strongly; scores every forecast when its date arrives; and corrects whatever rested on something that turned out wrong.
+
+| Actor | May | May not |
+|---|---|---|
+| Any person | Read a belief with its evidence; correct it with a source | Delete a belief that was wrong |
+| Intelligence steward | Define forecast types and retire them | Change a forecast after its cutoff |
+| Claim author (person or software) | State claims with evidence | Raise confidence by repeating |
+| Decision maker | Accept a gap in writing | Have a model's invention count as evidence |
+
+**In scope**: the record of claims, grades and confidence, contradictions, forecasts and their scores, calibration, correction of everything downstream, and estimates of what an action caused.
+
+**Out of scope**: asking and researching (`ALG-INQUIRY`), challenge and experiments (`ALG-LAB`), history of facts (`ALG-MEMORY`), returns by strategy (`ALG-INVEST`).
+
+**Terms**: A *grade*, `G0` to `G5`, is the weakest necessary link behind a claim. *Calibration* compares stated confidence with what happened. *Skill* is improvement over a dull forecast fixed beforehand.
+
+## Clarifications
+
+### Session 2027-01-01
+
+Answers come from the governing source, not from the owner.
+
+- Q: Who may accept an input below the needed grade? → A: The person who owns the decision, in writing (§10.3). FR-002, AC-004.
+- Q: What starts the minute for correction? → A: The recording of the retraction (`CG-08`, accepted when). FR-005, AC-011.
+- Q: What about forecasts whose outcome is never published? → A: They are listed as overdue, then closed as unresolvable and counted; the blueprint requires scoring and names no exception. FR-009.
+- Q: Is association worthless? → A: No, it is kept under that name and may justify a test. FR-012, AC-023.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Know what a belief rests on (Priority: P1)
+
+Each claim has a state, a grade, its evidence, what it depends on and when it was first available.
+
+**Why this priority**: a decision is only as good as its weakest input.
+
+**Independent Test**: record claims of every grade and ask for decisions of every class.
+
+**Acceptance Scenarios**:
+
+1. **AC-001** **Given** a claim without a source or the time it became available, **When** it is recorded, **Then** it is refused
+2. **AC-002** **Given** a statement made by a model without a document, **When** it is recorded, **Then** its grade is `G0`, and it can support no decision, only a question
+3. **AC-003** **Given** a claim with several pieces of evidence, **When** its grade is set, **Then** the grade is that of the weakest necessary piece, never an average
+4. **AC-004** **Given** a decision of a given class, **When** its inputs are checked, **Then** every input that could reverse it has the grade that class needs, or a person accepted the gap in writing
+5. **AC-005** **Given** the claim record is unavailable, **When** a proposal of class D2 or above is made, **Then** it waits
+
+---
+
+### User Story 2 - Compute confidence (Priority: P1)
+
+Confidence starts from how often such things are true, moves with evidence, and is reduced for copies and for a poor record.
+
+**Why this priority**: a felt number cannot be argued with.
+
+**Independent Test**: use worked cases with copied sources and poor past accuracy.
+
+**Acceptance Scenarios**:
+
+1. **AC-006** **Given** ten sources that repeat one original, **When** confidence is computed, **Then** they count as one
+2. **AC-007** **Given** the same claim stated again without new evidence, **When** it is recorded, **Then** confidence does not rise
+3. **AC-008** **Given** a domain whose 90% claims came true 70% of the time, **When** a 90% claim is shown, **Then** it reads 70%, with the original beside it
+4. **AC-009** **Given** a domain with fewer than 30 scored forecasts, **When** a claim is shown for a class D1 decision, **Then** confidence is capped at 70%
+5. **AC-010** **Given** a claim that has aged, **When** it is read, **Then** its strength has fallen at the rate for that kind of fact
+
+---
+
+### User Story 3 - Correct everything downstream (Priority: P1)
+
+When support fails, all that rested on it is found, recomputed or marked at risk.
+
+**Why this priority**: a corrected source that leaves its conclusions standing has corrected nothing.
+
+**Independent Test**: retract planted sources and count what is found.
+
+**Acceptance Scenarios**:
+
+1. **AC-011** **Given** a source that is retracted, **When** the retraction is recorded, **Then** every dependent claim is flagged within a minute, at any depth
+2. **AC-012** **Given** an open proposal or unused approval resting on it, **When** the same moment, **Then** the proposal returns to analysis and the approval is revoked
+3. **AC-013** **Given** a decision already carried out, **When** its support fails, **Then** the record stays as it was, with a note, and a review opens if money is still exposed
+4. **AC-014** **Given** a belief shown to be wrong, **When** it is read later, **Then** it is still there, marked wrong, linked to what it had supported
+5. **AC-015** **Given** a claim that depends on itself through others, **When** it is recorded, **Then** it is refused
+
+---
+
+### User Story 4 - Forecast and be scored (Priority: P1)
+
+A forecast is a distribution with a date, a source of truth and a fixed dull alternative. It is scored once, automatically.
+
+**Why this priority**: a forecast nobody scores teaches nothing.
+
+**Independent Test**: replay a year of forecasts with known endings.
+
+**Acceptance Scenarios**:
+
+1. **AC-016** **Given** a forecast without a date, a source of truth or a distribution, **When** it is recorded, **Then** it is refused
+2. **AC-017** **Given** a forecast after its cutoff, **When** someone edits it, **Then** it is refused
+3. **AC-018** **Given** a date that arrives, **When** the outcome is known, **Then** the forecast is scored against the dull alternative; if the outcome is missing, it is listed as overdue
+4. **AC-019** **Given** the forecast method is unavailable, **When** a forecast is needed, **Then** the dull forecast is given and named as such
+5. **AC-020** **Given** a forecast type whose skill is not above zero with 90% confidence, or whose intervals miss by more than 5 points, **When** it is reviewed, **Then** it is retired
+
+---
+
+### User Story 5 - Keep contradictions in the open (Priority: P2)
+
+A contradiction gets a type and a next step. It is never averaged away.
+
+**Why this priority**: two claims that cannot both hold mark the place where something is wrong.
+
+**Independent Test**: plant differences of unit, period, name and fact.
+
+**Acceptance Scenarios**:
+
+1. **AC-021** **Given** two claims that differ only in unit, period, definition, subject or time of knowledge, **When** they are compared, **Then** the type is named and the repair proposed
+2. **AC-022** **Given** a real conflict that matters to a class D3 decision or above, **When** the decision is requested, **Then** it is blocked until resolved or both versions are carried with probabilities
+
+---
+
+### User Story 6 - Say what we caused (Priority: P2)
+
+An effect needs a design chosen beforehand, an interval and tests that try to refute it.
+
+**Why this priority**: credit for luck repeats mistakes.
+
+**Independent Test**: use simulated histories with a known effect and with none.
+
+**Acceptance Scenarios**:
+
+1. **AC-023** **Given** a claim of cause without a design, **When** it is recorded, **Then** it is refused or kept as association only
+2. **AC-024** **Given** a placebo or a control that shows an effect where none can be, **When** the estimate is made, **Then** the effect is recorded as unknown
+3. **AC-025** **Given** simulated data with a known effect, **When** it is estimated, **Then** the interval covers the truth at its stated rate
+
+### Edge Cases
+
+- An outcome is corrected after scoring: a new score is added and the first remains.
+- Two reference classes are defensible: the spread between them widens the interval.
+- An outcome never becomes knowable: the forecast is closed as unresolvable and counted, so they cannot hide failures.
+- A conclusion would relax a control on the system itself: it carries the distrust mark and a person sees it first.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+Claims
+
+- **FR-001**: A claim MUST carry evidence, grade, state, dependencies, author and the time it became available. (`INV-05`; AC-001, AC-002)
+- **FR-002**: A grade MUST equal the weakest necessary link, and decisions MUST meet the grade for their class. (AC-003, AC-004)
+- **FR-003**: No claim record MUST mean no new proposal of class D2 or above. (AC-005)
+
+Confidence
+
+- **FR-004**: Confidence MUST be computed from stored parts: prior, evidence, dependence, calibration and age. (AC-006 to AC-010)
+
+Correction
+
+- **FR-005**: Failure of support MUST reach every dependent item, proposal and unused approval. (AC-011, AC-012)
+- **FR-006**: Wrong beliefs and past decisions MUST stay in the record with their correction. (AC-013, AC-014)
+- **FR-007**: Dependencies MUST NOT form a circle. (AC-015)
+
+Forecasts
+
+- **FR-008**: A forecast MUST state a distribution, a date and a source of truth, and MUST NOT change after its cutoff. (`BR-07`; AC-016, AC-017)
+- **FR-009**: Every forecast MUST be scored once when its date arrives, or listed as overdue. (`INV-10`; AC-018)
+- **FR-010**: Forecasting MUST fall back to the dull forecast by name, and retire types that do not beat it. (AC-019, AC-020)
+
+Contradictions and causes
+
+- **FR-011**: A contradiction MUST be typed, kept and, when material, MUST block decisions of class D3 and above. (AC-021, AC-022)
+- **FR-012**: A causal effect MUST come from a stated design with an interval and refutation tests, or be recorded as unknown. (AC-023 to AC-025)
+
+### Key Entities
+
+- **Claim**: statement, state, grade, evidence, dependencies, confidence and its parts, times.
+- **Forecast**: question, distribution, date, source of truth, dull alternative, method, score.
+- **Calibration record**: domain, author, stated confidence, outcomes.
+- **Contradiction**: the two claims, type, discriminating observation, resolution.
+- **Causal estimate**: design, assumptions, effect, interval, refutations.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+Targets come from the blueprint's design values. None has been measured.
+
+- **SC-001**: Every planted retraction reaches every dependent item within one minute.
+- **SC-002**: No forecast past its date is unscored and unlisted.
+- **SC-003**: Calibration error is reported weekly for each domain with enough outcomes.
+- **SC-004**: On sixty sealed cases, planted defects are found and ordinary cases are not refused at the rates assurance sets (rates not yet set).
+
+## Assumptions
+
+- Exact thresholds for grades by decision class come from section 10.3.
+- Market forecasts already scored by existing code become one forecast type among others; their scores are kept.
+- Calibration needs about 81 outcomes at one level to be known within ten points, so early values are shown with their uncertainty.
+
+## Dependencies
+
+| Needs | From |
+|---|---|
+| History and lineage | `ALG-MEMORY` |
+| Calculation and model access | `ALG-INQUIRY` |
+| Revoking approvals | `ALG-AUTH` |
+| Sealed cases | `ALG-ASSURE` |
+| Consumed by | every feature that proposes a decision |
+
+## Open owner decisions
+
+- **OD-PARAMS**: none of the owner parameters blocks this feature.
+- **OD-DIRECTION**: whether market beliefs inside the trading kernel move to this record or stay beside it. Both are kept until decided. Affects FR-001.

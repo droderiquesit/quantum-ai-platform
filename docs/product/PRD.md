@@ -132,6 +132,8 @@ Financial results are never promised. The product is judged by whether decisions
 | `OD-OUTREACH` | May approved messages be sent to people outside? ADR 0114 refuses it | `ALG-EFFECT` | The product writes drafts only |
 | `OD-AUTOSOURCE` | May free sources with clear terms start without a person? Today's code does this; the blueprint does not allow it | `ALG-EVIDENCE` | Software proposes, a person decides |
 | `OD-ERASE` | How is content erased from the sealed event record when the law requires it? | `ALG-MEMORY` | Plans assume a key for each subject that can be destroyed |
+| `OD-MODELS` | Which outside model providers may receive which kinds of data, and who is the second provider for challenges? | `ALG-INQUIRY`, `ALG-LAB` | Only public data may leave; a person does the challenging |
+| `OD-QUANTUM` | May a quantum-style optimizer stay inside the running decision cycle? It runs there today beside a classical one; the blueprint keeps it in the laboratory | `ALG-LAB` | The switch is built, and today's behavior continues until the owner decides |
 
 ## 11. Words
 
