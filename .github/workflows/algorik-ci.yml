@@ -29,10 +29,10 @@ permissions:
   contents: read
 
 # Grouped by head branch, so a push and the pull request for it leave one run.
-# A run on main finishes: its result is what a release is judged by.
+# The newest commit wins, on main too.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: ${{ github.ref_name != github.event.repository.default_branch }}
+  cancel-in-progress: true
 
 # The one place each tool is pinned. ci-tools.sh and bootstrap-cloud.sh read
 # these lines, and both refuse a download with another digest.
