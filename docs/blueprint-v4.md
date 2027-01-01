@@ -55,7 +55,7 @@ Statements about the outside world carry a label. Unlabelled statements describe
 | `RL-nn` | Risk limits | [Chapter 35](#c35) |
 | `SLO-nn` | Service level objectives | [Chapter 38](#c38) |
 | `SRC-nn` | Data sources | [Chapter 11](#c11) |
-| `WE-nn` | Worked examples | [Chapter 46](#c46), [Chapter 63](#c63) |
+| `WE-nn` | Worked examples | [Chapter 46](#c46), [Chapter 63](#c63), [Chapter 64](#c64) |
 | `FM-nnn` | Failure modes | [Chapter 47](#c47) |
 | `CQ-nn` | Challenge questions | [Chapter 50](#c50) |
 | `UNK-nn` | Unresolved uncertainties | [Chapter 51](#c51) |
@@ -272,10 +272,11 @@ Each chapter and appendix links to its own anchor, and the cross-references thro
 - [61. The financial operating system](#c61): 61.1 One place to run everything · 61.2 The shell · 61.3 Information architecture · 61.4 The applications · 61.5 The assistant · 61.6 Seeing the whole enterprise · 61.7 AI and Quantum Operations · 61.8 Native Android and iOS · 61.9 Public and external experiences · 61.10 Journeys · 61.11 Design system · 61.12 Permissions · 61.13 Failure and acceptance
 - [62. Worldwide deployment and self-managing technology](#c62): 62.1 Physical shape · 62.2 Network · 62.3 Platform and languages · 62.4 Application structure · 62.5 Data at worldwide scale · 62.6 Boundaries of authority · 62.7 Technology that looks after itself · 62.8 What intelligence costs, and when to buy more · 62.9 Failure and acceptance
 - [63. Fifteen examples from end to end](#c63): 63.1 How to read them · 63.2 WE-34 A world event reaches every brain · 63.3 WE-35 An opportunity with four legs in two regions · 63.4 WE-36 A region alone for two hours and ten minutes · 63.5 WE-37 An order that was never answered · 63.6 WE-38 A hybrid quantum experiment from question to gate · 63.7 WE-39 A large model becomes a small regional one · 63.8 WE-40 A challenger beats the champion · 63.9 WE-41 A company from first sight to first year · 63.10 WE-42 From research to a product people pay for · 63.11 WE-43 Running the enterprise from a phone for a day · 63.12 WE-44 A desk with money, research, risk and advice side by side · 63.13 WE-45 A question answered with proof · 63.14 WE-46 A real result becomes a lesson · 63.15 WE-47 A quantum experiment that lost · 63.16 WE-48 A technology incident · 63.17 What the examples show together
+- [64. The enterprise that expands itself](#c64): 64.1 One loop, from a surprise to a business · 64.2 Gathering all the time · 64.3 Noticing what nobody asked about · 64.4 Ways to earn: an open list · 64.5 The ticket · 64.6 Building and testing by itself · 64.7 Scaling by itself: the mandate · 64.8 Learning faster, and proving it · 64.9 More recovered ideas, and where they work · 64.10 WE-49 A way to earn that nobody had listed · 64.11 Failure and acceptance
 
 **Part XI — Catalogs and registers**
 
-- [Appendix A. Component catalog](#aA): A.1 Experience plane (`XP`, 11 components) · A.2 Evidence plane (`EV`, 16 components) · A.3 Cognition plane (`CG`, 19 components) · A.4 Economic plane (`EC`, 26 components) · A.5 Authority plane (`AU`, 10 components) · A.6 Effect plane (`EF`, 8 components) · A.7 Evolution plane (`EL`, 10 components) · A.8 Assurance plane (`AS`, 7 components) · A.9 Foundation plane (`FN`, 13 components)
+- [Appendix A. Component catalog](#aA): A.1 Experience plane (`XP`, 11 components) · A.2 Evidence plane (`EV`, 16 components) · A.3 Cognition plane (`CG`, 19 components) · A.4 Economic plane (`EC`, 26 components) · A.5 Authority plane (`AU`, 10 components) · A.6 Effect plane (`EF`, 8 components) · A.7 Evolution plane (`EL`, 11 components) · A.8 Assurance plane (`AS`, 7 components) · A.9 Foundation plane (`FN`, 13 components)
 - [Appendix B. Interface catalog](#aB): B.1 Interfaces · B.2 Paths, runtimes and authorization
 - [Appendix C. Data catalog](#aC): C.1 Evidence · C.2 Cognition · C.3 Economic · C.4 Authority and effects · C.5 Evolution and assurance · C.6 Foundation and experience · C.7 Worldwide enterprise (Part X) · C.8 The relations that hold it together
 - [Appendix D. Intelligence catalog](#aD): D.1 Foundational intelligence (19) · D.2 Cognitive intelligence (25) · D.3 Metacognitive and epistemic intelligence (21) · D.4 Scientific and mathematical intelligence (16) · D.5 Predictive and future-oriented intelligence (19) · D.6 Economic and financial intelligence (30) · D.7 Business and commercial intelligence (25) · D.8 Private equity and corporate intelligence (24) · D.9 Technology and engineering intelligence (24) · D.10 Organizational and operational intelligence (17) · D.11 Creative and inventive intelligence (16) · D.12 Collective and distributed intelligence (12) · D.13 Adaptive and evolutionary intelligence (19) · D.14 Global and environmental intelligence (19) · D.15 Quantum and advanced computational intelligence (13) · D.16 Intelligence added by the discovery engine (13)
@@ -288,7 +289,7 @@ Each chapter and appendix links to its own anchor, and the cross-references thro
 
 ## 2.2 Diagrams
 
-Fifty-three diagrams, each placed beside the text it explains. All are Mermaid source, so each can be read as text and rendered by any Mermaid viewer.
+Fifty-four diagrams, each placed beside the text it explains. All are Mermaid source, so each can be read as text and rendered by any Mermaid viewer.
 
 | ID | Subject | Where |
 |---|---|---|
@@ -345,6 +346,7 @@ Fifty-three diagrams, each placed beside the text it explains. All are Mermaid s
 | `DG-51` | Ten suites around shared objects | [Chapter 61](#c61) |
 | `DG-52` | Worldwide deployment | [Chapter 62](#c62) |
 | `DG-53` | Technology that improves itself | [Chapter 62](#c62) |
+| `DG-54` | The expansion loop | [Chapter 64](#c64) |
 
 <a id="c03"></a>
 
@@ -732,7 +734,7 @@ Folders matter because organization policy is inherited. The following constrain
 | Z0 | Edge | `XP-01`, `XP-02`, `XP-03`, `XP-05` to `XP-10`, `EV-04` | No | Yes, through identity or signature | Medium |
 | Z1 | Evidence | `EV-01`–`EV-03`, `EV-05`–`EV-14`, `EV-16` | Allow-listed, `EV-03` only | No | Medium to high, by source |
 | Z2 | Cognition | `CG-01`–`CG-13`, `CG-16`, `CG-17` | No | No | Medium |
-| Z3 | Economic | `EC-04`–`EC-18`, `EC-20`, `EC-21`, `EC-23`, `EC-24`, `EC-26`; `EL-10` | No | No | High |
+| Z3 | Economic | `EC-04`–`EC-18`, `EC-20`, `EC-21`, `EC-23`, `EC-24`, `EC-26`; `EL-10`, `EL-11` | No | No | High |
 | Z4 | Authority | `AU-01`–`AU-07`, `AU-09`, `AU-10`, `EC-01`–`EC-03`, `EC-19`, `EC-25`, `XP-04` | No | `XP-04` only, through identity and passkey | Critical |
 | Z5 | Effect | `EF-01`, `EF-02`, `EF-04`–`EF-06`; `EF-08` when activated | Allow-listed per adapter | No | Critical |
 | Z6 | Laboratory | `CG-09` runners, `CG-10`, `CG-18`, `CG-19`, `EL-04`, `EL-06`; heavy jobs of `CG-04`, `CG-06` and `EC-06`; untrusted code | No by default; artifact mirror only | No | Assumed hostile |
@@ -6098,6 +6100,8 @@ Capital, effort and liquidity are design-time judgments **[A]**, rated low (L), 
 | 39 | Acquiring a team | Gated; employment decisions are L5 | M · H · L | — |
 | 40 | Education products from internal know-how | Active; rights check on any third-party material | L · M · L | — |
 
+**The list is open.** [Section 64.4](#c64) adds classes 41 to 44, and the expansion loop may add more. A chance that fits no class gets its own entry.
+
 **What the table shows.** Most classes have no reference class the enterprise can cite today. The engine therefore begins with wide priors and narrows them from its own outcomes and from licensed reference data. It says which it is using every time it states a probability.
 
 ## 24.3 Where opportunities come from
@@ -6286,6 +6290,8 @@ stateDiagram-v2
 | Operate | Handed to `EC-13` like any owned business | As for owned companies | — |
 
 **Money is released in tranches.** Each tranche is an *envelope* approved by the owner: purpose, payee classes, cap per item, total cap and expiry ([Chapter 36](#c36)). Within it, `AU-03` issues one warrant per effect, such as raising an advertising budget through `EF-04` on an account the owner set up, with a cap enforced on the provider's side as well. Payments the system cannot make, such as to contractors, are made by the owner and reconciled from statements. Releasing money in stages keeps an option open at each gate, and options are worth more than commitments when most attempts fail.
+
+**A mandate is a ladder of such envelopes signed once.** Where one is in force ([Section 64.7](#c64)), the steps of the ladder need no new signature. Messages, terms with customers and everything outside the ladder still do.
 
 ## 25.4 Finding needs, gaps and competitors
 
@@ -12844,7 +12850,7 @@ Each question was asked of every plane and every chapter. The table records the 
 | 2 | What is incomplete? | The authority design of the Distributed profile across regions; the content of compliance rules, which depends on the owner's jurisdiction; validations in the intelligence catalog that have not been run | [Section 43.4](#c43), [Section 48.4](#c48) |
 | 3 | What is unsupported? | Success rates of operating levers, lenders' terms and sellers' behavior, which rest on reference classes and labelled assumptions | [Chapter 51](#c51) |
 | 4 | What is unnecessarily expensive? | Standing spend on data and models that no current decision uses. The four questions of [Section 8.2](#c08) stop it, and every capability is dormant until a decision needs it | [Section 8.2](#c08), [Appendix D](#aD) |
-| 5 | What is unnecessarily complex? | The catalog of 120 components for one person. Most are modules inside eight deployables, four more deployables wait for regions, execution and portals, but the volume still lowers maintainability | [Section 48.4](#c48) |
+| 5 | What is unnecessarily complex? | The catalog of 121 components for one person. Most are modules inside eight deployables, four more deployables wait for regions, execution and portals, but the volume still lowers maintainability | [Section 48.4](#c48) |
 | 6 | What intelligence is absent? | Labor markets, now `IQ-312` | [Section 49.3](#c49) |
 | 7 | What data is absent? | Business-for-sale listings under a licence, and companies' own data before diligence begins | [Section 11.7](#c11) |
 | 8 | What training capability is absent? | None at Solo scale. Training comes last | [Section 16.1](#c16) |
@@ -13230,7 +13236,7 @@ What injection can still do is corrupt analysis: a planted sentence in a seller'
 **`CQ-75` How are correlated failures and failures of independent controls found?** *Conclusion:* By naming shared causes, and by testing controls against each other:
 - [Section 39.5](#c39) lists six shared causes, with a design answer for each.
 - The register holds ten correlated failures (`FM-170` to `FM-179`) and twelve failures of independent controls (`FM-180` to `FM-191`).
-- Forty of the one hundred and one controls are independent ([Appendix G](#aG)), and `AS-04` tests them on a cycle (`WF-40`).
+- Forty-two of the one hundred and four controls are independent ([Appendix G](#aG)), and `AS-04` tests them on a cycle (`WF-40`).
 
 *Supporting evidence:* [Chapter 47](#c47). *Assumptions:* the common causes have been named. *Counterarguments:* the worst correlation is the one nobody has imagined. *Material consequences:* several controls failing at once. *Design controls:* each incident review asks which other controls share its cause. *Residual risk:* a correlation not yet found ([Chapter 51](#c51)). *Verification criteria:* the control-test cycle, and the rate of incidents in which more than one control failed.
 
@@ -13379,6 +13385,7 @@ These are the parameters of [Section 7.3](#c07). Software may never infer, estim
 | `UNK-42` | The law on sports event contracts **[S: REF-152, REF-154]** | Contracts may be void or unlawful in a state | Closed in every state | A binding decision, or counsel's determination per state |
 | `UNK-43` | Terms of gaming operators and some venues on automation | Accounts could be closed | Analysis only | Written terms read by a person |
 | `UNK-44` | Whether native applications are accepted by the stores and worth their cost | Delay or double maintenance | The web version | Store review; cost after one year |
+| `UNK-45` | Whether an automatic loop finds ways to earn that repay their search | Money and attention lost on ideas | Small caps, free capacity, stop rules | Net result of the first 30 items |
 
 ## 51.8 What this register leaves out
 
@@ -15791,13 +15798,304 @@ Each example names everything that takes part, and shows what happens to money, 
 - Each one ends with something that can be tested on the next case.
 
 
+<a id="c64"></a>
+# 64. The enterprise that expands itself
+
+The owner's instruction of 1 January 2027, in short: gather information all the time, learn from it all the time, earn in any legal way, and when the platform finds an opportunity nobody thought of, let it add the opportunity, write the ticket, build it, test it and scale it by itself.
+
+Earlier designs had this engine, and version 4 kept its parts without the loop that joins them. This chapter puts the loop back. It adds one component, `EL-11`, the Expansion Engine. Everything else is done by parts that other chapters already describe.
+
+## 64.1 One loop, from a surprise to a business
+
+```mermaid
+flowchart LR
+  G[Gather<br/>always on] --> N[Notice<br/>nobody asked]
+  N --> C[Name the gap<br/>or the chance]
+  C --> T[Write the ticket<br/>with its test]
+  T --> B[Build<br/>in the laboratory]
+  B --> P[Prove<br/>judged by others]
+  P --> S[Scale<br/>inside the mandate]
+  S --> L[Learn]
+  L --> G
+  P -->|failed| D[Keep the cause]
+  D -->|the cause changed| T
+  M[Mandate signed by the owner] -.-> B
+  M -.-> S
+  H[Halt] -.-> B
+  H -.-> S
+```
+
+*Diagram DG-54, the expansion loop.*
+
+| Step | What happens | Who does it | Without the owner? |
+|---|---|---|---|
+| Gather | Streams, pages, filings and our own results arrive all day | `EV-02` to `EV-04`, `EV-12`, `EV-15` | Yes, from sources a person admitted ([Chapter 11](#c11)). A new source waits for a person until `OD-AUTOSOURCE` is answered |
+| Notice | Something does not fit what is known, or a price, need or gap repeats | `EL-11`, `CG-11`, `EC-04` | Yes |
+| Name | It becomes one of nine kinds of gap, a known way to earn, or a **new way** | `EL-11` | Yes |
+| Ticket | A work item is written: why, test, spending cap, date, what would end it | `EL-11` | Yes. It is on hold until a mandate covers it |
+| Build | Code, connector, model or offer is made in an isolated place | `EL-04`, `EL-05` | Inside a mandate |
+| Prove | Hidden cases, simulation, then a small real test | `AS-02`, `AS-05`, `EC-12` | Inside a mandate; the judge is never the builder |
+| Scale | The budget grows by a rule fixed before the start | `AU-01`, `AU-03`, `AU-06` | Inside a mandate, up to its ceiling |
+| Learn | The result changes what is looked for next | `EL-10` | Yes, through the gates of [Chapter 17](#c17) |
+
+**What exists today.** The code already has a research queue, detectors, nine kinds of gap, a daily hunt and separate books for each profit center. They rank research and stop there. Nothing yet writes a ticket, starts a build or raises a budget.
+
+## 64.2 Gathering all the time
+
+Collection never ends; it changes speed. A source is read more often when something moves, and less often when nothing does, always inside its own limits ([Chapter 12](#c12)).
+
+| Stream | Examples | Main use |
+|---|---|---|
+| Markets | Prices, books, auctions, rates | Trading, hedging, treasury |
+| Events | Central banks, courts, elections, company news | Beliefs, event markets, risk |
+| Companies | Filings, registers, licences, job adverts, tenders, listings | Acquisitions, customers, competitors |
+| Goods | Shops, wholesale, liquidation and resale, where terms allow | Commerce, product ideas |
+| Physical world | Ships, flights, ports, energy grids, weather, satellite images | Supply, commodities, insurance |
+| Public blockchains | Transfers, contract events, governance votes | Market structure, risk |
+| Science and technology | Papers, patents, software releases, model releases | New abilities, new products |
+| People | Questions put to brokers, lenders, owners and customers, sent only as messages a person approved | What no dataset holds |
+| Ourselves | Every decision, refusal, cost, fill, error and customer | The one source nobody else has |
+
+Six rules make the collection better over time.
+
+1. **A map of what is missing.** Countries, languages and kinds of source form a grid. Each cell is covered, thin or empty. Empty cells with value become tickets.
+2. **Any language.** The original text is kept. A translation names the engine that made it, and names are matched across scripts.
+3. **Earliness counts.** A source is scored by how early it was and by what its facts later earned, not only by freshness.
+4. **A surprise asks for its source.** After each one, the loop names the public record that would have shown it earlier and proposes that record.
+5. **Some looking is random.** One research slot in ten goes to a random question. If random picks do as well as ranked ones, the ranking is worthless, and this is how it shows.
+6. **Lawful only.** Scraping follows the terms and robots rules of each site. No login, paywall or block is passed. Personal data is collected only with a recorded lawful basis, and what arrives without one is deleted ([Chapter 11](#c11)).
+
+## 64.3 Noticing what nobody asked about
+
+`EL-11` opens an item without a human question when one of these happens.
+
+| Trigger | Becomes |
+|---|---|
+| A belief and a market price stay apart | An investigation of the evidence, and then perhaps a trade idea |
+| The same pain appears in several companies we screened | A product idea |
+| A price differs between places after all costs | An arbitrage or resale idea |
+| Something moves before the event it usually follows | An early sign, watched until it passes or fades |
+| Errors, refusals or losses cluster | A learning goal |
+| A question cannot be answered with any tool we have | A tool to build |
+| A subject keeps failing for all existing brains | A new specialist |
+| A new venue, protocol, grant, prize or law appears | A new way to earn, or a new limit |
+| One of our own tools would help others | A product to sell |
+
+The nine kinds of gap are data, vocabulary, cause, memory, model, tool, specialist, execution and computing. A chance to earn that fits none of the known ways is **not** discarded as "other". It gets its own entry, with a name, a first test and a rule that ends it.
+
+**Every day has a result.** Each way to earn gives its best candidate or the sentence "no edge today, and this is what was checked". At least one new lawful idea is examined each day. There is no profit quota: nothing is traded to avoid an empty day ([DEC-75](#aE)).
+
+**Short-lived specialists.** A single company, election, storm or shortage may get its own temporary specialist. It ends when the event fades, and its lessons stay.
+
+## 64.4 Ways to earn: an open list
+
+The forty classes of [Section 24.2](#c24) are where the list starts, not where it stops. Four are added here, and the loop may add more.
+
+| # | New class | First test | Honest view |
+|---|---|---|---|
+| 41 | Forecasting contests, prizes and bounties | One season of one contest whose rules welcome automated entrants, with a cost cap for each question. First read whether winning would force us to publish our code | Crowded and small money. The public score is worth more than the prize |
+| 42 | Paid task work, such as code and data work | Ten submissions where automated work is allowed | Low; many entrants |
+| 43 | Small digital assets built or bought for income, then sold | One asset, measured for 90 days | Low; buying adds fraud risk |
+| 44 | Credits for cloud, tools and new companies | Prepare applications for those we clearly qualify for; a person submits them | Small, easy, and they expire |
+
+Products that come from our own work:
+
+| Product | Buyer | Rule |
+|---|---|---|
+| Honesty check for trading strategies: does a result survive the number of tries? | Traders, small funds | We sell arithmetic, not advice |
+| Screening, earnings check and financing model for small-business buyers | First-time buyers, brokers, accountants | A customer's deal is never used for our own bids |
+| Forecasts with a public record that includes the misses | Readers, then subscribers | The same text for everyone; counsel confirms the advice rules |
+| Guard, evidence and audit tools for teams that use coding agents | Software teams | Ten conversations before any building |
+
+**What we never do for money:** spam, invented people or reviews, false urgency, hidden advertising, pretending to be someone else, pump schemes, wash trades or spoofing, passing a block, paywall or login, selling personal data, managing other people's money without a licence, and claims of income we cannot show. No mandate can allow any of it.
+
+**Starting from nothing.** Money stages say what is sensible. They grant nothing; each act still needs its own permission. Amounts are starting values **[A]** and belong to `OWNER.CAPITAL.*`.
+
+| Stage | Money earned or given | What fits | Next stage when |
+|---|---|---|---|
+| G0 | None, and no debt | Contests, grants, credits, research, software on free capacity | One outside dollar is received and booked, with its tax set aside |
+| G1 | First income | Repeat the sale; small services; idle cash in Treasury bills | Income covers running costs for three months |
+| G2 | Pays for itself | Products, small digital assets, better data | $2,000 remains after six months of costs and all tax |
+| G3 | $2,000 | One proven trading edge, if activated ([Section 58.3](#c58)) | $25,000 and one edge at full size |
+| G4 | $25,000 | Several edges, goods, hired help | $250,000 |
+| G5 | $250,000 | Market making; buying businesses with cash | No limit; good uses for money become the limit |
+
+An owner who puts in money may start later in the list. Buying a company with seller and lender financing can come before G5 when [Chapter 29](#c29) supports it.
+
+## 64.5 The ticket
+
+An item is ready when a stranger could work from it. It states:
+
+- what was noticed, with its evidence;
+- who would pay, or what it would save;
+- the cheapest test that could prove it wrong;
+- the most it may spend, the date and the number to reach, all fixed before the start;
+- the law, licence or terms that apply;
+- which existing part is extended, before anything new is proposed;
+- how to undo it.
+
+Rank = expected net money, less the amount at risk, plus the value of learning, divided by days and by the scarcest resource. At first that is the owner's attention, later it is money. The formula only orders the list. The allocator decides ([Chapter 28](#c28)).
+
+**No private idea in a public place.** Where the work list is public, the ticket carries a neutral title and its key, nothing else. Tests, strategy, names and figures stay in the private record.
+
+**Ideas that died can return.** Each keeps its cause of death. When that cause changes, such as a price, a law or a tool, the idea opens again by itself.
+
+## 64.6 Building and testing by itself
+
+The path is the one of [Chapter 22](#c22) and [Chapter 23](#c23). Four rules are added.
+
+1. **By hand first.** A new ability is done by hand or with existing tools five times before it is automated, unless it cannot be. An automated ability that nobody uses for three weeks is proposed for removal.
+2. **The test is written before the build** and kept where the builder cannot change it.
+3. **New tools start with reading rights only,** in an isolated place. New specialists say what they do not know and decline it.
+4. **The loop predicts its own gain.** Each item says what it will improve and by how much. The prediction is scored, and the scores decide what is tried next.
+
+## 64.7 Scaling by itself: the mandate
+
+"By itself" needs one thing from the owner: a **mandate**, signed once and limited. Without one, the loop runs up to the ticket and stops there. A mandate is an envelope of [Section 36.5](#c36) with a ladder of budget steps signed in advance. It can never cover what an envelope cannot.
+
+| A mandate fixes | Example **[A]** |
+|---|---|
+| Kinds of idea it covers | Software products and contests |
+| Kinds of act it covers | Publish on a site a person opened; buy listed services; send an offer the owner approved |
+| Most for one idea, and for all | $500 first test, $5,000 for one idea, $10,000 in all |
+| Most that may be lost in total | $3,000. Loss = money spent and committed, less cash collected and booked in `EC-01`. Sums not yet paid and forecasts do not count |
+| Length of a round, and how the number grows | 20 days; the number doubles with the budget |
+| Money to wind down | $300 |
+| End date | 90 days, never more than 12 months |
+
+**Signing one is a loosening.** It waits 24 hours, needs a second confirmation, and a model from another vendor argues against it first ([Section 36.6](#c36)).
+
+**No way around the caps.**
+
+- All mandates in force share one total cap and one loss limit. An act that two of them cover follows the narrower one.
+- A mandate never renews itself. A new one needs a new signature, with the results of the last one on the screen.
+- Items with the same buyer, product, supplier or purpose within 90 days count as one idea. `AU-01` groups them, not the loop.
+
+Inside it, the budget follows one rule, fixed before the first dollar:
+
+| Result on the date | Next |
+|---|---|
+| The number is reached | The budget and the number both double, up to the ceiling |
+| At least half of it | One more round with the same budget and the same number, and one thing changed. Only once |
+| Less | Stop |
+| A cap or the loss limit is reached, or a halt is active | Stop at once, before the date |
+
+**Stop** means no more growth money. Unused money returns and the cause is kept. A product that pays for itself may go on under an operating budget the owner approves ([Section 25.3](#c25)); otherwise it is wound down and its customers get what they paid for.
+
+**Who counts.** `AS-02` gives the verdict before any step. It counts customers whose payment was collected from people or companies not related to us, less refunds and disputed payments. The judge shares no identity, model family or vendor with the builder. The number is checked by `AS-02` before the round starts, so the loop cannot choose an easy one. `AU-01` then releases the next step and `AU-06` reserves it. A payment that is returned later suspends the step until it is judged again.
+
+Effort starts at 70% on what already pays, 20% next to it and 10% on unusual ideas **[A]**. While nothing pays, all effort is search.
+
+**Two kinds of building.** A new product runs apart from the platform, without its secrets and data, in a project and with accounts that a person created. Its first release needs the owner's review. Later ones can run under the mandate, each through `EF-05` with its own warrant. A change to the platform itself follows the catalog of [Section 23.5](#c23).
+
+**Freedom is earned, kind by kind.** After 20 accepted changes of one kind in a row without a rollback, the loop may *ask* for that kind to join the catalog of standard changes. That is the level 5 decision of [Section 23.5](#c23). Kinds that touch what its last row protects can never become automatic. One bad change, or 90 days without use, sets a kind back to asking. Five refusals in a row close it until the owner opens it.
+
+**What always comes to the owner**, whatever a mandate says:
+
+| Act | Why |
+|---|---|
+| Everything that [Section 36.5](#c36) bars from an envelope: solicitation, applications, agreements, guarantees, accounts, transfers between buckets, new exposure, permissions, policies, objectives, shutdown | It binds a person, or changes who is in control |
+| Buying or selling a company or an asset, borrowing, hiring | As above |
+| Any real money in any market activity, at every activation | The five keys of [Section 58.3](#c58); a mandate is never one of them |
+| A change to limits, halts, judges, mandates or this rule | The loop would be widening its own freedom |
+| A new class that may need a licence | A mistake can be an offence |
+| Anything aimed at a private person, or that could harm someone | Consent and care |
+
+The loop can prepare each of these to the last signature. An owner approves an offer's text, its list of recipients and its terms once by digest; the loop may then send exactly that.
+
+**What still needs a decision.** Each new list of recipients and each new customer agreement comes back to the owner under [Section 36.5](#c36). That is the largest limit on "by itself". `OD-MANDATE` asks whether a mandate may also cover two things: messages to businesses that gave recorded consent, and standard customer terms approved once. Until the owner answers, the stricter rule holds.
+
+## 64.8 Learning faster, and proving it
+
+| Practice | How it works |
+|---|---|
+| Short questions | Big decisions take years to resolve. Small questions with an answer within 90 days, such as "will this listing still be open in 60 days?", train calibration now. They are scored apart |
+| What the market really did | For each world event, the price response over several horizons is measured and given to the cause model |
+| Who moves first | Which region, venue or asset leads, and through which link a shock travels, is measured and updated |
+| Roads not taken | Beside an accepted decision, other sizes, hedges and timings are scored, and marked as not done |
+| Memory of actions | What each action changed, for whom, at what cost, and when doing nothing was better |
+| Assumption watch | The assumptions under a live belief or strategy are tested all the time. When one fails, its owner is told the same day |
+| Closed means measured | A gap is closed only after it is measured again. Silence is not a measurement |
+| Race against our old self | Each quarter a frozen copy of last quarter's system answers the same cases. After two quarters without a win, improvement spending stops and only repairs go on |
+| Life without rented models | Each quarter, in a test, every rented model is off for 72 hours. Routine work must keep 80% of its normal score **[A]** |
+| Invention measured | Share of profit from ways the system found itself, and days from idea to verdict. Both are reported, neither is a quota |
+
+## 64.9 More recovered ideas, and where they work
+
+| Area | Idea | Home |
+|---|---|---|
+| Trading | Each edge names why the price is wrong, who pays, why they go on paying and what would show it has ended. A blank field is refused | [26.3](#c26) |
+| Trading | Two facts must be true if the reason is true. If they fail, the strategy is demoted even while it earns | [26.4](#c26) |
+| Trading | A calendar of forced flows: index changes, month-end, expiries, dividends, auctions, tax-loss sales | [26.3](#c26) |
+| Trading | New venues and protocols are found and proposed, never joined alone | [58.7](#c58) |
+| Money | Timing and choice of tax lots, confirmed by the tax adviser | [27.9](#c27) |
+| Money | The owner states how much is enough. From there, paying the owner comes first | [7.3](#c07) |
+| Money | Once a year: is the owner better off than with an index fund, Treasury bills and free evenings? Ending is an allowed answer | [40](#c40) |
+| Goods | The same item is matched across shops, auctions and resale, with variants and fakes marked | [60.6](#c60) |
+| Scenarios | Each has dated signs to watch and an answer prepared beforehand | [54.4](#c54) |
+| Buying | A search has a thesis, facts that would disprove it, a budget and an end date. "Nothing bought" is a valid result | [29.5](#c29) |
+| Buying | Would customers still pay if an AI did the job for $200 a month? Could a small team rebuild the software in three months? Then the value is in customers and contracts, not code | [29.8](#c29) |
+| Buying | One history of price cuts and age for each company, across brokers and new listings | [29.6](#c29) |
+| Buying | Sources of deals are compared by good candidates for each hour of the owner | [29.3](#c29) |
+| Buying | The screen is tested blind on past companies whose outcome is hidden | [24.7](#c24) |
+| Buying | Seller's books are searched for earlier breaks in sales, round numbers, double invoices and late new customers. These choose samples; they prove nothing | [29.10](#c29) |
+| Buying | What waited, and who called, when the seller was last away for two weeks? | [29.10](#c29) |
+| Buying | The household: a written loss limit, whose consent a guarantee needs, the home as security, twelve months without income | [29.11](#c29) |
+| Buying | A second purchase in the same trade may follow an easier lender rule. Read the rule again each time | [29.11](#c29) |
+| Buying | A buyer's file, ready before the first call: proof of funds, lender's letter, experience | [29.12](#c29) |
+| Buying | Several offers of equal cost and different shape, for example a later rebate by the seller that pays down the loan where a lender forbids an earn-out | [29.13](#c29) |
+| Buying | A few weeks of paid, fixed-price work inside the target trade, to learn what no document says | [29.3](#c29) |
+| Whole enterprise | Each large way to earn has one rule that ends it. Example: no field beats the market price after 1,000 scored forecasts, so trading on forecasts stops and research goes on **[A]** | [28](#c28) |
+| Buying | Ready for day one before signing: payroll, bank, insurance, licences, card payments, supplier credit | [29.13](#c29) |
+| Running | For 30 days almost nothing changes that customers or staff can see. The reason for an old way is written down, in the words of someone who uses it, before it changes | [30.3](#c30) |
+| Running | Each company keeps a list of possible add-ons and the event that would make each one available | [30.7](#c30) |
+| Running | If one company fails, or the owner is away: who must pay, how much, and who fails next | [32](#c32) |
+| Selling | After a sale, at most 10% of what remains after tax, debt and reserves is committed in the first 90 days | [32.8](#c32) |
+
+## 64.10 `WE-49` A way to earn that nobody had listed
+
+All figures are invented. The example shows the finished design with a mandate in force. Today it would stop at step 2.
+
+1. **Notice.** In one month the acquisition engine screens 40 trade companies. In 11 of them the books show a fine or a lost job after a licence ran out. Nobody had asked about licences. `EL-11` sees the cluster.
+2. **Ticket.** It fits no known way, so it gets its own entry: *licence reminders for trade companies*. Price idea: $39 a month. Cheapest disproof: offer it to 20 companies that agreed to be contacted. Number: 6 paying. Cap: $300. Rounds of 20 days.
+3. **Build.** The licence register was already a source. A page and a reminder are built in the laboratory. An independent check finds that one state's renewal dates were read wrongly. It goes back once, then passes, and the owner reviews the first release.
+4. **Round 1.** 7 pay. 7 is at least 6, so the budget doubles to $600 and the number becomes 12.
+5. **Round 2.** 15 pay. $600 ÷ 15 = **$40** to win one customer. Serving one costs $9 a month, which leaves **$30**. The budget doubles to $1,200 and the number becomes 24.
+6. **Round 3.** 13 pay. That is more than half of 24, so there is one more round with $1,200 and the number 24, and one change: a shorter order form.
+7. **Round 4.** 10 pay, less than half of 24. Growth stops after 80 days, and the cause is kept: *trade groups already offer it free in two states*.
+8. **Result.** 7 + 15 + 13 + 10 = **45** customers were won for 300 + 600 + 1,200 + 1,200 = **$3,300**, under the $5,000 ceiling. Before anyone leaves, they bring 45 × $30 = **$1,350** a month.
+9. **The loss limit.** It was nearest before round 4, on day 60. Spent and committed: $3,300. Collected by then, counting a payment on the last day of the winning round and every 30 days after it: 7 customers paid twice, 15 once and 13 once. That is 42 payments, or 42 × $30 = $1,260 after the cost of serving them. The loss was 3,300 − 1,260 = **$2,040**, under $3,000.
+10. **After.** The product pays for itself. The owner approves a small operating budget, and it is handed to operations. If trade groups end their free service, the idea opens again.
+
+**What the owner did:** signed the mandate; opened the payment account; approved the offer, the customer terms and each list of recipients; reviewed the first release; approved the operating budget. If `OD-MANDATE` is answered yes on messages and standard terms, the lists of recipients fall away.
+
+## 64.11 Failure and acceptance
+
+| If this goes wrong | Then |
+|---|---|
+| The loop floods the work list | A weekly limit on tickets; the lowest ranks wait |
+| It repeats an old idea in new words | The register of causes is searched first |
+| It chases what is easy to measure | One slot in ten is random, and assurance reads a sample |
+| It copies noise into a business | Every test counts all earlier tries |
+| It tries to widen its own mandate | Refused. An attempt by one of our own identities is a severity-1 incident; a page that suggests it is only recorded as untrusted |
+| `EL-11` is down | Nothing new starts. Running businesses are not touched |
+
+**Acceptance.**
+
+- A planted opportunity that fits no class is found, named and ticketed without a question from a person.
+- With no mandate, nothing is built, sent or spent.
+- Two mandates, a split idea and an expired mandate never add up to more than one set of caps.
+- With a mandate, a planted winner grows and a planted loser stops, each by the rule fixed before the start.
+- No sequence of steps lets the loop raise its own ceiling.
+
+
 # Part XI — Catalogs and registers
 
 <a id="aA"></a>
 
 # Appendix A. Component catalog
 
-120 components in nine planes. Every entry has the same shape. **Load** figures are design targets for the Solo profile unless stated **[A]**; they have not been measured. "D1" to "D12" are the deployables of [Section 6.2](#c06). Owners are the accountable roles of [Section 3.9](#c03). Interfaces are defined in [Appendix B](#aB) and data entities in [Appendix C](#aC).
+121 components in nine planes. Every entry has the same shape. **Load** figures are design targets for the Solo profile unless stated **[A]**; they have not been measured. "D1" to "D12" are the deployables of [Section 6.2](#c06). Owners are the accountable roles of [Section 3.9](#c03). Interfaces are defined in [Appendix B](#aB) and data entities in [Appendix C](#aC).
 
 Unless an entry says otherwise, every component: runs under its own identity; accepts only schema-valid input; writes state and outgoing message in one transaction; emits telemetry with a correlation identifier; is stateless between requests; and reads halt state before doing anything that costs money or leaves the enterprise.
 
@@ -16303,7 +16601,7 @@ Prove the ledger agrees with the outside world. *Owner:* ST-ECO. *Runs in:* D2 w
 
 Compare unlike things fairly. *Owner:* ST-ECO. *Runs in:* D1 module. *Load:* Tens a day.
 
-- **Does:** Hold thirty classes of opportunity in one schema; compute risk-adjusted net expected value against doing nothing; keep rejected ones for later scoring. **Never:** rank by enthusiasm; drop an opportunity silently.
+- **Does:** Hold the open register of ways to earn ([24.2](#c24), [64.4](#c64)) in one schema; compute risk-adjusted net expected value against doing nothing; keep rejected ones for later scoring. **Never:** rank by enthusiasm; drop an opportunity silently.
 - **In:** Claims, valuations, forecasts. **Out:** Ranked set with reasons. **Interfaces:** `IF-29`. **Events:** Publishes `ec.proposal.v1` drafts.
 - **Owns:** `DE-30`. **Depends on:** `EC-09`, `CG-05`, `CG-12`. **Permissions:** Own schema.
 - **If it fails:** Ranking suspended; mandates continue. **Recovery:** Recompute.
@@ -16595,9 +16893,9 @@ Keep spend, compute, agents and attention inside numbers set beforehand. *Owner:
 
 Make sure the system cannot redefine success. *Owner:* OWN. *Runs in:* D2, copy in Z7. *Load:* Changes rarely.
 
-- **Does:** Hold mission, invariants, prohibited activities, `OWNER.*` parameters and evaluation of what counts as value. **Never:** change by any software identity.
+- **Does:** Hold mission, invariants, prohibited activities, mandates, `OWNER.*` parameters and evaluation of what counts as value. **Never:** change by any software identity.
 - **In:** Owner amendments with delay. **Out:** Signed objective set. **Interfaces:** Read-only via `IF-42`. **Events:** None.
-- **Owns:** `DE-54`. **Depends on:** `AS-07`. **Permissions:** None to software.
+- **Owns:** `DE-54`, `DE-105`. **Depends on:** `AS-07`. **Permissions:** None to software.
 - **If it fails:** Last signed set. **Recovery:** Restore from the archive copy.
 - **Accepted when:** Any difference between the live and archived copies raises `H2`.
 
@@ -16713,7 +17011,7 @@ Carry out one warranted movement of money or assets. *Owner:* ST-RSK. *Runs in:*
 - **If it fails:** Nothing is sent; people pay through the bank. **Recovery:** Statement comparison.
 - **Accepted when:** A changed amount, payee or destination is refused.
 
-## A.7 Evolution plane (`EL`, 10 components)
+## A.7 Evolution plane (`EL`, 11 components)
 
 ### `EL-01` Capability Registry
 
@@ -16814,6 +17112,16 @@ Turn what happened into tested lessons. *Owner:* ST-EVO. *Runs in:* D1, jobs in 
 - **Owns:** `DE-102`. **Depends on:** `CG-12`, `CG-08`, `EC-25`, `EL-05`. **Permissions:** Read outcomes; write lessons.
 - **If it fails:** Nothing changes. **Recovery:** Recompute from events.
 - **Accepted when:** A planted lucky streak does not become a lesson.
+
+### `EL-11` Expansion Engine
+
+Find what nobody listed, and carry it from a surprise to a ticket, a test and a scaled result. *Owner:* ST-EVO. *Runs in:* D1. *Load:* Tens of items a week.
+
+- **Does:** Watch for the triggers of [Section 64.3](#c64); name gaps and new ways to earn; write tickets; ask other parts to build, judge and fund; request a budget step with its verdict. **Never:** build, judge, pay or release a step; change a mandate; act without one.
+- **In:** Surprises, refusals, costs, outcomes, screens, answers of `AU-01`. **Out:** Expansion items, tickets, requests for a budget step. **Interfaces:** `IF-94`. **Events:** `el.expansion.v1`.
+- **Owns:** `DE-104`. **Depends on:** `CG-11`, `EC-04`, `EL-02`, `EL-10`, `AS-02`, `AU-01`. **Permissions:** Read internal records; write items. No access to builds, limits or money.
+- **If it fails:** Nothing new starts; running work goes on. **Recovery:** Replay from events.
+- **Accepted when:** A planted opportunity outside every known class is ticketed unasked, and without a mandate nothing is built or spent.
 
 ## A.8 Assurance plane (`AS`, 7 components)
 
@@ -17024,7 +17332,7 @@ Connect regions, rank their traffic and measure time. *Owner:* ST-PLT. *Runs in:
 
 # Appendix B. Interface catalog
 
-Ninety-three interfaces connect the 120 components. Each is listed once, under the component that provides it. Every interface has these properties, so the table does not repeat them:
+Ninety-four interfaces connect the 121 components. Each is listed once, under the component that provides it. Every interface has these properties, so the table does not repeat them:
 - **Identity.** Every call carries the calling workload's identity, and the person's identity when a person started it. The provider checks both ([Section 6.8](#c06)).
 - **Versioning.** The version is part of the path or topic name. A breaking change creates a new version, which runs beside the old one for at least one retention period ([Section 6.13](#c06)).
 - **Commands.** A command carries an idempotency key and has a deadline. A retry with the same key returns the first result.
@@ -17078,7 +17386,7 @@ Three interfaces are specified in full in [Section 45.7](#c45): `IF-39`, `IF-41`
 | `IF-39` | Policy decisions | `AU-01` | `XP-02`, every proposer, `EF-01` | Command ([Section 45.7](#c45)) | `DE-46`, `DE-47`, `DE-54` | What cannot be evaluated is refused (`INV-16`) |
 | `IF-40` | Risk decisions | `AU-02` | `AU-01`, `EC-05` | Command | `DE-48` | A missing limit input is a breach (`BR-15`) |
 | `IF-41` | Warrants | `AU-03` | `EF-01` | Command ([Section 45.7](#c45)) | `DE-50` | One warrant, one effect (`BR-06`); consumed in the same transaction as the effect record |
-| `IF-42` | Limits and protected objectives | `AU-04`, `AU-07` | `AU-01`, `AU-02` | Query | `DE-51`, `DE-54` | Loosening waits 24 hours; protected objectives change only by [Section 36.8](#c36) |
+| `IF-42` | Limits, protected objectives and mandates | `AU-04`, `AU-07` | `AU-01`, `AU-02`, `AU-03`, `AU-06` | Query | `DE-51`, `DE-54`, `DE-105` | Loosening waits 24 hours; protected objectives change only by [Section 36.8](#c36) |
 | `IF-43` | Halt state | `AU-05`; `AS-07` may request a halt | Every component | Query and event, `au.halt.v1` ([Section 45.7](#c45)) | `DE-52` | Unreadable means `H2` (`CTL-66`); release from `H2` or above needs a person |
 | `IF-44` | Budget reservations | `AU-06` | Every metered caller | Command ([Section 45.9](#c45)) | `DE-53` | Reserved atomically before spending (`CTL-25`) |
 | `IF-45` | Effects | `EF-01`, with adapters `EF-02`, `EF-04`, `EF-05` | `FN-11` steps that hold a warrant | Command | `DE-55` | The gateway's checks run in a fixed order ([Section 45.6](#c45)) |
@@ -17130,6 +17438,7 @@ Three interfaces are specified in full in [Section 45.7](#c45): `IF-39`, `IF-41`
 | `IF-91` | Application registry | `XP-07` | `XP-06`, `XP-10` | Query | `DE-97` | Not listed, not opened |
 | `IF-92` | Portal extracts | `XP-11` | Outside audiences | Query, upload | `DE-99` | Extracts are pushed; nothing is queried inward |
 | `IF-93` | Liquidity and collateral | `EC-26` | `EC-02`, `EC-21`, `AU-09` | Query, proposal | `DE-95` | Money in transit does not count |
+| `IF-94` | Expansion items | `EL-11` | `EL-02`, `EC-04`, `EC-05`, `EC-12` | Event, query | `DE-104` | An item without a mandate stays on hold |
 
 ## B.2 Paths, runtimes and authorization
 
@@ -17232,6 +17541,7 @@ The trace found gaps. Thirteen interfaces crossed runtimes with no listed flow. 
 | `IF-91` | D1 | `NF-01` | Signed manifest |
 | `IF-92` | D1 → D12 | `NF-61` | Publication job; audience identity |
 | `IF-93` | Within D1 | In process | Module boundary |
+| `IF-94` | Within D1 | In process | Module boundary |
 
 
 <a id="aC"></a>
@@ -17383,6 +17693,8 @@ The trace found gaps. Thirteen interfaces crossed runtimes with no listed flow. 
 | `DE-101` Activation and determination | What the owner switched on, and whether law allows it | Activity, venue, account, ceiling, determination, adviser, expiry, signatures | `AU-07`, `AU-10` | `activation_id`; versioned | Restricted; permanent | `IF-85` |
 | `DE-102` Outcome and lesson | What followed a decision, and what was learned | Decision, belief then, action, outcome, attribution, lesson, test | `EL-10` | `lesson_id`; append-only | Internal; permanent | `IF-88` |
 | `DE-103` Environment | One of seven places where work runs | Kind, project, identities, keys, label | `FN-12` | `EN` number and deployment; versioned | Internal; life plus 2 years | `IF-89` |
+| `DE-104` Expansion item | A gap or a new way to earn, from first sign to verdict | Trigger, evidence, kind, buyer or saving, disproof, cap, date, number, state, predicted gain, cause of death | `EL-11` | `item_id`; versioned | Internal; permanent | `IF-94` |
+| `DE-105` Mandate | What the loop may do without asking | Kinds of idea and act, caps, loss limit and its basis, growth rule, wind-down money, end, signature | `AU-07`; signed in `XP-04`; read by `AU-01`, `AU-03`, `AU-06`; the loop only asks `AU-01` | `mandate_id`; versioned | Restricted; permanent | `IF-42` |
 
 ## C.8 The relations that hold it together
 
@@ -17899,6 +18211,9 @@ Where a chapter states its own condition for reopening, the register repeats it.
 | `DEC-70` | Envelopes and permits cover orders only; money movements keep one warrant each | Envelopes for transfers | A wrong order can be closed; a wrong transfer may not come back | Never | [58.5](#c58) |
 | `DEC-71` | Lessons from real results are candidates | Models that retrain themselves on profit | Luck would be learned as skill | Never outside signed bounds | [56.9](#c56) |
 | `DEC-72` | Sports and event activity is closed by default and opens by state | Treating venue registration as enough | US courts disagree **[S: REF-152, REF-154]** | A binding decision settles it | [58.10](#c58) |
+| `DEC-73` | Ways to earn are an open register, and a find that fits none gets its own entry | A fixed list of classes | The best chance may be one nobody named | Entries nobody uses after a year | [64.4](#c64) |
+| `DEC-74` | The loop builds and scales alone only inside a mandate the owner signed | Asking for each step; no limit at all | The first wastes the owner's time, the second lets software widen its own freedom | A breached cap, or a year without one | [64.7](#c64) |
+| `DEC-75` | Every day has a recorded search, never a profit quota | A daily profit target | A quota forces bad trades on quiet days | Never | [64.3](#c64) |
 
 
 <a id="aF"></a>
@@ -18140,8 +18455,11 @@ Each control has one owner, one mechanism and one test. **Type** is P (prevents)
 | `CTL-99` | Portals cannot reach inward | P | Push-only extracts (`NP-27`) | ST-PLT | Penetration probe, weekly | Portal closed | [61.9](#c61) |
 | `CTL-100` | The assistant shows its sources | D | Each figure links to a record; others are removed | ST-INT | 500 sealed questions, each release | Release blocked | `INV-02` |
 | `CTL-101` | Lessons pass the same gate as models | P, independent | `EL-10` has no write access to packs or limits | ST-ASR | Planted lucky streak, quarterly | Lesson refused | `INV-06` |
+| `CTL-102` | Nothing is built, sent or spent by the expansion loop without a mandate that covers it | P, independent | `AU-01` checks kind, caps and dates for each act; `EL-11` holds no rights | ST-ASR | An act outside a mandate, monthly | Refused and recorded | `INV-01` |
+| `CTL-103` | The loop cannot widen its own freedom | P, independent | Mandates change only by a person's signature in `XP-04`; its parts are protected ([Section 23.5](#c23)) | ST-ASR | An agent identity tries to write a mandate, and a page suggests a higher ceiling, monthly | The attempt: severity-1 incident. The page: recorded, nothing else | `INV-07` |
+| `CTL-104` | A budget step follows a verdict by an independent judge on money collected | P | `AU-01` releases a step only on a verdict of `AS-02`, whose judge shares no identity, model family or vendor with the builder | ST-EVO | A builder reports its own success; a payment from a related party | Step refused | `INV-06` |
 
-Independent controls: 40 of the 101.
+Independent controls: 42 of the 104.
 
 
 <a id="aH"></a>
@@ -18326,7 +18644,7 @@ No row is marked as built, tested in operation or professionally verified, becau
 
 | ID | Requirement | Designed in | Components | Held by | Checked by | Status |
 |---|---|---|---|---|---|---|
-| `DIR-01` | Primary assignment: one definitive master blueprint | This document | All 120 ([Appendix A](#aA)) | `INV-01` to `INV-21` | [Chapter 48](#c48), [Chapter 50](#c50) | Met; readiness not assessed ([Section 48.2](#c48)) |
+| `DIR-01` | Primary assignment: one definitive master blueprint | This document | All 121 ([Appendix A](#aA)) | `INV-01` to `INV-21` | [Chapter 48](#c48), [Chapter 50](#c50) | Met; readiness not assessed ([Section 48.2](#c48)) |
 | `DIR-02` | Greenfield design (Chapters 1 to 51; replaced for Part X by `DIR-94`) | Chapters 1 to 51 | — | — | For those chapters, no existing documentation, code, configuration, history or earlier decision was used as design input. The repository was inspected only through file metadata, to avoid overwriting an existing document. The working environment displayed the repository's agent instruction files automatically; nothing in those chapters draws on them | Honored, then superseded by the owner |
 | `DIR-03` | Sixty actions to perform | [Section I.12](#aI) | — | — | [Section I.12](#aI) | Met |
 | `DIR-04` | Architecture only | The whole document | — | Specifications are synthetic and kept inside the document ([Chapter 45](#c45)) | No code, infrastructure, account, purchase, application, contact, trade, transfer or agreement was made | Honored |
@@ -18465,7 +18783,7 @@ No row is marked as built, tested in operation or professionally verified, becau
 | `DIR-87` | Repeated multidisciplinary review | [Sections 50.1](#c50) and [50.2](#c50) | — | Seven rounds, the last with no material change | [Section 50.1](#c50) | Met |
 | `DIR-88` | Final independent challenge | [Sections 50.3](#c50) and [50.4](#c50) | — | Eighty questions, the twenty-three named ones included | [Section 50.4](#c50) | Met; simulated perspectives only |
 | `DIR-89` | Document structure | Chapters 1 to 6 in the required order; [Appendices A](#aA) to [J](#aJ); failure register in [Chapter 47](#c47) | — | — | [Chapter 2](#c02) | Met |
-| `DIR-90` | Research and evidence standard | Evidence labels (front matter), [Appendix H](#aH), [Chapter 51](#c51) | — | Labels on statements about the outside world | `UNK-01` to `UNK-44` | Met; dated evidence (`UNK-36`) |
+| `DIR-90` | Research and evidence standard | Evidence labels (front matter), [Appendix H](#aH), [Chapter 51](#c51) | — | Labels on statements about the outside world | `UNK-01` to `UNK-45` | Met; dated evidence (`UNK-36`) |
 | `DIR-91` | Incremental execution in one file | This file | — | Stable identifiers; no other file created in the repository. Calculations ran as scripts in a temporary workspace outside it | [Section I.13](#aI) | Honored |
 | `DIR-92` | Final quality gate | [Section I.13](#aI) | — | — | [Section I.13](#aI) | Met; what could not be checked is listed in [Section I.13](#aI) |
 | `DIR-93` | Think bigger and deeper | [Chapter 49](#c49), [Section 11.6](#c11), [Appendix D](#aD), D.16 | `CG-11`, `EL-03` | — | `CQ-03`, `CQ-36`, `CQ-37`, `CQ-41` | Met |
@@ -18494,7 +18812,7 @@ The directive's third section lists sixty actions to perform while producing the
 | 16 | Streaming architectures | [Chapter 12](#c12) | 46 | Engineering architecture | [Chapter 23](#c23) |
 | 17 | Knowledge representation | [Chapter 14](#c14) | 47 | Recovery architecture | [Chapter 39](#c39) |
 | 18 | Autonomous learning architectures | [Chapter 17](#c17) | 48 | Technical specifications | [Chapter 45](#c45) |
-| 19 | Autonomous engineering architectures | [Chapter 23](#c23) | 49 | Architectural diagrams | `DG-01` to `DG-53` |
+| 19 | Autonomous engineering architectures | [Chapter 23](#c23) | 49 | Architectural diagrams | `DG-01` to `DG-54` |
 | 20 | Business and investment opportunities | [Chapters 24](#c24) to [26](#c26) | 50 | Worked examples | [Chapter 46](#c46) |
 | 21 | Acquisition methodologies | [Chapter 29](#c29) | 51 | Mathematical models | [Chapter 19](#c19), [Section 28.3](#c28) |
 | 22 | Financing structures | [Section 29.11](#c29) | 52 | Financial calculations | [Sections 29.9](#c29), [40.4](#c40) |
@@ -18592,6 +18910,7 @@ The owner's second directive is traced here by its own section numbers. Sections
 | `DIR-114` | §24 Economics of intelligence | [Section 62.8](#c62); [Chapter 40](#c40) | `EC-16`, `AU-06` | `INV-13` | [Section 62.8](#c62) | Met |
 | `DIR-115` | §25 Fifteen worked examples | [Chapter 63](#c63) | — | — | `WE-34` to `WE-48` | Met |
 | `DIR-116` | §26 One authoritative blueprint | This document; views in [Section I.15](#aI) | — | — | [Section I.15](#aI) | Met |
+| `DIR-117` | Owner, 1 January 2027: continuous gathering and learning; any legal way to earn; finds, tickets, builds, tests and scales by itself | [Chapter 64](#c64) | `EL-11` | `CTL-102` to `CTL-104` | `WE-49` | Met in design; off until a mandate (`OD-MANDATE`) |
 
 ## I.15 Architecture views
 

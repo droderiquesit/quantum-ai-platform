@@ -55,8 +55,8 @@ A persistent shell holds windows, workspaces and the brake.
 4. **AC-004** **Given** any screen at any size, **When** the brake is needed, **Then** it is in the same place and needs no search
 5. **AC-020** **Given** every window, also detached, saved, shared or exported, **When** it is drawn, **Then** it shows `PAPER TRADING` or its other environment, and a window without a label is not drawn
 6. **AC-023** **Given** two screens, or light, dark and high-contrast themes, **When** a workspace is used across them, **Then** links and the brake work on both screens, every theme passes the contrast rule, and a browser without window placement uses ordinary windows
-5. **AC-005** **Given** a workspace that is shared, **When** someone else opens it, **Then** each window is checked against that person's rights
-6. **AC-022** **Given** a delegate, successor, analyst, operator, company manager or assurance reader, **When** each opens every view and action of §61.12, **Then** the server allows exactly their row, and a class that was not granted cannot be approved
+7. **AC-005** **Given** a workspace that is shared, **When** someone else opens it, **Then** each window is checked against that person's rights
+8. **AC-022** **Given** a delegate, successor, analyst, operator, company manager or assurance reader, **When** each opens every view and action of §61.12, **Then** the server allows exactly their row, and a class that was not granted cannot be approved
 
 ---
 
@@ -73,7 +73,7 @@ Search finds objects first, and commands never skip a safeguard.
 1. **AC-006** **Given** a name of any object, **When** it is typed, **Then** the object comes first, with its age, then records, applications and actions
 2. **AC-007** **Given** a command that would change something protected, **When** it is chosen, **Then** a draft opens; nothing happens
 3. **AC-021** **Given** every view, menu, command and answer on any device, **When** they are scanned, **Then** no control exists that submits, changes or cancels an order
-3. **AC-008** **Given** an object mentioned anywhere, **When** it is selected, **Then** the same preview and menu appear: open, open beside, link, ask, watch, evidence
+4. **AC-008** **Given** an object mentioned anywhere, **When** it is selected, **Then** the same preview and menu appear: open, open beside, link, ask, watch, evidence
 
 ---
 

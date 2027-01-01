@@ -92,7 +92,8 @@ When support fails, all that rested on it is found, recomputed or marked at risk
 2. **AC-012** **Given** an open proposal or unused approval resting on it, **When** the same moment, **Then** the proposal returns to analysis and the approval is revoked
 3. **AC-013** **Given** a decision already carried out, **When** its support fails, **Then** the record stays as it was, with a note, and a review opens if money is still exposed
 4. **AC-014** **Given** a belief shown to be wrong, **When** it is read later, **Then** it is still there, marked wrong, linked to what it had supported
-5. **AC-015** **Given** a claim that depends on itself through others, **When** it is recorded, **Then** it is refused
+5. **AC-031** **Given** an assumption under a belief or a strategy in use, **When** it stops being true, **Then** the belief is marked at risk, and its owner is told the same day
+6. **AC-015** **Given** a claim that depends on itself through others, **When** it is recorded, **Then** it is refused
 
 ---
 
@@ -113,6 +114,7 @@ A forecast is a distribution with a date, a source of truth and a fixed dull alt
 5. **AC-020** **Given** a forecast type whose skill is not above zero with 90% confidence, or whose intervals miss by more than 5 points, **When** it is reviewed, **Then** it is retired
 6. **AC-028** **Given** a forecast from outside that has no range, **When** a decision of class D2 or higher uses it, **Then** the decision is refused and the missing range is named.
 7. **AC-029** **Given** a quarter of the owner's approvals with known outcomes, **When** the quarter ends, **Then** the comparison is shown to the owner and to nobody else.
+8. **AC-030** **Given** a question that resolves within 90 days and was made for practice, **When** it is scored, **Then** it improves calibration and is counted apart from decisions that matter
 
 ---
 
@@ -192,6 +194,7 @@ Added after the coverage review
 Added after the coverage review
 
 - **FR-016**: The owner's own judgment MUST be measured, privately. (AC-029)
+- **FR-017**: Short practice questions MUST be scored apart, and a failed assumption MUST be reported the same day. (§64.8; AC-030, AC-031)
 
 ### Key Entities
 

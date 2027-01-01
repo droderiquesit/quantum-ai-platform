@@ -43,11 +43,11 @@ None.
 
 - [ ] T002 [US2] Combine signed packs, cancel items by pair, translate currency and mark gaps in `backend/crates/services/qip-money-engine/src/group.rs` (new)
   - Key: ALG-OPERATE-GROUP-01
-  - Covers: AC-006 to AC-010, AC-028
+  - Covers: AC-006 to AC-010, AC-028, AC-033
   - Fields: data-model.md `Report pack.signer`, `Report pack.version`, `Group report.complete`, `Group report.differences`, `Group report.rates`
   - Needs: T001, ALG-LEDGER-CLOSE-01
   - Risk: High
-  - Proof: `cargo test -p qip-money-engine group`; a planted difference of one cent, a late pack, two currencies, a corrected pack, the same packs in another order; a pack with invented sales
+  - Proof: `cargo test -p qip-money-engine group`; a planted difference of one cent, a late pack, two currencies, a corrected pack, the same packs in another order; a pack with invented sales; a guarantee between two companies
   - Break: report complete with a pack missing
 
 ## Phase 5: User Story 3 - Count only real savings (Priority: P1)
@@ -58,11 +58,11 @@ None.
 
 - [ ] T003 [US3] Keep initiatives with class, evidence from closed months and stop rules in `backend/crates/services/qip-companies/src/initiatives.rs` (new)
   - Key: ALG-OPERATE-IMPROVE-01
-  - Covers: AC-011 to AC-016
+  - Covers: AC-011 to AC-016, AC-031
   - Fields: data-model.md `Initiative.class`, `Initiative.closes_seen`, `Initiative.stop_rule`, `Initiative.measure`
   - Needs: T002, ALG-BELIEF-CAUSE-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-companies initiatives`; a real, a false and a temporary saving, a contract, a pilot, a changed multiple, a saving that raises another cost
+  - Proof: `cargo test -p qip-companies initiatives`; a real, a false and a temporary saving, a contract, a pilot, a changed multiple, a saving that raises another cost; an early change of prices
   - Break: verify after one month
 
 ## Phase 6: User Story 4 - Help on agreed terms (Priority: P2)
@@ -88,10 +88,10 @@ None.
 
 - [ ] T005 [P] [US5] Compare an add-on with organic growth by the same rules, with a failed integration and the rule of one at a time, in `backend/crates/services/qip-private-markets/src/growth.rs` (new)
   - Key: ALG-OPERATE-GROWTH-01
-  - Covers: AC-020, AC-021, AC-022
+  - Covers: AC-020, AC-021, AC-022, AC-032
   - Needs: ALG-ACQUIRE-STRUCTURE-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-private-markets growth`; the published values for each chance of failure and cost of a customer, and the failed case
+  - Proof: `cargo test -p qip-private-markets growth`; the published values for each chance of failure and cost of a customer, and the failed case; a planted owner who retires
   - Break: use speculative savings in the price
 
 ## Phase 8: User Story 6 - Ask whether to keep it (Priority: P2)
@@ -102,11 +102,11 @@ None.
 
 - [ ] T006 [P] [US6] Compare ten choices, compute sale proceeds, the return needed elsewhere and the tests before a distribution in `backend/crates/services/qip-private-markets/src/exit.rs` (new), with the journeys in `backend/crates/tests/qip-acceptance/tests/company_journeys.rs` (new)
   - Key: ALG-OPERATE-KEEP-01
-  - Covers: AC-023 to AC-027
+  - Covers: AC-023 to AC-027, AC-034
   - Fields: data-model.md `Company review.options`, `Company review.redeploy_return`
   - Needs: T002, ALG-ACQUIRE-STRUCTURE-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-acceptance --test company_journeys`; the published sale and holding case, each broken test of a distribution, a company with missing inputs
+  - Proof: `cargo test -p qip-acceptance --test company_journeys`; the published sale and holding case, each broken test of a distribution, a company with missing inputs; a purchase offered on the next day
   - Break: leave out an option without a reason
 
 ## Phase 9: Polish & Cross-Cutting Concerns

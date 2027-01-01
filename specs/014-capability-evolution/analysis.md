@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `2508432bca88a7c9` |
+| `spec.md` | `80ddd07f70ed524a` |
 | `plan.md` | `e9475104dd7692ed` |
-| `tasks.md` | `161b21bf755edaa0` |
+| `tasks.md` | `09ae44f0f34ba3cb` |
 | `data-model.md` | `baa9bf28595ddf56` |
 
-**Result**: 23 of 23 requirements and 33 of 33 criteria have tasks. 10 tasks, none unmapped. No constitution conflict.
+**Result**: 24 of 24 requirements and 37 of 37 criteria have tasks. 10 tasks, none unmapped. No constitution conflict.
 
 Corrected in this revision: task paths written in shorthand are now exact; "no measurable difference" now says how it is measured (the ability is left out of a small share of the work).
 

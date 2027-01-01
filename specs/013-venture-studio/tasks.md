@@ -29,11 +29,11 @@ None.
 
 - [ ] T001 [US1] Keep ventures with rules fixed beforehand, a daily check and a stop with notice, refunds owed and lessons as proposals in `backend/crates/services/qip-venture/` (new)
   - Key: ALG-VENTURE-STOP-01
-  - Covers: AC-001 to AC-005
+  - Covers: AC-001 to AC-005, AC-022
   - Fields: data-model.md `Venture.stop_rules`, `Venture.rules_digest`, `Venture.state`
   - Needs: ALG-LAB-REGISTER-01
   - Risk: High
-  - Proof: `cargo test -p qip-venture`; each rule just below, at and above its threshold, a change after release, a check that did not run, all monthly checks passed with the cash limit crossed
+  - Proof: `cargo test -p qip-venture`; each rule just below, at and above its threshold, a change after release, a check that did not run, all monthly checks passed with the cash limit crossed; a price that fell
   - Break: let rules change after the first tranche
 
 ## Phase 4: User Story 2 - Measure payment, not interest (Priority: P1)
@@ -74,11 +74,11 @@ None.
 
 - [ ] T004 [US4] Turn each stage's money into one limited proposal, with counsel's review for a launch, in `backend/crates/services/qip-venture/src/tranche.rs` (new), and add the journeys in `backend/crates/tests/qip-acceptance/tests/venture_journeys.rs` (new)
   - Key: ALG-VENTURE-TRANCHE-01
-  - Covers: AC-014, AC-015, AC-016
+  - Covers: AC-014, AC-015, AC-016, AC-025
   - Fields: data-model.md `Tranche.total_cap`, `Tranche.expires_at`, `Tranche.payee_classes`, `Tranche.item_cap`
   - Needs: T002, T003, ALG-AUTH-ENVELOPE-01
   - Risk: High
-  - Proof: `cargo test -p qip-acceptance --test venture_journeys`; each field missing, spending outside purpose, limit and date, a launch without review
+  - Proof: `cargo test -p qip-acceptance --test venture_journeys`; each field missing, spending outside purpose, limit and date, a launch without review; a step above the ceiling
   - Break: allow spending after expiry
 
 ## Phase 7: User Story 5 - Compare the ways (Priority: P2)
@@ -89,11 +89,11 @@ None.
 
 - [ ] T005 [P] [US5] Compare six routes, prefer the reversible one in a near-tie, and hand over steady ventures with their records in `backend/crates/services/qip-venture/src/routes.rs` (new)
   - Key: ALG-VENTURE-ROUTES-01
-  - Covers: AC-017 to AC-020, AC-021
+  - Covers: AC-017 to AC-020, AC-021, AC-023, AC-024
   - Fields: data-model.md `Route comparison.routes`, `Route comparison.reason`
   - Needs: T002, ALG-ALLOC-RECORD-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-venture routes`; no route above zero, a near-tie, a need without a passed test, a hand-over; a publication before the search
+  - Proof: `cargo test -p qip-venture routes`; no route above zero, a near-tie, a need without a passed test, a hand-over; a publication before the search; a customer's deal beside our own search; a record without its worst miss
   - Break: leave doing nothing out
 
 ## Phase 8: Polish & Cross-Cutting Concerns

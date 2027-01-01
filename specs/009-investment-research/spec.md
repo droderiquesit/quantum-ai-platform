@@ -55,6 +55,7 @@ A strategy is registered before its data is opened, and every run counts.
 3. **AC-003** **Given** a report with a trial count typed by a person, **When** it is submitted, **Then** it is refused; the count comes from the register
 4. **AC-004** **Given** the worked example with a score of 1.34 after costs and 200 variants, **When** it is judged, **Then** the verdict is "not established"
 5. **AC-005** **Given** a strategy that failed, **When** its family is tested again, **Then** the earlier failures are shown and still counted
+6. **AC-028** **Given** a strategy that does not say why the price is wrong, who pays, why they go on paying and what would show it has ended, **When** it is registered, **Then** it is refused and the blank is named
 
 ---
 
@@ -73,6 +74,7 @@ A test sees only what was known at each date and pays realistic costs.
 3. **AC-008** **Given** fees, spread, delay, impact, borrowing and the cost of the research itself, **When** the result is shown, **Then** each is subtracted and visible
 4. **AC-009** **Given** a sealed period, **When** it is queried a second time for the same strategy, **Then** it is refused
 5. **AC-010** **Given** a strategy that passes only in one window, or does not beat the passive alternative at the same risk, **When** it is judged, **Then** it does not pass
+6. **AC-030** **Given** known dates of forced buying or selling, such as index changes, expiries and auctions, **When** a strategy is tested, **Then** results on and off those dates are shown apart
 
 ---
 
@@ -124,6 +126,7 @@ A passing strategy is followed forward, and retired when its edge is gone.
 1. **AC-019** **Given** a strategy in forward test, **When** a signal is produced, **Then** it is sealed with its time before the outcome exists
 2. **AC-020** **Given** an edge that has faded, **When** monitoring finds it, **Then** the strategy is retired and its record kept
 3. **AC-021** **Given** a verdict, **When** it is recorded, **Then** it becomes a claim with its evidence, and authorizes nothing
+4. **AC-029** **Given** two facts that must be true if the reason is true, **When** one of them fails, **Then** the strategy is demoted even while it earns
 
 ---
 
@@ -182,6 +185,7 @@ Added after the coverage review
 
 - **FR-013**: Confidential deal material MUST stay out of investment research. (AC-026)
 - **FR-014**: A capital call MUST match its commitment before it becomes a duty. (AC-027)
+- **FR-015**: Each strategy MUST name its reason, be demoted when the reason fails, and show its results around forced flows. (§64.9; AC-028, AC-029, AC-030)
 
 ### Key Entities
 

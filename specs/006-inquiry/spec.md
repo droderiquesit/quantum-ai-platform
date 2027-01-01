@@ -91,6 +91,8 @@ Candidates come from nine sources. Each says what its answer would change. Only 
 3. **AC-013** **Given** more candidates than the daily limit allows, **When** the day's list is made, **Then** the most valuable within budget are admitted, and no single origin takes all places
 4. **AC-014** **Given** the ranking is unavailable, **When** the day starts, **Then** mandated and calendar questions still run
 5. **AC-015** **Given** an admitted question whose decision has been made, **When** the list is reviewed, **Then** it is retired with a reason
+6. **AC-026** **Given** a belief and a market price that stay apart beyond the stated time, **When** the day ends, **Then** a question about the evidence is opened, and no trade is proposed from the gap alone
+7. **AC-027** **Given** ten chosen questions, **When** the choice is explained, **Then** one was drawn at random and is marked
 
 ---
 
@@ -172,6 +174,7 @@ Tools
 Added after the coverage review
 
 - **FR-015**: A run MUST NOT start more work than its parent was given. (AC-025)
+- **FR-016**: Lasting gaps between belief and price MUST open questions, and one question in ten MUST be drawn at random. (§64.3, §64.8; AC-026, AC-027)
 
 ### Key Entities
 

@@ -74,11 +74,11 @@ None.
 
 - [ ] T004 [US4] Send typed beliefs, surprises and lessons with their end, halts and envelopes first, in `backend/crates/libs/qip-peer/src/beliefs.rs` (new)
   - Key: ALG-REGION-EXCHANGE-01
-  - Covers: AC-012, AC-013, AC-014, AC-022
+  - Covers: AC-012, AC-013, AC-014, AC-022, AC-026
   - Fields: data-model.md `Regional belief.distribution`, `Regional belief.ends_at`, `Regional belief.author`
   - Needs: T001
   - Risk: Standard
-  - Proof: `cargo test -p qip-peer`; a belief without each required part, a full link, a lesson that fails locally; a planted confined record in each kind of message, a journal that passes
+  - Proof: `cargo test -p qip-peer`; a belief without each required part, a full link, a lesson that fails locally; a planted confined record in each kind of message, a journal that passes; a planted lead of 200 ms
   - Break: send messages in arrival order
 
 ## Phase 7: User Story 5 - Tell time honestly (Priority: P2)

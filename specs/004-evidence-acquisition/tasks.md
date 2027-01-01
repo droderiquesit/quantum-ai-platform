@@ -74,11 +74,11 @@ None.
 
 - [ ] T005 [US3] Convert clean inputs by versioned mapping data to one form with all times, in `backend/crates/services/qip-market-ingestion/src/connector/envelope.rs`, with the journeys in `backend/crates/tests/qip-acceptance/tests/evidence_journeys.rs` (new)
   - Key: ALG-EVIDENCE-CONVERT-01
-  - Covers: AC-012 to AC-016
+  - Covers: AC-012 to AC-016, AC-034
   - Fields: data-model.md `Canonical event.times`, `Canonical event.fingerprint`, `Canonical event.corrects`, `Canonical event.mapping_version`
   - Needs: T004
   - Risk: High
-  - Proof: `cargo test -p qip-acceptance --test evidence_journeys`; a year converted twice is byte-identical, duplicates, corrections, an unmapped field, publication before fetch
+  - Proof: `cargo test -p qip-acceptance --test evidence_journeys`; a year converted twice is byte-identical, duplicates, corrections, an unmapped field, publication before fetch; one name in three scripts
   - Break: overwrite the event a correction points to
 
 ## Phase 6: User Story 4 - Listen without losing anything (Priority: P2)
@@ -118,11 +118,11 @@ None.
 
 - [ ] T008 [US6] End discovery in a proposal with value, cost and terms, behind a switch for `OD-AUTOSOURCE`, in `backend/crates/services/qip-data-finder/src/finder.rs`
   - Key: ALG-EVIDENCE-PROPOSE-01
-  - Covers: AC-023, AC-024
+  - Covers: AC-023, AC-024, AC-031, AC-032, AC-033
   - Fields: data-model.md `Source proposal.expected_value`, `Source proposal.trial_ends`
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-data-finder`; the finder cannot make a source active, a trial that changed nothing is retired; existing legality tests pass
+  - Proof: `cargo test -p qip-data-finder`; the finder cannot make a source active, a trial that changed nothing is retired; existing legality tests pass; a planted empty cell with high value; two sources that differ by a day; a planted surprise with a public record
   - Break: let a score above a threshold activate a source
 
 ## Phase 9: User Story 7 - Forget when required (Priority: P2)

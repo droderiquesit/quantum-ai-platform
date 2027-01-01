@@ -55,6 +55,7 @@ Every opportunity has sixteen criteria, a class and a comparison with doing noth
 4. **AC-004** **Given** no candidate that beats doing nothing, **When** the list is shown, **Then** doing nothing is first, with its reason
 5. **AC-005** **Given** an opportunity that is unlawful or needs a missing licence, **When** it arrives, **Then** it is held or refused and never ranked, however profitable
 6. **AC-006** **Given** something that fits none of the forty classes, **When** it arrives, **Then** it is accepted as unclassified and evaluated
+7. **AC-028** **Given** a credit, grant or prize with an end date, **When** it is described, **Then** the end date, the rules and the work it costs are in the record, and it ranks by what it saves or earns
 
 ---
 
@@ -92,6 +93,7 @@ Under the owner's limits, the best plan is shown with its close rivals and the p
 6. **AC-015** **Given** a candidate whose numbers cannot be verified, **When** allocation runs, **Then** it is left out and listed as left out
 7. **AC-016** **Given** a chosen plan, **When** it is accepted, **Then** each commitment in it is still a proposal of its own
 8. **AC-024** **Given** the owner's stated risk choices, **When** a year has passed, or two answers contradict each other, **Then** the owner is asked again with concrete choices, and the last allocation is shown under each answer.
+9. **AC-029** **Given** an amount the owner called enough, **When** wealth reaches it, **Then** paying the owner comes before new risk, and the change is shown
 
 ---
 
@@ -128,6 +130,7 @@ Each quarter the platform's cost is compared with verified value.
 1. **AC-022** **Given** a quarter in which verified value is below cost, **When** it closes, **Then** the next lower ceiling is proposed
 2. **AC-023** **Given** the same dollar of value claimed by a decision and by a model, **When** value is counted, **Then** it is counted once and shared
 3. **AC-027** **Given** a request for one more unit of data, compute, training, research or regional reach, **When** it is judged, **Then** the chance that it changes a decision times the value of that change, less cost and waiting, is compared with the best other use, and a resource that fails its stop rule for a quarter is proposed for removal
+4. **AC-030** **Given** a full year, **When** the yearly question is asked, **Then** the result is compared with an index fund, Treasury bills and the owner's hours, and ending is one of the answers
 
 ### Edge Cases
 
@@ -172,6 +175,7 @@ Added after the coverage review
 
 - **FR-016**: Research with a small expected return MUST have its own ceiling. (AC-026)
 - **FR-017**: One more unit of a resource MUST be bought only when its expected gain beats the best other use, and MUST have a stop rule. (§62.8; AC-027)
+- **FR-018**: Expiring benefits, the amount that is enough, and the yearly comparison MUST be part of allocation. (§64.9; AC-028, AC-029, AC-030)
 
 ### Key Entities
 

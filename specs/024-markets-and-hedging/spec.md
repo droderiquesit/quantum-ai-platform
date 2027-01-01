@@ -105,6 +105,7 @@ Goods are worth what most of them will bring, after every cost, in the time they
 1. **AC-014** **Given** a product that looks cheap, **When** it is valued, **Then** landed cost, returns, damage, fees, tax handling and days to sell are included, with a spread of outcomes
 2. **AC-015** **Given** a product with unclear right to resell, a recall or doubtful origin, **When** it is found, **Then** it is refused
 3. **AC-016** **Given** a first purchase, **When** it is proposed, **Then** it is a small test lot, with the day on which unsold stock is written down
+4. **AC-020** **Given** the same item in a shop, an auction and a resale place, **When** prices are compared, **Then** variant, condition and signs of a fake are compared first, and an unsure match is not a gain
 
 ---
 
@@ -159,6 +160,7 @@ Creation
 
 - **FR-012**: New products and markets MUST have result rules, a hostile simulation and a legal answer before any offer. (AC-017, AC-018)
 - **FR-013**: Every class MUST complete one synthetic life cycle before it counts as simulated. (AC-019)
+- **FR-014**: Goods MUST be matched by variant, condition and authenticity before prices are compared. (§64.9; AC-020)
 
 ### Key Entities
 

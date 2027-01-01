@@ -16,7 +16,7 @@ Most new products fail. Failing in weeks is cheap, and failing in years is not. 
 
 | Actor | May | May not |
 |---|---|---|
-| Owner | Approve each step of money, launch and terms | Discover a venture that was never approved |
+| Owner | Approve each step of money, launch and terms; steps of money may be signed in advance in a mandate (`ALG-EXPAND`) | Discover a venture that was never approved |
 | Economy steward | Research, test, compute, recommend | Launch; contact customers without approval; change a stop rule after the fact |
 | Customer | Try, pay, get a refund | Be misled about what exists |
 
@@ -54,6 +54,7 @@ Stop rules are fixed before the first money, and a stopped venture stops spendin
 3. **AC-003** **Given** a request to change a stop rule after money was released, **When** it is made, **Then** it is refused; a new tranche may propose new rules for the future
 4. **AC-004** **Given** a stop, **When** it happens, **Then** customers are told and money owed is refunded, each as an approved act, and lessons are recorded
 5. **AC-005** **Given** checks that each pass while the cash plan crosses its limit, **When** they are evaluated, **Then** the cash limit stops the venture
+6. **AC-022** **Given** a stopped idea with a recorded cause, **When** that cause changes, **Then** the idea opens again and names the change
 
 ---
 
@@ -104,6 +105,7 @@ Each step is a limited approval with its own purpose and end.
 1. **AC-014** **Given** a tranche, **When** it is proposed, **Then** it names purpose, payees by class, limit for each item, total and expiry
 2. **AC-015** **Given** spending outside the purpose, limit or date, **When** it is attempted, **Then** it is refused
 3. **AC-016** **Given** a launch, **When** it is proposed, **Then** terms, privacy notice and refund rules reviewed by counsel are attached
+4. **AC-025** **Given** a mandate with a growth rule (`ALG-EXPAND`), **When** a step of money inside it is due, **Then** no new signature is asked; messages, terms and steps outside it are approved one by one
 
 ---
 
@@ -122,6 +124,8 @@ After demand is shown, building competes with buying, partnering, investing, lic
 3. **AC-019** **Given** a near-tie, **When** it is shown, **Then** the route that is easier to reverse is preferred
 4. **AC-020** **Given** a venture that runs steadily within its bounds, **When** it is handed over, **Then** it becomes an owned business with its records, and leaves the studio
 5. **AC-021** **Given** an invention, a name or a text with possible rights, **When** it would be filed, licensed or made public, **Then** it waits for a search of earlier work, the names of the people who made it, a lawyer's review and the owner's approval.
+6. **AC-023** **Given** a tool of the platform that is sold to others, **When** a customer uses it, **Then** the customer's data never reaches our own bids, trades or research
+7. **AC-024** **Given** a public record of forecasts, **When** it is published, **Then** it includes the misses, every reader gets the same text, and a lawyer's answer on advice rules is on file
 
 ### Edge Cases
 
@@ -160,6 +164,7 @@ Choice
 Added after the coverage review
 
 - **FR-012**: Rights MUST be checked before anything is filed or published. (AC-021)
+- **FR-013**: Stopped ideas MUST reopen with their cause, customers' data MUST stay apart, and a mandate MUST replace signatures only inside its limits. (§64.4, §64.5, §64.7; AC-022, AC-023, AC-024, AC-025)
 
 ### Key Entities
 

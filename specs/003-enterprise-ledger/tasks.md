@@ -111,11 +111,11 @@ None.
 
 - [ ] T007 [US6] Prepare, soft-close and lock a month on the owner's signature, serve the report, and add the journeys in `backend/crates/tests/qip-acceptance/tests/ledger_journeys.rs` (new)
   - Key: ALG-LEDGER-CLOSE-01
-  - Covers: AC-005, AC-025, AC-026, AC-030
+  - Covers: AC-005, AC-025, AC-026, AC-030, AC-031
   - Fields: data-model.md `Period.signed_by`
   - Needs: T002, T004, ALG-AUTH-APPROVE-01
   - Risk: High
-  - Proof: `cargo test -p qip-acceptance --test ledger_journeys`; refused with one open break, locks after it is resolved, later entry goes to the open month; a reserve of 11 and of 14 months
+  - Proof: `cargo test -p qip-acceptance --test ledger_journeys`; refused with one open break, locks after it is resolved, later entry goes to the open month; a reserve of 11 and of 14 months; two lots with different cost
   - Break: allow close when a break is assigned but open
 
 ## Phase 9: Polish & Cross-Cutting Concerns

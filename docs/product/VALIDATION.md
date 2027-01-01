@@ -2,7 +2,7 @@
 
 Done on 2027-01-01, on documents only. It answers two questions: is the design complete and consistent, and can continuous development start?
 
-**In short.** Three readers who had not written the documents found 76 points, 32 of them material. All were corrected. The design covers every area of the directive. **It is not proof that anything works**: none of the 120 components is complete in the code, no speed or return has been measured, and the readers were AI agents of one family and not outside experts.
+**In short.** Three readers who had not written the documents found 76 points, 32 of them material. A later reading of chapter 64 found 15 more. All were corrected. The design covers every area of the directive. **It is not proof that anything works**: none of the 121 components is complete in the code, no speed or return has been measured, and the readers were AI agents of one family and not outside experts.
 
 ## What was done
 
@@ -13,6 +13,17 @@ Done on 2027-01-01, on documents only. It answers two questions: is the design c
 | 2 | Review role, fresh | Whether the corrections of round 1 are right; five named items in each of seven parts of the directive | 19, 5 |
 
 The corrections of round 2 were checked by the author and by the structure script. The five material ones were read again by the round 2 reader: all five are resolved, and three small wording gaps that came up were closed.
+
+**Chapter 64, the expansion engine**, was written later the same day and read by a fresh reader in the review role. The 15 points were corrected by the author and not read again by another person or agent. The most important ones:
+
+| Finding | Correction |
+|---|---|
+| A mandate could have covered acts that §36.5 keeps with the owner | It is an envelope and can cover nothing an envelope cannot |
+| Several mandates, silent renewal or one idea split in parts would have multiplied the caps | One total cap, one loss limit, no renewal, related items counted as one (`specs/028`, AC-029, AC-030) |
+| The loop applied its own budget step and chose its own target | `AU-01` releases the step; `AS-02` checks the number first and the result later |
+| "Loss" was not defined, and the example seemed to exceed it | Defined in §64.7; the example reaches $2,040 of $3,000 |
+| Any web page could have raised a severity-1 alarm | Only an attempt by one of our own identities does |
+| The promised freedom is smaller than it sounds: messages and customer terms still need the owner | Said openly, and part of `OD-MANDATE` |
 
 ## The findings that mattered most
 
@@ -33,7 +44,7 @@ The corrections of round 2 were checked by the author and by the structure scrip
 
 | Area | Design | Open |
 |---|---|---|
-| Original vision | Complete for 110 capabilities | Small ideas in archived notes, see [limits](RECONCILIATION.md#what-this-comparison-could-not-do) |
+| Original vision | Complete for 128 capabilities | Small ideas in archived notes, see [limits](RECONCILIATION.md#what-this-comparison-could-not-do) |
 | Historical blueprints | Reconciled; 15 contradictions settled | `OD-LIVE`, `OD-MOBILE`, `OD-LANGS` |
 | Economics | Designed | Real costs of regions and venues (`UNK-40`) |
 | Finance | Designed, one life cycle for each class | `OD-ACTIVITIES` |
@@ -60,9 +71,9 @@ The corrections of round 2 were checked by the author and by the structure scrip
 | Security | Designed | An outside security review |
 | Reliability | Designed | No recovery drill has run |
 | Cost | Limits designed | Prices of regions, data and venues |
-| Requirements | 431, each with a criterion and a task | Draft constitution (`OD-CONSTITUTION`) |
+| Requirements | 463, each with a criterion and a task | Draft constitution (`OD-CONSTITUTION`) |
 | Specifications | 27 packages, structure checked | Checklists wait for a reviewer |
-| Engineering backlog | 210 tasks, no cycle | All on hold |
+| Engineering backlog | 218 tasks, no cycle | All on hold |
 
 ## Is the product ready for continuous development?
 
@@ -71,7 +82,7 @@ The corrections of round 2 were checked by the author and by the structure scrip
 | Condition | State |
 |---|---|
 | A first task that nothing blocks | Yes: [`ALG-AUTH-TYPES-01`](DELIVERY-PLAN.md#the-first-two-tasks), with `ALG-MEMORY-HISTORY-01` |
-| Every task has files, criteria, a proof and a way to fail | Yes, 210 of 210 |
+| Every task has files, criteria, a proof and a way to fail | Yes, 218 of 218 |
 | Every task has an issue on hold | See the links in the [delivery plan](DELIVERY-PLAN.md) |
 | The engine | Installed and paused. It starts only by the owner's command |
 | Automatic merging, deployment, real money | Off. Nothing here changes that |

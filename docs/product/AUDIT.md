@@ -1,12 +1,12 @@
 # Product audit
 
-What exists at commit `95a323da`, measured against `docs/blueprint-v4.md`. Written 2027-01-01 and extended the same day, when the blueprint gained Part X with 29 more components. The code has not changed since the baseline. Nothing was changed, deployed or switched on to write it.
+What exists at commit `95a323da`, measured against `docs/blueprint-v4.md`. Written 2027-01-01 and extended the same day, when the blueprint gained Part X with 30 more components. The code has not changed since the baseline. Nothing was changed, deployed or switched on to write it.
 
-**In short.** The repository is a well-tested research system for paper trading. The blueprint describes a whole enterprise. Of its 120 components, none is complete, 101 exist in part, 1 exists but is not connected, and 18 are missing. No component can be called complete, because none meets every duty the blueprint gives it.
+**In short.** The repository is a well-tested research system for paper trading. The blueprint describes a whole enterprise. Of its 121 components, none is complete, 102 exist in part, 1 exists but is not connected, and 18 are missing. No component can be called complete, because none meets every duty the blueprint gives it.
 
 ## The most important findings
 
-1. **There is no single place that says yes or no.** Limits, approvals and stops exist as separate parts for a trading book. Nothing decides about every action of an enterprise. `ALG-AUTH` builds it, and 101 of 210 tasks wait for its first task.
+1. **There is no single place that says yes or no.** Limits, approvals and stops exist as separate parts for a trading book. Nothing decides about every action of an enterprise. `ALG-AUTH` builds it, and 106 of 218 tasks wait for its first task.
 2. **History can be overwritten.** When a figure is corrected, the store for calculated inputs keeps only the new value, and its own tests expect that. A study of the past can then use knowledge nobody had. `F-EV-08`, `ALG-MEMORY-HISTORY-01`.
 3. **Originals are not kept.** What a source sends is converted and then discarded, so a figure cannot be traced back to what was received. `F-EV-03`, `ALG-EVIDENCE-RAW-01`.
 4. **Companies, ventures and purchases have almost no code.** 7 of the 26 economy components are missing.
@@ -26,7 +26,7 @@ Evidence is code and tests read at the baseline, not a promise in a document. Pa
 
 **Second look**: another reader checked 29 of the first 91 components against the code, among them every repair and every duplicate. 25 states held, none was plainly wrong, and 3 were doubtful. One of these, `FN-11`, was raised from missing to partial. `EF-02` and `EC-18` stay missing: only a small script and a record of permissions touch them. The same reader searched again for callers of everything listed under duplicates and removals, and the results agree.
 
-**The 29 components of Part X** were judged by one reader from module descriptions, public types and named tests. Each cited file and test was checked to exist; the tests were not run again. Most of them already have working parts in the regional code, which an earlier version of the blueprint had left out.
+**The 30 components of Part X** were judged by one reader from module descriptions, public types and named tests. Each cited file and test was checked to exist; the tests were not run again. Most of them already have working parts in the regional code, which an earlier version of the blueprint had left out.
 
 **Tests**: the full Rust suite ran here on this code: 13,208 tests run, 13,208 passed, 0 skipped. The portal, landing page and infrastructure tests were not run for this audit; main CI passed (run 53073146498), but skipped those jobs because that change did not touch them. A passing test shows that the code does what its author expected. It does not show that a component does what the blueprint asks, which is why no component is called proven.
 
@@ -210,6 +210,7 @@ These parts are sound. The plans build on them and name them as things that must
 | `F-EL-08` | Build and Provenance Pipeline | Partial | Extend | Images build; no signature or origin check proven | The origin of running software is not provable | High | medium | [`ALG-EVOLVE-BUILD-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/513) |
 | `F-EL-09` | Architecture Governor | Partial | Repair | Many structural tests only read source text; 46 of 75 files pass when the file they read is missing | Rules can be broken unseen | Standard | high | [`ALG-EVOLVE-RULES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/511) |
 | `F-EL-10` | Outcome Learning Loop | Partial | Extend | Luck is not separated; effects of lessons are not reviewed | The platform can learn from noise | High | high | [`ALG-LEARN-OUTCOMES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/635) [`ALG-LEARN-CAUSES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/636) [`ALG-LEARN-LESSONS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/637) [`ALG-LEARN-CONTRACTS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/638) [`ALG-LEARN-FAMILIES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/639) [`ALG-LEARN-MONTH-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/640) |
+| `F-EL-11` | Expansion Engine | Partial | Extend | Finds gaps and ranks them, then stops; eight fixed ways to earn | A chance nobody listed is not followed up | High | high | `ALG-EXPAND-TRIGGERS-01` `ALG-EXPAND-WAYS-01` `ALG-EXPAND-TICKET-01` `ALG-EXPAND-HOLD-01` `ALG-EXPAND-MANDATE-01` `ALG-EXPAND-ROUNDS-01` `ALG-EXPAND-EARNED-01` `ALG-EXPAND-PAGE-01` |
 
 ### Assurance
 
@@ -279,7 +280,7 @@ These parts are sound. The plans build on them and name them as things that must
 | `services/qip-entity-resolution` | `ALG-MEMORY` | target | Extend | one identity for each company or person |
 | `services/qip-evolution` | `ALG-LAB` | target | Extend | challengers and promotion |
 | `services/qip-execution-engine` | `ALG-INVEST` | target | Keep | paper execution |
-| `services/qip-expansion` | `ALG-EVOLVE` | target | Extend | gaps and curriculum |
+| `services/qip-expansion` | `ALG-EXPAND` | target | Extend | gaps and curriculum |
 | `services/qip-frontier-ai` | `ALG-INQUIRY` | unused | Consolidate | one model gateway; nothing calls it today |
 | `services/qip-ingest-fabric` | `ALG-EVIDENCE` | unused | Consolidate | crawl budget and frontier; nothing calls it today |
 | `services/qip-language-providers` | `ALG-INQUIRY` | target | Consolidate | behind the one gateway |

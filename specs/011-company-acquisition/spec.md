@@ -57,6 +57,7 @@ Earnings count only as far as documents support them, and the ceiling shows the 
 5. **AC-005** **Given** twelve valuation methods, some of which do not fit, **When** the value is shown, **Then** each result stands alone, unsuitable ones say why, and they are not averaged
 6. **AC-006** **Given** an offer above the ceiling for the current evidence, **When** it is proposed, **Then** it is refused
 7. **AC-007** **Given** two separate calculations that disagree, **When** a value is asked for, **Then** none is shown
+8. **AC-036** **Given** a company whose work software could do, **When** its earnings are judged, **Then** it is asked whether customers would still pay beside an AI service at a stated price, and what a small team could rebuild in three months; the value is then put in customers and contracts
 
 ---
 
@@ -76,7 +77,9 @@ Money in equals money out, and every guarantee is on the first screen.
 4. **AC-011** **Given** a price that no structure can carry, **When** the search ends, **Then** it says so, names the limit that fails first and the highest price that works
 5. **AC-012** **Given** a low-cash structure, **When** it is shown, **Then** the owner's share, control, guarantees and cost to others stand beside the return
 6. **AC-013** **Given** a debt that falls due before it can be repaid, **When** the structure is shown, **Then** the gap and its date are shown
-7. **AC-034** **Given** any acquisition price, **When** it is calculated, **Then** it includes a case with higher wages and slower hiring, from a cited source.
+7. **AC-043** **Given** a second purchase in the same trade, **When** financing is planned, **Then** an easier lender rule is used only after its current text was read and dated
+8. **AC-034** **Given** any acquisition price, **When** it is calculated, **Then** it includes a case with higher wages and slower hiring, from a cited source.
+9. **AC-042** **Given** a deal that touches the household, **When** it is stressed, **Then** it shows the written loss limit, whose consent a guarantee needs, the home as security and twelve months without income
 
 ---
 
@@ -96,6 +99,11 @@ Listings are merged, screened and tracked, each step with its reason.
 4. **AC-017** **Given** a deal without the evidence for its next stage, **When** it is moved, **Then** the move is refused, naming what is missing
 5. **AC-018** **Given** no mandate, **When** the search runs, **Then** it researches, and proposes neither contact nor spending
 6. **AC-019** **Given** a listing without news for 60 days, **When** the pipeline is shown, **Then** it is marked stale
+7. **AC-035** **Given** a search, **When** it starts, **Then** it has a thesis, facts that would disprove it, a budget and an end date, and "nothing bought" is a valid result
+8. **AC-037** **Given** one company offered by several brokers or listed again, **When** it is read, **Then** its price cuts and its age are one history
+9. **AC-038** **Given** several sources of deals, **When** they are compared, **Then** they are ranked by good candidates for each hour of the owner
+10. **AC-039** **Given** past companies whose outcome is hidden, **When** the screen reads them, **Then** its hits and misses are counted against a simple rule
+11. **AC-047** **Given** a trade the owner wants to buy into, **When** the search starts, **Then** a few weeks of paid work inside that trade are offered as a way to learn, with what it would teach and cost
 
 ---
 
@@ -116,6 +124,8 @@ Every finding opens the page it came from, and each deal is sealed from the othe
 5. **AC-024** **Given** a question of law, tax or accounting, **When** it comes up, **Then** it is marked for a named adviser, and no opinion is given
 6. **AC-025** **Given** a person or process of another deal, **When** it asks for a document, **Then** it is refused and recorded
 7. **AC-026** **Given** a deal that ends, **When** the agreement asks for destruction, **Then** the documents are destroyed with a certificate, and the record of the decision stays
+8. **AC-040** **Given** books with earlier breaks in sales, round numbers, double invoices or late new customers, **When** they are read, **Then** the entries are chosen as samples, and nobody is accused
+9. **AC-041** **Given** a seller who runs the company, **When** diligence is planned, **Then** it asks what waited and who called when the seller was last away for two weeks
 
 ---
 
@@ -149,6 +159,9 @@ The owner sees the ceiling, alternatives, value of each term and the reasons to 
 1. **AC-031** **Given** a changed term, **When** it is entered, **Then** the ceiling is computed again and a term beyond it is flagged
 2. **AC-032** **Given** a walk-away condition that becomes true, **When** the brief is shown, **Then** it recommends leaving, with the condition named
 3. **AC-033** **Given** an offer, letter, loan or guarantee, **When** it is ready, **Then** it waits for the owner's approval, and counsel's review where required
+4. **AC-044** **Given** the first contact with a broker, **When** it is prepared, **Then** a buyer's file with proof of funds, lender's letter and experience is ready, or its gaps are named
+5. **AC-045** **Given** one price limit, **When** offers are prepared, **Then** several offers of equal cost and different shape are shown
+6. **AC-046** **Given** a signing date, **When** readiness is checked, **Then** payroll, bank, insurance, licences, card payments and supplier credit are ready on day one, or signing is advised against
 
 ### Edge Cases
 
@@ -194,6 +207,7 @@ Negotiation
 Added after the coverage review
 
 - **FR-015**: A price MUST survive higher wages. (AC-034)
+- **FR-016**: Searches MUST be bounded, sources and screens measured, and the household, the seller's role and day one examined. (§64.9; AC-035, AC-036, AC-037, AC-038, AC-039, AC-040, AC-041, AC-042, AC-043, AC-044, AC-045, AC-046, AC-047)
 
 ### Key Entities
 

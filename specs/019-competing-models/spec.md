@@ -105,6 +105,7 @@ The spread and the strongest objection reach the decision.
 2. **AC-013** **Given** a dispute that new evidence could settle, **When** its value is above its cost, **Then** a question is opened to get that evidence
 3. **AC-014** **Given** an error in arithmetic or data, **When** it is found in an answer, **Then** it is corrected by calculation and not by a vote
 4. **AC-019** **Given** forecasts for neighboring horizons that cannot both be true, **When** they are compared, **Then** a question is opened, they are not averaged, and a short horizon does not reverse a long one
+5. **AC-020** **Given** a scenario, **When** it is kept, **Then** it has dated signs to watch and an answer prepared beforehand, and a sign that appears opens a question
 
 ---
 
@@ -120,6 +121,7 @@ The combination must beat the best single rival at full cost.
 
 1. **AC-015** **Given** a sealed comparison over the review period, **When** the combination is not better, **Then** the best single rival is used and the record says so
 2. **AC-016** **Given** the cost of a round, **When** it is above the value of the decision, **Then** fewer rivals are asked, and never none that is independent for decisions that need a challenge
+3. **AC-021** **Given** a specialist made for one event, **When** the event fades, **Then** it is retired, its lessons and scores stay, and it is not counted as a lasting brain
 
 ### Edge Cases
 
@@ -154,6 +156,7 @@ Use
 - **FR-009**: The combination MUST be compared with the best single rival at full cost. (AC-015, AC-016)
 - **FR-010**: World models MUST be scored separately, and the market price MUST be a rival whose view is the starting point. (AC-017, AC-018)
 - **FR-011**: Neighboring horizons MUST agree, or the conflict MUST become a question. (AC-019)
+- **FR-012**: Scenarios MUST have dated signs, and specialists for one event MUST end. (§64.3, §64.8; AC-020, AC-021)
 
 ### Key Entities
 

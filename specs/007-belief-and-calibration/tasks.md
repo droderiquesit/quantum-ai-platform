@@ -59,10 +59,10 @@ None.
 
 - [ ] T003 [US3] Carry a retraction to every dependent claim, proposal and unused approval, and annotate past decisions, in `backend/crates/runtime/qip-kernel/src/evidence_removal.rs` with journeys in `backend/crates/tests/qip-acceptance/tests/belief_journeys.rs` (new)
   - Key: ALG-BELIEF-CORRECT-01
-  - Covers: AC-011 to AC-014
+  - Covers: AC-011 to AC-014, AC-031
   - Needs: T001, ALG-MEMORY-LINEAGE-01, ALG-AUTH-WARRANT-01, ALG-EVIDENCE-DELETE-01
   - Risk: High
-  - Proof: `cargo test -p qip-acceptance --test belief_journeys`; dependents at depth 1, 2 and 10, an open proposal, an approval in use at that moment, time to the last one, which fails the run above the target of the specification
+  - Proof: `cargo test -p qip-acceptance --test belief_journeys`; dependents at depth 1, 2 and 10, an open proposal, an approval in use at that moment, time to the last one, which fails the run above the target of the specification; an assumption that fails overnight
   - Break: stop after the first level
 
 ## Phase 6: User Story 4 - Forecast and be scored (Priority: P1)
@@ -73,11 +73,11 @@ None.
 
 - [ ] T004 [P] [US4] Issue, lock, score once and list overdue forecasts against a fixed dull alternative, and retire weak types, in `backend/crates/services/qip-belief/src/forecast.rs` (new), fed by `backend/crates/services/qip-prediction/src/scoring.rs` and `backend/crates/services/qip-learning-engine/src/evaluation.rs`
   - Key: ALG-BELIEF-FORECAST-01
-  - Covers: AC-016 to AC-020, AC-028, AC-029
+  - Covers: AC-016 to AC-020, AC-028, AC-029, AC-030
   - Fields: data-model.md `Forecast.distribution`, `Forecast.resolves_on`, `Forecast.truth_source`, `Forecast.baseline`, `Forecast.cutoff`, `Forecast.score`
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-belief forecast`; a replayed year, an edit after cutoff, a missing outcome, a corrected outcome, a type without skill; a point forecast offered to a D2 decision; another reader who asks for it
+  - Proof: `cargo test -p qip-belief forecast`; a replayed year, an edit after cutoff, a missing outcome, a corrected outcome, a type without skill; a point forecast offered to a D2 decision; another reader who asks for it; a set of short questions beside two long ones
   - Break: choose the dull alternative at scoring
 
 ## Phase 7: User Story 5 - Keep contradictions in the open (Priority: P2)

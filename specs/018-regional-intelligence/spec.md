@@ -105,7 +105,8 @@ Regions exchange beliefs, surprises and lessons, never raw market data.
 1. **AC-012** **Given** a regional belief, **When** it is sent, **Then** it carries a distribution, evidence, age, end and author; without one of these it is refused
 2. **AC-013** **Given** a surprise in one region, **When** others receive it, **Then** each tests it on its own data before changing anything
 3. **AC-014** **Given** a busy link, **When** halts, envelopes and bulk data wait together, **Then** halts and envelopes go first, and no halt waits more than 5 seconds
-4. **AC-022** **Given** a record whose label confines it to a region, **When** it would leave by any message, a belief or an extract included, **Then** it is refused and the refusal is recorded
+4. **AC-026** **Given** moves that pass between regions, venues or assets, **When** they are measured, **Then** who leads, by how long and through which link is stored with its error, and fades when not confirmed
+5. **AC-022** **Given** a record whose label confines it to a region, **When** it would leave by any message, a belief or an extract included, **Then** it is refused and the refusal is recorded
 
 ---
 
@@ -179,6 +180,7 @@ Time and recovery
 - **FR-015**: Records confined to a region MUST NOT leave it, and journals MUST pass with such records replaced by their digests. (§62.5; AC-022)
 - **FR-016**: Network paths MUST be measured, and nearness to a venue MUST be justified by measurement, cost and law. (§62.2; AC-023, AC-024)
 - **FR-017**: A region MUST find its own services without the global layer. (§62.2; AC-025)
+- **FR-018**: Leads between regions, venues and assets MUST be measured and MUST fade. (§64.8; AC-026)
 
 ### Key Entities
 

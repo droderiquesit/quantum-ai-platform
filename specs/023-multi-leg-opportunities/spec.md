@@ -52,6 +52,7 @@ Each relation has its real cost, time, size and proof.
 1. **AC-001** **Given** an edge older than its limit, **When** a search runs, **Then** it is not used
 2. **AC-002** **Given** two contracts whose rules differ in one word, **When** they are linked as equal, **Then** it is refused without a proof on record
 3. **AC-003** **Given** an edge, **When** it is priced, **Then** fees, spread, impact, borrowing, funding, transfer, tax and time are each visible
+4. **AC-018** **Given** a venue or protocol nobody listed, **When** it is found, **Then** it is proposed with its rules, risks and legal question, and no connection is made
 
 ---
 
@@ -154,6 +155,7 @@ Learning
 
 - **FR-009**: Results MUST be compared with expectation by part and correct the models. (AC-015, AC-016)
 - **FR-010**: Plans up to the highest number of legs MUST be tested with realistic failures. (AC-017)
+- **FR-011**: New venues MUST be proposed and never joined alone. (§64.9; AC-018)
 
 ### Key Entities
 

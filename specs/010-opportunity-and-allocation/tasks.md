@@ -29,11 +29,11 @@ None.
 
 - [ ] T001 [US1] Keep opportunities of any class with sixteen criteria, cautious defaults, named options and doing nothing in `backend/crates/services/qip-opportunity-engine/src/record.rs` (new)
   - Key: ALG-ALLOC-RECORD-01
-  - Covers: AC-001 to AC-007
+  - Covers: AC-001 to AC-007, AC-028
   - Fields: data-model.md `Opportunity.criteria`, `Opportunity.comparator`, `Opportunity.state`, `Opportunity.reason`
   - Needs: none
   - Risk: Standard
-  - Proof: `cargo test -p qip-opportunity-engine`; the six published candidates, an unknown for each criterion in turn, a vague strategic claim, a profitable unlawful case, an unclassified one
+  - Proof: `cargo test -p qip-opportunity-engine`; the six published candidates, an unknown for each criterion in turn, a vague strategic claim, a profitable unlawful case, an unclassified one; a credit that expires
   - Break: give strategic value without an option a number above zero
 
 ## Phase 4: User Story 2 - Keep what was refused (Priority: P2)
@@ -58,11 +58,11 @@ None.
 
 - [ ] T003 [US3] Choose among real uses under owner limits, listing near-ties, binding limits and the price of each, in `backend/crates/services/qip-capital/src/uses.rs` (new), with the journeys in `backend/crates/tests/qip-acceptance/tests/allocation_journeys.rs` (new)
   - Key: ALG-ALLOC-ALLOCATE-01
-  - Covers: AC-010 to AC-016, AC-024
+  - Covers: AC-010 to AC-016, AC-024, AC-029
   - Fields: data-model.md `Allocation run.near_ties`, `Allocation run.limit_prices`, `Allocation run.gap`, `Allocation run.missing`
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-capital`; the published example with all changed limits, full listing against the solver on 1,000 random problems, no feasible plan, every missing setting, an unverified candidate; existing capital tests pass unchanged; two contradicting answers
+  - Proof: `cargo test -p qip-capital`; the published example with all changed limits, full listing against the solver on 1,000 random problems, no feasible plan, every missing setting, an unverified candidate; existing capital tests pass unchanged; two contradicting answers; wealth on both sides of the amount
   - Break: hide plans within 5% of the best
 
 ## Phase 6: User Story 4 - See where money goes (Priority: P1)
@@ -88,11 +88,11 @@ None.
 
 - [ ] T005 [US5] Compare each quarter's cost with verified value, counted once and shared, and propose the next lower ceiling in `backend/crates/services/qip-money-engine/src/worth.rs` (new)
   - Key: ALG-ALLOC-WORTH-01
-  - Covers: AC-022, AC-023, AC-027
+  - Covers: AC-022, AC-023, AC-027, AC-030
   - Fields: data-model.md `Value record.shares`
   - Needs: T004
   - Risk: Standard
-  - Proof: `cargo test -p qip-money-engine worth`; a quarter below cost, the same dollar claimed twice, value without evidence; the published example at $3.1 million and at $200,000 under decision
+  - Proof: `cargo test -p qip-money-engine worth`; a quarter below cost, the same dollar claimed twice, value without evidence; the published example at $3.1 million and at $200,000 under decision; a year below Treasury bills
   - Break: count a shared dollar for each claimant
 
 ## Phase 8: Polish & Cross-Cutting Concerns

@@ -29,11 +29,11 @@ None.
 
 - [ ] T001 [US1] Put age, probability and proof on edges and leave out the stale and unproven, in `backend/crates/edge/qip-arbitrage/src/graph.rs`
   - Key: ALG-PLANS-EDGES-01
-  - Covers: AC-001, AC-002, AC-003
+  - Covers: AC-001, AC-002, AC-003, AC-018
   - Fields: data-model.md `Edge.seen_at`, `Edge.proof`, `Edge.costs`, `Edge.probability`
   - Needs: ALG-REFLEX-TERMS-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-arbitrage`; a stale edge, near-twin contracts, each cost visible; existing search tests pass unchanged
+  - Proof: `cargo test -p qip-arbitrage`; a stale edge, near-twin contracts, each cost visible; existing search tests pass unchanged; a planted new venue
   - Break: keep the last price of a stale edge
 
 ## Phase 4: User Story 2 - Value the whole, with its failures (Priority: P1)

@@ -145,6 +145,7 @@ The system prepares a month; the owner signs it. Between the two, the month is s
 1. **AC-025** **Given** a month with an unexplained difference, or a transfer between entities that does not match, **When** close is requested, **Then** it is refused and the reason is named; a payment that is only in transit is listed and does not block
 2. **AC-026** **Given** a month that is ready, **When** the owner signs, **Then** the month locks, and the report carries the rates, rules and entries behind each figure
 3. **AC-030** **Given** a closed month, **When** the report is made, **Then** it shows how many months the reserve would last, and warns below the owner's reserve of 12 months of the ceiling plus 10%.
+4. **AC-031** **Given** several purchases of one holding, **When** a sale is planned, **Then** the choice of tax lots and its effect on tax are shown as a question for the tax adviser; nothing is chosen alone
 
 ### Edge Cases
 
@@ -198,6 +199,7 @@ Added after the coverage review
 Added after the coverage review
 
 - **FR-020**: Every close MUST say how long the money lasts. (AC-030)
+- **FR-021**: The choice of tax lots MUST be shown with its effect and left to the tax adviser. (§27.9; AC-031)
 
 ### Key Entities
 

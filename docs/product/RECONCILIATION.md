@@ -2,7 +2,7 @@
 
 Written 2027-01-01 for the blueprint with Part X. Generated from the specifications, the audit records and a hand-written list of capabilities. Regenerate it instead of editing the tables.
 
-**In short.** 110 capabilities were compared. Version 4 had lost 42 of them and reduced 31. 34 were covered, and 3 were new in version 4. Every one now has a place in the blueprint, a specification, a task and acceptance criteria. A place in the design is not working software: **none of the 120 components is complete in the code.**
+**In short.** 128 capabilities were compared. Version 4 had lost 53 of them and reduced 38. 34 were covered, and 3 were new in version 4. Every one now has a place in the blueprint, a specification, a task and acceptance criteria. A place in the design is not working software: **none of the 121 components is complete in the code.**
 
 | Question | File |
 |---|---|
@@ -22,7 +22,7 @@ Written 2027-01-01 for the blueprint with Part X. Generated from the specificati
 | Changed | Same aim, different solution; the reason is in the decisions below |
 | Kept | Version 4 already had it, and it stays |
 
-Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, version 4, the code and its tests, the issues, and the directive of 1 January 2027.
+Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, version 4, the code and its tests, the issues, the directive of 1 January 2027, and the owner’s instruction of the same day.
 
 ## Capabilities
 
@@ -221,6 +221,29 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 | `CAP-109` | Cost seen and limited | v12, v4, code | Covered | Kept | §40 | [`ALG-ALLOC-COST-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/485) |
 | `CAP-110` | Observability | v10.1, v4, code | Covered | Kept | §38 | [`ALG-PLATFORM-TRACE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/539) [`ALG-PLATFORM-SILENCE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/540) |
 
+### Expansion and income
+
+| ID | Capability | From | In version 4 | Now | Blueprint | Work |
+|---|---|---|---|---|---|---|
+| `CAP-111` | Engine that expands itself from surprises | v10.1, v12, code | Reduced | Restored | §64.1, §64.3 | `ALG-EXPAND-TRIGGERS-01` [`ALG-LAB-DISCOVER-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/475) |
+| `CAP-112` | Open list of ways to earn, 13 in the draft v15 | v15, v13 | Reduced | Expanded | §64.4, §24.2 | `ALG-EXPAND-WAYS-01` [`ALG-ALLOC-RECORD-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/482) |
+| `CAP-113` | Tickets written by the platform itself | directive, code | Lost | Expanded | §64.5 | `ALG-EXPAND-TICKET-01` `ALG-EXPAND-HOLD-01` |
+| `CAP-114` | Mandate signed once instead of a question for each step | v14, v15 | Lost | Expanded | §64.7 | `ALG-EXPAND-MANDATE-01` |
+| `CAP-115` | Growth and stop rules for every line of business | v15 | Reduced | Restored | §64.7 | `ALG-EXPAND-ROUNDS-01` [`ALG-VENTURE-TRANCHE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/504) [`ALG-VENTURE-STOP-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/501) |
+| `CAP-116` | Freedom earned for one kind of change | v14, v15 | Lost | Restored | §64.7 | `ALG-EXPAND-EARNED-01` |
+| `CAP-117` | Money stages from nothing to large | v15 | Lost | Restored | §64.4 | [`ALG-ALLOC-ALLOCATE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/484) |
+| `CAP-118` | Contests, paid tasks, small digital assets and credits | v15 | Lost | Restored | §64.4 | `ALG-EXPAND-WAYS-01` [`ALG-ALLOC-RECORD-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/482) |
+| `CAP-119` | Map of countries, languages and kinds of source | v12, v15 | Lost | Restored | §64.2 | [`ALG-EVIDENCE-PROPOSE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/447) [`ALG-EVIDENCE-CONVERT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/444) |
+| `CAP-120` | Sources scored by earliness and use | v12, v15 | Reduced | Restored | §64.2 | [`ALG-EVIDENCE-PROPOSE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/447) |
+| `CAP-121` | Reason of each edge, and its two tests | v14, v15 | Reduced | Restored | §64.9 | [`ALG-INVEST-COUNT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/476) [`ALG-INVEST-RETIRE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/480) |
+| `CAP-122` | Calendar of forced flows | v12, v15 | Lost | Restored | §64.9 | [`ALG-INVEST-HONEST-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/477) |
+| `CAP-123` | Race against last quarter and days without rented models | v14, v15 | Lost | Restored | §64.8 | [`ALG-EVOLVE-CAPS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/509) [`ALG-EVOLVE-MODELS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/514) |
+| `CAP-124` | Roads not taken and memory of actions | v12, v15 | Reduced | Restored | §64.8 | [`ALG-LEARN-OUTCOMES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/635) [`ALG-LEARN-CAUSES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/636) |
+| `CAP-125` | Who moves first between regions and markets | v10.1, v12 | Reduced | Restored | §64.8 | [`ALG-REGION-EXCHANGE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/576) |
+| `CAP-126` | Specialists for one event | v12 | Lost | Restored | §64.3 | [`ALG-TOURNEY-WORTH-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/583) |
+| `CAP-127` | Household, seller's absence and day one in a purchase | v14, v15 | Lost | Restored | §64.9 | [`ALG-ACQUIRE-STRESS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/489) [`ALG-ACQUIRE-ROOM-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/491) [`ALG-ACQUIRE-BRIEF-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/493) |
+| `CAP-128` | Comparison with a simpler life | v14 | Lost | Restored | §64.9 | [`ALG-ALLOC-WORTH-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/486) |
+
 34 tasks and 17 components are not named above. They support several capabilities at once, for example record formats and stores. Each is tied to a feature in [`traceability.yaml`](traceability.yaml).
 
 ## Contradictions between versions, and how they are settled
@@ -363,6 +386,7 @@ These are wireframes and rules, not finished screens. Nobody has tried them yet.
 
 ## What this comparison could not do
 
-- **The archive was read once, for the comparison of the blueprints.** It is closed to agents again, so this matrix was made from that reading and not from a second pass through every archived file. Small ideas in old research notes may be missing.
+- **The archive was read twice, with the owner's permission, and is closed to agents again.** The second reading looked for small ideas and found two lists of 34, partly the same, that the newer design had lost or reduced. They are in the section *Expansion and income* of this matrix, in chapter 64 of the blueprint and in 16 specifications.
+- The archive has 1,331 files. About 90 were read in full in the second pass, and many more in part or by keyword. Most decision records were read by title only, and the long requirement tables only in part. A few small ideas may still be missing.
 - Old version numbers describe designs. Whether each was ever fully built is answered by the audit of the code, not by this table.
 - The pages were sorted by address, title and code, not by watching people use them.

@@ -29,11 +29,11 @@ None.
 
 - [ ] T001 [US1] Join decisions with outcomes as known then, mark estimates and count the open ones, in `backend/crates/services/qip-learning-engine/src/outcomes.rs` (new)
   - Key: ALG-LEARN-OUTCOMES-01
-  - Covers: AC-001 to AC-004, AC-019
+  - Covers: AC-001 to AC-004, AC-019, AC-020, AC-021
   - Fields: data-model.md `Outcome record.environment`, `Lesson.environment`, `Outcome record.believed`, `Outcome record.versions`, `Outcome record.state`
   - Needs: ALG-MEMORY-ASOF-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-learning-engine`; 300 past decisions, a fact that came later, a refused opportunity, open ones; a paper result offered as proof of a real cost
+  - Proof: `cargo test -p qip-learning-engine`; 300 past decisions, a fact that came later, a refused opportunity, open ones; a paper result offered as proof of a real cost; one event with three horizons; a better size that was not chosen
   - Break: use today's knowledge for an old decision
 
 ## Phase 4: User Story 2 - Separate skill from luck (Priority: P1)
@@ -44,11 +44,11 @@ None.
 
 - [ ] T002 [US2] Explain results by parts that add up, with chance as one, and count samples and tries, in `backend/crates/services/qip-learning-engine/src/attribution.rs`
   - Key: ALG-LEARN-CAUSES-01
-  - Covers: AC-005 to AC-008
+  - Covers: AC-005 to AC-008, AC-022
   - Fields: data-model.md `Lesson.sample`, `Lesson.tries`
   - Needs: T001, ALG-LAB-REGISTER-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-learning-engine`; planted random winners, exact sums; existing attribution tests pass unchanged
+  - Proof: `cargo test -p qip-learning-engine`; planted random winners, exact sums; existing attribution tests pass unchanged; an action that was worse than nothing
   - Break: put the remainder into skill
 
 ## Phase 5: User Story 3 - Change only through gates (Priority: P1)

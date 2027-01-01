@@ -89,11 +89,11 @@ None.
 
 - [ ] T006 [P] [US4] Value goods at landed cost over outcomes and days, refuse doubtful rights and start with a test lot, in `backend/crates/libs/qip-financial/src/commerce_resale.rs`
   - Key: ALG-MARKETS-LOTS-01
-  - Covers: AC-014, AC-015, AC-016
+  - Covers: AC-014, AC-015, AC-016, AC-020
   - Fields: data-model.md `Commerce lot.outcomes`, `Commerce lot.days`, `Commerce lot.write_down_on`, `Commerce lot.resale_right`
   - Needs: T001
   - Risk: Standard
-  - Proof: `cargo test -p qip-financial`; the example of §60.6 by hand, a recalled product, slow sales
+  - Proof: `cargo test -p qip-financial`; the example of §60.6 by hand, a recalled product, slow sales; a fake and a variant
   - Break: value all units at the best price
 
 ## Phase 7: User Story 5 - Create only what may be offered (Priority: P3)

@@ -54,6 +54,8 @@ Each decision is compared with its outcome, by what was known then.
 3. **AC-003** **Given** an opportunity that was refused or missed, **When** it is studied, **Then** the estimate carries an error range and is marked as not observed
 4. **AC-004** **Given** a decision without an outcome yet, **When** results are added up, **Then** it is counted as open, and the open share is shown
 5. **AC-019** **Given** an outcome or lesson from paper, shadow or simulation, **When** it is stored, shown or offered as evidence, **Then** it carries that environment, and it cannot be accepted as a lesson about real costs or fills
+6. **AC-020** **Given** a world event, **When** its window closes, **Then** the price response over several horizons is measured against what was expected, and is given to the cause model
+7. **AC-021** **Given** an accepted decision, **When** its outcome is known, **Then** other sizes, hedges and timings are scored beside it and marked as not done
 
 ---
 
@@ -71,6 +73,7 @@ Results are explained by cause, and small samples teach nothing yet.
 2. **AC-006** **Given** fewer results than the stated minimum, **When** a lesson is proposed, **Then** it waits, and the missing number is shown
 3. **AC-007** **Given** many ideas tried, **When** the best one is reported, **Then** the number of tries is counted against it
 4. **AC-008** **Given** a planted random winner, **When** lessons are written, **Then** none is accepted
+5. **AC-022** **Given** an action of a kind taken before, **When** it is considered, **Then** what it changed, for whom, at what cost, and how often doing nothing was better are shown
 
 ---
 
@@ -160,6 +163,7 @@ Agents
 View
 
 - **FR-013**: Lessons, refusals, effects and costs MUST be shown in plain words. (AC-018)
+- **FR-015**: Responses to events, roads not taken and the record of actions MUST be learned. (§64.8; AC-020, AC-021, AC-022)
 
 ### Key Entities
 

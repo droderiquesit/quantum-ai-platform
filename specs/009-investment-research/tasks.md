@@ -29,11 +29,11 @@ None.
 
 - [ ] T001 [US1] Refuse a run without a registration, count it before it starts and take the count only from `backend/crates/services/qip-lifecycle/src/trials.rs`, with the verdict in `backend/crates/services/qip-lifecycle/src/gates.rs`
   - Key: ALG-INVEST-COUNT-01
-  - Covers: AC-001 to AC-005
+  - Covers: AC-001 to AC-005, AC-028
   - Fields: data-model.md `Strategy.registration`, `Trial.counted_at`, `Verdict.trials`, `Verdict.deflated_score`
   - Needs: ALG-LAB-REGISTER-01
   - Risk: High
-  - Proof: `cargo test -p qip-lifecycle`; a stopped run, a typed count, the published table for 200 variants; existing trial tests pass unchanged
+  - Proof: `cargo test -p qip-lifecycle`; a stopped run, a typed count, the published table for 200 variants; existing trial tests pass unchanged; each of the four blanks
   - Break: count only runs that finish
 
 ## Phase 4: User Story 2 - Test it against the past as it was (Priority: P1)
@@ -44,11 +44,11 @@ None.
 
 - [ ] T002 [US2] Require universes with failed companies, subtract every cost including the research, answer a sealed period once and compare with the passive alternative in `backend/crates/services/qip-simulation-engine/src/baseline.rs` and `backend/crates/services/qip-simulation-engine/src/costs.rs`
   - Key: ALG-INVEST-HONEST-01
-  - Covers: AC-006 to AC-010
+  - Covers: AC-006 to AC-010, AC-030
   - Fields: data-model.md `Strategy.universe_rule`, `Strategy.costs`, `Verdict.t_statistic`, `Verdict.regimes`
   - Needs: T001, ALG-MEMORY-ASOF-01
   - Risk: High
-  - Proof: `cargo test -p qip-simulation-engine`; a planted look-ahead, a delisted company, a revised figure, a second query, one lucky window
+  - Proof: `cargo test -p qip-simulation-engine`; a planted look-ahead, a delisted company, a revised figure, a second query, one lucky window; an edge that exists on expiry days only
   - Break: use the revised figure at the original date
 
 ## Phase 5: User Story 3 - Trade on paper (Priority: P1)
@@ -88,11 +88,11 @@ None.
 
 - [ ] T005 [US5] Seal forward signals, find a faded edge, retire the strategy and record the verdict as a claim in `backend/crates/services/qip-lifecycle/src/demotion.rs`, with journeys in `backend/crates/tests/qip-acceptance/tests/investment_journeys.rs` (new)
   - Key: ALG-INVEST-RETIRE-01
-  - Covers: AC-019, AC-020, AC-021
+  - Covers: AC-019, AC-020, AC-021, AC-029
   - Fields: data-model.md `Strategy.state`, `Verdict.result`
   - Needs: T002, T003, ALG-BELIEF-FORECAST-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-acceptance --test investment_journeys`; an edge that disappears half way, a signal written after its outcome, a verdict used as an authorization
+  - Proof: `cargo test -p qip-acceptance --test investment_journeys`; an edge that disappears half way, a signal written after its outcome, a verdict used as an authorization; a profitable strategy with a failed reason
   - Break: retire only after a loss
 
 ## Phase 8: User Story 6 - Know what we promised to funds (Priority: P3)

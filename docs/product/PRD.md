@@ -92,6 +92,7 @@ Each outcome has one specification. Atomic requirements (`FR-…`) and acceptanc
 | `PO-25` | `ALG-SHELL` | One working environment shows and steers the whole enterprise | All | `XP-06`–`09` |
 | `PO-26` | `ALG-MOBILE` | The phone is a full instrument, and outsiders have their own rooms | All | `XP-10`, `XP-11` |
 | `PO-27` | `ALG-LEARN` | Results change the future only when they survive a test for luck | Evolve | `EL-10` |
+| `PO-28` | `ALG-EXPAND` | Chances nobody listed are found, ticketed, and grown inside a signed mandate | Evolve | `EL-11` |
 
 ## 6. Rules every feature obeys
 
@@ -152,7 +153,8 @@ Financial results are never promised. The product is judged by whether decisions
 | `OD-ADR` | Where do new decision records go, now that the register is archived? | Plans that need a recorded decision | Decisions are recorded in the plan's research file |
 | `OD-STORE` | Which database holds the deployed records: a new PostgreSQL client, or the Spanner adapter that already exists? | Deployment of `ALG-AUTH`, `ALG-LEDGER`, `ALG-MEMORY` and later features | Development uses the local store; nothing is deployed |
 | `OD-OUTREACH` | May approved messages be sent to people outside? ADR 0114 refuses it | `ALG-EFFECT` | The product writes drafts only |
-| `OD-AUTOSOURCE` | May free sources with clear terms start without a person? Today's code does this once a person has approved the category; the blueprint does not allow it | `ALG-EVIDENCE` | Software proposes, a person decides |
+| `OD-AUTOSOURCE` | May free sources with clear terms start without a person? Today's code does this once a person has approved the category; the blueprint does not allow it | `ALG-EVIDENCE` | Software proposes, a person decides. On 2027-01-01 the owner asked for continuous lawful gathering. That favors a yes, but it does not name categories or a spending cap |
+| `OD-MANDATE` | What may the platform build, send and spend without asking: which kinds, how much for one idea and in total, how much loss, until when? May it also cover messages to businesses that gave recorded consent, and standard customer terms approved once? Blueprint §36.5 forbids both today The owner asked for this freedom on 2027-01-01; the numbers and the signature are missing | `ALG-EXPAND`, `ALG-VENTURE`, `ALG-EVOLVE` | Finds, ranks and writes tickets on hold. Nothing is built, sent or spent |
 | `OD-ERASE` | How is content erased from the sealed event record when the law requires it? | `ALG-MEMORY` | Plans assume a key for each subject that can be destroyed |
 | `OD-MODELS` | Which outside model providers may receive which kinds of data, and who is the second provider for challenges? | `ALG-INQUIRY`, `ALG-LAB` | Only public data may leave; a person does the challenging |
 | `OD-QUANTUM` | May a quantum-style optimizer stay inside the running decision cycle? It runs there today beside a classical one; the blueprint keeps it in the laboratory | `ALG-LAB` | The switch is built, and today's behavior continues until the owner decides |

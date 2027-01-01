@@ -74,10 +74,10 @@ None.
 
 - [ ] T004 [US4] Send spread and strongest objection with each answer and open a question when evidence could settle a dispute, in `backend/crates/services/qip-world-model/src/federation.rs`
   - Key: ALG-TOURNEY-SPREAD-01
-  - Covers: AC-012, AC-013, AC-014, AC-019
+  - Covers: AC-012, AC-013, AC-014, AC-019, AC-020
   - Needs: T003, ALG-INQUIRY-QUESTIONS-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-world-model`; a wide spread never enlarges a size, a minority that was right, an arithmetic error; a planted conflict between a daily and a monthly forecast
+  - Proof: `cargo test -p qip-world-model`; a wide spread never enlarges a size, a minority that was right, an arithmetic error; a planted conflict between a daily and a monthly forecast; a sign that appears
   - Break: send only the mean
 
 ## Phase 7: User Story 5 - Prove the group is worth it (Priority: P2)
@@ -88,10 +88,10 @@ None.
 
 - [ ] T005 [US5] Compare the group with its best member on a sealed period at full cost, with journeys in `backend/crates/tests/qip-acceptance/tests/tournament_journeys.rs` (new)
   - Key: ALG-TOURNEY-WORTH-01
-  - Covers: AC-015, AC-016
+  - Covers: AC-015, AC-016, AC-021
   - Needs: T004, ALG-ASSURE-VAULT-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-acceptance --test tournament_journeys`; a period where one member wins, a round that costs more than its decision
+  - Proof: `cargo test -p qip-acceptance --test tournament_journeys`; a period where one member wins, a round that costs more than its decision; a specialist for one storm
   - Break: compare on questions used to set weights
 
 ## Phase 8: Polish & Cross-Cutting Concerns

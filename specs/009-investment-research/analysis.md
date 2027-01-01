@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `093614b247117e10` |
+| `spec.md` | `73181f40fabadb08` |
 | `plan.md` | `5165b44e12dd001a` |
-| `tasks.md` | `9395e74cc6713bd4` |
+| `tasks.md` | `4c35ac1e973bcec0` |
 | `data-model.md` | `da89f517f48f8ec2` |
 
-**Result**: 14 of 14 requirements and 27 of 27 criteria have tasks. 6 tasks, none unmapped. No constitution conflict. The paper boundary is unchanged in all three layers.
+**Result**: 15 of 15 requirements and 30 of 30 criteria have tasks. 6 tasks, none unmapped. No constitution conflict. The paper boundary is unchanged in all three layers.
 
 Open, not blocking: the share of volume a paper order may take has no value in the source; today's setting stays. Fund commitments are refused until `OD-PARAMS` is decided.
 

@@ -73,11 +73,11 @@ None.
 
 - [ ] T005 [P] [US3] Take candidates from nine origins, merge, rank, admit, keep the rejected and retire the stale in `backend/crates/services/qip-expansion/src/curriculum.rs`
   - Key: ALG-INQUIRY-QUESTIONS-01
-  - Covers: AC-011 to AC-015
+  - Covers: AC-011 to AC-015, AC-026, AC-027
   - Fields: data-model.md `Question.serves`, `Question.state`, `Question.reason`
   - Needs: none
   - Risk: Standard
-  - Proof: `cargo test -p qip-expansion`; hundreds of candidates of known worth, duplicates, one origin that floods, ranking down, a decision already made
+  - Proof: `cargo test -p qip-expansion`; hundreds of candidates of known worth, duplicates, one origin that floods, ranking down, a decision already made; a planted lasting gap; the random share over 100 choices
   - Break: admit a candidate that serves nothing
 
 ## Phase 6: User Story 4 - Lend tools on a short leash (Priority: P2)

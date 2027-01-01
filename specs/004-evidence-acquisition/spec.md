@@ -93,6 +93,7 @@ Every fact gets one form, one set of units and the same set of times. A correcti
 3. **AC-014** **Given** a correction or retraction from the source, **When** it is converted, **Then** it is added as a new record that points to the earlier one, which stays
 4. **AC-015** **Given** a field nobody has mapped, **When** it is converted, **Then** it is kept and reported, not dropped or guessed
 5. **AC-016** **Given** information published before it was fetched, **When** its times are set, **Then** the time it became available is never earlier than the time it was received and checked
+6. **AC-034** **Given** a text in another language or script, **When** it is stored, **Then** the original stays, the translation names its engine, and names are joined across scripts only with a stated confidence
 
 ---
 
@@ -141,6 +142,9 @@ When a question lacks evidence, the system looks for a source and writes a propo
 
 1. **AC-023** **Given** an open question with a gap, **When** a source is found, **Then** the proposal states the expected value, the cost, the terms and who must read them, and nothing has been registered or accepted
 2. **AC-024** **Given** a source on trial for 90 days, **When** the trial ends, **Then** it changed a decision or it is retired
+3. **AC-031** **Given** a grid of countries, languages and kinds of source, **When** coverage is shown, **Then** each cell is covered, thin or empty, and empty cells are ranked by the value of their questions
+4. **AC-032** **Given** two sources with the same facts, **When** they are scored, **Then** the earlier one scores higher, and what its facts later earned or prevented is part of the score
+5. **AC-033** **Given** a surprise in any area, **When** it is explained, **Then** the public record that would have shown it earlier is named, or the search for one is recorded
 
 ---
 
@@ -207,6 +211,7 @@ Added after the coverage review
 Added after the coverage review
 
 - **FR-016**: Changed terms MUST stop use until someone has read them. (AC-030)
+- **FR-017**: Coverage gaps MUST be mapped and ranked, sources MUST be scored by earliness and use, and translations MUST keep their original. (§64.2; AC-031, AC-032, AC-033, AC-034)
 
 ### Key Entities
 

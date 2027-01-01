@@ -60,11 +60,11 @@ None.
 
 - [ ] T004 [P] [US2] Keep the list of capabilities with users, cost, contribution and review date, and load the existing ones as unproven, in `backend/crates/services/qip-improvement/src/capabilities.rs` (new) and `scripts/eng/registry.json`
   - Key: ALG-EVOLVE-CAPS-01
-  - Covers: AC-007 to AC-010
+  - Covers: AC-007 to AC-010, AC-036
   - Fields: data-model.md `Capability.users`, `Capability.evidence_refs`, `Capability.state`, `Capability.review_by`
   - Needs: T001
   - Risk: Standard
-  - Proof: `cargo test -p qip-improvement capabilities`; no user, 89 and 90 days, two quarters without difference, partial evidence
+  - Proof: `cargo test -p qip-improvement capabilities`; no user, 89 and 90 days, two quarters without difference, partial evidence; two quarters without a win
   - Break: mark a partial evaluation as proven
 
 ## Phase 5: User Story 3 - Improve with a measure fixed first (Priority: P1)
@@ -75,11 +75,11 @@ None.
 
 - [ ] T005 [US3] Accept improvement items only with measure, threshold, alternatives and way back, bound attempts, and keep the radar, in `backend/crates/services/qip-improvement/src/items.rs` (new) and `backend/crates/services/qip-expansion/src/desk.rs` and `backend/crates/services/qip-expansion/src/curriculum.rs`
   - Key: ALG-EVOLVE-ITEMS-01
-  - Covers: AC-011 to AC-015
+  - Covers: AC-011 to AC-015, AC-034, AC-035
   - Fields: data-model.md `Improvement item.measure`, `Improvement item.registered_at`, `Improvement item.alternatives`, `Improvement item.attempts`, `Radar entry.own_result_ref`
   - Needs: T001, ALG-LAB-REGISTER-01, ALG-LAB-DISCOVER-01, ALG-INQUIRY-QUESTIONS-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-improvement items`; each part missing, a measure changed after the start, a fourth attempt, seller figures only
+  - Proof: `cargo test -p qip-improvement items`; each part missing, a measure changed after the start, a fourth attempt, seller figures only; an ability used twice; a proposer that always promises too much
   - Break: accept a measure registered after the first attempt
 
 ## Phase 6: User Story 4 - Software changes that prove themselves (Priority: P2)
@@ -119,11 +119,11 @@ None.
 
 - [ ] T009 [P] [US5] Register bought and trained models with terms, retirement date and successor, and give the gateway only the serving ones, in `backend/crates/libs/qip-ai/src/registry.rs`
   - Key: ALG-EVOLVE-MODELS-01
-  - Covers: AC-021, AC-028, AC-033
+  - Covers: AC-021, AC-028, AC-033, AC-037
   - Fields: data-model.md `Model version.terms_ref`, `Model version.retires_on`, `Model version.successor`, `Model version.state`
   - Needs: T001, ALG-INQUIRY-GATEWAY-01
   - Risk: High
-  - Proof: `cargo test -p qip-ai registry`; each field missing, a past retirement date, a successor without a judgment; a model that changes silently; a model registered without the simpler method
+  - Proof: `cargo test -p qip-ai registry`; each field missing, a past retirement date, a successor without a judgment; a model that changes silently; a model registered without the simpler method; every rented model switched off
   - Break: let a bought model serve without terms
 - [ ] T010 [US5] Admit training only after six recorded failures, with rights and overlap checked at build and start, a reservation and resumable checkpoints, in `backend/crates/services/qip-training/src/job.rs`, `backend/crates/services/qip-training/src/campaign.rs` and `backend/crates/services/qip-training/src/dataset.rs`
   - Key: ALG-EVOLVE-TRAIN-01

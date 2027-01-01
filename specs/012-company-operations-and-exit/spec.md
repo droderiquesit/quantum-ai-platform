@@ -73,9 +73,10 @@ Reports are combined only from what each company publishes.
 3. **AC-008** **Given** companies with different currencies, **When** they are combined, **Then** the translation and its rate are shown
 4. **AC-009** **Given** a past group report, **When** it is made again, **Then** it is equal, from the same packs
 5. **AC-010** **Given** a corrected pack, **When** it arrives, **Then** a new version is made, and both remain
-6. **AC-028** **Given** a company's report pack, **When** it is accepted, **Then** its cash agrees with bank deposits, or the difference is shown beside every total that uses it.
-7. **AC-029** **Given** a closed month of a company with debt, **When** its loan terms are tested on the lender's own definitions, **Then** the room left is recorded, and below the warning level the owner sees the ways to repair it with their cost.
-8. **AC-030** **Given** a jump in interest, wages or the loss of a large customer, **When** it is recorded, **Then** the stresses are run again for each company it touches, and a plan written beforehand is opened.
+6. **AC-033** **Given** one company that fails, or an owner who is away, **When** the group is asked, **Then** it lists every promise that falls due, who must pay and who would fail next
+7. **AC-028** **Given** a company's report pack, **When** it is accepted, **Then** its cash agrees with bank deposits, or the difference is shown beside every total that uses it.
+8. **AC-029** **Given** a closed month of a company with debt, **When** its loan terms are tested on the lender's own definitions, **Then** the room left is recorded, and below the warning level the owner sees the ways to repair it with their cost.
+9. **AC-030** **Given** a jump in interest, wages or the loss of a large customer, **When** it is recorded, **Then** the stresses are run again for each company it touches, and a plan written beforehand is opened.
 
 ---
 
@@ -95,6 +96,7 @@ An improvement moves up a class only with evidence.
 4. **AC-014** **Given** an initiative, **When** it starts, **Then** it has an owner in the company, a budget, a measure fixed beforehand, a review date and a stop rule
 5. **AC-015** **Given** an initiative that meets its stop rule, **When** the review runs, **Then** stopping is proposed at once, and customers' quality is checked
 6. **AC-016** **Given** a higher valuation multiple, **When** value is measured, **Then** it is not counted as improvement
+7. **AC-031** **Given** the first 30 days after a purchase, **When** a change that customers or staff would see is proposed, **Then** it waits unless safety or law demands it, and the reason for the old way is written by someone who uses it
 
 ---
 
@@ -127,6 +129,7 @@ Both choices are measured the same way, and integration comes one at a time.
 1. **AC-020** **Given** an add-on and organic growth for the same money, **When** they are compared, **Then** both show value and worst case by the same rules, with the cost at which they are equal
 2. **AC-021** **Given** an integration that has missed its targets, **When** another add-on is proposed, **Then** it is refused until two quarters of targets are met
 3. **AC-022** **Given** a failed integration in the published case, **When** it is computed, **Then** the yearly support and its source are shown
+4. **AC-032** **Given** a company that can grow by purchases, **When** its list is opened, **Then** it names possible add-ons, each with the event that would make it available
 
 ---
 
@@ -145,6 +148,7 @@ Each quarter ten choices are compared for each company.
 3. **AC-025** **Given** a sale proposal, **When** it is shown, **Then** it states the return that the money must earn elsewhere to beat holding
 4. **AC-026** **Given** a distribution that would break a covenant, a reserve or a lender's terms, **When** it is proposed, **Then** it is refused and names which
 5. **AC-027** **Given** proceeds or a distribution, **When** the money arrives, **Then** it goes to the bucket the owner named, and allocation runs again
+6. **AC-034** **Given** a sale, **When** its money arrives, **Then** at most the stated share of what remains after tax, debt and reserves is committed in the first 90 days
 
 ### Edge Cases
 
@@ -187,6 +191,7 @@ Added after the coverage review
 - **FR-013**: A report pack MUST be compared with bank deposits. (AC-028)
 - **FR-014**: Loan terms MUST be tested every month. (AC-029)
 - **FR-015**: A shock MUST rerun the stresses without waiting for the month to close. (AC-030)
+- **FR-016**: Early changes MUST wait, add-ons MUST have a trigger, and chains of failure and money from sales MUST be bounded. (§64.9; AC-031, AC-032, AC-033, AC-034)
 
 ### Key Entities
 

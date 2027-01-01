@@ -74,6 +74,7 @@ Each ability names its users, cost and contribution, and is reviewed by a date.
 2. **AC-008** **Given** an ability with no user for 90 days, **When** the review runs, **Then** it is marked obsolete; an ability kept for emergencies is judged by its last drill instead
 3. **AC-009** **Given** an ability that, when left out of a small share of the work, makes no measurable difference for two quarters, **When** the review runs, **Then** it becomes a candidate for retirement, decided by a person
 4. **AC-010** **Given** a partial evaluation, **When** an ability is recorded, **Then** it is not shown as proven
+5. **AC-036** **Given** a frozen copy of the last quarter, **When** both versions answer the same cases, **Then** the judge names the winner; two quarters without a win stop improvement spending, and repairs go on
 
 ---
 
@@ -92,6 +93,8 @@ Every attempt states its measure, threshold, alternatives and way back before it
 3. **AC-013** **Given** three failed attempts, **When** a fourth is asked for, **Then** the item goes to a person
 4. **AC-014** **Given** a released improvement, **When** 30 and 90 days pass, **Then** assurance reports the value it really had, and two negative quarters halve the improvement budget
 5. **AC-015** **Given** a technology entry with only the seller's figures, **When** it is moved inward on the radar, **Then** it is refused until the result is repeated on our own tasks
+6. **AC-034** **Given** a new ability, **When** automation is proposed, **Then** it was done by hand or with existing tools five times first, or the reason it cannot be is written; an automated one unused for three weeks is proposed for removal
+7. **AC-035** **Given** an improvement with a predicted gain, **When** its result is measured, **Then** the prediction is scored, and the scores change what is tried next
 
 ---
 
@@ -135,6 +138,7 @@ Each model in use is registered, and training begins only when six cheaper steps
 6. **AC-027** **Given** labels taken from the owner's approvals, **When** a training job is offered, **Then** it is refused; only outcomes may say what was good.
 7. **AC-028** **Given** a model in use, **When** its weekly hidden test falls below the result that admitted it, **Then** its route is closed and the fallback serves.
 8. **AC-033** **Given** a model from any family of §56.3, **When** it is registered, **Then** the record names its family, the simpler method tried first, both results and the reason for tuning, training, combining or compressing it; a policy learned by trial was trained in simulation only, and learning across companies moved no raw data
+9. **AC-037** **Given** a test without any rented model for 72 hours, **When** routine work runs, **Then** its score is reported against the stated share of normal
 
 ### Edge Cases
 
@@ -188,6 +192,7 @@ Added after the coverage review
 - **FR-021**: Coding sessions MUST have no way into the enterprise. (AC-031)
 - **FR-022**: Written rules MUST point to things that exist. (AC-032)
 - **FR-023**: The choice of a model's family MUST be recorded against a simpler method. (AC-033)
+- **FR-024**: Abilities MUST be proven by hand first, predicted gains scored, and progress measured against a frozen copy and without rented models. (§64.6, §64.8; AC-034, AC-035, AC-036, AC-037)
 
 ### Key Entities
 
