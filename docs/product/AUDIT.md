@@ -6,7 +6,7 @@ What exists at commit `95a323da`, measured against `docs/blueprint-v4.md`. Writt
 
 ## The most important findings
 
-1. **There is no single place that says yes or no.** Limits, approvals and stops exist as separate parts for a trading book. Nothing decides about every action of an enterprise. `ALG-AUTH` builds it, and 108 of 220 tasks wait for its first task.
+1. **There is no single place that says yes or no.** Limits, approvals and stops exist as separate parts for a trading book. Nothing decides about every action of an enterprise. `ALG-AUTH` builds it, and 110 of 222 tasks wait for its first task.
 2. **History can be overwritten.** When a figure is corrected, the store for calculated inputs keeps only the new value, and its own tests expect that. A study of the past can then use knowledge nobody had. `F-EV-08`, `ALG-MEMORY-HISTORY-01`.
 3. **Originals are not kept.** What a source sends is converted and then discarded, so a figure cannot be traced back to what was received. `F-EV-03`, `ALG-EVIDENCE-RAW-01`.
 4. **Companies, ventures and purchases have almost no code.** 7 of the 26 economy components are missing.
@@ -166,7 +166,7 @@ These parts are sound. The plans build on them and name them as things that must
 | `F-EC-23` | Hedging Engine | Partial | Extend | Sees the trading book only | One risk in three books stays hidden | High | medium | [`ALG-MARKETS-EXPOSE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/614) [`ALG-MARKETS-HEDGE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/615) |
 | `F-EC-24` | Commerce Engine | Partial | Extend | Value uses single figures | Slow or returned goods surprise | Standard | medium | [`ALG-MARKETS-LOTS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/616) [`ALG-MARKETS-DESIGN-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/617) |
 | `F-EC-25` | Position and Settlement Ledger | Partial | Extend | Two views instead of four | A wrong position can be built on | High | medium | [`ALG-EXECUTE-VIEWS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/602) |
-| `F-EC-26` | Liquidity and Collateral Manager | Partial | Extend | Money on its way is not told apart | A plan can wait for money it thinks it has | High | medium | [`ALG-PLANS-MONEY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/607) `ALG-LEDGER-WALLET-01` `ALG-LEDGER-SUPPLY-01` |
+| `F-EC-26` | Liquidity and Collateral Manager | Partial | Extend | Money on its way is not told apart | A plan can wait for money it thinks it has | High | medium | [`ALG-PLANS-MONEY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/607) `ALG-LEDGER-WALLET-01` `ALG-LEDGER-SUPPLY-01` `ALG-LEDGER-TIMING-01` |
 
 ### Authority
 

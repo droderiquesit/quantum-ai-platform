@@ -158,11 +158,20 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-capital-fabric supply`; the worked movement to the cent, each refusal once, a halt, a difference, due bills; a scan that finds no code able to send a transfer
   - Break: allow a move between two exchanges
 
+- [ ] T011 [US7] Plan when, where and how money must move, backwards from each need, and score the forecasts, in `backend/crates/services/qip-capital-fabric/src/needs.rs` (new)
+  - Key: ALG-LEDGER-TIMING-01
+  - Covers: AC-042 to AC-046
+  - Fields: data-model.md `Money need.needed_at`, `Money need.chance`, `Money need.cost_if_missing`, `Way to send.latest_hour`, `Way to send.closed_days`
+  - Needs: T008, T010
+  - Risk: High
+  - Proof: `cargo test -p qip-capital-fabric needs`; the Monday example, a year with holidays in four time zones, a clock change, a need nothing can meet, needs larger than the money
+  - Break: count days instead of business days
+
 ## Dependencies & Execution Order
 
 - T001 comes first. T006 needs nothing and can start at once.
 - T001 → T002 and T003. T003 → T004 and T005. T002, T004 and the approval console → T007.
-- T003 and T004 → T009. T005 and T009 → T010.
+- T003 and T004 → T009. T005 and T009 → T010. T008 and T010 → T011.
 - `ALG-AUTH-LIMITS-01` does not wait for this feature. Without a verified balance it refuses.
 
 ## Parallel Example

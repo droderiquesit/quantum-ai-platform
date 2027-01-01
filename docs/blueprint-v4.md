@@ -7,7 +7,7 @@
 | Document | `docs/blueprint-v4.md` |
 | Nature | Target architecture. Chapters 1 to 51 were written greenfield; [Part X](#c52) then restored the capabilities of the earlier designs. This document reports nothing as built, deployed, bought, signed or traded. |
 | Design direction | Revised 1 January 2027 on the owner's instruction: the full worldwide financial and intelligence enterprise, with paper trading as a test environment rather than the operating model. The revision changes the design only. It activates nothing. |
-| Evidence cut-off | 31 December 2026 (UTC); 1 January 2027 for `REF-150` to `REF-160`. Prices, rates and rules were read from their sources on that date unless a row in [Appendix H](#aH) says otherwise. |
+| Evidence cut-off | 31 December 2026 (UTC); 1 January 2027 for `REF-150` to `REF-165`. Prices, rates and rules were read from their sources on that date unless a row in [Appendix H](#aH) says otherwise. |
 | Jurisdictional default | United States for finance, lending, tax and securities. Other jurisdictions are named where they matter. |
 | Primary cloud | Google Cloud, exclusively, for every hosted workload. |
 | Production financial execution | Designed in [Chapter 58](#c58). Switched off: `EF-03` is provisioned in no profile, and only the owner's activation under [Section 36.8](#c36), with four further independent conditions, can change that. |
@@ -6877,6 +6877,18 @@ The wallet reads through connections that can only read. Moving money uses a sep
 
 **How money flows.** The *home account* of each legal entity receives all new money. The wallet gives every place a **range**: a floor, a target and a ceiling. Below the floor it is filled to the target. Above the ceiling the surplus goes home. Between them nothing moves, because each transfer costs fees and time.
 
+**The right money, in the right place, at the right time.** The wallet keeps a calendar of needs for every place and currency: bills, wages, taxes, loan payments, margin, capital calls, planned trades, planned purchases. Each need has an amount with a range, a time, and how sure it is. From that it works backwards:
+
+1. **When must it arrive?** Before the need, with a margin for delay.
+2. **Which way?** Each way to send has a fee, a speed, a latest hour, and days when it is closed. The cheapest way that still arrives in time is chosen.
+3. **When must it leave?** Weekends, holidays and time zones of both ends are counted.
+4. **Is it worth it?** An uncertain need is weighed: what being without the money would cost, against what moving it costs.
+5. **And until then?** Money not needed yet rests where the owner allows it to earn, and always comes back before its date ([Section 27.7](#c27)).
+
+*Example (synthetic).* Exchange A needs $8,000 on Monday at 09:00. A bank transfer sent before 17:00 arrives at noon of the next business day. Sent on Friday, it would arrive on Monday at noon, three hours late. So it must leave on **Thursday before 17:00**, and it arrives on Friday at noon. The need is 60% likely, being without the money would cost about $50, and sending it early costs $7. 0.60 × $50 = $30, which is more than $7, so it goes. At 10% likely, 0.10 × $50 = $5, and it stays.
+
+If all needs together are larger than the money, duties come first, then protection of open positions, then the use that earns most for its risk. The owner sees the gap with its date, as early as it is known. Each forecast is later compared with what was needed, by place and by kind, and the ranges are adjusted inside the signed limits.
+
 **What one wallet cannot do.**
 
 - Most exchanges want money in an account there before they trade. So the wallet keeps small amounts in many places. A person opens each account, in the name of the person or company that owns it.
@@ -6915,7 +6927,7 @@ While both transfers travel, the wallet shows $64,000 + $4,000 + $12,000 + $7,00
 
 Today [Section 36.4](#c36) asks for an approval of each transfer list, and a person pays it at the bank. `OD-WALLET` asks the owner to sign the ranges once instead. Until then the wallet calculates, prepares one list for the whole world, and moves nothing.
 
-**Accepted when** the worked movement is reproduced to the cent; no order of arrivals, repeats and losses ever makes the total change; and a transfer to an unregistered place, above a ceiling, between two exchanges or during a halt is refused.
+**Accepted when** the worked movement and the Monday example are reproduced; no need in a test year with holidays in four time zones is met late when it was known in time; no order of arrivals, repeats and losses ever makes the total change; and a transfer to an unregistered place, above a ceiling, between two exchanges or during a halt is refused.
 
 
 <a id="c28"></a>
@@ -14760,6 +14772,36 @@ The engine reads the resolution text first, and prices second. It combines its p
 
 For wagering by a person: the owner sets limits for money and time; the system can lower them and never raise them; a cooling-off period cannot be shortened; losses are never chased, because stake size may not depend on recent losses. If an operator forbids automation, the system stops at analysis.
 
+**Three doors, and who opens each.** On 1 January 2027 the owner asked for prediction markets and sports betting, with sites such as DraftKings and FanDuel named. They are wanted businesses, each behind the law of the owner's state ([Section 58.10](#c58)).
+
+| Door | Examples | The system | The person |
+|---|---|---|---|
+| Prediction exchanges with a documented interface | Kalshi **[V: REF-157]** | Finds, prices, and can trade by itself once all five keys of [Section 58.3](#c58) are given | Opens the account, signs the limits |
+| Prediction apps of betting companies | FanDuel Predicts, live in 50 states and with sports in 18 in January 2026 **[S: REF-162]**; DraftKings Predictions **[S: REF-163]** | Finds and prices. No public trading interface was found **[U]** | Places the trade |
+| Sportsbooks and fantasy contests | DraftKings, FanDuel | Finds and prices, and writes a **bet card** | Places the bet by hand |
+
+FanDuel's fantasy terms forbid robots, scripts and other automated means, more than one account, and hiding one's location **[V: REF-161]**. The sportsbook terms of both companies still have to be read for the owner's state **[U]**. Until they are, both count as *by hand only*. The system never logs in to such a site, never uses another person's account and never hides a place.
+
+**What a bet card says.** Event, side, site, the worst price still worth taking, the amount, the reason in one sentence, and the minute it ends. After it ends, or when the price is worse, the card says *no bet*. The person enters what was really placed, and the wallet counts it.
+
+**Where an advantage can come from.** The platform already gathers weather, news, schedules, injuries and prices. Each source gets its own test:
+
+| Source of advantage | Test |
+|---|---|
+| One site is slow to follow the others | Compare with the average of all prices after the site's margin is removed |
+| Weather, injury or line-up news read first | Price change in the minutes after the news |
+| The same question priced differently on two markets | Both rule texts are equal, and both sides are still open |
+| A bonus or a better price offered to everybody | Its value after its conditions |
+| A model that knows a small league better | Its forecasts against the closing price |
+
+Information that is secret, stolen, or known only to players, teams or officials is never used.
+
+**Proof before money.** The best test is the last price before the game starts. A method must beat it over at least 500 recorded paper bets **[P]**, chosen before the result was known. Winning alone is no proof: luck can last for months.
+
+**What one good bet is worth (synthetic).** At odds of −110, $100 wins $90.91, so a bettor must be right 52.4% of the time only to break even. With a true chance of 56%, each bet earns 0.56 × 90.91 − 0.44 × 100 = **$6.91** on average. In 100 such bets, winnings are $5,091 and losses $4,400, which leaves $691. From 2026, US federal tax law lets only 90% of losses count **[S: REF-164]**. So $5,091 − $3,960 = $1,131 is taxed; at 30% that is $339, and **$352** remains. Tax can turn a small advantage into a loss, so it is part of every price. An adviser confirms the treatment.
+
+**Limits.** One bet is at most 1% of the betting money, and at most a quarter of what the growth formula allows **[P]**. Betting money is a small *place* in the global wallet ([Section 27.13](#c27)) with its own largest loss. Betting companies often limit people who win **[S: REF-165]**, so this income is planned as small and short-lived. Exchanges, where people trade with each other, come first.
+
 ## 60.5 Hedging
 
 `EC-23` and `BN-19` exist separately from both the strategies, which like their positions, and from risk control, which only says no.
@@ -18265,7 +18307,7 @@ Where a chapter states its own condition for reopening, the register repeats it.
 | `DEC-69` | Rust for deterministic and real-time parts, Python for research, TypeScript for web, Kotlin and Swift for phones | One language | Each is where its tools and guarantees are | A language's tools stop being maintained | [62.3](#c62) |
 | `DEC-70` | Envelopes and permits cover orders only; money movements keep one warrant each | Envelopes for transfers | A wrong order can be closed; a wrong transfer may not come back | Never | [58.5](#c58) |
 | `DEC-71` | Lessons from real results are candidates | Models that retrain themselves on profit | Luck would be learned as skill | Never outside signed bounds | [56.9](#c56) |
-| `DEC-72` | Sports and event activity is closed by default and opens by state | Treating venue registration as enough | US courts disagree **[S: REF-152, REF-154]** | A binding decision settles it | [58.10](#c58) |
+| `DEC-72` | Sports and event activity is wanted by the owner, closed by default and opens by state | Treating venue registration as enough | US courts disagree **[S: REF-152, REF-154]** | A binding decision settles it | [58.10](#c58) |
 | `DEC-73` | Ways to earn are an open register, and a find that fits none gets its own entry | A fixed list of classes | The best chance may be one nobody named | Entries nobody uses after a year | [64.4](#c64) |
 | `DEC-74` | The loop builds and scales alone only inside a mandate the owner signed | Asking for each step; no limit at all | The first wastes the owner's time, the second lets software widen its own freedom | A breached cap, or a year without one | [64.7](#c64) |
 | `DEC-75` | Every day has a recorded search, never a profit quota | A daily profit target | A quota forces bad trades on quiet days | Never | [64.3](#c64) |
@@ -18525,7 +18567,7 @@ Everything in this register was accessed on 31 December 2026 (UTC). "Extract rea
 
 Known gaps in evidence, and what each one means for a decision, are in [Chapter 51](#c51).
 
-The register holds 131 sources. Numbers absent from the sequence are not assigned, and no number is ever reused, so a citation keeps its meaning.
+The register holds 136 sources. Numbers absent from the sequence are not assigned, and no number is ever reused, so a citation keeps its meaning.
 
 | ID | Source | Date or version | Supports | Status and limits |
 |---|---|---|---|---|
@@ -18671,6 +18713,11 @@ The register holds 131 sources. Numbers absent from the sequence are not assigne
 | `REF-158` | [Alpaca trading interface](https://docs.alpaca.markets/docs/trading-api) | Read 1 Jan 2027 | Separate paper and live accounts | [V] |
 | `REF-159` | [OANDA v20 introduction](https://developer.oanda.com/rest-live-v20/introduction/) | Read 1 Jan 2027 | Accounts, orders, trades, positions and pricing by REST; 76.6% of retail accounts lose money on contracts for difference | [V] The loss figure is the provider's disclosure |
 | `REF-160` | [CME Group cloud migration milestones](https://www.cmegroup.com/media-room/press-releases/2026/10/12/cme-group-announcescloudmigrationmilestones) | 12 Oct 2026 | First markets move to the Aurora cloud region in late 2027; co-location continues | [U] The page could not be opened; read only through a search result |
+| `REF-161` | [FanDuel terms of use](https://www.fanduel.com/terms) | Updated 2 Dec 2026; read 1 Jan 2027 | Fantasy service: no robots or scripts, one account, no hiding of location; may disqualify at its discretion | [V] First half of the page only; the sportsbook terms were not read |
+| `REF-162` | [FanDuel Predicts in all 50 states](https://www.covers.com/industry/fanduel-predicts-goes-live-in-all-50-states-jan-15-2026) | 15 Jan 2026 | Live in 50 states, sports contracts in 18 | [S] Search summary; the list may have changed |
+| `REF-163` | [DraftKings predictions app](https://www.theblock.co/post/383326/draftkings-launches-standalone-predictions-app-under-cftc-oversight) | Dec 2025 | Separate app under the federal futures regulator | [S] Search summary |
+| `REF-164` | [New limit on gambling losses](https://www.kiplinger.com/taxes/new-gambling-loss-deduction-limit) | Read 1 Jan 2027 | From tax year 2026 only 90% of losses count, and never more than winnings | [S] Search summary; no repeal was found |
+| `REF-165` | [Review of FanDuel's terms](https://terms.law/ToS-Watchdog/sports-betting/fanduel/) | Policy version Dec 2024 | Winning bettors are often limited to small bets | [S] An opinion site, not the company |
 
 **Not opened, and stated from general knowledge.** The following are standard results used in calculations; no source was opened for them and a reader should check a textbook before relying on the exact form: the Young–Daly checkpoint interval, the Kelly criterion, the rule of three, normal-approximation sample sizes and the design effect for clustered samples, McNemar's test and the paired comparison of proportions, binomial tail probabilities, Bayesian updating of odds, the expected maximum of normal draws, quantiles of Student's t distribution, expected shortfall under a Student t distribution, the Herfindahl–Hirschman index and the effective number of equally sized customers, the population stability index, Cohen's kappa, the steady state of a Markov chain, the Erlang C queueing formula, the square-root model of market impact, the gain needed to recover from a drawdown, the Takahashi–Alexander model of fund cash flows, the public market equivalent, multiwindow burn-rate alerting, the effective number of independent bets, the ring all-reduce communication volume, split conformal prediction intervals, the rule of about six floating-point operations per parameter per training token, standard bond amortization, state-vector memory of 2ⁿ amplitudes, and the general principles of US partnership, securities and bankruptcy law referred to in Part VI.
 
@@ -18906,7 +18953,7 @@ Section 92 of the directive lists twenty-five verifications and five assurances 
 | 16 | Cost scenarios | The seven ceilings, the tenfold reduction and the network cost by profile | $80.53 to $8,946.92 reproduce; the Distributed network total of $19,671 re-adds | None |
 | 17 | Deployment profiles | [Chapter 43](#c43) against [Sections 4.6](#c04), [5.3](#c05) and [6.2](#c06) | Consistent once the placements in row 14 were corrected | None beyond row 14 |
 | 18 | Failure scenarios | A script over the 195 entries of [Chapter 47](#c47) for all nine fields | All present, each with an automatic response | `FM-195` added for the gap in row 10 |
-| 19 | Internal references | A link check; an identifier check across 23 families; a cross-check of the evidence register | Every internal link resolves; every identifier used is defined; 131 sources, each cited at least once, and no citation without a row | A Part I heading added; data catalog section C.7 renumbered |
+| 19 | Internal references | A link check; an identifier check across 23 families; a cross-check of the evidence register | Every internal link resolves; every identifier used is defined; 136 sources, each cited at least once, and no citation without a row | A Part I heading added; data catalog section C.7 renumbered |
 | 20 | Requirements traceability | As row 1, and a script checking that every component is named by at least one requirement row | Eight components (`AS-03`, `AS-04`, `AU-07`, `EF-02` to `EF-06`) were named by none | Each added to the requirement it serves |
 | 21 | Contradictory decisions | The decisions of [Appendix E](#aE) and the chapters read against each other | Four contradictions: rows 10, 11 and 14, and a review endpoint that would have broken the rule of three public endpoints | Each resolved in its owning chapter; the decisions taken are recorded as `DEC-52` to `DEC-54` |
 | 22 | Unnecessary duplication | A script for sentences and table cells of 50 characters or more that appear twice | 13 repeats, all deliberate: field labels and one-line restatements of a decision where it is applied | None |

@@ -169,6 +169,11 @@ Money is added once. The wallet shows all of it, supplies every place from one s
 8. **AC-039** **Given** a statement that differs from the books, a halt or unreserved due bills, **When** supply is calculated, **Then** that place, or everything, gets no money, and the books are not changed to fit
 9. **AC-040** **Given** two legal entities, **When** the wallet shows them together, **Then** no transfer between them is made by supply, and each total stays its own
 10. **AC-041** **Given** no signed ranges, **When** supply finishes, **Then** it ends as one list for the owner, and no program can send it
+11. **AC-042** **Given** the Monday example of §27.13, **When** it is planned, **Then** the money leaves on Thursday before 17:00, and not on Friday
+12. **AC-043** **Given** several ways to send with fee, speed, latest hour and closed days at both ends, **When** a need is planned, **Then** the cheapest way that arrives in time is chosen, and a need that no way can meet is reported at once with its date
+13. **AC-044** **Given** an uncertain need, **When** it is weighed, **Then** money moves only if the expected cost of being without it is larger than the cost of moving it
+14. **AC-045** **Given** needs larger than the money, **When** they are ordered, **Then** duties come first, then protection of open positions, then the best use for its risk
+15. **AC-046** **Given** a month of forecasts, **When** it ends, **Then** each is scored by place and kind, and ranges change only inside signed limits
 
 ### Edge Cases
 
@@ -232,6 +237,9 @@ The global wallet
 - **FR-025**: Money on its way MUST be counted and MUST NOT be spendable. (AC-036)
 - **FR-026**: A difference, a halt or unreserved bills MUST stop supply. (`BR-18`; AC-039)
 - **FR-027**: Supply MUST end as a list until the owner signs ranges. (`OD-WALLET`; AC-041)
+- **FR-028**: Supply MUST plan backwards from the time of each need, by way, fee, latest hour and closed days. (§27.13; AC-042, AC-043)
+- **FR-029**: Uncertain needs MUST be weighed by cost, and scarce money MUST follow a fixed order. (AC-044, AC-045)
+- **FR-030**: Forecasts of need MUST be scored and improve the ranges inside signed limits. (AC-046)
 
 ### Key Entities
 

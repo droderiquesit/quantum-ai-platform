@@ -33,7 +33,8 @@ Markets differ in what can go wrong: a contract can be worded badly, a hedge can
 
 Answers come from the governing source, not from the owner.
 
-- Q: Are sports contracts planned? → A: They are in the design, closed by default, and depend on law and the owner (§60.1, `DEC-72`). FR-002.
+- Q: Are sports contracts planned? → A: They are in the design, closed by default, and depend on law. The owner said on 2027-01-01 that they are wanted (§60.1, §60.4, `DEC-72`). FR-002.
+- Q: May the system bet on DraftKings or FanDuel by itself? → A: No. FanDuel's terms forbid automated means, and a site whose terms were not read counts as by hand only. The system writes a bet card and a person places it (§60.4). FR-006, FR-015.
 - Q: Does the hedge engine belong to trading? → A: No. It is separate from strategies and from risk control (§60.5). FR-007.
 - Q: Is buying goods the same as a business? → A: No. A lot is a position with weight; a shop is a venture (§60.6, §60.7). FR-010.
 
@@ -72,6 +73,10 @@ Rules are read before prices, size allows for a total loss, and personal limits 
 4. **AC-007** **Given** a personal limit for money or time, **When** software or a message asks for more, **Then** it is refused; only the person can raise it, after a waiting time
 5. **AC-008** **Given** a losing day, **When** the next size is computed, **Then** it is not larger because of the loss
 6. **AC-009** **Given** an operator that forbids automated use, **When** it is registered, **Then** the system stops at analysis
+7. **AC-021** **Given** a site that is by hand only, **When** a good bet is found, **Then** a card shows event, side, site, worst price, amount, reason and end time, no program signs in to the site, and after the end or at a worse price it says *no bet*
+8. **AC-022** **Given** a method, **When** it asks for real use, **Then** it is refused before 500 paper bets that were recorded before the result and beat the closing price
+9. **AC-023** **Given** the worked bet of §60.4, **When** it is priced, **Then** break-even, profit for each bet, tax and what remains equal the blueprint
+10. **AC-024** **Given** secret information, another person's account or a hidden location, **When** a bet would use it, **Then** it is refused
 
 ---
 
@@ -144,6 +149,8 @@ Events
 - **FR-004**: Contracts on one event MUST count as one position with total loss possible. (AC-005, AC-006)
 - **FR-005**: Personal limits MUST be tightened by anyone and raised only by the person, and losses MUST never raise a size. (`CTL-96`; AC-007, AC-008)
 - **FR-006**: Operators' rules on automation MUST be followed. (AC-009)
+- **FR-015**: Bets on sites that are by hand only MUST end as a card for a person. (§60.4; AC-021, AC-024)
+- **FR-016**: A betting method MUST be proven against closing prices, and every price MUST include tax. (§60.4; AC-022, AC-023)
 
 Hedging
 
@@ -198,5 +205,5 @@ Targets come from the blueprint's design values. None has been measured.
 
 ## Open owner decisions
 
-- **OD-ACTIVITIES**: which classes of market to open first, and whether event and sports contracts are wanted at all. Until answered they are studied only. Affects FR-002.
+- **OD-ACTIVITIES**: which classes of market to open first, and in which state event and sports markets may open. The owner wants them; until the law of that state is answered they are studied with paper bets. Affects FR-002.
 - **OD-PARAMS**: the yearly budget for protection against rare events. Until set, hedges are compared and not proposed. Affects FR-008.

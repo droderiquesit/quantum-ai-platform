@@ -128,7 +128,7 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 | `CAP-056` | Real estate, private lending, venture shares and funds | directive, v13 | Reduced | Expanded | §60.1, §60.2 | [`ALG-MARKETS-RECORDS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/611) [`ALG-MARKETS-DESIGN-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/617) [`ALG-INVEST-HONEST-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/477) |
 | `CAP-057` | Cryptocurrency and tokenized assets | v10.1, v12, code | Lost | Restored | §60.2, §58.7 | [`ALG-MARKETS-RECORDS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/611) [`ALG-EXECUTE-SUITE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/601) |
 | `CAP-058` | Prediction and event markets | v12, v13, code | Lost | Restored | §60.4 | [`ALG-MARKETS-EVENTS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/612) |
-| `CAP-059` | Sports wagering, closed by default | v12, directive | Lost | Changed | §60.4, §58.10 | [`ALG-MARKETS-PERSONAL-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/613) [`ALG-EXECUTE-LAW-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/603) |
+| `CAP-059` | Sports betting, on paper first and by state | v12, directive | Lost | Changed | §60.4, §58.10 | [`ALG-MARKETS-PERSONAL-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/613) `ALG-MARKETS-BETS-01` [`ALG-EXECUTE-LAW-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/603) |
 | `CAP-060` | Commodities, freight and physical goods | v10.1, v12, code | Lost | Restored | §60.6 | [`ALG-MARKETS-LOTS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/616) |
 | `CAP-061` | Making markets | v12, v13, v15, code | Lost | Restored | §60.3 | [`ALG-REFLEX-QUOTE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/589) |
 | `CAP-062` | Creating markets and contracts | v12, v13, code | Lost | Restored | §60.4, §60.7 | [`ALG-MARKETS-DESIGN-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/617) |
@@ -243,7 +243,7 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 | `CAP-126` | Specialists for one event | v12 | Lost | Restored | §64.3 | [`ALG-TOURNEY-WORTH-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/583) |
 | `CAP-127` | Household, seller's absence and day one in a purchase | v14, v15 | Lost | Restored | §64.9 | [`ALG-ACQUIRE-STRESS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/489) [`ALG-ACQUIRE-ROOM-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/491) [`ALG-ACQUIRE-BRIEF-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/493) |
 | `CAP-128` | Comparison with a simpler life | v14 | Lost | Restored | §64.9 | [`ALG-ALLOC-WORTH-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/486) |
-| `CAP-129` | One global wallet that supplies every exchange from one source | code, directive | Reduced | Restored | §27.13 | `ALG-LEDGER-WALLET-01` `ALG-LEDGER-SUPPLY-01` |
+| `CAP-129` | One global wallet that supplies every exchange from one source | code, directive | Reduced | Restored | §27.13 | `ALG-LEDGER-WALLET-01` `ALG-LEDGER-SUPPLY-01` `ALG-LEDGER-TIMING-01` |
 
 34 tasks and 17 components are not named above. They support several capabilities at once, for example record formats and stores. Each is tied to a feature in [`traceability.yaml`](traceability.yaml).
 

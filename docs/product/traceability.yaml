@@ -1,6 +1,6 @@
 # Links between blueprint, requirements, code, findings and work. Generated.
 generated: From specs/, docs/product/ and the audit records. Regenerate instead of editing by hand.
-baseline: {product: 95a323da, blueprint: docs/blueprint-v4.md, blueprint_commit: b0275e8b, blueprint_sha256: 8d17fc619f61f9bc0e80698ef3212cb0a424d5d4fc0ef56d45f03e43c61d394a, constitution: '0.2.0, not ratified'}
+baseline: {product: 95a323da, blueprint: docs/blueprint-v4.md, blueprint_commit: b0275e8b, blueprint_sha256: 1bee98eb16d0e40f8de279380abb23850bf00794f5a02e9d2e2ed00a1a0adf7d, constitution: '0.2.0, not ratified'}
 authority: blueprint = target design; .claude/rules = in force; PRD = draft until the owner approves it
 features:
 - feature: ALG-AUTH
@@ -259,7 +259,7 @@ features:
     acceptance: [AC-025, AC-026, AC-030, AC-031]
   - id: US7
     title: One wallet for the whole world
-    acceptance: [AC-032, AC-033, AC-034, AC-035, AC-036, AC-037, AC-038, AC-039, AC-040, AC-041]
+    acceptance: [AC-032, AC-033, AC-034, AC-035, AC-036, AC-037, AC-038, AC-039, AC-040, AC-041, AC-042, AC-043, AC-044, AC-045, AC-046]
   requirements:
     FR-001:
       acceptance: [AC-001, AC-003]
@@ -369,6 +369,18 @@ features:
       acceptance: [AC-041]
       invariants: []
       tasks: [ALG-LEDGER-SUPPLY-01]
+    FR-028:
+      acceptance: [AC-042, AC-043]
+      invariants: []
+      tasks: [ALG-LEDGER-TIMING-01]
+    FR-029:
+      acceptance: [AC-044, AC-045]
+      invariants: []
+      tasks: [ALG-LEDGER-TIMING-01]
+    FR-030:
+      acceptance: [AC-046]
+      invariants: []
+      tasks: [ALG-LEDGER-TIMING-01]
 - feature: ALG-EVIDENCE
   outcome: PO-04
   path: specs/004-evidence-acquisition
@@ -2157,7 +2169,7 @@ features:
     acceptance: [AC-001, AC-002, AC-003, AC-019]
   - id: US2
     title: Read the rules of an event first
-    acceptance: [AC-004, AC-005, AC-006, AC-007, AC-008, AC-009]
+    acceptance: [AC-004, AC-005, AC-006, AC-007, AC-008, AC-009, AC-021, AC-022, AC-023, AC-024]
   - id: US3
     title: Protect the whole enterprise
     acceptance: [AC-010, AC-011, AC-012, AC-013]
@@ -2192,6 +2204,14 @@ features:
       acceptance: [AC-009]
       invariants: []
       tasks: [ALG-MARKETS-EVENTS-01]
+    FR-015:
+      acceptance: [AC-021, AC-024]
+      invariants: []
+      tasks: [ALG-MARKETS-BETS-01]
+    FR-016:
+      acceptance: [AC-022, AC-023]
+      invariants: []
+      tasks: [ALG-MARKETS-BETS-01]
     FR-007:
       acceptance: [AC-010]
       invariants: []
@@ -2867,6 +2887,14 @@ work:
   blocked_by: [ALG-AUTH-LIMITS-01, ALG-LEDGER-DUTIES-01, ALG-LEDGER-WALLET-01]
   risk: Restricted
   components: [EC-02, EC-26]
+  issue: not published
+- key: ALG-LEDGER-TIMING-01
+  feature: 003-enterprise-ledger
+  task: T011
+  acceptance: [AC-042, AC-043, AC-044, AC-045, AC-046]
+  blocked_by: [ALG-LEDGER-CASH-01, ALG-LEDGER-SUPPLY-01]
+  risk: High
+  components: [EC-26]
   issue: not published
 - key: ALG-EVIDENCE-REGISTER-01
   feature: 004-evidence-acquisition
@@ -4052,9 +4080,17 @@ work:
   risk: High
   components: []
   issue: 613
-- key: ALG-MARKETS-EXPOSE-01
+- key: ALG-MARKETS-BETS-01
   feature: 024-markets-and-hedging
   task: T004
+  acceptance: [AC-021, AC-022, AC-023, AC-024]
+  blocked_by: [ALG-MARKETS-EVENTS-01, ALG-MARKETS-PERSONAL-01]
+  risk: High
+  components: []
+  issue: not published
+- key: ALG-MARKETS-EXPOSE-01
+  feature: 024-markets-and-hedging
+  task: T005
   acceptance: [AC-010]
   blocked_by: []
   risk: Standard
@@ -4062,7 +4098,7 @@ work:
   issue: 614
 - key: ALG-MARKETS-HEDGE-01
   feature: 024-markets-and-hedging
-  task: T005
+  task: T006
   acceptance: [AC-011, AC-012, AC-013]
   blocked_by: [ALG-AUTH-LIMITS-01, ALG-MARKETS-EXPOSE-01]
   risk: High
@@ -4070,7 +4106,7 @@ work:
   issue: 615
 - key: ALG-MARKETS-LOTS-01
   feature: 024-markets-and-hedging
-  task: T006
+  task: T007
   acceptance: [AC-014, AC-015, AC-016, AC-020]
   blocked_by: [ALG-MARKETS-RECORDS-01]
   risk: Standard
@@ -4078,7 +4114,7 @@ work:
   issue: 616
 - key: ALG-MARKETS-DESIGN-01
   feature: 024-markets-and-hedging
-  task: T007
+  task: T008
   acceptance: [AC-017, AC-018, AC-019]
   blocked_by: [ALG-MARKETS-EVENTS-01, ALG-MARKETS-HEDGE-01, ALG-MARKETS-LOTS-01]
   risk: High
@@ -6053,7 +6089,7 @@ components:
   reason: Judged for blueprint Part X from module headers, public types and named tests.
   alternative: 'BUILD new: rejected where tested code exists.'
   would_change_this: A running path that already meets every duty.
-  work: [ALG-PLANS-MONEY-01, ALG-LEDGER-WALLET-01, ALG-LEDGER-SUPPLY-01]
+  work: [ALG-PLANS-MONEY-01, ALG-LEDGER-WALLET-01, ALG-LEDGER-SUPPLY-01, ALG-LEDGER-TIMING-01]
 - id: EC-23
   name: Hedging Engine
   feature: ALG-MARKETS
@@ -6940,639 +6976,639 @@ blueprint_sections:
   - {line: 6848, title: 27.11 Auditability, disposition: requirements extracted, owner: ALG-LEDGER}
   - {line: 6852, title: 27.12 Failure and acceptance, disposition: requirements extracted, owner: ALG-LEDGER}
   - {line: 6865, title: 27.13 One global wallet, disposition: requirements extracted, owner: ALG-LEDGER}
-  - {line: 6923, title: 28. Unified capital allocation, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 6925, title: '28.1 One allocator for every use of money, time and risk', disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 6948, title: '28.2 Ten dimensions, each with a place', disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 6963, title: 28.3 The formulation, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 6984, title: 28.4 What only the owner can set, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 6988, title: 28.5 Worked allocation (synthetic), disposition: explanatory, owner: ALG-ALLOC}
-  - {line: 7031, title: 28.6 Correlation and concentration, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 7035, title: '28.7 Time, stages and options', disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 7039, title: 28.8 How often and on what trigger, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 7051, title: 28.9 Internal uses compete on the same terms, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 7055, title: 28.10 Failure and acceptance, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 7070, title: 29. Business acquisition engine, disposition: requirements extracted, owner: ALG-ACQUIRE}
-  - {line: 7072, title: 29.1 Ownership as a primary capability, disposition: requirements extracted, owner: ALG-ACQUIRE}
-  - {line: 7104, title: 29.2 Eighteen kinds of deal, disposition: requirements extracted, owner: ALG-ACQUIRE}
-  - {line: 7127, title: 29.3 Where companies are found, disposition: requirements extracted, owner: ALG-ACQUIRE}
-  - {line: 7154, title: 29.4 Priority industries, disposition: requirements extracted, owner: ALG-ACQUIRE}
-  - {line: 7175, title: 29.5 Search profiles, disposition: requirements extracted, owner: ALG-ACQUIRE}
-  - {line: 7188, title: 29.6 Confirmed listings and speculative candidates, disposition: requirements extracted, owner: ALG-ACQUIRE}
-  - {line: 7203, title: 29.7 Earnings the enterprise will underwrite, disposition: requirements extracted, owner: ALG-ACQUIRE}
-  - {line: 7248, title: 29.8 Twelve ways to value a company, disposition: requirements extracted, owner: ALG-ACQUIRE}
-  - {line: 7279, title: 29.9 The most that can be paid, disposition: requirements extracted, owner: ALG-ACQUIRE}
-  - {line: 7316, title: 29.10 Due diligence, disposition: requirements extracted, owner: ALG-ACQUIRE}
-  - {line: 7354, title: 29.11 Financing, disposition: requirements extracted, owner: ALG-ACQUIRE}
-  - {line: 7457, title: 29.12 Investor and lender intelligence, disposition: requirements extracted, owner: ALG-ACQUIRE}
-  - {line: 7477, title: 29.13 Structuring and negotiation, disposition: requirements extracted, owner: ALG-ACQUIRE}
-  - {line: 7526, title: 29.14 Failure and acceptance, disposition: requirements extracted, owner: ALG-ACQUIRE}
-  - {line: 7544, title: 30. Transformation and the portfolio operating system, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7546, title: 30.1 After closing, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7550, title: 30.2 Fourteen measures, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7571, title: 30.3 Fifteen levers, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7591, title: 30.4 Verified savings and speculative synergies, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7617, title: 30.5 Shared services, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7645, title: 30.6 Walls between companies, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7686, title: 30.7 Growing a platform, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7727, title: 30.8 Buying growth or building it, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7749, title: 30.9 Failure and acceptance, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7765, title: 31. Private funds, disposition: requirements extracted, owner: ALG-INVEST}
-  - {line: 7767, title: 31.1 Position, disposition: requirements extracted, owner: ALG-INVEST}
-  - {line: 7773, title: 31.2 Ten kinds of fund, disposition: requirements extracted, owner: ALG-INVEST}
-  - {line: 7790, title: 31.3 What is modeled, disposition: requirements extracted, owner: ALG-INVEST}
-  - {line: 7811, title: 31.4 Worked commitment program (synthetic), disposition: explanatory, owner: ALG-INVEST}
-  - {line: 7839, title: '31.5 Fees, carry and what reaches the investor', disposition: requirements extracted, owner: ALG-INVEST}
-  - {line: 7849, title: 31.6 Choosing managers, disposition: requirements extracted, owner: ALG-INVEST}
-  - {line: 7853, title: 31.7 Records and authority, disposition: requirements extracted, owner: ALG-INVEST}
-  - {line: 7857, title: 31.8 Failure and acceptance, disposition: requirements extracted, owner: ALG-INVEST}
-  - {line: 7872, title: '32. Holding company, exit and capital recycling', disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7874, title: 32.1 Why structure matters, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7878, title: 32.2 Entity types, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7914, title: 32.3 Governance and separateness, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7930, title: 32.4 Money inside the group, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7946, title: 32.5 Regulatory obligations, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7961, title: 32.6 Ten choices for an owned business, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 7978, title: 32.7 Net proceeds (synthetic), disposition: explanatory, owner: ALG-OPERATE}
-  - {line: 8010, title: 32.8 Recycling capital, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 8016, title: 32.9 Failure and acceptance, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 8029, title: Part VII — Control, disposition: explanatory}
-  - {line: 8033, title: 33. Security, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8035, title: '33.1 What is protected, and from whom', disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8059, title: '33.2 Twenty requirements, twenty mechanisms', disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8084, title: 33.3 Identities, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8094, title: 33.4 Data classes and secrets, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8112, title: 33.5 Agents as untrusted principals, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8129, title: 33.6 Poisoned inputs and models, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8140, title: 33.7 The software supply chain, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8151, title: 33.8 Recovering from compromise, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8165, title: 33.9 Security operations and cost, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8171, title: 33.10 Failure and acceptance, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8180, title: 34. Identities and accounts, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8182, title: 34.1 Every account is a door, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8194, title: 34.2 Fourteen classes of account, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8215, title: '34.3 Thirteen steps, from discovery to retirement', disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8256, title: 34.4 What only a person does, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8269, title: 34.5 Recovery dependencies, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8281, title: 34.6 The account census, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8295, title: 34.7 Special cases, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8305, title: 34.8 Failure and acceptance, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8314, title: 35. Independent deterministic risk, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8316, title: 35.1 What independence means here, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8331, title: '35.2 The first limit: everything else can be checked', disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8342, title: 35.3 Twenty-four limits, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8373, title: 35.4 How a limit is checked, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8385, title: 35.5 Inputs and how fresh they must be, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8399, title: 35.6 Stress testing, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8418, title: 35.7 Emergency shutdown, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8436, title: 35.8 Who changes a limit, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8448, title: 35.9 Failure and acceptance, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8457, title: 36. Authorization and warrants, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8459, title: 36.1 Authority is a record, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8471, title: 36.2 Five levels, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8483, title: 36.3 Decision classes and who must approve, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8497, title: 36.4 Seventeen protected activities, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8519, title: '36.5 Approvals, warrants and envelopes', disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8541, title: '36.6 One person, many roles: the Solo compensating controls', disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8556, title: 36.7 How authorization flows, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8582, title: 36.8 Changing what must not change, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8598, title: '36.9 Expiry, revocation and halts', disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8609, title: 36.10 Failure and acceptance, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 8616, title: Part VIII — Operations, disposition: explanatory}
-  - {line: 8620, title: 37. Continuous operations, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8622, title: 37.1 An enterprise that runs while its owner sleeps, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8630, title: 37.2 Forty workflows, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8724, title: 37.3 The escalation ladder, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8739, title: 37.4 The rhythm a person sees, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8751, title: 37.5 Failure and acceptance, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8760, title: 38. Observability and reliability, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8762, title: '38.1 Seeing everything, leaking nothing', disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8766, title: 38.2 One trail through everything, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8782, title: 38.3 Nine kinds of telemetry, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8800, title: 38.4 Service level objectives, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8836, title: 38.5 Error budgets, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8849, title: 38.6 Throughput and capacity, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8863, title: 38.7 Ownership, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8867, title: 38.8 Failure and acceptance, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 8876, title: 39. Recovery and disaster recovery, disposition: requirements extracted, owner: ALG-ASSURE}
-  - {line: 8878, title: 39.1 Recovery starts from what must never be lost, disposition: requirements extracted, owner: ALG-ASSURE}
-  - {line: 8882, title: '39.2 What is backed up, how often, and how fast it returns', disposition: requirements extracted, owner: ALG-ASSURE}
-  - {line: 8902, title: 39.3 Restore order, disposition: requirements extracted, owner: ALG-ASSURE}
-  - {line: 8937, title: 39.4 Partial failures, disposition: requirements extracted, owner: ALG-ASSURE}
-  - {line: 8953, title: 39.5 Correlated outages, disposition: requirements extracted, owner: ALG-ASSURE}
-  - {line: 8969, title: 39.6 Tests that keep recovery real, disposition: requirements extracted, owner: ALG-ASSURE}
-  - {line: 8984, title: 39.7 Disaster recovery topology, disposition: requirements extracted, owner: ALG-ASSURE}
-  - {line: 9023, title: 39.8 Absence and succession, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 9039, title: 39.9 Failure and acceptance, disposition: requirements extracted, owner: ALG-ASSURE}
-  - {line: 9048, title: 40. FinOps and economic sustainability, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 9050, title: '40.1 Five kinds of money, never mixed', disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 9062, title: '40.2 Seven ceilings, line by line', disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 9087, title: 40.3 What each ceiling buys and gives up, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 9110, title: 40.4 Twelve months without revenue, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 9130, title: 40.5 A tenfold reduction, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 9155, title: 40.6 Break-even revenue and contribution margin, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 9177, title: 40.7 FinOps controls, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 9189, title: 40.8 Failure and acceptance, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 9198, title: 41. Mobile executive command center, disposition: requirements extracted, owner: ALG-COMMAND}
-  - {line: 9200, title: 41.1 A command center that cannot act alone, disposition: requirements extracted, owner: ALG-COMMAND}
-  - {line: 9208, title: 41.2 The home screen, disposition: requirements extracted, owner: ALG-COMMAND}
-  - {line: 9225, title: 41.3 Twenty-three areas, disposition: requirements extracted, owner: ALG-COMMAND}
-  - {line: 9253, title: 41.4 Talking to it, disposition: requirements extracted, owner: ALG-COMMAND}
-  - {line: 9263, title: 41.5 Brakes, disposition: requirements extracted, owner: ALG-COMMAND}
-  - {line: 9280, title: 41.6 Why a chat message can never move money, disposition: requirements extracted, owner: ALG-COMMAND}
-  - {line: 9289, title: 41.7 Designed for a phone, disposition: requirements extracted, owner: ALG-COMMAND}
-  - {line: 9297, title: '41.8 A morning, for illustration', disposition: explanatory, owner: ALG-COMMAND}
-  - {line: 9301, title: 41.9 Failure and acceptance, disposition: requirements extracted, owner: ALG-COMMAND}
-  - {line: 9310, title: 42. Mobile engineering with Claude Code, disposition: requirements extracted, owner: ALG-EVOLVE}
-  - {line: 9312, title: '42.1 What this chapter covers, and what it deliberately does not', disposition: requirements extracted, owner: ALG-EVOLVE}
-  - {line: 9318, title: 42.2 The working pattern, disposition: requirements extracted, owner: ALG-EVOLVE}
-  - {line: 9336, title: 42.3 Where sessions run, disposition: requirements extracted, owner: ALG-EVOLVE}
-  - {line: 9347, title: 42.4 The repository and its pipeline, disposition: requirements extracted, owner: ALG-EVOLVE}
-  - {line: 9358, title: 42.5 Keeping a session's context small, disposition: requirements extracted, owner: ALG-EVOLVE}
-  - {line: 9372, title: 42.6 Guardrails a session cannot remove, disposition: requirements extracted, owner: ALG-EVOLVE}
-  - {line: 9386, title: 42.7 Validation and scanning, disposition: requirements extracted, owner: ALG-EVOLVE}
-  - {line: 9401, title: 42.8 Engineering commands for the future enterprise, disposition: requirements extracted, owner: ALG-EVOLVE}
-  - {line: 9428, title: 42.9 What it costs, disposition: requirements extracted, owner: ALG-EVOLVE}
-  - {line: 9439, title: 42.10 Failure and acceptance, disposition: requirements extracted, owner: ALG-EVOLVE}
-  - {line: 9450, title: 43. Three deployment profiles, disposition: out of scope, owner: later profiles}
-  - {line: 9452, title: 43.1 Three complete answers to three different situations, disposition: out of scope, owner: later profiles}
-  - {line: 9462, title: 43.2 Solo Operator, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 9480, title: 43.3 Portfolio Operator, disposition: out of scope, owner: later profiles}
-  - {line: 9518, title: 43.4 Distributed Enterprise, disposition: out of scope, owner: later profiles}
-  - {line: 9558, title: 43.5 Choosing a profile, disposition: out of scope, owner: later profiles}
-  - {line: 9571, title: 43.6 What is the same in every profile, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 9579, title: 43.7 Failure and acceptance, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 9586, title: Part IX — Specification and proof, disposition: explanatory}
-  - {line: 9590, title: 44. Architectural decomposition, disposition: explanatory}
-  - {line: 9592, title: 44.1 Eighteen levels, disposition: explanatory}
-  - {line: 9619, title: 44.2 Fourteen applications, disposition: explanatory}
-  - {line: 9638, title: 44.3 Know, disposition: explanatory}
-  - {line: 9709, title: 44.4 Create, disposition: explanatory}
-  - {line: 9757, title: 44.5 Own, disposition: explanatory}
-  - {line: 9851, title: 44.6 Guard, disposition: explanatory}
-  - {line: 9922, title: 44.7 Evolve, disposition: explanatory}
-  - {line: 9970, title: 44.8 Where decomposition continues, disposition: explanatory}
-  - {line: 9977, title: 45. Specification standard and contracts, disposition: explanatory}
-  - {line: 9979, title: '45.1 The standard, and where each field lives', disposition: explanatory}
-  - {line: 10015, title: 45.2 Four components in full, disposition: requirements extracted, owner: by component}
-  - {line: 10142, title: 45.3 The event envelope, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 10254, title: 45.4 Point-in-time reads, disposition: requirements extracted, owner: ALG-MEMORY}
-  - {line: 10303, title: 45.5 The ledger, disposition: requirements extracted, owner: ALG-LEDGER}
-  - {line: 10502, title: 45.6 Approvals and warrants, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 10675, title: 45.7 Service and event contracts, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 10917, title: 45.8 The sealed contract for EF-03, disposition: requirements extracted, owner: ALG-EFFECT}
-  - {line: 10936, title: 45.9 Budget reservations and the halt state, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 11043, title: '45.10 Contribution, alternatives and reconsideration', disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 11182, title: 46. Worked examples, disposition: requirements extracted, owner: by identifier}
-  - {line: 11229, title: 46.1 Knowledge and evidence, disposition: requirements extracted, owner: by identifier}
-  - {line: 11231, title: WE-01 Discovery of missing information, disposition: requirements extracted, owner: by identifier}
-  - {line: 11255, title: WE-02 Authorized acquisition of a new data source, disposition: requirements extracted, owner: by identifier}
-  - {line: 11270, title: WE-03 Streaming ingestion and correction, disposition: requirements extracted, owner: by identifier}
-  - {line: 11284, title: WE-04 Historical point-in-time reconstruction, disposition: requirements extracted, owner: by identifier}
-  - {line: 11300, title: '46.2 Intelligence, models and research', disposition: requirements extracted, owner: by identifier}
-  - {line: 11302, title: WE-05 Discovery of a new intelligence capability, disposition: requirements extracted, owner: by identifier}
-  - {line: 11315, title: WE-06 Training and evaluating a specialized model, disposition: requirements extracted, owner: by identifier}
-  - {line: 11339, title: WE-07 Rejecting an ineffective model, disposition: requirements extracted, owner: by identifier}
-  - {line: 11354, title: WE-08 Quantum versus classical optimization, disposition: requirements extracted, owner: by identifier}
-  - {line: 11371, title: WE-09 Scientific hypothesis and experiment, disposition: requirements extracted, owner: by identifier}
-  - {line: 11389, title: WE-10 Paper-only investment strategy, disposition: requirements extracted, owner: by identifier}
-  - {line: 11402, title: WE-11 Rejection of a live execution attempt, disposition: requirements extracted, owner: by identifier}
-  - {line: 11424, title: 46.3 Acquiring and financing companies, disposition: requirements extracted, owner: by identifier}
-  - {line: 11426, title: WE-12 Acquisition of an IT services company, disposition: requirements extracted, owner: by identifier}
-  - {line: 11448, title: WE-13 Normalized earnings and questionable add-backs, disposition: requirements extracted, owner: by identifier}
-  - {line: 11466, title: WE-14 Valuation and maximum supportable price, disposition: requirements extracted, owner: by identifier}
-  - {line: 11486, title: WE-15 Acquisition financing, disposition: requirements extracted, owner: by identifier}
-  - {line: 11504, title: WE-16 Low buyer-cash financing, disposition: requirements extracted, owner: by identifier}
-  - {line: 11522, title: WE-17 Customer concentration stress, disposition: requirements extracted, owner: by identifier}
-  - {line: 11541, title: WE-18 Failed refinancing, disposition: requirements extracted, owner: by identifier}
-  - {line: 11560, title: 46.4 Operating and growing companies, disposition: requirements extracted, owner: by identifier}
-  - {line: 11562, title: WE-19 Business transformation, disposition: requirements extracted, owner: by identifier}
-  - {line: 11582, title: WE-20 Add-on acquisition, disposition: requirements extracted, owner: by identifier}
-  - {line: 11600, title: WE-21 Failed integration, disposition: requirements extracted, owner: by identifier}
-  - {line: 11613, title: WE-22 Portfolio company reporting, disposition: requirements extracted, owner: by identifier}
-  - {line: 11634, title: 46.5 Capital, disposition: requirements extracted, owner: by identifier}
-  - {line: 11636, title: WE-23 Private fund capital calls, disposition: requirements extracted, owner: by identifier}
-  - {line: 11659, title: WE-24 Capital allocation conflicts, disposition: requirements extracted, owner: by identifier}
-  - {line: 11683, title: '46.6 Products, software and models', disposition: requirements extracted, owner: by identifier}
-  - {line: 11685, title: WE-25 Creation of a new commercial product, disposition: requirements extracted, owner: by identifier}
-  - {line: 11709, title: WE-26 Software defect discovery and repair, disposition: requirements extracted, owner: by identifier}
-  - {line: 11726, title: WE-27 Controlled architecture improvement, disposition: requirements extracted, owner: by identifier}
-  - {line: 11740, title: WE-28 Model promotion and rollback, disposition: requirements extracted, owner: by identifier}
-  - {line: 11754, title: '46.7 Authority, suspension and recovery', disposition: requirements extracted, owner: by identifier}
-  - {line: 11756, title: WE-29 Denied stale authorization, disposition: requirements extracted, owner: by identifier}
-  - {line: 11773, title: WE-30 Duplicate transaction prevention, disposition: requirements extracted, owner: by identifier}
-  - {line: 11791, title: WE-31 Emergency suspension, disposition: requirements extracted, owner: by identifier}
-  - {line: 11815, title: WE-32 Database recovery, disposition: requirements extracted, owner: by identifier}
-  - {line: 11833, title: WE-33 Regional infrastructure failure, disposition: requirements extracted, owner: by identifier}
-  - {line: 11855, title: 46.8 What the examples exercise, disposition: requirements extracted, owner: by identifier}
-  - {line: 11888, title: 47. Failure mode register, disposition: requirements extracted, owner: by identifier}
-  - {line: 11892, title: 47.1 How to read an entry, disposition: requirements extracted, owner: by identifier}
-  - {line: 11928, title: 47.2 Financial and accounting, disposition: requirements extracted, owner: by identifier}
-  - {line: 11962, title: 47.3 Economic and capital allocation, disposition: requirements extracted, owner: by identifier}
-  - {line: 11988, title: 47.4 Scientific and research, disposition: requirements extracted, owner: by identifier}
-  - {line: 12014, title: 47.5 Intelligence and epistemics, disposition: requirements extracted, owner: by identifier}
-  - {line: 12037, title: '47.6 AI, agents and models', disposition: requirements extracted, owner: by identifier}
-  - {line: 12075, title: 47.7 Quantum, disposition: requirements extracted, owner: by identifier}
-  - {line: 12087, title: 47.8 Data and evidence, disposition: requirements extracted, owner: by identifier}
-  - {line: 12117, title: 47.9 Network and platform, disposition: requirements extracted, owner: by identifier}
-  - {line: 12148, title: 47.10 Application and engineering, disposition: requirements extracted, owner: by identifier}
-  - {line: 12174, title: 47.11 Security, disposition: requirements extracted, owner: by identifier}
-  - {line: 12208, title: 47.12 Acquisitions and owned companies, disposition: requirements extracted, owner: by identifier}
-  - {line: 12234, title: 47.13 Financing and funds, disposition: requirements extracted, owner: by identifier}
-  - {line: 12252, title: 47.14 Legal and regulatory, disposition: requirements extracted, owner: by identifier}
-  - {line: 12271, title: '47.15 Organizational, operational and governance', disposition: requirements extracted, owner: by identifier}
-  - {line: 12297, title: 47.16 Correlated failures, disposition: requirements extracted, owner: by identifier}
-  - {line: 12321, title: 47.17 Failures of independent controls, disposition: requirements extracted, owner: by identifier}
-  - {line: 12350, title: 47.18 Found by the final review, disposition: requirements extracted, owner: by identifier}
-  - {line: 12362, title: 47.19 Worldwide intelligence and production execution, disposition: requirements extracted, owner: by identifier}
-  - {line: 12414, title: 47.20 What the register shows, disposition: requirements extracted, owner: by identifier}
-  - {line: 12463, title: 48. Architecture scorecard, disposition: explanatory}
-  - {line: 12469, title: 48.1 The scale, disposition: explanatory}
-  - {line: 12488, title: '48.2 Implementation readiness, not scored', disposition: explanatory}
-  - {line: 12507, title: 48.3 Scores, disposition: explanatory}
-  - {line: 12542, title: 48.4 Dimension by dimension, disposition: explanatory}
-  - {line: 12618, title: 48.5 What the scores say, disposition: explanatory}
-  - {line: 12662, title: 48.6 How to re-score independently, disposition: explanatory}
-  - {line: 12676, title: 49. Recursive architecture discovery, disposition: explanatory}
-  - {line: 12682, title: 49.1 How the search was run, disposition: explanatory}
-  - {line: 12711, title: 49.2 What earlier passes found, disposition: explanatory}
-  - {line: 12732, title: '49.3 This pass: four capabilities, traced', disposition: explanatory}
-  - {line: 12736, title: 'Labor market intelligence, IQ-312', disposition: explanatory}
-  - {line: 12755, title: Model-checked authority protocols, disposition: explanatory}
-  - {line: 12772, title: Approvals are not quality labels, disposition: explanatory}
-  - {line: 12787, title: A second channel for bank statements, disposition: explanatory}
-  - {line: 12802, title: '49.4 The twenty-seven categories, swept', disposition: explanatory}
-  - {line: 12834, title: 49.5 Considered and not adopted, disposition: explanatory}
-  - {line: 12850, title: 49.6 Where the recursion stopped, disposition: explanatory}
-  - {line: 12876, title: 50. Repeated review and final challenge, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 12882, title: 50.1 Review rounds and what they changed, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 12898, title: 50.2 The twenty-five review questions, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 12930, title: 50.3 Eighty challenges, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 12942, title: Executive, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 12978, title: Financial, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 13001, title: Investment, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 13032, title: Private equity, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 13058, title: Scientific, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 13081, title: Quantum, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 13104, title: AI, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 13146, title: Engineering, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 13172, title: Network, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 13190, title: Platform, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 13213, title: Application, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 13225, title: Data, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 13244, title: Security, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 13275, title: Reliability, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 13298, title: Governance, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 13325, title: 50.4 What the challenge shows, disposition: requirements extracted, owner: reviewed against all features}
-  - {line: 13354, title: 51. Unknowns and missing evidence, disposition: explanatory, owner: PRD open decisions}
-  - {line: 13358, title: 51.1 How to read the register, disposition: explanatory, owner: PRD open decisions}
-  - {line: 13368, title: 51.2 What only the owner can supply, disposition: explanatory, owner: PRD open decisions}
-  - {line: 13383, title: '51.3 Markets, deals and financing', disposition: explanatory, owner: PRD open decisions}
-  - {line: 13396, title: 51.4 Data rights, disposition: explanatory, owner: PRD open decisions}
-  - {line: 13404, title: 51.5 Technology and cost, disposition: explanatory, owner: PRD open decisions}
-  - {line: 13417, title: 51.6 The design itself, disposition: explanatory, owner: PRD open decisions}
-  - {line: 13430, title: 51.7 Evidence that dates, disposition: explanatory, owner: PRD open decisions}
-  - {line: 13445, title: 51.8 What this register leaves out, disposition: explanatory, owner: PRD open decisions}
-  - {line: 13449, title: 51.9 How the register is kept, disposition: explanatory, owner: PRD open decisions}
-  - {line: 13458, title: Part X — The worldwide financial and intelligence enterprise, disposition: explanatory}
-  - {line: 13462, title: '52. The full enterprise, restored', disposition: explanatory, owner: PRD}
-  - {line: 13464, title: 52.1 What this part adds, disposition: explanatory, owner: PRD}
-  - {line: 13478, title: 52.2 The enterprise on one page, disposition: explanatory, owner: PRD}
-  - {line: 13513, title: 52.3 Six engines of value, disposition: explanatory, owner: PRD}
-  - {line: 13528, title: 52.4 How old and new fit together, disposition: explanatory, owner: PRD}
-  - {line: 13541, title: 52.5 Maturity labels, disposition: explanatory, owner: PRD}
-  - {line: 13552, title: 52.6 Failure and acceptance, disposition: explanatory, owner: PRD}
-  - {line: 13561, title: 53. Distributed intelligence, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 13563, title: 53.1 Three layers, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 13573, title: 53.2 Eleven coverage regions, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 13595, title: 53.3 What a regional brain knows, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 13599, title: 53.4 What a local brain knows, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 13603, title: '53.5 The envelope: delegated authority that ages', disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 13616, title: 53.6 When the world is cut in pieces, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 13630, title: 53.7 How brains speak to each other, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 13639, title: 53.8 The catalog of brains, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 13655, title: What each brain is for, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 13706, title: How each brain works, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 13757, title: How each brain is held to account, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 13810, title: '53.9 What is shared, so that it is not built forty-six times', disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 13814, title: 53.10 Failure and acceptance, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 13827, title: 54. Competing and collective intelligence, disposition: requirements extracted, owner: ALG-TOURNEY}
-  - {line: 13829, title: 54.1 Why more than one answer, disposition: requirements extracted, owner: ALG-TOURNEY}
-  - {line: 13835, title: 54.2 Counting independent opinions, disposition: requirements extracted, owner: ALG-TOURNEY}
-  - {line: 13850, title: 54.3 The tournament, disposition: requirements extracted, owner: ALG-TOURNEY}
-  - {line: 13884, title: 54.4 Competing world models, disposition: requirements extracted, owner: ALG-TOURNEY}
-  - {line: 13897, title: 54.5 Settling disagreement, disposition: requirements extracted, owner: ALG-TOURNEY}
-  - {line: 13909, title: 54.6 Why this brain was trusted, disposition: requirements extracted, owner: ALG-TOURNEY}
-  - {line: 13915, title: 54.7 Failure and acceptance, disposition: requirements extracted, owner: ALG-TOURNEY}
-  - {line: 13929, title: 55. Speeds of intelligence, disposition: requirements extracted, owner: ALG-REFLEX}
-  - {line: 13931, title: 55.1 Fast never waits for slow, disposition: requirements extracted, owner: ALG-REFLEX}
-  - {line: 13937, title: 55.2 Seven execution paths, disposition: requirements extracted, owner: ALG-REFLEX}
-  - {line: 13955, title: 55.3 What physics allows, disposition: requirements extracted, owner: ALG-REFLEX}
-  - {line: 13972, title: '55.4 Nanoseconds, honestly', disposition: requirements extracted, owner: ALG-REFLEX}
-  - {line: 13976, title: 55.5 From slow thought to fast reflex, disposition: requirements extracted, owner: ALG-REFLEX}
-  - {line: 13997, title: '55.6 One forecast, many horizons', disposition: requirements extracted, owner: ALG-TOURNEY}
-  - {line: 14001, title: 55.7 How latency is measured, disposition: requirements extracted, owner: ALG-REFLEX}
-  - {line: 14010, title: 55.8 Failure and acceptance, disposition: requirements extracted, owner: ALG-REFLEX}
-  - {line: 14019, title: 56. Artificial intelligence and Google Quantum AI, disposition: requirements extracted, owner: ALG-QUANTUM}
-  - {line: 14021, title: 56.1 One research and model system, disposition: requirements extracted, owner: ALG-QUANTUM}
-  - {line: 14048, title: '56.2 The Google stack, as verified', disposition: requirements extracted, owner: ALG-QUANTUM}
-  - {line: 14066, title: 56.3 Model families and when each is used, disposition: requirements extracted, owner: ALG-QUANTUM}
-  - {line: 14099, title: '56.4 Quantum machine learning, method by method', disposition: requirements extracted, owner: ALG-QUANTUM}
-  - {line: 14129, title: 56.5 The hybrid workflow, disposition: requirements extracted, owner: ALG-QUANTUM}
-  - {line: 14146, title: 56.6 How each layer uses it, disposition: requirements extracted, owner: ALG-QUANTUM}
-  - {line: 14157, title: 56.7 Eleven quantum agents, disposition: requirements extracted, owner: ALG-LEARN}
-  - {line: 14175, title: 56.8 Lifecycle and records, disposition: requirements extracted, owner: ALG-QUANTUM}
-  - {line: 14193, title: 56.9 Training from real results, disposition: requirements extracted, owner: ALG-LEARN}
-  - {line: 14212, title: 56.10 A hybrid model from idea to decision, disposition: requirements extracted, owner: ALG-LEARN}
-  - {line: 14216, title: 56.11 Failure and acceptance, disposition: requirements extracted, owner: ALG-QUANTUM}
-  - {line: 14231, title: 57. The agent enterprise, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 14233, title: 57.1 What an agent is here, disposition: requirements extracted, owner: ALG-LEARN}
-  - {line: 14239, title: 57.2 Routing a problem, disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 14256, title: 57.3 Twenty-one agent families, disposition: requirements extracted, owner: ALG-LEARN}
-  - {line: 14284, title: 57.4 Life of an agent, disposition: requirements extracted, owner: ALG-LEARN}
-  - {line: 14321, title: 57.5 Cooperation with limits, disposition: requirements extracted, owner: ALG-LEARN}
-  - {line: 14325, title: 57.6 Failure and acceptance, disposition: requirements extracted, owner: ALG-LEARN}
-  - {line: 14334, title: 58. Production financial execution, disposition: requirements extracted, owner: ALG-EXECUTE}
-  - {line: 14336, title: '58.1 What changes, and what does not', disposition: requirements extracted, owner: ALG-EXECUTE}
-  - {line: 14349, title: 58.2 Seven environments, disposition: requirements extracted, owner: ALG-EXECUTE}
-  - {line: 14368, title: 58.3 Five keys, disposition: requirements extracted, owner: ALG-EXECUTE}
-  - {line: 14386, title: 58.4 From idea to size, disposition: requirements extracted, owner: ALG-EXECUTE}
-  - {line: 14402, title: 58.5 The path of one production order, disposition: requirements extracted, owner: ALG-EXECUTE}
-  - {line: 14434, title: 58.6 Independent pre-trade checks, disposition: requirements extracted, owner: ALG-EXECUTE}
-  - {line: 14457, title: 58.7 One framework for every venue and bank, disposition: requirements extracted, owner: ALG-EXECUTE}
-  - {line: 14496, title: '58.8 Positions, settlement and custody', disposition: requirements extracted, owner: ALG-EXECUTE}
-  - {line: 14509, title: 58.9 When execution goes wrong, disposition: requirements extracted, owner: ALG-EXECUTE}
-  - {line: 14523, title: 58.10 Jurisdictions and permission, disposition: requirements extracted, owner: ALG-EXECUTE}
-  - {line: 14539, title: 58.11 Failure and acceptance, disposition: requirements extracted, owner: ALG-EXECUTE}
-  - {line: 14552, title: 59. Opportunities with many legs, disposition: requirements extracted, owner: ALG-PLANS}
-  - {line: 14554, title: 59.1 One graph for every relationship, disposition: requirements extracted, owner: ALG-PLANS}
-  - {line: 14575, title: 59.2 Kinds of opportunity, disposition: requirements extracted, owner: ALG-PLANS}
-  - {line: 14590, title: 59.3 Why twenty legs are rare, disposition: requirements extracted, owner: ALG-PLANS}
-  - {line: 14605, title: 59.4 Finding and valuing, disposition: requirements extracted, owner: ALG-PLANS}
-  - {line: 14633, title: 59.5 No plan is atomic, disposition: requirements extracted, owner: ALG-PLANS}
-  - {line: 14639, title: 59.6 How regions coordinate, disposition: requirements extracted, owner: ALG-PLANS}
-  - {line: 14677, title: 59.7 Five courses of one plan, disposition: requirements extracted, owner: ALG-PLANS}
-  - {line: 14691, title: 59.8 Failure and acceptance, disposition: requirements extracted, owner: ALG-PLANS}
-  - {line: 14705, title: '60. Markets, market services, hedging and commerce', disposition: requirements extracted, owner: ALG-MARKETS}
-  - {line: 14707, title: 60.1 One financial model for unlike things, disposition: requirements extracted, owner: ALG-MARKETS}
-  - {line: 14715, title: 60.2 Coverage, disposition: requirements extracted, owner: ALG-MARKETS}
-  - {line: 14742, title: 60.3 Market making, disposition: requirements extracted, owner: ALG-REFLEX}
-  - {line: 14757, title: 60.4 Event markets and wagering, disposition: requirements extracted, owner: ALG-MARKETS}
-  - {line: 14763, title: 60.5 Hedging, disposition: requirements extracted, owner: ALG-MARKETS}
-  - {line: 14778, title: 60.6 Buying and reselling goods, disposition: requirements extracted, owner: ALG-MARKETS}
-  - {line: 14794, title: 60.7 Creating businesses and property, disposition: requirements extracted, owner: ALG-MARKETS}
-  - {line: 14802, title: 60.8 Failure and acceptance, disposition: requirements extracted, owner: ALG-MARKETS}
-  - {line: 14809, title: 61. The financial operating system, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 14811, title: 61.1 One place to run everything, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 14835, title: 61.2 The shell, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 14908, title: 61.3 Information architecture, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 14930, title: 61.4 The applications, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 15009, title: 61.5 The assistant, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 15031, title: 61.6 Seeing the whole enterprise, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 15049, title: 61.7 AI and Quantum Operations, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 15053, title: 61.8 Native Android and iOS, disposition: requirements extracted, owner: ALG-MOBILE}
-  - {line: 15108, title: 61.9 Public and external experiences, disposition: requirements extracted, owner: ALG-MOBILE}
-  - {line: 15121, title: 61.10 Journeys, disposition: requirements extracted, owner: ALG-MOBILE}
-  - {line: 15132, title: 61.11 Design system, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 15193, title: 61.12 Permissions, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 15208, title: 61.13 Failure and acceptance, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 15217, title: 62. Worldwide deployment and self-managing technology, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 15219, title: 62.1 Physical shape, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 15262, title: 62.2 Network, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 15295, title: 62.3 Platform and languages, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 15309, title: 62.4 Application structure, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 15319, title: 62.5 Data at worldwide scale, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 15336, title: 62.6 Boundaries of authority, disposition: requirements extracted, owner: ALG-EXECUTE}
-  - {line: 15354, title: 62.7 Technology that looks after itself, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 15389, title: '62.8 What intelligence costs, and when to buy more', disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 15424, title: 62.9 Failure and acceptance, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 15433, title: 63. Fifteen examples from end to end, disposition: requirements extracted, owner: by identifier}
-  - {line: 15435, title: 63.1 How to read them, disposition: requirements extracted, owner: by identifier}
-  - {line: 15439, title: 63.2 WE-34 A world event reaches every brain, disposition: requirements extracted, owner: by identifier}
-  - {line: 15467, title: 63.3 WE-35 An opportunity with four legs in two regions, disposition: requirements extracted, owner: by identifier}
-  - {line: 15494, title: 63.4 WE-36 A region alone for two hours and ten minutes, disposition: requirements extracted, owner: by identifier}
-  - {line: 15520, title: 63.5 WE-37 An order that was never answered, disposition: requirements extracted, owner: by identifier}
-  - {line: 15547, title: 63.6 WE-38 A hybrid quantum experiment from question to gate, disposition: requirements extracted, owner: by identifier}
-  - {line: 15575, title: 63.7 WE-39 A large model becomes a small regional one, disposition: requirements extracted, owner: by identifier}
-  - {line: 15602, title: 63.8 WE-40 A challenger beats the champion, disposition: requirements extracted, owner: by identifier}
-  - {line: 15629, title: 63.9 WE-41 A company from first sight to first year, disposition: requirements extracted, owner: by identifier}
-  - {line: 15657, title: 63.10 WE-42 From research to a product people pay for, disposition: requirements extracted, owner: by identifier}
-  - {line: 15684, title: 63.11 WE-43 Running the enterprise from a phone for a day, disposition: requirements extracted, owner: by identifier}
-  - {line: 15711, title: '63.12 WE-44 A desk with money, research, risk and advice side by side', disposition: requirements extracted, owner: by identifier}
-  - {line: 15738, title: 63.13 WE-45 A question answered with proof, disposition: requirements extracted, owner: by identifier}
-  - {line: 15765, title: 63.14 WE-46 A real result becomes a lesson, disposition: requirements extracted, owner: by identifier}
-  - {line: 15793, title: 63.15 WE-47 A quantum experiment that lost, disposition: requirements extracted, owner: by identifier}
-  - {line: 15820, title: 63.16 WE-48 A technology incident, disposition: requirements extracted, owner: by identifier}
-  - {line: 15848, title: 63.17 What the examples show together, disposition: requirements extracted, owner: by identifier}
-  - {line: 15857, title: 64. The enterprise that expands itself, disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 15863, title: '64.1 One loop, from a surprise to a business', disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 15898, title: 64.2 Gathering all the time, disposition: requirements extracted, owner: ALG-EVIDENCE}
-  - {line: 15923, title: 64.3 Noticing what nobody asked about, disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 15945, title: '64.4 Ways to earn: an open list', disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 15980, title: 64.5 The ticket, disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 15998, title: 64.6 Building and testing by itself, disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 16007, title: '64.7 Scaling by itself: the mandate', disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 16063, title: '64.8 Learning faster, and proving it', disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 16078, title: '64.9 More recovered ideas, and where they work', disposition: explanatory, owner: PRD}
-  - {line: 16110, title: 64.10 WE-49 A way to earn that nobody had listed, disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 16127, title: 64.11 Failure and acceptance, disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 16147, title: Part XI — Catalogs and registers, disposition: explanatory}
-  - {line: 16151, title: Appendix A. Component catalog, disposition: requirements extracted, owner: by component}
-  - {line: 16157, title: 'A.1 Experience plane (XP, 11 components)', disposition: requirements extracted, owner: by component}
-  - {line: 16159, title: XP-01 Command Center, disposition: requirements extracted, owner: by component}
-  - {line: 16169, title: XP-02 Command API, disposition: requirements extracted, owner: by component}
-  - {line: 16179, title: XP-03 Notification Dispatcher, disposition: requirements extracted, owner: by component}
-  - {line: 16189, title: XP-04 Approval Console, disposition: requirements extracted, owner: by component}
-  - {line: 16199, title: XP-05 Narrative Summarizer, disposition: requirements extracted, owner: by component}
-  - {line: 16209, title: XP-06 Experience Shell, disposition: requirements extracted, owner: by component}
-  - {line: 16219, title: XP-07 Application Registry, disposition: requirements extracted, owner: by component}
-  - {line: 16229, title: XP-08 Global Assistant, disposition: requirements extracted, owner: by component}
-  - {line: 16239, title: XP-09 Visualization Engine, disposition: requirements extracted, owner: by component}
-  - {line: 16249, title: XP-10 Native Mobile Applications, disposition: requirements extracted, owner: by component}
-  - {line: 16259, title: XP-11 External Portals, disposition: requirements extracted, owner: by component}
-  - {line: 16269, title: 'A.2 Evidence plane (EV, 16 components)', disposition: requirements extracted, owner: by component}
-  - {line: 16271, title: EV-01 Source Registry, disposition: requirements extracted, owner: by component}
-  - {line: 16281, title: EV-02 Acquisition Scheduler, disposition: requirements extracted, owner: by component}
-  - {line: 16291, title: EV-03 Connector Runtime, disposition: requirements extracted, owner: by component}
-  - {line: 16301, title: EV-04 Stream Gateway, disposition: requirements extracted, owner: by component}
-  - {line: 16311, title: EV-05 Quarantine and Validation, disposition: requirements extracted, owner: by component}
-  - {line: 16321, title: EV-06 Canonicalizer, disposition: requirements extracted, owner: by component}
-  - {line: 16331, title: EV-07 Evidence Store, disposition: requirements extracted, owner: by component}
-  - {line: 16341, title: EV-08 Feature and Point-in-Time Service, disposition: requirements extracted, owner: by component}
-  - {line: 16351, title: EV-09 Knowledge Graph, disposition: requirements extracted, owner: by component}
-  - {line: 16361, title: EV-10 Memory Service, disposition: requirements extracted, owner: by component}
-  - {line: 16371, title: EV-11 Retrieval, disposition: requirements extracted, owner: by component}
-  - {line: 16381, title: EV-12 Data Discovery Engine, disposition: requirements extracted, owner: by component}
-  - {line: 16391, title: EV-13 Rights and Retention Enforcer, disposition: requirements extracted, owner: by component}
-  - {line: 16401, title: EV-14 Lineage and Catalog, disposition: requirements extracted, owner: by component}
-  - {line: 16411, title: EV-15 Market Data Plane, disposition: requirements extracted, owner: by component}
-  - {line: 16421, title: EV-16 Instrument and Venue Master, disposition: requirements extracted, owner: by component}
-  - {line: 16431, title: 'A.3 Cognition plane (CG, 19 components)', disposition: requirements extracted, owner: by component}
-  - {line: 16433, title: CG-01 Question Engine, disposition: requirements extracted, owner: by component}
-  - {line: 16443, title: CG-02 Reasoning Orchestrator, disposition: requirements extracted, owner: by component}
-  - {line: 16453, title: CG-03 Model Gateway, disposition: requirements extracted, owner: by component}
-  - {line: 16463, title: CG-04 Deterministic Compute, disposition: requirements extracted, owner: by component}
-  - {line: 16473, title: CG-05 Forecast Engine, disposition: requirements extracted, owner: by component}
-  - {line: 16483, title: CG-06 Simulation Engine, disposition: requirements extracted, owner: by component}
-  - {line: 16493, title: CG-07 Challenge Engine, disposition: requirements extracted, owner: by component}
-  - {line: 16503, title: CG-08 Epistemic Ledger, disposition: requirements extracted, owner: by component}
-  - {line: 16513, title: CG-09 Research Lab, disposition: requirements extracted, owner: by component}
-  - {line: 16523, title: CG-10 Quantum Workbench, disposition: requirements extracted, owner: by component}
-  - {line: 16533, title: CG-11 Intelligence Discovery Engine, disposition: requirements extracted, owner: by component}
-  - {line: 16543, title: CG-12 Causal and Attribution Engine, disposition: requirements extracted, owner: by component}
-  - {line: 16553, title: CG-13 Tool Broker, disposition: requirements extracted, owner: by component}
-  - {line: 16563, title: CG-14 Regional Intelligence Node, disposition: requirements extracted, owner: by component}
-  - {line: 16573, title: CG-15 Local Intelligence Node, disposition: requirements extracted, owner: by component}
-  - {line: 16583, title: CG-16 Brain Registry, disposition: requirements extracted, owner: by component}
-  - {line: 16593, title: CG-17 Model Tournament, disposition: requirements extracted, owner: by component}
-  - {line: 16603, title: CG-18 Cognitive Compiler, disposition: requirements extracted, owner: by component}
-  - {line: 16613, title: CG-19 Hybrid Quantum Orchestrator, disposition: requirements extracted, owner: by component}
-  - {line: 16623, title: 'A.4 Economic plane (EC, 26 components)', disposition: requirements extracted, owner: by component}
-  - {line: 16625, title: EC-01 General Ledger, disposition: requirements extracted, owner: by component}
-  - {line: 16635, title: EC-02 Treasury and Cash Buckets, disposition: requirements extracted, owner: by component}
-  - {line: 16645, title: EC-03 Reconciliation, disposition: requirements extracted, owner: by component}
-  - {line: 16655, title: EC-04 Opportunity Engine, disposition: requirements extracted, owner: by component}
-  - {line: 16665, title: EC-05 Capital Allocator, disposition: requirements extracted, owner: by component}
-  - {line: 16675, title: EC-06 Investment Research Workbench, disposition: requirements extracted, owner: by component}
-  - {line: 16685, title: EC-07 Paper Execution Simulator, disposition: requirements extracted, owner: by component}
-  - {line: 16695, title: EC-08 Acquisition Engine, disposition: requirements extracted, owner: by component}
-  - {line: 16705, title: EC-09 Valuation, disposition: requirements extracted, owner: by component}
-  - {line: 16715, title: EC-10 Financing, disposition: requirements extracted, owner: by component}
-  - {line: 16725, title: EC-11 Diligence Room, disposition: requirements extracted, owner: by component}
-  - {line: 16735, title: EC-12 Venture Studio, disposition: requirements extracted, owner: by component}
-  - {line: 16745, title: EC-13 Portfolio Operating System, disposition: requirements extracted, owner: by component}
-  - {line: 16755, title: EC-14 Consolidation and Reporting, disposition: requirements extracted, owner: by component}
-  - {line: 16765, title: EC-15 Private Fund Engine, disposition: requirements extracted, owner: by component}
-  - {line: 16775, title: EC-16 FinOps Controller, disposition: requirements extracted, owner: by component}
-  - {line: 16785, title: EC-17 Counterparty Intelligence, disposition: requirements extracted, owner: by component}
-  - {line: 16795, title: EC-18 Entity and Ownership Registry, disposition: requirements extracted, owner: by component}
-  - {line: 16805, title: EC-19 Obligation Calendar, disposition: requirements extracted, owner: by component}
-  - {line: 16815, title: EC-20 Opportunity Graph, disposition: requirements extracted, owner: by component}
-  - {line: 16825, title: EC-21 Multi-leg Plan Engine, disposition: requirements extracted, owner: by component}
-  - {line: 16835, title: EC-22 Strategy Runtime, disposition: requirements extracted, owner: by component}
-  - {line: 16845, title: EC-23 Hedging Engine, disposition: requirements extracted, owner: by component}
-  - {line: 16855, title: EC-24 Commerce Engine, disposition: requirements extracted, owner: by component}
-  - {line: 16865, title: EC-25 Position and Settlement Ledger, disposition: requirements extracted, owner: by component}
-  - {line: 16875, title: EC-26 Liquidity and Collateral Manager, disposition: requirements extracted, owner: by component}
-  - {line: 16885, title: 'A.5 Authority plane (AU, 10 components)', disposition: requirements extracted, owner: by component}
-  - {line: 16887, title: AU-01 Policy Decision Point, disposition: requirements extracted, owner: by component}
-  - {line: 16897, title: AU-02 Risk Engine, disposition: requirements extracted, owner: by component}
-  - {line: 16907, title: AU-03 Warrant Service, disposition: requirements extracted, owner: by component}
-  - {line: 16917, title: AU-04 Limits Registry, disposition: requirements extracted, owner: by component}
-  - {line: 16927, title: AU-05 Halt Controller, disposition: requirements extracted, owner: by component}
-  - {line: 16937, title: AU-06 Budget Governor, disposition: requirements extracted, owner: by component}
-  - {line: 16947, title: AU-07 Protected Objective Registry, disposition: requirements extracted, owner: by component}
-  - {line: 16957, title: AU-08 Independent Pre-trade Risk Gate, disposition: requirements extracted, owner: by component}
-  - {line: 16967, title: AU-09 Capital Grant Service, disposition: requirements extracted, owner: by component}
-  - {line: 16977, title: AU-10 Legal Eligibility Service, disposition: requirements extracted, owner: by component}
-  - {line: 16987, title: 'A.6 Effect plane (EF, 8 components)', disposition: requirements extracted, owner: by component}
-  - {line: 16989, title: EF-01 Effect Gateway, disposition: requirements extracted, owner: by component}
-  - {line: 16999, title: EF-02 Communications Adapter, disposition: requirements extracted, owner: by component}
-  - {line: 17009, title: EF-03 Production Execution Gateway, disposition: requirements extracted, owner: by component}
-  - {line: 17019, title: EF-04 Procurement Adapter, disposition: requirements extracted, owner: by component}
-  - {line: 17029, title: EF-05 Deployment Adapter, disposition: requirements extracted, owner: by component}
-  - {line: 17039, title: EF-06 Receipt Reconciler, disposition: requirements extracted, owner: by component}
-  - {line: 17049, title: EF-07 Venue Adapter Host, disposition: requirements extracted, owner: by component}
-  - {line: 17059, title: 'EF-08 Banking, Custody and Payment Host', disposition: requirements extracted, owner: by component}
-  - {line: 17069, title: 'A.7 Evolution plane (EL, 11 components)', disposition: requirements extracted, owner: by component}
-  - {line: 17071, title: EL-01 Capability Registry, disposition: requirements extracted, owner: by component}
-  - {line: 17081, title: EL-02 Improvement Orchestrator, disposition: requirements extracted, owner: by component}
-  - {line: 17091, title: EL-03 Technology Radar, disposition: requirements extracted, owner: by component}
-  - {line: 17101, title: EL-04 Engineering Workbench, disposition: requirements extracted, owner: by component}
-  - {line: 17111, title: EL-05 Candidate Registry, disposition: requirements extracted, owner: by component}
-  - {line: 17121, title: EL-06 Training Orchestrator, disposition: requirements extracted, owner: by component}
-  - {line: 17131, title: EL-07 Model Registry, disposition: requirements extracted, owner: by component}
-  - {line: 17141, title: EL-08 Build and Provenance Pipeline, disposition: requirements extracted, owner: by component}
-  - {line: 17151, title: EL-09 Architecture Governor, disposition: requirements extracted, owner: by component}
-  - {line: 17161, title: EL-10 Outcome Learning Loop, disposition: requirements extracted, owner: by component}
-  - {line: 17171, title: EL-11 Expansion Engine, disposition: requirements extracted, owner: by component}
-  - {line: 17181, title: 'A.8 Assurance plane (AS, 7 components)', disposition: requirements extracted, owner: by component}
-  - {line: 17183, title: AS-01 Sealed Evaluation Vault, disposition: requirements extracted, owner: by component}
-  - {line: 17193, title: AS-02 Independent Evaluator, disposition: requirements extracted, owner: by component}
-  - {line: 17203, title: AS-03 Audit Archive, disposition: requirements extracted, owner: by component}
-  - {line: 17213, title: AS-04 Control Test Runner, disposition: requirements extracted, owner: by component}
-  - {line: 17223, title: AS-05 Promotion Attestor, disposition: requirements extracted, owner: by component}
-  - {line: 17233, title: AS-06 Recovery Verifier, disposition: requirements extracted, owner: by component}
-  - {line: 17243, title: AS-07 Integrity Monitor, disposition: requirements extracted, owner: by component}
-  - {line: 17253, title: 'A.9 Foundation plane (FN, 13 components)', disposition: requirements extracted, owner: by component}
-  - {line: 17255, title: FN-01 Organization and Project Factory, disposition: requirements extracted, owner: by component}
-  - {line: 17265, title: FN-02 Network Fabric, disposition: requirements extracted, owner: by component}
-  - {line: 17275, title: FN-03 Egress Gateway, disposition: requirements extracted, owner: by component}
-  - {line: 17285, title: FN-04 Ingress Edge, disposition: requirements extracted, owner: by component}
-  - {line: 17295, title: FN-05 Identity Fabric, disposition: requirements extracted, owner: by component}
-  - {line: 17305, title: FN-06 Account Registry, disposition: requirements extracted, owner: by component}
-  - {line: 17315, title: FN-07 Secrets and Keys, disposition: requirements extracted, owner: by component}
-  - {line: 17325, title: FN-08 Telemetry Pipeline, disposition: requirements extracted, owner: by component}
-  - {line: 17335, title: FN-09 Backup and Restore, disposition: requirements extracted, owner: by component}
-  - {line: 17345, title: FN-10 Event Backbone and Schema Registry, disposition: requirements extracted, owner: by component}
-  - {line: 17355, title: FN-11 Workflow Runtime, disposition: requirements extracted, owner: by component}
-  - {line: 17365, title: FN-12 Environment Manager, disposition: requirements extracted, owner: by component}
-  - {line: 17375, title: FN-13 Regional Fabric and Time, disposition: requirements extracted, owner: by component}
-  - {line: 17388, title: Appendix B. Interface catalog, disposition: requirements extracted, owner: by identifier}
-  - {line: 17399, title: B.1 Interfaces, disposition: requirements extracted, owner: by identifier}
-  - {line: 17498, title: 'B.2 Paths, runtimes and authorization', disposition: requirements extracted, owner: by identifier}
-  - {line: 17604, title: Appendix C. Data catalog, disposition: requirements extracted, owner: by identifier}
-  - {line: 17614, title: C.1 Evidence, disposition: requirements extracted, owner: by identifier}
-  - {line: 17631, title: C.2 Cognition, disposition: requirements extracted, owner: by identifier}
-  - {line: 17651, title: C.3 Economic, disposition: requirements extracted, owner: by identifier}
-  - {line: 17676, title: C.4 Authority and effects, disposition: requirements extracted, owner: by identifier}
-  - {line: 17691, title: C.5 Evolution and assurance, disposition: requirements extracted, owner: by identifier}
-  - {line: 17711, title: C.6 Foundation and experience, disposition: requirements extracted, owner: by identifier}
-  - {line: 17723, title: C.7 Worldwide enterprise (Part X), disposition: requirements extracted, owner: by identifier}
-  - {line: 17754, title: C.8 The relations that hold it together, disposition: requirements extracted, owner: by identifier}
-  - {line: 17780, title: Appendix D. Intelligence catalog, disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 17788, title: D.1 Foundational intelligence (19), disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 17812, title: D.2 Cognitive intelligence (25), disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 17842, title: D.3 Metacognitive and epistemic intelligence (21), disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 17868, title: D.4 Scientific and mathematical intelligence (16), disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 17889, title: D.5 Predictive and future-oriented intelligence (19), disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 17913, title: D.6 Economic and financial intelligence (30), disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 17948, title: D.7 Business and commercial intelligence (25), disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 17978, title: D.8 Private equity and corporate intelligence (24), disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 18007, title: D.9 Technology and engineering intelligence (24), disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 18036, title: D.10 Organizational and operational intelligence (17), disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 18058, title: D.11 Creative and inventive intelligence (16), disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 18079, title: D.12 Collective and distributed intelligence (12), disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 18096, title: D.13 Adaptive and evolutionary intelligence (19), disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 18120, title: D.14 Global and environmental intelligence (19), disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 18144, title: D.15 Quantum and advanced computational intelligence (13), disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 18162, title: D.16 Intelligence added by the discovery engine (13), disposition: requirements extracted, owner: ALG-INQUIRY}
-  - {line: 18183, title: Appendix E. Decision register, disposition: requirements extracted, owner: by identifier}
-  - {line: 18276, title: Appendix F. Technology evaluation register, disposition: requirements extracted, owner: by identifier}
-  - {line: 18286, title: F.1 Where the evaluations are, disposition: requirements extracted, owner: by identifier}
-  - {line: 18304, title: F.2 Evaluations made here, disposition: requirements extracted, owner: by identifier}
-  - {line: 18324, title: F.3 Leaving a critical vendor, disposition: requirements extracted, owner: by identifier}
-  - {line: 18342, title: Appendix G. Control matrix, disposition: requirements extracted, owner: by identifier}
-  - {line: 18344, title: G.1 How to read it, disposition: requirements extracted, owner: by identifier}
-  - {line: 18348, title: G.2 Authority, disposition: requirements extracted, owner: by identifier}
-  - {line: 18361, title: G.3 Financial integrity, disposition: requirements extracted, owner: by identifier}
-  - {line: 18374, title: G.4 Deterministic risk, disposition: requirements extracted, owner: by identifier}
-  - {line: 18388, title: G.5 The boundary around real money, disposition: requirements extracted, owner: by identifier}
-  - {line: 18397, title: 'G.6 Identity, secrets and network', disposition: requirements extracted, owner: by identifier}
-  - {line: 18412, title: G.7 Data, disposition: requirements extracted, owner: by identifier}
-  - {line: 18423, title: G.8 Models and agents, disposition: requirements extracted, owner: by identifier}
-  - {line: 18436, title: G.9 Evaluation and self-improvement, disposition: requirements extracted, owner: by identifier}
-  - {line: 18448, title: G.10 Engineering and supply chain, disposition: requirements extracted, owner: by identifier}
-  - {line: 18458, title: G.11 Operations, disposition: requirements extracted, owner: by identifier}
-  - {line: 18473, title: G.12 Owned companies and the outside world, disposition: requirements extracted, owner: by identifier}
-  - {line: 18483, title: G.13 Controls on the controls, disposition: requirements extracted, owner: by identifier}
-  - {line: 18490, title: G.14 Worldwide intelligence and production execution, disposition: requirements extracted, owner: by identifier}
-  - {line: 18522, title: Appendix H. Evidence register, disposition: explanatory}
-  - {line: 18681, title: Appendix I. Requirements traceability matrix, disposition: duplicate}
-  - {line: 18698, title: I.1 Assignment and method, disposition: duplicate}
-  - {line: 18708, title: 'I.2 Purpose, vision and intelligence (directive Parts I and II)', disposition: duplicate}
-  - {line: 18733, title: I.3 Information (directive Part III), disposition: duplicate}
-  - {line: 18744, title: 'I.4 AI, science and computation (directive Parts IV and V)', disposition: duplicate}
-  - {line: 18759, title: I.5 Self-evolution (directive Part VI), disposition: duplicate}
-  - {line: 18769, title: I.6 Economy (directive Part VII), disposition: duplicate}
-  - {line: 18779, title: 'I.7 Private equity, acquisitions and ownership (directive Part VIII)', disposition: duplicate}
-  - {line: 18797, title: I.8 Google Cloud (directive Part IX), disposition: duplicate}
-  - {line: 18807, title: 'I.9 Security, governance and independent risk (directive Part X)', disposition: duplicate}
-  - {line: 18816, title: 'I.10 Operations, money and mobile management; profiles (directive Parts XI and XII)', disposition: duplicate}
-  - {line: 18827, title: 'I.11 Specification, discovery and the deliverable (directive Parts XIII to XV)', disposition: duplicate}
-  - {line: 18846, title: I.12 The sixty actions of the directive, disposition: duplicate}
-  - {line: 18883, title: I.13 Final quality gate, disposition: duplicate}
-  - {line: 18939, title: I.14 The redesign directive of 1 January 2027, disposition: duplicate}
-  - {line: 18971, title: I.15 Architecture views, disposition: duplicate}
-  - {line: 19002, title: Appendix J. Glossary, disposition: duplicate}
-  - {line: 19006, title: J.1 Short codes, disposition: duplicate}
-  - {line: 19023, title: J.2 Terms, disposition: duplicate}
+  - {line: 6935, title: 28. Unified capital allocation, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 6937, title: '28.1 One allocator for every use of money, time and risk', disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 6960, title: '28.2 Ten dimensions, each with a place', disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 6975, title: 28.3 The formulation, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 6996, title: 28.4 What only the owner can set, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 7000, title: 28.5 Worked allocation (synthetic), disposition: explanatory, owner: ALG-ALLOC}
+  - {line: 7043, title: 28.6 Correlation and concentration, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 7047, title: '28.7 Time, stages and options', disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 7051, title: 28.8 How often and on what trigger, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 7063, title: 28.9 Internal uses compete on the same terms, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 7067, title: 28.10 Failure and acceptance, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 7082, title: 29. Business acquisition engine, disposition: requirements extracted, owner: ALG-ACQUIRE}
+  - {line: 7084, title: 29.1 Ownership as a primary capability, disposition: requirements extracted, owner: ALG-ACQUIRE}
+  - {line: 7116, title: 29.2 Eighteen kinds of deal, disposition: requirements extracted, owner: ALG-ACQUIRE}
+  - {line: 7139, title: 29.3 Where companies are found, disposition: requirements extracted, owner: ALG-ACQUIRE}
+  - {line: 7166, title: 29.4 Priority industries, disposition: requirements extracted, owner: ALG-ACQUIRE}
+  - {line: 7187, title: 29.5 Search profiles, disposition: requirements extracted, owner: ALG-ACQUIRE}
+  - {line: 7200, title: 29.6 Confirmed listings and speculative candidates, disposition: requirements extracted, owner: ALG-ACQUIRE}
+  - {line: 7215, title: 29.7 Earnings the enterprise will underwrite, disposition: requirements extracted, owner: ALG-ACQUIRE}
+  - {line: 7260, title: 29.8 Twelve ways to value a company, disposition: requirements extracted, owner: ALG-ACQUIRE}
+  - {line: 7291, title: 29.9 The most that can be paid, disposition: requirements extracted, owner: ALG-ACQUIRE}
+  - {line: 7328, title: 29.10 Due diligence, disposition: requirements extracted, owner: ALG-ACQUIRE}
+  - {line: 7366, title: 29.11 Financing, disposition: requirements extracted, owner: ALG-ACQUIRE}
+  - {line: 7469, title: 29.12 Investor and lender intelligence, disposition: requirements extracted, owner: ALG-ACQUIRE}
+  - {line: 7489, title: 29.13 Structuring and negotiation, disposition: requirements extracted, owner: ALG-ACQUIRE}
+  - {line: 7538, title: 29.14 Failure and acceptance, disposition: requirements extracted, owner: ALG-ACQUIRE}
+  - {line: 7556, title: 30. Transformation and the portfolio operating system, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7558, title: 30.1 After closing, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7562, title: 30.2 Fourteen measures, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7583, title: 30.3 Fifteen levers, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7603, title: 30.4 Verified savings and speculative synergies, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7629, title: 30.5 Shared services, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7657, title: 30.6 Walls between companies, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7698, title: 30.7 Growing a platform, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7739, title: 30.8 Buying growth or building it, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7761, title: 30.9 Failure and acceptance, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7777, title: 31. Private funds, disposition: requirements extracted, owner: ALG-INVEST}
+  - {line: 7779, title: 31.1 Position, disposition: requirements extracted, owner: ALG-INVEST}
+  - {line: 7785, title: 31.2 Ten kinds of fund, disposition: requirements extracted, owner: ALG-INVEST}
+  - {line: 7802, title: 31.3 What is modeled, disposition: requirements extracted, owner: ALG-INVEST}
+  - {line: 7823, title: 31.4 Worked commitment program (synthetic), disposition: explanatory, owner: ALG-INVEST}
+  - {line: 7851, title: '31.5 Fees, carry and what reaches the investor', disposition: requirements extracted, owner: ALG-INVEST}
+  - {line: 7861, title: 31.6 Choosing managers, disposition: requirements extracted, owner: ALG-INVEST}
+  - {line: 7865, title: 31.7 Records and authority, disposition: requirements extracted, owner: ALG-INVEST}
+  - {line: 7869, title: 31.8 Failure and acceptance, disposition: requirements extracted, owner: ALG-INVEST}
+  - {line: 7884, title: '32. Holding company, exit and capital recycling', disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7886, title: 32.1 Why structure matters, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7890, title: 32.2 Entity types, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7926, title: 32.3 Governance and separateness, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7942, title: 32.4 Money inside the group, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7958, title: 32.5 Regulatory obligations, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7973, title: 32.6 Ten choices for an owned business, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 7990, title: 32.7 Net proceeds (synthetic), disposition: explanatory, owner: ALG-OPERATE}
+  - {line: 8022, title: 32.8 Recycling capital, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 8028, title: 32.9 Failure and acceptance, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 8041, title: Part VII — Control, disposition: explanatory}
+  - {line: 8045, title: 33. Security, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8047, title: '33.1 What is protected, and from whom', disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8071, title: '33.2 Twenty requirements, twenty mechanisms', disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8096, title: 33.3 Identities, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8106, title: 33.4 Data classes and secrets, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8124, title: 33.5 Agents as untrusted principals, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8141, title: 33.6 Poisoned inputs and models, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8152, title: 33.7 The software supply chain, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8163, title: 33.8 Recovering from compromise, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8177, title: 33.9 Security operations and cost, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8183, title: 33.10 Failure and acceptance, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8192, title: 34. Identities and accounts, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8194, title: 34.1 Every account is a door, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8206, title: 34.2 Fourteen classes of account, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8227, title: '34.3 Thirteen steps, from discovery to retirement', disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8268, title: 34.4 What only a person does, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8281, title: 34.5 Recovery dependencies, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8293, title: 34.6 The account census, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8307, title: 34.7 Special cases, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8317, title: 34.8 Failure and acceptance, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8326, title: 35. Independent deterministic risk, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8328, title: 35.1 What independence means here, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8343, title: '35.2 The first limit: everything else can be checked', disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8354, title: 35.3 Twenty-four limits, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8385, title: 35.4 How a limit is checked, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8397, title: 35.5 Inputs and how fresh they must be, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8411, title: 35.6 Stress testing, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8430, title: 35.7 Emergency shutdown, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8448, title: 35.8 Who changes a limit, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8460, title: 35.9 Failure and acceptance, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8469, title: 36. Authorization and warrants, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8471, title: 36.1 Authority is a record, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8483, title: 36.2 Five levels, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8495, title: 36.3 Decision classes and who must approve, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8509, title: 36.4 Seventeen protected activities, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8531, title: '36.5 Approvals, warrants and envelopes', disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8553, title: '36.6 One person, many roles: the Solo compensating controls', disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8568, title: 36.7 How authorization flows, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8594, title: 36.8 Changing what must not change, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8610, title: '36.9 Expiry, revocation and halts', disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8621, title: 36.10 Failure and acceptance, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 8628, title: Part VIII — Operations, disposition: explanatory}
+  - {line: 8632, title: 37. Continuous operations, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8634, title: 37.1 An enterprise that runs while its owner sleeps, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8642, title: 37.2 Forty workflows, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8736, title: 37.3 The escalation ladder, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8751, title: 37.4 The rhythm a person sees, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8763, title: 37.5 Failure and acceptance, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8772, title: 38. Observability and reliability, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8774, title: '38.1 Seeing everything, leaking nothing', disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8778, title: 38.2 One trail through everything, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8794, title: 38.3 Nine kinds of telemetry, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8812, title: 38.4 Service level objectives, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8848, title: 38.5 Error budgets, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8861, title: 38.6 Throughput and capacity, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8875, title: 38.7 Ownership, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8879, title: 38.8 Failure and acceptance, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 8888, title: 39. Recovery and disaster recovery, disposition: requirements extracted, owner: ALG-ASSURE}
+  - {line: 8890, title: 39.1 Recovery starts from what must never be lost, disposition: requirements extracted, owner: ALG-ASSURE}
+  - {line: 8894, title: '39.2 What is backed up, how often, and how fast it returns', disposition: requirements extracted, owner: ALG-ASSURE}
+  - {line: 8914, title: 39.3 Restore order, disposition: requirements extracted, owner: ALG-ASSURE}
+  - {line: 8949, title: 39.4 Partial failures, disposition: requirements extracted, owner: ALG-ASSURE}
+  - {line: 8965, title: 39.5 Correlated outages, disposition: requirements extracted, owner: ALG-ASSURE}
+  - {line: 8981, title: 39.6 Tests that keep recovery real, disposition: requirements extracted, owner: ALG-ASSURE}
+  - {line: 8996, title: 39.7 Disaster recovery topology, disposition: requirements extracted, owner: ALG-ASSURE}
+  - {line: 9035, title: 39.8 Absence and succession, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 9051, title: 39.9 Failure and acceptance, disposition: requirements extracted, owner: ALG-ASSURE}
+  - {line: 9060, title: 40. FinOps and economic sustainability, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 9062, title: '40.1 Five kinds of money, never mixed', disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 9074, title: '40.2 Seven ceilings, line by line', disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 9099, title: 40.3 What each ceiling buys and gives up, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 9122, title: 40.4 Twelve months without revenue, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 9142, title: 40.5 A tenfold reduction, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 9167, title: 40.6 Break-even revenue and contribution margin, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 9189, title: 40.7 FinOps controls, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 9201, title: 40.8 Failure and acceptance, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 9210, title: 41. Mobile executive command center, disposition: requirements extracted, owner: ALG-COMMAND}
+  - {line: 9212, title: 41.1 A command center that cannot act alone, disposition: requirements extracted, owner: ALG-COMMAND}
+  - {line: 9220, title: 41.2 The home screen, disposition: requirements extracted, owner: ALG-COMMAND}
+  - {line: 9237, title: 41.3 Twenty-three areas, disposition: requirements extracted, owner: ALG-COMMAND}
+  - {line: 9265, title: 41.4 Talking to it, disposition: requirements extracted, owner: ALG-COMMAND}
+  - {line: 9275, title: 41.5 Brakes, disposition: requirements extracted, owner: ALG-COMMAND}
+  - {line: 9292, title: 41.6 Why a chat message can never move money, disposition: requirements extracted, owner: ALG-COMMAND}
+  - {line: 9301, title: 41.7 Designed for a phone, disposition: requirements extracted, owner: ALG-COMMAND}
+  - {line: 9309, title: '41.8 A morning, for illustration', disposition: explanatory, owner: ALG-COMMAND}
+  - {line: 9313, title: 41.9 Failure and acceptance, disposition: requirements extracted, owner: ALG-COMMAND}
+  - {line: 9322, title: 42. Mobile engineering with Claude Code, disposition: requirements extracted, owner: ALG-EVOLVE}
+  - {line: 9324, title: '42.1 What this chapter covers, and what it deliberately does not', disposition: requirements extracted, owner: ALG-EVOLVE}
+  - {line: 9330, title: 42.2 The working pattern, disposition: requirements extracted, owner: ALG-EVOLVE}
+  - {line: 9348, title: 42.3 Where sessions run, disposition: requirements extracted, owner: ALG-EVOLVE}
+  - {line: 9359, title: 42.4 The repository and its pipeline, disposition: requirements extracted, owner: ALG-EVOLVE}
+  - {line: 9370, title: 42.5 Keeping a session's context small, disposition: requirements extracted, owner: ALG-EVOLVE}
+  - {line: 9384, title: 42.6 Guardrails a session cannot remove, disposition: requirements extracted, owner: ALG-EVOLVE}
+  - {line: 9398, title: 42.7 Validation and scanning, disposition: requirements extracted, owner: ALG-EVOLVE}
+  - {line: 9413, title: 42.8 Engineering commands for the future enterprise, disposition: requirements extracted, owner: ALG-EVOLVE}
+  - {line: 9440, title: 42.9 What it costs, disposition: requirements extracted, owner: ALG-EVOLVE}
+  - {line: 9451, title: 42.10 Failure and acceptance, disposition: requirements extracted, owner: ALG-EVOLVE}
+  - {line: 9462, title: 43. Three deployment profiles, disposition: out of scope, owner: later profiles}
+  - {line: 9464, title: 43.1 Three complete answers to three different situations, disposition: out of scope, owner: later profiles}
+  - {line: 9474, title: 43.2 Solo Operator, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 9492, title: 43.3 Portfolio Operator, disposition: out of scope, owner: later profiles}
+  - {line: 9530, title: 43.4 Distributed Enterprise, disposition: out of scope, owner: later profiles}
+  - {line: 9570, title: 43.5 Choosing a profile, disposition: out of scope, owner: later profiles}
+  - {line: 9583, title: 43.6 What is the same in every profile, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 9591, title: 43.7 Failure and acceptance, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 9598, title: Part IX — Specification and proof, disposition: explanatory}
+  - {line: 9602, title: 44. Architectural decomposition, disposition: explanatory}
+  - {line: 9604, title: 44.1 Eighteen levels, disposition: explanatory}
+  - {line: 9631, title: 44.2 Fourteen applications, disposition: explanatory}
+  - {line: 9650, title: 44.3 Know, disposition: explanatory}
+  - {line: 9721, title: 44.4 Create, disposition: explanatory}
+  - {line: 9769, title: 44.5 Own, disposition: explanatory}
+  - {line: 9863, title: 44.6 Guard, disposition: explanatory}
+  - {line: 9934, title: 44.7 Evolve, disposition: explanatory}
+  - {line: 9982, title: 44.8 Where decomposition continues, disposition: explanatory}
+  - {line: 9989, title: 45. Specification standard and contracts, disposition: explanatory}
+  - {line: 9991, title: '45.1 The standard, and where each field lives', disposition: explanatory}
+  - {line: 10027, title: 45.2 Four components in full, disposition: requirements extracted, owner: by component}
+  - {line: 10154, title: 45.3 The event envelope, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 10266, title: 45.4 Point-in-time reads, disposition: requirements extracted, owner: ALG-MEMORY}
+  - {line: 10315, title: 45.5 The ledger, disposition: requirements extracted, owner: ALG-LEDGER}
+  - {line: 10514, title: 45.6 Approvals and warrants, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 10687, title: 45.7 Service and event contracts, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 10929, title: 45.8 The sealed contract for EF-03, disposition: requirements extracted, owner: ALG-EFFECT}
+  - {line: 10948, title: 45.9 Budget reservations and the halt state, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 11055, title: '45.10 Contribution, alternatives and reconsideration', disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 11194, title: 46. Worked examples, disposition: requirements extracted, owner: by identifier}
+  - {line: 11241, title: 46.1 Knowledge and evidence, disposition: requirements extracted, owner: by identifier}
+  - {line: 11243, title: WE-01 Discovery of missing information, disposition: requirements extracted, owner: by identifier}
+  - {line: 11267, title: WE-02 Authorized acquisition of a new data source, disposition: requirements extracted, owner: by identifier}
+  - {line: 11282, title: WE-03 Streaming ingestion and correction, disposition: requirements extracted, owner: by identifier}
+  - {line: 11296, title: WE-04 Historical point-in-time reconstruction, disposition: requirements extracted, owner: by identifier}
+  - {line: 11312, title: '46.2 Intelligence, models and research', disposition: requirements extracted, owner: by identifier}
+  - {line: 11314, title: WE-05 Discovery of a new intelligence capability, disposition: requirements extracted, owner: by identifier}
+  - {line: 11327, title: WE-06 Training and evaluating a specialized model, disposition: requirements extracted, owner: by identifier}
+  - {line: 11351, title: WE-07 Rejecting an ineffective model, disposition: requirements extracted, owner: by identifier}
+  - {line: 11366, title: WE-08 Quantum versus classical optimization, disposition: requirements extracted, owner: by identifier}
+  - {line: 11383, title: WE-09 Scientific hypothesis and experiment, disposition: requirements extracted, owner: by identifier}
+  - {line: 11401, title: WE-10 Paper-only investment strategy, disposition: requirements extracted, owner: by identifier}
+  - {line: 11414, title: WE-11 Rejection of a live execution attempt, disposition: requirements extracted, owner: by identifier}
+  - {line: 11436, title: 46.3 Acquiring and financing companies, disposition: requirements extracted, owner: by identifier}
+  - {line: 11438, title: WE-12 Acquisition of an IT services company, disposition: requirements extracted, owner: by identifier}
+  - {line: 11460, title: WE-13 Normalized earnings and questionable add-backs, disposition: requirements extracted, owner: by identifier}
+  - {line: 11478, title: WE-14 Valuation and maximum supportable price, disposition: requirements extracted, owner: by identifier}
+  - {line: 11498, title: WE-15 Acquisition financing, disposition: requirements extracted, owner: by identifier}
+  - {line: 11516, title: WE-16 Low buyer-cash financing, disposition: requirements extracted, owner: by identifier}
+  - {line: 11534, title: WE-17 Customer concentration stress, disposition: requirements extracted, owner: by identifier}
+  - {line: 11553, title: WE-18 Failed refinancing, disposition: requirements extracted, owner: by identifier}
+  - {line: 11572, title: 46.4 Operating and growing companies, disposition: requirements extracted, owner: by identifier}
+  - {line: 11574, title: WE-19 Business transformation, disposition: requirements extracted, owner: by identifier}
+  - {line: 11594, title: WE-20 Add-on acquisition, disposition: requirements extracted, owner: by identifier}
+  - {line: 11612, title: WE-21 Failed integration, disposition: requirements extracted, owner: by identifier}
+  - {line: 11625, title: WE-22 Portfolio company reporting, disposition: requirements extracted, owner: by identifier}
+  - {line: 11646, title: 46.5 Capital, disposition: requirements extracted, owner: by identifier}
+  - {line: 11648, title: WE-23 Private fund capital calls, disposition: requirements extracted, owner: by identifier}
+  - {line: 11671, title: WE-24 Capital allocation conflicts, disposition: requirements extracted, owner: by identifier}
+  - {line: 11695, title: '46.6 Products, software and models', disposition: requirements extracted, owner: by identifier}
+  - {line: 11697, title: WE-25 Creation of a new commercial product, disposition: requirements extracted, owner: by identifier}
+  - {line: 11721, title: WE-26 Software defect discovery and repair, disposition: requirements extracted, owner: by identifier}
+  - {line: 11738, title: WE-27 Controlled architecture improvement, disposition: requirements extracted, owner: by identifier}
+  - {line: 11752, title: WE-28 Model promotion and rollback, disposition: requirements extracted, owner: by identifier}
+  - {line: 11766, title: '46.7 Authority, suspension and recovery', disposition: requirements extracted, owner: by identifier}
+  - {line: 11768, title: WE-29 Denied stale authorization, disposition: requirements extracted, owner: by identifier}
+  - {line: 11785, title: WE-30 Duplicate transaction prevention, disposition: requirements extracted, owner: by identifier}
+  - {line: 11803, title: WE-31 Emergency suspension, disposition: requirements extracted, owner: by identifier}
+  - {line: 11827, title: WE-32 Database recovery, disposition: requirements extracted, owner: by identifier}
+  - {line: 11845, title: WE-33 Regional infrastructure failure, disposition: requirements extracted, owner: by identifier}
+  - {line: 11867, title: 46.8 What the examples exercise, disposition: requirements extracted, owner: by identifier}
+  - {line: 11900, title: 47. Failure mode register, disposition: requirements extracted, owner: by identifier}
+  - {line: 11904, title: 47.1 How to read an entry, disposition: requirements extracted, owner: by identifier}
+  - {line: 11940, title: 47.2 Financial and accounting, disposition: requirements extracted, owner: by identifier}
+  - {line: 11974, title: 47.3 Economic and capital allocation, disposition: requirements extracted, owner: by identifier}
+  - {line: 12000, title: 47.4 Scientific and research, disposition: requirements extracted, owner: by identifier}
+  - {line: 12026, title: 47.5 Intelligence and epistemics, disposition: requirements extracted, owner: by identifier}
+  - {line: 12049, title: '47.6 AI, agents and models', disposition: requirements extracted, owner: by identifier}
+  - {line: 12087, title: 47.7 Quantum, disposition: requirements extracted, owner: by identifier}
+  - {line: 12099, title: 47.8 Data and evidence, disposition: requirements extracted, owner: by identifier}
+  - {line: 12129, title: 47.9 Network and platform, disposition: requirements extracted, owner: by identifier}
+  - {line: 12160, title: 47.10 Application and engineering, disposition: requirements extracted, owner: by identifier}
+  - {line: 12186, title: 47.11 Security, disposition: requirements extracted, owner: by identifier}
+  - {line: 12220, title: 47.12 Acquisitions and owned companies, disposition: requirements extracted, owner: by identifier}
+  - {line: 12246, title: 47.13 Financing and funds, disposition: requirements extracted, owner: by identifier}
+  - {line: 12264, title: 47.14 Legal and regulatory, disposition: requirements extracted, owner: by identifier}
+  - {line: 12283, title: '47.15 Organizational, operational and governance', disposition: requirements extracted, owner: by identifier}
+  - {line: 12309, title: 47.16 Correlated failures, disposition: requirements extracted, owner: by identifier}
+  - {line: 12333, title: 47.17 Failures of independent controls, disposition: requirements extracted, owner: by identifier}
+  - {line: 12362, title: 47.18 Found by the final review, disposition: requirements extracted, owner: by identifier}
+  - {line: 12374, title: 47.19 Worldwide intelligence and production execution, disposition: requirements extracted, owner: by identifier}
+  - {line: 12426, title: 47.20 What the register shows, disposition: requirements extracted, owner: by identifier}
+  - {line: 12475, title: 48. Architecture scorecard, disposition: explanatory}
+  - {line: 12481, title: 48.1 The scale, disposition: explanatory}
+  - {line: 12500, title: '48.2 Implementation readiness, not scored', disposition: explanatory}
+  - {line: 12519, title: 48.3 Scores, disposition: explanatory}
+  - {line: 12554, title: 48.4 Dimension by dimension, disposition: explanatory}
+  - {line: 12630, title: 48.5 What the scores say, disposition: explanatory}
+  - {line: 12674, title: 48.6 How to re-score independently, disposition: explanatory}
+  - {line: 12688, title: 49. Recursive architecture discovery, disposition: explanatory}
+  - {line: 12694, title: 49.1 How the search was run, disposition: explanatory}
+  - {line: 12723, title: 49.2 What earlier passes found, disposition: explanatory}
+  - {line: 12744, title: '49.3 This pass: four capabilities, traced', disposition: explanatory}
+  - {line: 12748, title: 'Labor market intelligence, IQ-312', disposition: explanatory}
+  - {line: 12767, title: Model-checked authority protocols, disposition: explanatory}
+  - {line: 12784, title: Approvals are not quality labels, disposition: explanatory}
+  - {line: 12799, title: A second channel for bank statements, disposition: explanatory}
+  - {line: 12814, title: '49.4 The twenty-seven categories, swept', disposition: explanatory}
+  - {line: 12846, title: 49.5 Considered and not adopted, disposition: explanatory}
+  - {line: 12862, title: 49.6 Where the recursion stopped, disposition: explanatory}
+  - {line: 12888, title: 50. Repeated review and final challenge, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 12894, title: 50.1 Review rounds and what they changed, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 12910, title: 50.2 The twenty-five review questions, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 12942, title: 50.3 Eighty challenges, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 12954, title: Executive, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 12990, title: Financial, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 13013, title: Investment, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 13044, title: Private equity, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 13070, title: Scientific, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 13093, title: Quantum, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 13116, title: AI, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 13158, title: Engineering, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 13184, title: Network, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 13202, title: Platform, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 13225, title: Application, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 13237, title: Data, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 13256, title: Security, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 13287, title: Reliability, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 13310, title: Governance, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 13337, title: 50.4 What the challenge shows, disposition: requirements extracted, owner: reviewed against all features}
+  - {line: 13366, title: 51. Unknowns and missing evidence, disposition: explanatory, owner: PRD open decisions}
+  - {line: 13370, title: 51.1 How to read the register, disposition: explanatory, owner: PRD open decisions}
+  - {line: 13380, title: 51.2 What only the owner can supply, disposition: explanatory, owner: PRD open decisions}
+  - {line: 13395, title: '51.3 Markets, deals and financing', disposition: explanatory, owner: PRD open decisions}
+  - {line: 13408, title: 51.4 Data rights, disposition: explanatory, owner: PRD open decisions}
+  - {line: 13416, title: 51.5 Technology and cost, disposition: explanatory, owner: PRD open decisions}
+  - {line: 13429, title: 51.6 The design itself, disposition: explanatory, owner: PRD open decisions}
+  - {line: 13442, title: 51.7 Evidence that dates, disposition: explanatory, owner: PRD open decisions}
+  - {line: 13457, title: 51.8 What this register leaves out, disposition: explanatory, owner: PRD open decisions}
+  - {line: 13461, title: 51.9 How the register is kept, disposition: explanatory, owner: PRD open decisions}
+  - {line: 13470, title: Part X — The worldwide financial and intelligence enterprise, disposition: explanatory}
+  - {line: 13474, title: '52. The full enterprise, restored', disposition: explanatory, owner: PRD}
+  - {line: 13476, title: 52.1 What this part adds, disposition: explanatory, owner: PRD}
+  - {line: 13490, title: 52.2 The enterprise on one page, disposition: explanatory, owner: PRD}
+  - {line: 13525, title: 52.3 Six engines of value, disposition: explanatory, owner: PRD}
+  - {line: 13540, title: 52.4 How old and new fit together, disposition: explanatory, owner: PRD}
+  - {line: 13553, title: 52.5 Maturity labels, disposition: explanatory, owner: PRD}
+  - {line: 13564, title: 52.6 Failure and acceptance, disposition: explanatory, owner: PRD}
+  - {line: 13573, title: 53. Distributed intelligence, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 13575, title: 53.1 Three layers, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 13585, title: 53.2 Eleven coverage regions, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 13607, title: 53.3 What a regional brain knows, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 13611, title: 53.4 What a local brain knows, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 13615, title: '53.5 The envelope: delegated authority that ages', disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 13628, title: 53.6 When the world is cut in pieces, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 13642, title: 53.7 How brains speak to each other, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 13651, title: 53.8 The catalog of brains, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 13667, title: What each brain is for, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 13718, title: How each brain works, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 13769, title: How each brain is held to account, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 13822, title: '53.9 What is shared, so that it is not built forty-six times', disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 13826, title: 53.10 Failure and acceptance, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 13839, title: 54. Competing and collective intelligence, disposition: requirements extracted, owner: ALG-TOURNEY}
+  - {line: 13841, title: 54.1 Why more than one answer, disposition: requirements extracted, owner: ALG-TOURNEY}
+  - {line: 13847, title: 54.2 Counting independent opinions, disposition: requirements extracted, owner: ALG-TOURNEY}
+  - {line: 13862, title: 54.3 The tournament, disposition: requirements extracted, owner: ALG-TOURNEY}
+  - {line: 13896, title: 54.4 Competing world models, disposition: requirements extracted, owner: ALG-TOURNEY}
+  - {line: 13909, title: 54.5 Settling disagreement, disposition: requirements extracted, owner: ALG-TOURNEY}
+  - {line: 13921, title: 54.6 Why this brain was trusted, disposition: requirements extracted, owner: ALG-TOURNEY}
+  - {line: 13927, title: 54.7 Failure and acceptance, disposition: requirements extracted, owner: ALG-TOURNEY}
+  - {line: 13941, title: 55. Speeds of intelligence, disposition: requirements extracted, owner: ALG-REFLEX}
+  - {line: 13943, title: 55.1 Fast never waits for slow, disposition: requirements extracted, owner: ALG-REFLEX}
+  - {line: 13949, title: 55.2 Seven execution paths, disposition: requirements extracted, owner: ALG-REFLEX}
+  - {line: 13967, title: 55.3 What physics allows, disposition: requirements extracted, owner: ALG-REFLEX}
+  - {line: 13984, title: '55.4 Nanoseconds, honestly', disposition: requirements extracted, owner: ALG-REFLEX}
+  - {line: 13988, title: 55.5 From slow thought to fast reflex, disposition: requirements extracted, owner: ALG-REFLEX}
+  - {line: 14009, title: '55.6 One forecast, many horizons', disposition: requirements extracted, owner: ALG-TOURNEY}
+  - {line: 14013, title: 55.7 How latency is measured, disposition: requirements extracted, owner: ALG-REFLEX}
+  - {line: 14022, title: 55.8 Failure and acceptance, disposition: requirements extracted, owner: ALG-REFLEX}
+  - {line: 14031, title: 56. Artificial intelligence and Google Quantum AI, disposition: requirements extracted, owner: ALG-QUANTUM}
+  - {line: 14033, title: 56.1 One research and model system, disposition: requirements extracted, owner: ALG-QUANTUM}
+  - {line: 14060, title: '56.2 The Google stack, as verified', disposition: requirements extracted, owner: ALG-QUANTUM}
+  - {line: 14078, title: 56.3 Model families and when each is used, disposition: requirements extracted, owner: ALG-QUANTUM}
+  - {line: 14111, title: '56.4 Quantum machine learning, method by method', disposition: requirements extracted, owner: ALG-QUANTUM}
+  - {line: 14141, title: 56.5 The hybrid workflow, disposition: requirements extracted, owner: ALG-QUANTUM}
+  - {line: 14158, title: 56.6 How each layer uses it, disposition: requirements extracted, owner: ALG-QUANTUM}
+  - {line: 14169, title: 56.7 Eleven quantum agents, disposition: requirements extracted, owner: ALG-LEARN}
+  - {line: 14187, title: 56.8 Lifecycle and records, disposition: requirements extracted, owner: ALG-QUANTUM}
+  - {line: 14205, title: 56.9 Training from real results, disposition: requirements extracted, owner: ALG-LEARN}
+  - {line: 14224, title: 56.10 A hybrid model from idea to decision, disposition: requirements extracted, owner: ALG-LEARN}
+  - {line: 14228, title: 56.11 Failure and acceptance, disposition: requirements extracted, owner: ALG-QUANTUM}
+  - {line: 14243, title: 57. The agent enterprise, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 14245, title: 57.1 What an agent is here, disposition: requirements extracted, owner: ALG-LEARN}
+  - {line: 14251, title: 57.2 Routing a problem, disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 14268, title: 57.3 Twenty-one agent families, disposition: requirements extracted, owner: ALG-LEARN}
+  - {line: 14296, title: 57.4 Life of an agent, disposition: requirements extracted, owner: ALG-LEARN}
+  - {line: 14333, title: 57.5 Cooperation with limits, disposition: requirements extracted, owner: ALG-LEARN}
+  - {line: 14337, title: 57.6 Failure and acceptance, disposition: requirements extracted, owner: ALG-LEARN}
+  - {line: 14346, title: 58. Production financial execution, disposition: requirements extracted, owner: ALG-EXECUTE}
+  - {line: 14348, title: '58.1 What changes, and what does not', disposition: requirements extracted, owner: ALG-EXECUTE}
+  - {line: 14361, title: 58.2 Seven environments, disposition: requirements extracted, owner: ALG-EXECUTE}
+  - {line: 14380, title: 58.3 Five keys, disposition: requirements extracted, owner: ALG-EXECUTE}
+  - {line: 14398, title: 58.4 From idea to size, disposition: requirements extracted, owner: ALG-EXECUTE}
+  - {line: 14414, title: 58.5 The path of one production order, disposition: requirements extracted, owner: ALG-EXECUTE}
+  - {line: 14446, title: 58.6 Independent pre-trade checks, disposition: requirements extracted, owner: ALG-EXECUTE}
+  - {line: 14469, title: 58.7 One framework for every venue and bank, disposition: requirements extracted, owner: ALG-EXECUTE}
+  - {line: 14508, title: '58.8 Positions, settlement and custody', disposition: requirements extracted, owner: ALG-EXECUTE}
+  - {line: 14521, title: 58.9 When execution goes wrong, disposition: requirements extracted, owner: ALG-EXECUTE}
+  - {line: 14535, title: 58.10 Jurisdictions and permission, disposition: requirements extracted, owner: ALG-EXECUTE}
+  - {line: 14551, title: 58.11 Failure and acceptance, disposition: requirements extracted, owner: ALG-EXECUTE}
+  - {line: 14564, title: 59. Opportunities with many legs, disposition: requirements extracted, owner: ALG-PLANS}
+  - {line: 14566, title: 59.1 One graph for every relationship, disposition: requirements extracted, owner: ALG-PLANS}
+  - {line: 14587, title: 59.2 Kinds of opportunity, disposition: requirements extracted, owner: ALG-PLANS}
+  - {line: 14602, title: 59.3 Why twenty legs are rare, disposition: requirements extracted, owner: ALG-PLANS}
+  - {line: 14617, title: 59.4 Finding and valuing, disposition: requirements extracted, owner: ALG-PLANS}
+  - {line: 14645, title: 59.5 No plan is atomic, disposition: requirements extracted, owner: ALG-PLANS}
+  - {line: 14651, title: 59.6 How regions coordinate, disposition: requirements extracted, owner: ALG-PLANS}
+  - {line: 14689, title: 59.7 Five courses of one plan, disposition: requirements extracted, owner: ALG-PLANS}
+  - {line: 14703, title: 59.8 Failure and acceptance, disposition: requirements extracted, owner: ALG-PLANS}
+  - {line: 14717, title: '60. Markets, market services, hedging and commerce', disposition: requirements extracted, owner: ALG-MARKETS}
+  - {line: 14719, title: 60.1 One financial model for unlike things, disposition: requirements extracted, owner: ALG-MARKETS}
+  - {line: 14727, title: 60.2 Coverage, disposition: requirements extracted, owner: ALG-MARKETS}
+  - {line: 14754, title: 60.3 Market making, disposition: requirements extracted, owner: ALG-REFLEX}
+  - {line: 14769, title: 60.4 Event markets and wagering, disposition: requirements extracted, owner: ALG-MARKETS}
+  - {line: 14805, title: 60.5 Hedging, disposition: requirements extracted, owner: ALG-MARKETS}
+  - {line: 14820, title: 60.6 Buying and reselling goods, disposition: requirements extracted, owner: ALG-MARKETS}
+  - {line: 14836, title: 60.7 Creating businesses and property, disposition: requirements extracted, owner: ALG-MARKETS}
+  - {line: 14844, title: 60.8 Failure and acceptance, disposition: requirements extracted, owner: ALG-MARKETS}
+  - {line: 14851, title: 61. The financial operating system, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 14853, title: 61.1 One place to run everything, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 14877, title: 61.2 The shell, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 14950, title: 61.3 Information architecture, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 14972, title: 61.4 The applications, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 15051, title: 61.5 The assistant, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 15073, title: 61.6 Seeing the whole enterprise, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 15091, title: 61.7 AI and Quantum Operations, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 15095, title: 61.8 Native Android and iOS, disposition: requirements extracted, owner: ALG-MOBILE}
+  - {line: 15150, title: 61.9 Public and external experiences, disposition: requirements extracted, owner: ALG-MOBILE}
+  - {line: 15163, title: 61.10 Journeys, disposition: requirements extracted, owner: ALG-MOBILE}
+  - {line: 15174, title: 61.11 Design system, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 15235, title: 61.12 Permissions, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 15250, title: 61.13 Failure and acceptance, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 15259, title: 62. Worldwide deployment and self-managing technology, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 15261, title: 62.1 Physical shape, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 15304, title: 62.2 Network, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 15337, title: 62.3 Platform and languages, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 15351, title: 62.4 Application structure, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 15361, title: 62.5 Data at worldwide scale, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 15378, title: 62.6 Boundaries of authority, disposition: requirements extracted, owner: ALG-EXECUTE}
+  - {line: 15396, title: 62.7 Technology that looks after itself, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 15431, title: '62.8 What intelligence costs, and when to buy more', disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 15466, title: 62.9 Failure and acceptance, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 15475, title: 63. Fifteen examples from end to end, disposition: requirements extracted, owner: by identifier}
+  - {line: 15477, title: 63.1 How to read them, disposition: requirements extracted, owner: by identifier}
+  - {line: 15481, title: 63.2 WE-34 A world event reaches every brain, disposition: requirements extracted, owner: by identifier}
+  - {line: 15509, title: 63.3 WE-35 An opportunity with four legs in two regions, disposition: requirements extracted, owner: by identifier}
+  - {line: 15536, title: 63.4 WE-36 A region alone for two hours and ten minutes, disposition: requirements extracted, owner: by identifier}
+  - {line: 15562, title: 63.5 WE-37 An order that was never answered, disposition: requirements extracted, owner: by identifier}
+  - {line: 15589, title: 63.6 WE-38 A hybrid quantum experiment from question to gate, disposition: requirements extracted, owner: by identifier}
+  - {line: 15617, title: 63.7 WE-39 A large model becomes a small regional one, disposition: requirements extracted, owner: by identifier}
+  - {line: 15644, title: 63.8 WE-40 A challenger beats the champion, disposition: requirements extracted, owner: by identifier}
+  - {line: 15671, title: 63.9 WE-41 A company from first sight to first year, disposition: requirements extracted, owner: by identifier}
+  - {line: 15699, title: 63.10 WE-42 From research to a product people pay for, disposition: requirements extracted, owner: by identifier}
+  - {line: 15726, title: 63.11 WE-43 Running the enterprise from a phone for a day, disposition: requirements extracted, owner: by identifier}
+  - {line: 15753, title: '63.12 WE-44 A desk with money, research, risk and advice side by side', disposition: requirements extracted, owner: by identifier}
+  - {line: 15780, title: 63.13 WE-45 A question answered with proof, disposition: requirements extracted, owner: by identifier}
+  - {line: 15807, title: 63.14 WE-46 A real result becomes a lesson, disposition: requirements extracted, owner: by identifier}
+  - {line: 15835, title: 63.15 WE-47 A quantum experiment that lost, disposition: requirements extracted, owner: by identifier}
+  - {line: 15862, title: 63.16 WE-48 A technology incident, disposition: requirements extracted, owner: by identifier}
+  - {line: 15890, title: 63.17 What the examples show together, disposition: requirements extracted, owner: by identifier}
+  - {line: 15899, title: 64. The enterprise that expands itself, disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 15905, title: '64.1 One loop, from a surprise to a business', disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 15940, title: 64.2 Gathering all the time, disposition: requirements extracted, owner: ALG-EVIDENCE}
+  - {line: 15965, title: 64.3 Noticing what nobody asked about, disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 15987, title: '64.4 Ways to earn: an open list', disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 16022, title: 64.5 The ticket, disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 16040, title: 64.6 Building and testing by itself, disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 16049, title: '64.7 Scaling by itself: the mandate', disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 16105, title: '64.8 Learning faster, and proving it', disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 16120, title: '64.9 More recovered ideas, and where they work', disposition: explanatory, owner: PRD}
+  - {line: 16152, title: 64.10 WE-49 A way to earn that nobody had listed, disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 16169, title: 64.11 Failure and acceptance, disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 16189, title: Part XI — Catalogs and registers, disposition: explanatory}
+  - {line: 16193, title: Appendix A. Component catalog, disposition: requirements extracted, owner: by component}
+  - {line: 16199, title: 'A.1 Experience plane (XP, 11 components)', disposition: requirements extracted, owner: by component}
+  - {line: 16201, title: XP-01 Command Center, disposition: requirements extracted, owner: by component}
+  - {line: 16211, title: XP-02 Command API, disposition: requirements extracted, owner: by component}
+  - {line: 16221, title: XP-03 Notification Dispatcher, disposition: requirements extracted, owner: by component}
+  - {line: 16231, title: XP-04 Approval Console, disposition: requirements extracted, owner: by component}
+  - {line: 16241, title: XP-05 Narrative Summarizer, disposition: requirements extracted, owner: by component}
+  - {line: 16251, title: XP-06 Experience Shell, disposition: requirements extracted, owner: by component}
+  - {line: 16261, title: XP-07 Application Registry, disposition: requirements extracted, owner: by component}
+  - {line: 16271, title: XP-08 Global Assistant, disposition: requirements extracted, owner: by component}
+  - {line: 16281, title: XP-09 Visualization Engine, disposition: requirements extracted, owner: by component}
+  - {line: 16291, title: XP-10 Native Mobile Applications, disposition: requirements extracted, owner: by component}
+  - {line: 16301, title: XP-11 External Portals, disposition: requirements extracted, owner: by component}
+  - {line: 16311, title: 'A.2 Evidence plane (EV, 16 components)', disposition: requirements extracted, owner: by component}
+  - {line: 16313, title: EV-01 Source Registry, disposition: requirements extracted, owner: by component}
+  - {line: 16323, title: EV-02 Acquisition Scheduler, disposition: requirements extracted, owner: by component}
+  - {line: 16333, title: EV-03 Connector Runtime, disposition: requirements extracted, owner: by component}
+  - {line: 16343, title: EV-04 Stream Gateway, disposition: requirements extracted, owner: by component}
+  - {line: 16353, title: EV-05 Quarantine and Validation, disposition: requirements extracted, owner: by component}
+  - {line: 16363, title: EV-06 Canonicalizer, disposition: requirements extracted, owner: by component}
+  - {line: 16373, title: EV-07 Evidence Store, disposition: requirements extracted, owner: by component}
+  - {line: 16383, title: EV-08 Feature and Point-in-Time Service, disposition: requirements extracted, owner: by component}
+  - {line: 16393, title: EV-09 Knowledge Graph, disposition: requirements extracted, owner: by component}
+  - {line: 16403, title: EV-10 Memory Service, disposition: requirements extracted, owner: by component}
+  - {line: 16413, title: EV-11 Retrieval, disposition: requirements extracted, owner: by component}
+  - {line: 16423, title: EV-12 Data Discovery Engine, disposition: requirements extracted, owner: by component}
+  - {line: 16433, title: EV-13 Rights and Retention Enforcer, disposition: requirements extracted, owner: by component}
+  - {line: 16443, title: EV-14 Lineage and Catalog, disposition: requirements extracted, owner: by component}
+  - {line: 16453, title: EV-15 Market Data Plane, disposition: requirements extracted, owner: by component}
+  - {line: 16463, title: EV-16 Instrument and Venue Master, disposition: requirements extracted, owner: by component}
+  - {line: 16473, title: 'A.3 Cognition plane (CG, 19 components)', disposition: requirements extracted, owner: by component}
+  - {line: 16475, title: CG-01 Question Engine, disposition: requirements extracted, owner: by component}
+  - {line: 16485, title: CG-02 Reasoning Orchestrator, disposition: requirements extracted, owner: by component}
+  - {line: 16495, title: CG-03 Model Gateway, disposition: requirements extracted, owner: by component}
+  - {line: 16505, title: CG-04 Deterministic Compute, disposition: requirements extracted, owner: by component}
+  - {line: 16515, title: CG-05 Forecast Engine, disposition: requirements extracted, owner: by component}
+  - {line: 16525, title: CG-06 Simulation Engine, disposition: requirements extracted, owner: by component}
+  - {line: 16535, title: CG-07 Challenge Engine, disposition: requirements extracted, owner: by component}
+  - {line: 16545, title: CG-08 Epistemic Ledger, disposition: requirements extracted, owner: by component}
+  - {line: 16555, title: CG-09 Research Lab, disposition: requirements extracted, owner: by component}
+  - {line: 16565, title: CG-10 Quantum Workbench, disposition: requirements extracted, owner: by component}
+  - {line: 16575, title: CG-11 Intelligence Discovery Engine, disposition: requirements extracted, owner: by component}
+  - {line: 16585, title: CG-12 Causal and Attribution Engine, disposition: requirements extracted, owner: by component}
+  - {line: 16595, title: CG-13 Tool Broker, disposition: requirements extracted, owner: by component}
+  - {line: 16605, title: CG-14 Regional Intelligence Node, disposition: requirements extracted, owner: by component}
+  - {line: 16615, title: CG-15 Local Intelligence Node, disposition: requirements extracted, owner: by component}
+  - {line: 16625, title: CG-16 Brain Registry, disposition: requirements extracted, owner: by component}
+  - {line: 16635, title: CG-17 Model Tournament, disposition: requirements extracted, owner: by component}
+  - {line: 16645, title: CG-18 Cognitive Compiler, disposition: requirements extracted, owner: by component}
+  - {line: 16655, title: CG-19 Hybrid Quantum Orchestrator, disposition: requirements extracted, owner: by component}
+  - {line: 16665, title: 'A.4 Economic plane (EC, 26 components)', disposition: requirements extracted, owner: by component}
+  - {line: 16667, title: EC-01 General Ledger, disposition: requirements extracted, owner: by component}
+  - {line: 16677, title: EC-02 Treasury and Cash Buckets, disposition: requirements extracted, owner: by component}
+  - {line: 16687, title: EC-03 Reconciliation, disposition: requirements extracted, owner: by component}
+  - {line: 16697, title: EC-04 Opportunity Engine, disposition: requirements extracted, owner: by component}
+  - {line: 16707, title: EC-05 Capital Allocator, disposition: requirements extracted, owner: by component}
+  - {line: 16717, title: EC-06 Investment Research Workbench, disposition: requirements extracted, owner: by component}
+  - {line: 16727, title: EC-07 Paper Execution Simulator, disposition: requirements extracted, owner: by component}
+  - {line: 16737, title: EC-08 Acquisition Engine, disposition: requirements extracted, owner: by component}
+  - {line: 16747, title: EC-09 Valuation, disposition: requirements extracted, owner: by component}
+  - {line: 16757, title: EC-10 Financing, disposition: requirements extracted, owner: by component}
+  - {line: 16767, title: EC-11 Diligence Room, disposition: requirements extracted, owner: by component}
+  - {line: 16777, title: EC-12 Venture Studio, disposition: requirements extracted, owner: by component}
+  - {line: 16787, title: EC-13 Portfolio Operating System, disposition: requirements extracted, owner: by component}
+  - {line: 16797, title: EC-14 Consolidation and Reporting, disposition: requirements extracted, owner: by component}
+  - {line: 16807, title: EC-15 Private Fund Engine, disposition: requirements extracted, owner: by component}
+  - {line: 16817, title: EC-16 FinOps Controller, disposition: requirements extracted, owner: by component}
+  - {line: 16827, title: EC-17 Counterparty Intelligence, disposition: requirements extracted, owner: by component}
+  - {line: 16837, title: EC-18 Entity and Ownership Registry, disposition: requirements extracted, owner: by component}
+  - {line: 16847, title: EC-19 Obligation Calendar, disposition: requirements extracted, owner: by component}
+  - {line: 16857, title: EC-20 Opportunity Graph, disposition: requirements extracted, owner: by component}
+  - {line: 16867, title: EC-21 Multi-leg Plan Engine, disposition: requirements extracted, owner: by component}
+  - {line: 16877, title: EC-22 Strategy Runtime, disposition: requirements extracted, owner: by component}
+  - {line: 16887, title: EC-23 Hedging Engine, disposition: requirements extracted, owner: by component}
+  - {line: 16897, title: EC-24 Commerce Engine, disposition: requirements extracted, owner: by component}
+  - {line: 16907, title: EC-25 Position and Settlement Ledger, disposition: requirements extracted, owner: by component}
+  - {line: 16917, title: EC-26 Liquidity and Collateral Manager, disposition: requirements extracted, owner: by component}
+  - {line: 16927, title: 'A.5 Authority plane (AU, 10 components)', disposition: requirements extracted, owner: by component}
+  - {line: 16929, title: AU-01 Policy Decision Point, disposition: requirements extracted, owner: by component}
+  - {line: 16939, title: AU-02 Risk Engine, disposition: requirements extracted, owner: by component}
+  - {line: 16949, title: AU-03 Warrant Service, disposition: requirements extracted, owner: by component}
+  - {line: 16959, title: AU-04 Limits Registry, disposition: requirements extracted, owner: by component}
+  - {line: 16969, title: AU-05 Halt Controller, disposition: requirements extracted, owner: by component}
+  - {line: 16979, title: AU-06 Budget Governor, disposition: requirements extracted, owner: by component}
+  - {line: 16989, title: AU-07 Protected Objective Registry, disposition: requirements extracted, owner: by component}
+  - {line: 16999, title: AU-08 Independent Pre-trade Risk Gate, disposition: requirements extracted, owner: by component}
+  - {line: 17009, title: AU-09 Capital Grant Service, disposition: requirements extracted, owner: by component}
+  - {line: 17019, title: AU-10 Legal Eligibility Service, disposition: requirements extracted, owner: by component}
+  - {line: 17029, title: 'A.6 Effect plane (EF, 8 components)', disposition: requirements extracted, owner: by component}
+  - {line: 17031, title: EF-01 Effect Gateway, disposition: requirements extracted, owner: by component}
+  - {line: 17041, title: EF-02 Communications Adapter, disposition: requirements extracted, owner: by component}
+  - {line: 17051, title: EF-03 Production Execution Gateway, disposition: requirements extracted, owner: by component}
+  - {line: 17061, title: EF-04 Procurement Adapter, disposition: requirements extracted, owner: by component}
+  - {line: 17071, title: EF-05 Deployment Adapter, disposition: requirements extracted, owner: by component}
+  - {line: 17081, title: EF-06 Receipt Reconciler, disposition: requirements extracted, owner: by component}
+  - {line: 17091, title: EF-07 Venue Adapter Host, disposition: requirements extracted, owner: by component}
+  - {line: 17101, title: 'EF-08 Banking, Custody and Payment Host', disposition: requirements extracted, owner: by component}
+  - {line: 17111, title: 'A.7 Evolution plane (EL, 11 components)', disposition: requirements extracted, owner: by component}
+  - {line: 17113, title: EL-01 Capability Registry, disposition: requirements extracted, owner: by component}
+  - {line: 17123, title: EL-02 Improvement Orchestrator, disposition: requirements extracted, owner: by component}
+  - {line: 17133, title: EL-03 Technology Radar, disposition: requirements extracted, owner: by component}
+  - {line: 17143, title: EL-04 Engineering Workbench, disposition: requirements extracted, owner: by component}
+  - {line: 17153, title: EL-05 Candidate Registry, disposition: requirements extracted, owner: by component}
+  - {line: 17163, title: EL-06 Training Orchestrator, disposition: requirements extracted, owner: by component}
+  - {line: 17173, title: EL-07 Model Registry, disposition: requirements extracted, owner: by component}
+  - {line: 17183, title: EL-08 Build and Provenance Pipeline, disposition: requirements extracted, owner: by component}
+  - {line: 17193, title: EL-09 Architecture Governor, disposition: requirements extracted, owner: by component}
+  - {line: 17203, title: EL-10 Outcome Learning Loop, disposition: requirements extracted, owner: by component}
+  - {line: 17213, title: EL-11 Expansion Engine, disposition: requirements extracted, owner: by component}
+  - {line: 17223, title: 'A.8 Assurance plane (AS, 7 components)', disposition: requirements extracted, owner: by component}
+  - {line: 17225, title: AS-01 Sealed Evaluation Vault, disposition: requirements extracted, owner: by component}
+  - {line: 17235, title: AS-02 Independent Evaluator, disposition: requirements extracted, owner: by component}
+  - {line: 17245, title: AS-03 Audit Archive, disposition: requirements extracted, owner: by component}
+  - {line: 17255, title: AS-04 Control Test Runner, disposition: requirements extracted, owner: by component}
+  - {line: 17265, title: AS-05 Promotion Attestor, disposition: requirements extracted, owner: by component}
+  - {line: 17275, title: AS-06 Recovery Verifier, disposition: requirements extracted, owner: by component}
+  - {line: 17285, title: AS-07 Integrity Monitor, disposition: requirements extracted, owner: by component}
+  - {line: 17295, title: 'A.9 Foundation plane (FN, 13 components)', disposition: requirements extracted, owner: by component}
+  - {line: 17297, title: FN-01 Organization and Project Factory, disposition: requirements extracted, owner: by component}
+  - {line: 17307, title: FN-02 Network Fabric, disposition: requirements extracted, owner: by component}
+  - {line: 17317, title: FN-03 Egress Gateway, disposition: requirements extracted, owner: by component}
+  - {line: 17327, title: FN-04 Ingress Edge, disposition: requirements extracted, owner: by component}
+  - {line: 17337, title: FN-05 Identity Fabric, disposition: requirements extracted, owner: by component}
+  - {line: 17347, title: FN-06 Account Registry, disposition: requirements extracted, owner: by component}
+  - {line: 17357, title: FN-07 Secrets and Keys, disposition: requirements extracted, owner: by component}
+  - {line: 17367, title: FN-08 Telemetry Pipeline, disposition: requirements extracted, owner: by component}
+  - {line: 17377, title: FN-09 Backup and Restore, disposition: requirements extracted, owner: by component}
+  - {line: 17387, title: FN-10 Event Backbone and Schema Registry, disposition: requirements extracted, owner: by component}
+  - {line: 17397, title: FN-11 Workflow Runtime, disposition: requirements extracted, owner: by component}
+  - {line: 17407, title: FN-12 Environment Manager, disposition: requirements extracted, owner: by component}
+  - {line: 17417, title: FN-13 Regional Fabric and Time, disposition: requirements extracted, owner: by component}
+  - {line: 17430, title: Appendix B. Interface catalog, disposition: requirements extracted, owner: by identifier}
+  - {line: 17441, title: B.1 Interfaces, disposition: requirements extracted, owner: by identifier}
+  - {line: 17540, title: 'B.2 Paths, runtimes and authorization', disposition: requirements extracted, owner: by identifier}
+  - {line: 17646, title: Appendix C. Data catalog, disposition: requirements extracted, owner: by identifier}
+  - {line: 17656, title: C.1 Evidence, disposition: requirements extracted, owner: by identifier}
+  - {line: 17673, title: C.2 Cognition, disposition: requirements extracted, owner: by identifier}
+  - {line: 17693, title: C.3 Economic, disposition: requirements extracted, owner: by identifier}
+  - {line: 17718, title: C.4 Authority and effects, disposition: requirements extracted, owner: by identifier}
+  - {line: 17733, title: C.5 Evolution and assurance, disposition: requirements extracted, owner: by identifier}
+  - {line: 17753, title: C.6 Foundation and experience, disposition: requirements extracted, owner: by identifier}
+  - {line: 17765, title: C.7 Worldwide enterprise (Part X), disposition: requirements extracted, owner: by identifier}
+  - {line: 17796, title: C.8 The relations that hold it together, disposition: requirements extracted, owner: by identifier}
+  - {line: 17822, title: Appendix D. Intelligence catalog, disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 17830, title: D.1 Foundational intelligence (19), disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 17854, title: D.2 Cognitive intelligence (25), disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 17884, title: D.3 Metacognitive and epistemic intelligence (21), disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 17910, title: D.4 Scientific and mathematical intelligence (16), disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 17931, title: D.5 Predictive and future-oriented intelligence (19), disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 17955, title: D.6 Economic and financial intelligence (30), disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 17990, title: D.7 Business and commercial intelligence (25), disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 18020, title: D.8 Private equity and corporate intelligence (24), disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 18049, title: D.9 Technology and engineering intelligence (24), disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 18078, title: D.10 Organizational and operational intelligence (17), disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 18100, title: D.11 Creative and inventive intelligence (16), disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 18121, title: D.12 Collective and distributed intelligence (12), disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 18138, title: D.13 Adaptive and evolutionary intelligence (19), disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 18162, title: D.14 Global and environmental intelligence (19), disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 18186, title: D.15 Quantum and advanced computational intelligence (13), disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 18204, title: D.16 Intelligence added by the discovery engine (13), disposition: requirements extracted, owner: ALG-INQUIRY}
+  - {line: 18225, title: Appendix E. Decision register, disposition: requirements extracted, owner: by identifier}
+  - {line: 18318, title: Appendix F. Technology evaluation register, disposition: requirements extracted, owner: by identifier}
+  - {line: 18328, title: F.1 Where the evaluations are, disposition: requirements extracted, owner: by identifier}
+  - {line: 18346, title: F.2 Evaluations made here, disposition: requirements extracted, owner: by identifier}
+  - {line: 18366, title: F.3 Leaving a critical vendor, disposition: requirements extracted, owner: by identifier}
+  - {line: 18384, title: Appendix G. Control matrix, disposition: requirements extracted, owner: by identifier}
+  - {line: 18386, title: G.1 How to read it, disposition: requirements extracted, owner: by identifier}
+  - {line: 18390, title: G.2 Authority, disposition: requirements extracted, owner: by identifier}
+  - {line: 18403, title: G.3 Financial integrity, disposition: requirements extracted, owner: by identifier}
+  - {line: 18416, title: G.4 Deterministic risk, disposition: requirements extracted, owner: by identifier}
+  - {line: 18430, title: G.5 The boundary around real money, disposition: requirements extracted, owner: by identifier}
+  - {line: 18439, title: 'G.6 Identity, secrets and network', disposition: requirements extracted, owner: by identifier}
+  - {line: 18454, title: G.7 Data, disposition: requirements extracted, owner: by identifier}
+  - {line: 18465, title: G.8 Models and agents, disposition: requirements extracted, owner: by identifier}
+  - {line: 18478, title: G.9 Evaluation and self-improvement, disposition: requirements extracted, owner: by identifier}
+  - {line: 18490, title: G.10 Engineering and supply chain, disposition: requirements extracted, owner: by identifier}
+  - {line: 18500, title: G.11 Operations, disposition: requirements extracted, owner: by identifier}
+  - {line: 18515, title: G.12 Owned companies and the outside world, disposition: requirements extracted, owner: by identifier}
+  - {line: 18525, title: G.13 Controls on the controls, disposition: requirements extracted, owner: by identifier}
+  - {line: 18532, title: G.14 Worldwide intelligence and production execution, disposition: requirements extracted, owner: by identifier}
+  - {line: 18564, title: Appendix H. Evidence register, disposition: explanatory}
+  - {line: 18728, title: Appendix I. Requirements traceability matrix, disposition: duplicate}
+  - {line: 18745, title: I.1 Assignment and method, disposition: duplicate}
+  - {line: 18755, title: 'I.2 Purpose, vision and intelligence (directive Parts I and II)', disposition: duplicate}
+  - {line: 18780, title: I.3 Information (directive Part III), disposition: duplicate}
+  - {line: 18791, title: 'I.4 AI, science and computation (directive Parts IV and V)', disposition: duplicate}
+  - {line: 18806, title: I.5 Self-evolution (directive Part VI), disposition: duplicate}
+  - {line: 18816, title: I.6 Economy (directive Part VII), disposition: duplicate}
+  - {line: 18826, title: 'I.7 Private equity, acquisitions and ownership (directive Part VIII)', disposition: duplicate}
+  - {line: 18844, title: I.8 Google Cloud (directive Part IX), disposition: duplicate}
+  - {line: 18854, title: 'I.9 Security, governance and independent risk (directive Part X)', disposition: duplicate}
+  - {line: 18863, title: 'I.10 Operations, money and mobile management; profiles (directive Parts XI and XII)', disposition: duplicate}
+  - {line: 18874, title: 'I.11 Specification, discovery and the deliverable (directive Parts XIII to XV)', disposition: duplicate}
+  - {line: 18893, title: I.12 The sixty actions of the directive, disposition: duplicate}
+  - {line: 18930, title: I.13 Final quality gate, disposition: duplicate}
+  - {line: 18986, title: I.14 The redesign directive of 1 January 2027, disposition: duplicate}
+  - {line: 19018, title: I.15 Architecture views, disposition: duplicate}
+  - {line: 19049, title: Appendix J. Glossary, disposition: duplicate}
+  - {line: 19053, title: J.1 Short codes, disposition: duplicate}
+  - {line: 19070, title: J.2 Terms, disposition: duplicate}

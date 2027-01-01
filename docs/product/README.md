@@ -16,7 +16,7 @@ Algorik is meant to become a worldwide enterprise that researches, invests, trad
 | [traceability.yaml](traceability.yaml) | Every link between blueprint, code, finding, requirement and task, for programs |
 | [Constitution](../../.specify/memory/constitution.md) | Engineering rules, not ratified yet |
 
-**In numbers**: 28 features, 469 requirements, 801 acceptance criteria, 220 tasks. Product code was read at commit `95a323da`. The target is `docs/blueprint-v4.md`.
+**In numbers**: 28 features, 474 requirements, 810 acceptance criteria, 222 tasks. Product code was read at commit `95a323da`. The target is `docs/blueprint-v4.md`.
 
 **Start here**: [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/405), with [`ALG-MEMORY-HISTORY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/449) beside it.
 
@@ -28,7 +28,7 @@ Algorik is meant to become a worldwide enterprise that researches, invests, trad
 |---|---|---|---|---|---|
 | [`ALG-AUTH`](../../specs/001-authority-and-halt/spec.md) | A person decides what may happen, and can stop it | 7, 1 | 50 | [18](../../specs/001-authority-and-halt/tasks.md) | [#388](https://github.com/droderiquesit/quantum-ai-platform/issues/388) |
 | [`ALG-EFFECT`](../../specs/002-effect-gateway/spec.md) | Exactly what was authorized happens, once, with a receipt | 3, 2 | 22 | [9](../../specs/002-effect-gateway/tasks.md) | [#389](https://github.com/droderiquesit/quantum-ai-platform/issues/389) |
-| [`ALG-LEDGER`](../../specs/003-enterprise-ledger/spec.md) | The owner knows what is held, owed and promised | 4, 1 | 41 | [10](../../specs/003-enterprise-ledger/tasks.md) | [#390](https://github.com/droderiquesit/quantum-ai-platform/issues/390) |
+| [`ALG-LEDGER`](../../specs/003-enterprise-ledger/spec.md) | The owner knows what is held, owed and promised | 4, 1 | 46 | [11](../../specs/003-enterprise-ledger/tasks.md) | [#390](https://github.com/droderiquesit/quantum-ai-platform/issues/390) |
 
 ### Evidence and knowledge
 
@@ -58,7 +58,7 @@ Algorik is meant to become a worldwide enterprise that researches, invests, trad
 | [`ALG-REFLEX`](../../specs/020-fast-paths/spec.md) | Fast decisions are compiled, bounded and never wait | 4, 0 | 17 | [7](../../specs/020-fast-paths/tasks.md) | [#564](https://github.com/droderiquesit/quantum-ai-platform/issues/564) |
 | [`ALG-EXECUTE`](../../specs/022-execution-control/spec.md) | Every control for real execution is proven on simulated venues | 6, 1 | 28 | [8](../../specs/022-execution-control/tasks.md) | [#566](https://github.com/droderiquesit/quantum-ai-platform/issues/566) |
 | [`ALG-PLANS`](../../specs/023-multi-leg-opportunities/spec.md) | Plans of 2 to 20 legs are valued with every way they can fail | 3, 0 | 18 | [6](../../specs/023-multi-leg-opportunities/tasks.md) | [#567](https://github.com/droderiquesit/quantum-ai-platform/issues/567) |
-| [`ALG-MARKETS`](../../specs/024-markets-and-hedging/spec.md) | All markets, hedges and goods use one set of records | 2, 0 | 20 | [7](../../specs/024-markets-and-hedging/tasks.md) | [#568](https://github.com/droderiquesit/quantum-ai-platform/issues/568) |
+| [`ALG-MARKETS`](../../specs/024-markets-and-hedging/spec.md) | All markets, hedges and goods use one set of records | 2, 0 | 24 | [8](../../specs/024-markets-and-hedging/tasks.md) | [#568](https://github.com/droderiquesit/quantum-ai-platform/issues/568) |
 
 ### Rival models, quantum and learning
 
@@ -95,7 +95,7 @@ Each feature folder also holds its plan, research, data model, contracts, a quic
 | Blueprint identifiers with an owner | 1,198 of 1,198 |
 | Components of the blueprint judged against the code | 121 of 121 |
 | First-party crates judged | 79 of 79. Files: 6,231 assigned to a group, none left over |
-| Requirements with a criterion and a task | 469 of 469 |
+| Requirements with a criterion and a task | 474 of 474 |
 | Components **proven complete** in the code | **0 of 121** |
 | Findings with work | 121 of 121 |
 | Checklist questions, first 17 features | 204. An independent reader found 97 well answered. The other 107 were then answered; a second reader passed 92 and gave exact corrections for 15, which are applied |

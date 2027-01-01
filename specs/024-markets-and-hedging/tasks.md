@@ -58,13 +58,22 @@ None.
   - Proof: `cargo test -p qip-prediction`; a raise by software, a raise before the wait, a losing run
   - Break: shorten the wait for a small raise
 
+- [ ] T004 [US2] Compare prices of sites, prove a method on paper bets against the closing price, count tax and write bet cards, in `backend/crates/services/qip-prediction/src/bet_card.rs` (new)
+  - Key: ALG-MARKETS-BETS-01
+  - Covers: AC-021, AC-022, AC-023, AC-024
+  - Fields: data-model.md `Bet card.amount`, `Bet card.ends_at`, `Bet card.placed`, `Bet card.worst_price`
+  - Needs: T002, T003
+  - Risk: High
+  - Proof: `cargo test -p qip-prediction bet_card`; the worked bet to the cent, 499 and 500 paper bets, a bet recorded after its result, an ended card; a scan that finds no sign-in to a betting site
+  - Break: judge a method by wins alone
+
 ## Phase 5: User Story 3 - Protect the whole enterprise (Priority: P1)
 
 **Goal**: the enterprise sees one risk once.
 
 **Independent Test**: plant one currency risk in three places.
 
-- [ ] T004 [P] [US3] Add up exposures of positions, companies, debts and costs in `backend/crates/services/qip-portfolio-engine/src/exposure.rs` (new)
+- [ ] T005 [P] [US3] Add up exposures of positions, companies, debts and costs in `backend/crates/services/qip-portfolio-engine/src/exposure.rs` (new)
   - Key: ALG-MARKETS-EXPOSE-01
   - Covers: AC-010
   - Fields: data-model.md `Exposure.risk`, `Exposure.place`
@@ -72,11 +81,11 @@ None.
   - Risk: Standard
   - Proof: `cargo test -p qip-portfolio-engine`; one risk in three places, a missing book
   - Break: add amounts of different currencies
-- [ ] T005 [US3] Compare six ways to protect with cost, stress and basis, review effectiveness and refuse harmful hedges, in `backend/crates/libs/qip-risk/src/hedge_search.rs`
+- [ ] T006 [US3] Compare six ways to protect with cost, stress and basis, review effectiveness and refuse harmful hedges, in `backend/crates/libs/qip-risk/src/hedge_search.rs`
   - Key: ALG-MARKETS-HEDGE-01
   - Covers: AC-011, AC-012, AC-013
   - Fields: data-model.md `Hedge.stress`, `Hedge.basis_risk`, `Hedge.effectiveness`
-  - Needs: T004, ALG-AUTH-LIMITS-01
+  - Needs: T005, ALG-AUTH-LIMITS-01
   - Risk: High
   - Proof: `cargo test -p qip-risk`; the example of §60.5 by hand, a hedge that fails its review, one that breaks a limit; existing hedge tests pass unchanged
   - Break: leave out doing nothing
@@ -87,7 +96,7 @@ None.
 
 **Independent Test**: value 200 units with returns and slow sales.
 
-- [ ] T006 [P] [US4] Value goods at landed cost over outcomes and days, refuse doubtful rights and start with a test lot, in `backend/crates/libs/qip-financial/src/commerce_resale.rs`
+- [ ] T007 [P] [US4] Value goods at landed cost over outcomes and days, refuse doubtful rights and start with a test lot, in `backend/crates/libs/qip-financial/src/commerce_resale.rs`
   - Key: ALG-MARKETS-LOTS-01
   - Covers: AC-014, AC-015, AC-016, AC-020
   - Fields: data-model.md `Commerce lot.outcomes`, `Commerce lot.days`, `Commerce lot.write_down_on`, `Commerce lot.resale_right`
@@ -102,10 +111,10 @@ None.
 
 **Independent Test**: design one contract and ask what it needs.
 
-- [ ] T007 [US5] Check new contracts for result rules, hostile traders and licences, and refuse an offer, with journeys in `backend/crates/tests/qip-acceptance/tests/market_journeys.rs` (new) and the code in `backend/crates/services/qip-execution-engine/src/market_creation.rs`
+- [ ] T008 [US5] Check new contracts for result rules, hostile traders and licences, and refuse an offer, with journeys in `backend/crates/tests/qip-acceptance/tests/market_journeys.rs` (new) and the code in `backend/crates/services/qip-execution-engine/src/market_creation.rs`
   - Key: ALG-MARKETS-DESIGN-01
   - Covers: AC-017, AC-018, AC-019
-  - Needs: T002, T005, T006
+  - Needs: T002, T006, T007
   - Risk: High
   - Proof: `cargo test -p qip-acceptance --test market_journeys`; a design that can be cornered, one without a legal answer; simulated venue only; one life cycle for each class, one class without a tax treatment
   - Break: allow an offer after a good simulation
@@ -116,16 +125,16 @@ None. Each task documents its own behavior.
 
 ## Dependencies & Execution Order
 
-- T001 first; T004 is free. T002 and T006 follow T001, T005 follows T004, T003 follows T002. T007 closes.
+- T001 first; T005 is free. T002 and T007 follow T001, T006 follows T005, T003 follows T002 and T004 follows T003. T008 closes.
 
 ## Parallel Example
 
 ```text
-At the start:  T001, T004
-Later:         T002, T006, T005
+At the start:  T001, T005
+Later:         T002, T007, T006
 ```
 
 ## Implementation Strategy
 
-**First useful result**: T004, which shows shared risks the books hide today.
-**Then** T001, T005, T002 and T006. T007 last.
+**First useful result**: T005, which shows shared risks the books hide today.
+**Then** T001, T006, T002 and T007. T008 last.

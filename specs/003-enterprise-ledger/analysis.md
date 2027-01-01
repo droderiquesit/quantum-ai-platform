@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `f9c6a26b5ad374c3` |
+| `spec.md` | `a62ecd7e76eadb42` |
 | `plan.md` | `2d298d260ff327f9` |
-| `tasks.md` | `18361df7c15fd789` |
-| `data-model.md` | `bd65468cf122be54` |
+| `tasks.md` | `28a0743cd3126944` |
+| `data-model.md` | `146e813ea04bef07` |
 
-**Result**: 27 of 27 requirements and 41 of 41 criteria have tasks. 10 tasks, none unmapped. No constitution conflict.
+**Result**: 30 of 30 requirements and 46 of 46 criteria have tasks. 11 tasks, none unmapped. No constitution conflict.
 
 Corrected in this revision: statement matching supplies the last confirmed day that availability needs, so it now follows T003; the time target of the specification has a proof in T002; "soft-closed" is used the same way in specification, model and tasks.
 
