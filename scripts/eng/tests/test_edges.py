@@ -262,6 +262,24 @@ class BoardSync(Lab):
         self.assertEqual(project.sync_items(p, self.store, int, True), ["#417: Status -> Ready"])
         self.assertEqual(self.unit("i417")["state"], "Ready")
 
+    def test_a_withdrawn_request_is_not_shown_as_ready(self):
+        """Ticket #386 was closed and deleted from the plan, and each
+        reconcile set its card back to Ready."""
+        board = Board(self.policy.repository["id"])
+        p = project.Project(board, self.policy)
+        p.reconcile(True)
+        o = self.objective(toy("i386", issue=386))
+        project.sync_items(p, self.store, int, True)
+
+        def shown():
+            return {v["field"]["name"]: v["name"] for v in board.board[386]["fieldValues"]["nodes"]}
+
+        self.assertEqual(shown()["Status"], "Ready", "premise")
+        intake.withdraw(self.store, self.policy, self.owner, o)
+        self.assertEqual(project.sync_items(p, self.store, int, True), ["#386: Status -> Backlog"])
+        self.assertEqual((shown()["Status"], shown()["Automation"]), ("Backlog", "Unassigned"))
+        self.assertEqual(project.sync_items(p, self.store, int, True), [])
+
 
 class PlannedIssues(Lab):
     LINE = {"Status": "Specification", "Priority": "P1 High", "Automation": "Paused", "Spec ref": "specs/001 T001", "Blueprint ref": ""}

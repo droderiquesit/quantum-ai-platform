@@ -142,6 +142,8 @@ def start(store: Store, policy: Policy, actor: Actor, objective_id: str, mode: s
             raise Denied("the engine is stopped; `./eng resume` after checking why, then start")
         if o["status"] == "complete":
             raise Invalid(f"{objective_id} is complete")
+        if o["status"] == "withdrawn":
+            raise Denied(f"{objective_id} was withdrawn; submit a new request instead")
         db.execute("update objectives set status='active', mode=? where id=?", (mode, objective_id))
         store.set_control("automation", "running", actor.login)
         # A delivery start turns on owned-merge cleanup unless it was held or
@@ -151,6 +153,19 @@ def start(store: Store, policy: Policy, actor: Actor, objective_id: str, mode: s
             store.set_control("cleanup", "owned-merged-only", actor.login)
             choice = "owned-merged-only"
     return {"objective": objective_id, "mode": mode, "automation": "running", "cleanup": choice}
+
+
+def withdraw(store: Store, policy: Policy, actor: Actor, objective_id: str) -> dict:
+    """Give up a request nobody started. Closing its issue does not reach the
+    store, so the board went on calling a deleted ticket Ready and a later
+    start would have taken it up. The record stays; only its status moves. Work
+    that did start has a branch or a charge to account for, so it is paused."""
+    actor.require(policy, "withdraw an objective")
+    with store.tx() as db:
+        if not db.execute("update objectives set status='withdrawn' where id=? and status='submitted'", (objective_id,)).rowcount:
+            found = store.one("select status from objectives where id=?", objective_id)
+            raise Invalid(f"{objective_id} is {found['status']}; only a submitted objective that never started can be withdrawn" if found else f"no objective {objective_id}")
+    return {"objective": objective_id, "status": "withdrawn"}
 
 
 def pause(store: Store, policy: Policy, actor: Actor, objective_id: str | None) -> dict:

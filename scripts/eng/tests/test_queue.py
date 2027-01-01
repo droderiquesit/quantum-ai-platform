@@ -55,6 +55,26 @@ class Queue(Lab):
         intake.pause(self.store, self.policy, self.owner, o)
         self.assertEqual((self.order(), self.store.control("automation")), ([], "paused"))
 
+    def test_a_withdrawn_objective_never_starts_and_only_an_unstarted_one_is_withdrawn(self):
+        stranger = intake.Actor("someone-else", "gh")
+        o = self.objective(toy("a"))
+        with self.assertRaises(Denied):
+            intake.withdraw(self.store, self.policy, stranger, o)
+        self.assertEqual(intake.withdraw(self.store, self.policy, self.owner, o)["status"], "withdrawn")
+        with self.assertRaisesRegex(Denied, "was withdrawn"):
+            self.start(o)
+        with self.assertRaises(Invalid):
+            intake.resume(self.store, self.policy, self.owner, o, lambda: [])
+        self.assertEqual((self.order(), self.store.control("automation")), ([], "paused"))
+        self.assertEqual(self.unit("a")["state"], "Ready", "the record is kept as it was")
+        begun = self.objective(toy("b"))
+        self.start(begun)
+        with self.assertRaisesRegex(Invalid, "is active; only a submitted"):
+            intake.withdraw(self.store, self.policy, self.owner, begun)
+        self.assertEqual(self.order(), ["b"], "a refused withdrawal changes nothing")
+        with self.assertRaisesRegex(Invalid, "no objective"):
+            intake.withdraw(self.store, self.policy, self.owner, "o-none")
+
     def test_the_limit_on_open_issues_holds(self):
         o = self.objective(toy("a"), toy("b"), toy("c"))
         self.start(o)

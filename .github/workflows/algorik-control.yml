@@ -22,9 +22,9 @@ on:
       command:
         type: choice
         default: status
-        options: [status, doctor, submit, start, pause, drain, resume, stop, cycle, cleanup-enable, cleanup-disable, branches-preview, branches-remove, project-preview, project-apply]
+        options: [status, doctor, submit, withdraw, start, pause, drain, resume, stop, cycle, cleanup-enable, cleanup-disable, branches-preview, branches-remove, project-preview, project-apply]
       objective:
-        description: objective id (start, resume; optional for pause)
+        description: objective id (withdraw, start, resume; optional for pause)
         type: string
       issue:
         description: issue number (submit)
