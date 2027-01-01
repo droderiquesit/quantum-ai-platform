@@ -222,6 +222,19 @@ class Workflows(unittest.TestCase):
             self.assertTrue(ciselect.select(ROOT, [script])["jobs"][job], f"{script} does not select {job}")
         self.assertTrue(ciselect.select(ROOT, ["scripts/eng/engctl/verify.py"])["full"])
 
+    def test_a_newer_run_ends_the_older_checks_and_nothing_that_writes(self):
+        """Three merges in half an hour queued on main, and the one that held
+        all three waited for the first. What writes the engine's state or
+        promotes a build is never cut off halfway."""
+        rule = {f: wf["concurrency"] for f, wf in self.files.items() if "concurrency" in wf}
+        self.assertEqual({f: c["cancel-in-progress"] for f, c in rule.items()}, {
+            "algorik-ci.yml": True, "algorik-integration.yml": True, "algorik-comprehensive.yml": True,
+            "algorik-delivery.yml": False, "algorik-maintenance.yml": False})
+        self.assertIn("github.head_ref || github.ref_name", rule["algorik-ci.yml"]["group"], "another branch's run is left alone")
+        # A called workflow whose group is its caller's would cancel its caller.
+        self.assertIn("${{", rule["algorik-ci.yml"]["group"].split("-")[1])
+        self.assertNotEqual(rule["algorik-ci.yml"]["group"].split("-")[0], "algorik")
+
     def test_a_stop_never_waits_behind_a_running_cycle(self):
         jobs = self.files["algorik-control.yml"]["jobs"]
         self.assertNotIn("concurrency", self.files["algorik-control.yml"])

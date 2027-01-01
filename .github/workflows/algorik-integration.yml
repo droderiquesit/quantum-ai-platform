@@ -13,9 +13,12 @@ on:
 permissions:
   contents: read
 
+# The newest merge holds the older ones, so only its run is worth finishing.
+# A cancelled run leaves no build, and a promotion refuses one that did not
+# succeed.
 concurrency:
   group: algorik-integration
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   validate:
