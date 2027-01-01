@@ -284,6 +284,15 @@ def cmd_branches(args, s: Session) -> int:
             raise Invalid("recover needs --oid and --name")
         emit(args, {"branch": s.branches().recover(args.oid, args.name), "pushed": False})
         return OK
+    if args.action == "merged":
+        if args.apply:
+            s.actor().require(s.policy, "remove a branch")
+            s.git.verify_remote(REMOTE, s.policy.repository["full_name"], s.policy.repository["remote_hosts"])
+        result = s.branches().named(s.github, args.branch or [], args.apply)
+        if args.apply:
+            s.share("named branches")
+        emit(args, result, "\n".join(f"{i['outcome']}: {i['branch']} {i['tip'] or ''} ({i['merged'] or '; '.join(i['reasons'])})" for i in result["items"]))
+        return OK if all(not args.apply or i["outcome"] in ("REMOVED", "ALREADY_ABSENT") for i in result["items"]) else FAILED
     data = s.branches().audit()
     emit(args, data, "\n".join([f"owned: {len(data['owned'])}"] + [f"  {o['ref']} {o['state']}{'' if o['matches'] else ' MOVED'}{' stale' if o['stale'] else ''}" for o in data["owned"]]
                                + [f"in ai/ but not ours: {len(data['unowned_in_namespace'])}"] + [f"  {r}" for r in data["unowned_in_namespace"]]
@@ -529,8 +538,10 @@ def parser() -> argparse.ArgumentParser:
     g = c.add_mutually_exclusive_group()
     g.add_argument("--dry-run", action="store_true", help="the default")
     g.add_argument("--apply", action="store_true")
-    c = add("branches", cmd_branches, "list ownership, or restore a commit to a local recovery branch")
-    c.add_argument("action", choices=["audit", "recover"])
+    c = add("branches", cmd_branches, "list ownership, remove named merged branches, or restore a commit to a local recovery branch")
+    c.add_argument("action", choices=["audit", "merged", "recover"])
+    c.add_argument("--branch", action="append", help="merged: one exact branch name; repeat for more")
+    c.add_argument("--apply", action="store_true", help="merged: remove the named branches whose work is on the default branch")
     c.add_argument("--oid")
     c.add_argument("--name")
     c = add("cleanup", cmd_cleanup, "preview or run retirement of owned, merged branches")

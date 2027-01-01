@@ -75,6 +75,9 @@ class FakeGitHub:
             raise EngError("the answer was lost")
         return dict(self.pulls[n])
 
+    def pulls_for(self, branch):
+        return [self._refresh(p) for p in self.pulls.values() if p["head_ref"] == branch]
+
     def open_pulls_on(self, branch):
         return [n for n, p in self.pulls.items() if p["state"] == "open" and p["base_ref"] == branch]
 
