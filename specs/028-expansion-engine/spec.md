@@ -34,6 +34,7 @@ Most of this platform answers questions a person thought of. This feature makes 
 Answers come from the governing source, not from the owner.
 
 - Q: May the engine work without the owner? → A: Yes up to the ticket; beyond it only inside a signed mandate (§64.7, `DEC-74`). FR-008, FR-010.
+- Q: Which limits does the first mandate start with? → A: The owner, 2027-01-01: $500 for a first test, $5,000 for one idea, $10,000 in all, a stop at $3,000 lost, 90 days from the signature. FR-009.
 - Q: Does a mandate cover messages and customer terms? → A: Not today: §36.5 keeps them with the owner. `OD-MANDATE` asks. FR-009.
 - Q: What happens to a chance that fits no class? → A: It gets its own entry (§64.4, `DEC-73`). FR-002.
 - Q: Is there a daily profit target? → A: No. There is a daily search with a recorded result (`DEC-75`). FR-004.
@@ -200,7 +201,7 @@ Targets come from the blueprint's design values. None has been measured.
 ## Assumptions
 
 - Triggers, kinds of gap, a research queue and a daily hunt exist and are extended.
-- Until `OD-MANDATE` is answered, the engine ends at a ticket on hold, and all rounds run on synthetic results.
+- Until `OD-MANDATE` is fully answered and a mandate is signed, the engine ends at a ticket on hold, and all rounds run on synthetic results.
 - Amounts in examples are starting values; the owner sets real ones.
 
 ## Dependencies
@@ -215,5 +216,5 @@ Targets come from the blueprint's design values. None has been measured.
 
 ## Open owner decisions
 
-- **OD-MANDATE**: what the platform may build, send and spend without asking. Until answered, everything stops at the ticket. Affects FR-008 to FR-016.
+- **OD-MANDATE**: what the platform may build, send and spend without asking. The owner set the limits on 2027-01-01; the kinds of idea and act, the round length, the wind-down money and the signature are open. Until then, everything stops at the ticket. Affects FR-008 to FR-016.
 - **OD-AUTOSOURCE**: whether free sources with clear terms may start without a person. It changes how fast signs arrive, not what may be done with them. Affects FR-001.
