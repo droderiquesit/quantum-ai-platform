@@ -2949,7 +2949,7 @@ work:
   blocked_by: [ALG-AUTH-TYPES-01]
   risk: High
   components: []
-  issue: not published
+  issue: 658
 - key: ALG-EFFECT-CORE-01
   feature: 002-effect-gateway
   task: T001
@@ -3029,7 +3029,7 @@ work:
   blocked_by: [ALG-EFFECT-CORE-01]
   risk: High
   components: []
-  issue: not published
+  issue: 659
 - key: ALG-LEDGER-BOOKS-01
   feature: 003-enterprise-ledger
   task: T001
@@ -3117,7 +3117,7 @@ work:
   blocked_by: [ALG-LEDGER-CASH-01, ALG-LEDGER-SUPPLY-01]
   risk: High
   components: [EC-26]
-  issue: not published
+  issue: 660
 - key: ALG-LEDGER-KEPT-01
   feature: 003-enterprise-ledger
   task: T012
@@ -3125,7 +3125,7 @@ work:
   blocked_by: [ALG-LEDGER-BOOKS-01]
   risk: High
   components: []
-  issue: not published
+  issue: 661
 - key: ALG-LEDGER-KEPT-02
   feature: 003-enterprise-ledger
   task: T013
@@ -3133,7 +3133,7 @@ work:
   blocked_by: [ALG-LEDGER-KEPT-01]
   risk: High
   components: []
-  issue: not published
+  issue: 662
 - key: ALG-EVIDENCE-REGISTER-01
   feature: 004-evidence-acquisition
   task: T001
@@ -3213,7 +3213,7 @@ work:
   blocked_by: [ALG-EVIDENCE-REGISTER-01]
   risk: High
   components: []
-  issue: not published
+  issue: 663
 - key: ALG-EVIDENCE-KEPT-02
   feature: 004-evidence-acquisition
   task: T011
@@ -3221,7 +3221,7 @@ work:
   blocked_by: [ALG-EVIDENCE-KEPT-01]
   risk: High
   components: []
-  issue: not published
+  issue: 664
 - key: ALG-MEMORY-HISTORY-01
   feature: 005-institutional-memory
   task: T001
@@ -3293,7 +3293,7 @@ work:
   blocked_by: [ALG-MEMORY-HISTORY-01]
   risk: High
   components: []
-  issue: not published
+  issue: 665
 - key: ALG-INQUIRY-CALC-01
   feature: 006-inquiry
   task: T001
@@ -3357,7 +3357,7 @@ work:
   blocked_by: [ALG-INQUIRY-CALC-01]
   risk: High
   components: []
-  issue: not published
+  issue: 666
 - key: ALG-BELIEF-CLAIMS-01
   feature: 007-belief-and-calibration
   task: T001
@@ -3413,7 +3413,7 @@ work:
   blocked_by: [ALG-BELIEF-CLAIMS-01]
   risk: High
   components: []
-  issue: not published
+  issue: 667
 - key: ALG-BELIEF-KEPT-02
   feature: 007-belief-and-calibration
   task: T008
@@ -3421,7 +3421,7 @@ work:
   blocked_by: [ALG-BELIEF-KEPT-01]
   risk: High
   components: []
-  issue: not published
+  issue: 668
 - key: ALG-LAB-REGISTER-01
   feature: 008-research-laboratory
   task: T001
@@ -3477,7 +3477,7 @@ work:
   blocked_by: [ALG-LAB-REGISTER-01]
   risk: High
   components: []
-  issue: not published
+  issue: 669
 - key: ALG-INVEST-COUNT-01
   feature: 009-investment-research
   task: T001
@@ -3533,7 +3533,7 @@ work:
   blocked_by: [ALG-INVEST-COUNT-01]
   risk: High
   components: []
-  issue: not published
+  issue: 670
 - key: ALG-INVEST-KEPT-02
   feature: 009-investment-research
   task: T008
@@ -3541,7 +3541,7 @@ work:
   blocked_by: [ALG-INVEST-KEPT-01]
   risk: High
   components: []
-  issue: not published
+  issue: 671
 - key: ALG-ALLOC-RECORD-01
   feature: 010-opportunity-and-allocation
   task: T001
@@ -3589,7 +3589,7 @@ work:
   blocked_by: [ALG-ALLOC-ALLOCATE-01, ALG-ALLOC-COST-01, ALG-LEDGER-TIMING-01]
   risk: High
   components: []
-  issue: not published
+  issue: 672
 - key: ALG-ALLOC-EARMARK-01
   feature: 010-opportunity-and-allocation
   task: T007
@@ -3597,7 +3597,7 @@ work:
   blocked_by: [ALG-ALLOC-BOARD-01, ALG-LEDGER-BUCKETS-01]
   risk: Restricted
   components: []
-  issue: not published
+  issue: 673
 - key: ALG-ALLOC-KEPT-01
   feature: 010-opportunity-and-allocation
   task: T008
@@ -3605,7 +3605,7 @@ work:
   blocked_by: [ALG-ALLOC-RECORD-01]
   risk: High
   components: []
-  issue: not published
+  issue: 674
 - key: ALG-ALLOC-KEPT-02
   feature: 010-opportunity-and-allocation
   task: T009
@@ -3613,7 +3613,7 @@ work:
   blocked_by: [ALG-ALLOC-KEPT-01]
   risk: High
   components: []
-  issue: not published
+  issue: 675
 - key: ALG-ACQUIRE-EARNINGS-01
   feature: 011-company-acquisition
   task: T001
@@ -3677,7 +3677,7 @@ work:
   blocked_by: [ALG-ACQUIRE-EARNINGS-01]
   risk: High
   components: []
-  issue: not published
+  issue: 676
 - key: ALG-ACQUIRE-KEPT-02
   feature: 011-company-acquisition
   task: T009
@@ -3685,7 +3685,7 @@ work:
   blocked_by: [ALG-ACQUIRE-KEPT-01]
   risk: High
   components: []
-  issue: not published
+  issue: 677
 - key: ALG-OPERATE-WALL-01
   feature: 012-company-operations-and-exit
   task: T001
@@ -3749,7 +3749,7 @@ work:
   blocked_by: [ALG-OPERATE-WALL-01]
   risk: High
   components: []
-  issue: not published
+  issue: 678
 - key: ALG-OPERATE-KEPT-02
   feature: 012-company-operations-and-exit
   task: T009
@@ -3757,7 +3757,7 @@ work:
   blocked_by: [ALG-OPERATE-KEPT-01]
   risk: High
   components: []
-  issue: not published
+  issue: 679
 - key: ALG-VENTURE-STOP-01
   feature: 013-venture-studio
   task: T001
@@ -3805,7 +3805,7 @@ work:
   blocked_by: [ALG-VENTURE-ECONOMICS-01]
   risk: Standard
   components: []
-  issue: not published
+  issue: 680
 - key: ALG-VENTURE-SALES-01
   feature: 013-venture-studio
   task: T007
@@ -3813,7 +3813,7 @@ work:
   blocked_by: [ALG-VENTURE-DEMAND-01]
   risk: High
   components: []
-  issue: not published
+  issue: 681
 - key: ALG-VENTURE-KEPT-01
   feature: 013-venture-studio
   task: T008
@@ -3821,7 +3821,7 @@ work:
   blocked_by: [ALG-VENTURE-STOP-01]
   risk: High
   components: []
-  issue: not published
+  issue: 682
 - key: ALG-EVOLVE-PROMOTE-01
   feature: 014-capability-evolution
   task: T001
@@ -3909,7 +3909,7 @@ work:
   blocked_by: [ALG-EVOLVE-PROMOTE-01]
   risk: High
   components: []
-  issue: not published
+  issue: 683
 - key: ALG-ASSURE-CONTROLS-01
   feature: 015-independent-assurance
   task: T001
@@ -3989,7 +3989,7 @@ work:
   blocked_by: [ALG-ASSURE-CONTROLS-01]
   risk: High
   components: []
-  issue: not published
+  issue: 684
 - key: ALG-COMMAND-HOMEDATA-01
   feature: 016-command-center
   task: T001
@@ -4069,7 +4069,7 @@ work:
   blocked_by: [ALG-COMMAND-HOMEDATA-01]
   risk: High
   components: []
-  issue: not published
+  issue: 685
 - key: ALG-PLATFORM-WORKFLOW-01
   feature: 017-platform-foundation
   task: T001
@@ -4181,7 +4181,7 @@ work:
   blocked_by: [ALG-PLATFORM-WORKFLOW-01]
   risk: High
   components: []
-  issue: not published
+  issue: 686
 - key: ALG-PLATFORM-KEPT-02
   feature: 017-platform-foundation
   task: T015
@@ -4189,7 +4189,7 @@ work:
   blocked_by: [ALG-PLATFORM-KEPT-01]
   risk: High
   components: []
-  issue: not published
+  issue: 687
 - key: ALG-REGION-BRAINS-01
   feature: 018-regional-intelligence
   task: T001
@@ -4245,7 +4245,7 @@ work:
   blocked_by: [ALG-REGION-BRAINS-01]
   risk: High
   components: []
-  issue: not published
+  issue: 688
 - key: ALG-TOURNEY-SEAL-01
   feature: 019-competing-models
   task: T001
@@ -4293,7 +4293,7 @@ work:
   blocked_by: [ALG-TOURNEY-SEAL-01]
   risk: High
   components: []
-  issue: not published
+  issue: 689
 - key: ALG-TOURNEY-KEPT-02
   feature: 019-competing-models
   task: T007
@@ -4301,7 +4301,7 @@ work:
   blocked_by: [ALG-TOURNEY-KEPT-01]
   risk: High
   components: []
-  issue: not published
+  issue: 690
 - key: ALG-REFLEX-BOOKS-01
   feature: 020-fast-paths
   task: T001
@@ -4413,7 +4413,7 @@ work:
   blocked_by: [ALG-QUANTUM-PROBLEM-01]
   risk: High
   components: []
-  issue: not published
+  issue: 691
 - key: ALG-EXECUTE-LABEL-01
   feature: 022-execution-control
   task: T001
@@ -4485,7 +4485,7 @@ work:
   blocked_by: [ALG-EXECUTE-LABEL-01]
   risk: High
   components: []
-  issue: not published
+  issue: 692
 - key: ALG-EXECUTE-KEPT-02
   feature: 022-execution-control
   task: T010
@@ -4493,7 +4493,7 @@ work:
   blocked_by: [ALG-EXECUTE-KEPT-01]
   risk: High
   components: []
-  issue: not published
+  issue: 693
 - key: ALG-EXECUTE-KEPT-03
   feature: 022-execution-control
   task: T011
@@ -4501,7 +4501,7 @@ work:
   blocked_by: [ALG-EXECUTE-KEPT-02]
   risk: High
   components: []
-  issue: not published
+  issue: 694
 - key: ALG-EXECUTE-KEPT-04
   feature: 022-execution-control
   task: T012
@@ -4509,7 +4509,7 @@ work:
   blocked_by: [ALG-EXECUTE-KEPT-03]
   risk: High
   components: []
-  issue: not published
+  issue: 695
 - key: ALG-EXECUTE-KEPT-05
   feature: 022-execution-control
   task: T013
@@ -4517,7 +4517,7 @@ work:
   blocked_by: [ALG-EXECUTE-KEPT-04]
   risk: High
   components: []
-  issue: not published
+  issue: 696
 - key: ALG-PLANS-EDGES-01
   feature: 023-multi-leg-opportunities
   task: T001
@@ -4573,7 +4573,7 @@ work:
   blocked_by: [ALG-PLANS-EDGES-01]
   risk: High
   components: []
-  issue: not published
+  issue: 697
 - key: ALG-MARKETS-RECORDS-01
   feature: 024-markets-and-hedging
   task: T001
@@ -4605,7 +4605,7 @@ work:
   blocked_by: [ALG-MARKETS-EVENTS-01, ALG-MARKETS-PERSONAL-01]
   risk: High
   components: []
-  issue: not published
+  issue: 698
 - key: ALG-MARKETS-EXPOSE-01
   feature: 024-markets-and-hedging
   task: T005
@@ -4645,7 +4645,7 @@ work:
   blocked_by: [ALG-MARKETS-RECORDS-01]
   risk: High
   components: []
-  issue: not published
+  issue: 699
 - key: ALG-MARKETS-KEPT-02
   feature: 024-markets-and-hedging
   task: T010
@@ -4653,7 +4653,7 @@ work:
   blocked_by: [ALG-MARKETS-KEPT-01]
   risk: High
   components: []
-  issue: not published
+  issue: 700
 - key: ALG-MARKETS-KEPT-03
   feature: 024-markets-and-hedging
   task: T011
@@ -4661,7 +4661,7 @@ work:
   blocked_by: [ALG-MARKETS-KEPT-02]
   risk: High
   components: []
-  issue: not published
+  issue: 701
 - key: ALG-SHELL-FRAME-01
   feature: 025-financial-operating-system
   task: T001
@@ -4853,7 +4853,7 @@ work:
   blocked_by: [ALG-LEARN-OUTCOMES-01]
   risk: High
   components: []
-  issue: not published
+  issue: 702
 - key: ALG-LEARN-KEPT-02
   feature: 027-outcome-learning
   task: T008
@@ -4861,7 +4861,7 @@ work:
   blocked_by: [ALG-LEARN-KEPT-01]
   risk: High
   components: []
-  issue: not published
+  issue: 703
 - key: ALG-EXPAND-TRIGGERS-01
   feature: 028-expansion-engine
   task: T001
