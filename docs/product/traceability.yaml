@@ -2458,7 +2458,7 @@ features:
   path: specs/028-expansion-engine
   components: [EL-11]
   analysis: specs/028-expansion-engine/analysis.md
-  parent_issue: not published
+  parent_issue: 645
   stories:
   - id: US1
     title: Notice without being asked
@@ -4232,7 +4232,7 @@ work:
   blocked_by: [ALG-LAB-DISCOVER-01]
   risk: Standard
   components: [EL-11]
-  issue: not published
+  issue: 646
 - key: ALG-EXPAND-WAYS-01
   feature: 028-expansion-engine
   task: T002
@@ -4240,7 +4240,7 @@ work:
   blocked_by: [ALG-ALLOC-RECORD-01, ALG-EXPAND-TRIGGERS-01]
   risk: Standard
   components: [EL-11]
-  issue: not published
+  issue: 647
 - key: ALG-EXPAND-TICKET-01
   feature: 028-expansion-engine
   task: T003
@@ -4248,7 +4248,7 @@ work:
   blocked_by: [ALG-EXPAND-TRIGGERS-01]
   risk: High
   components: [EL-11]
-  issue: not published
+  issue: 648
 - key: ALG-EXPAND-HOLD-01
   feature: 028-expansion-engine
   task: T004
@@ -4256,7 +4256,7 @@ work:
   blocked_by: [ALG-EVOLVE-CLASSIFY-01, ALG-EXPAND-TICKET-01]
   risk: High
   components: [EL-11]
-  issue: not published
+  issue: 649
 - key: ALG-EXPAND-MANDATE-01
   feature: 028-expansion-engine
   task: T005
@@ -4264,7 +4264,7 @@ work:
   blocked_by: [ALG-AUTH-BUDGET-01, ALG-AUTH-CONSOLE-01, ALG-AUTH-SERVICE-01]
   risk: Restricted
   components: [EL-11]
-  issue: not published
+  issue: 650
 - key: ALG-EXPAND-ROUNDS-01
   feature: 028-expansion-engine
   task: T006
@@ -4272,7 +4272,7 @@ work:
   blocked_by: [ALG-ASSURE-JUDGE-01, ALG-EXPAND-MANDATE-01, ALG-EXPAND-TICKET-01, ALG-VENTURE-TRANCHE-01]
   risk: High
   components: [EL-11]
-  issue: not published
+  issue: 651
 - key: ALG-EXPAND-EARNED-01
   feature: 028-expansion-engine
   task: T007
@@ -4280,7 +4280,7 @@ work:
   blocked_by: [ALG-EVOLVE-CLASSIFY-01, ALG-EXPAND-MANDATE-01]
   risk: High
   components: [EL-11]
-  issue: not published
+  issue: 652
 - key: ALG-EXPAND-PAGE-01
   feature: 028-expansion-engine
   task: T008
@@ -4288,7 +4288,7 @@ work:
   blocked_by: [ALG-EXPAND-EARNED-01, ALG-EXPAND-HOLD-01, ALG-EXPAND-ROUNDS-01, ALG-EXPAND-WAYS-01, ALG-SHELL-SUITES-01]
   risk: Standard
   components: [EL-11]
-  issue: not published
+  issue: 653
 components:
 - id: AU-01
   name: Policy Decision Point

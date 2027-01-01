@@ -67,7 +67,7 @@ Algorik is meant to become a worldwide enterprise that researches, invests, trad
 | [`ALG-TOURNEY`](../../specs/019-competing-models/spec.md) | Rival models answer blind, and the mix must beat the best of them | 1, 0 | 21 | [5](../../specs/019-competing-models/tasks.md) | [#563](https://github.com/droderiquesit/quantum-ai-platform/issues/563) |
 | [`ALG-QUANTUM`](../../specs/021-hybrid-quantum-ai/spec.md) | Quantum and classical methods compete on the same problem, honestly labelled | 1, 0 | 18 | [6](../../specs/021-hybrid-quantum-ai/tasks.md) | [#565](https://github.com/droderiquesit/quantum-ai-platform/issues/565) |
 | [`ALG-LEARN`](../../specs/027-outcome-learning/spec.md) | Results change the future only when they survive a test for luck | 1, 0 | 22 | [6](../../specs/027-outcome-learning/tasks.md) | [#571](https://github.com/droderiquesit/quantum-ai-platform/issues/571) |
-| [`ALG-EXPAND`](../../specs/028-expansion-engine/spec.md) | Chances nobody listed are found, ticketed, and grown inside a signed mandate | 1, 0 | 30 | [8](../../specs/028-expansion-engine/tasks.md) | not published |
+| [`ALG-EXPAND`](../../specs/028-expansion-engine/spec.md) | Chances nobody listed are found, ticketed, and grown inside a signed mandate | 1, 0 | 30 | [8](../../specs/028-expansion-engine/tasks.md) | [#645](https://github.com/droderiquesit/quantum-ai-platform/issues/645) |
 
 ### The working environment
 
