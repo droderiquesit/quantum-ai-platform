@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
+import time
 
-from .core import HERE, Blocked, Denied, EngError, Policy, load_json
+from .core import HERE, Blocked, Denied, EngError, Invalid, Policy, load_json
 from .store import Store
 
 COLORS = ["GRAY", "BLUE", "PURPLE", "GREEN", "YELLOW", "ORANGE", "PINK", "RED", "GRAY"]
@@ -115,7 +117,7 @@ class Project:
         actions += self._views(detail, [f"users/{data['user']['databaseId']}", f"users/{self.owner}", f"user/{data['user']['databaseId']}"], apply)
         if apply:
             detail = self.detail(pid)
-        risky = [w["name"] for w in detail["workflows"]["nodes"] if w["enabled"] and w["name"] in ("Item closed", "Pull request merged", "Auto-add to project")]
+        risky = [w["name"] for w in detail["workflows"]["nodes"] if w["enabled"] and w["name"] in ("Item closed", "Pull request merged")]
         return {"project": {"id": pid, "number": detail["number"], "url": detail["url"], "public": detail["public"], "owner": detail["owner"].get("login"), "items": detail["items"]["totalCount"],
                             "fields": [f["name"] for f in detail["fields"]["nodes"] if f], "views": [v["name"] for v in detail["views"]["nodes"]]},
                 "actions": actions, "warnings": self.refused + [f"built-in workflow {w!r} is on and can move an item to Done without acceptance" for w in risky],
@@ -205,8 +207,9 @@ class Project:
 STATUS = {s: s for s in ("Backlog", "Requirements", "Specification", "Ready", "In Progress", "Review", "Validation", "Blocked", "Done")}
 PRIORITY = ["P0 Critical", "P1 High", "P2 Normal", "P3 Low"]
 
-ITEMS = """query($id:ID!,$after:String){node(id:$id){... on ProjectV2{items(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{id number repository{databaseId}}}
- fieldValues(first:30){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{name}}}}}}}}}}"""
+ITEMS = """query($id:ID!,$after:String){node(id:$id){... on ProjectV2{items(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{id number body author{login} labels(first:20){nodes{name}} repository{databaseId}}}
+ fieldValues(first:30){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{name}}}
+  ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}}}}}}}}}"""
 
 
 def wanted_fields(store: Store, unit: dict) -> dict[str, str]:
@@ -216,9 +219,8 @@ def wanted_fields(store: Store, unit: dict) -> dict[str, str]:
     return {"Status": STATUS[unit["state"]], "Priority": PRIORITY[unit["priority"]], "Risk": unit["risk"], "Automation": automation}
 
 
-def sync_items(p: "Project", store: Store, issue_node, apply: bool) -> list[str]:
-    """Show each enrolled issue's state on the board. The store decides; an
-    edit made on the board is overwritten and moves no work."""
+def board_items(p: "Project") -> tuple[dict, dict, dict]:
+    """The Project, its fields by name, and this repository's issues on it."""
     _, found = p.find()
     if found is None:
         raise Blocked("the Project does not exist yet: `./eng project reconcile --apply`")
@@ -233,6 +235,89 @@ def sync_items(p: "Project", store: Store, issue_node, apply: bool) -> list[str]
         if not page["pageInfo"]["hasNextPage"]:
             break
         after = page["pageInfo"]["endCursor"]
+    return found, fields, items
+
+
+def shown(item: dict) -> dict[str, str]:
+    """What the board shows for an item, by field name."""
+    return {v["field"]["name"]: v.get("name") or v.get("text") or "" for v in item["fieldValues"]["nodes"] if v}
+
+
+def option_id(fields: dict, name: str, value: str) -> str | None:
+    return next((o["id"] for o in (fields.get(name) or {}).get("options") or [] if o["name"] == value), None)
+
+
+PLANNED = re.compile(r"^<!-- algorik-board=(\{.*\}) -->\s*$", re.M)
+# Only the store may say that the engine can take, or has taken, an item.
+UNCLAIMED = ("Unassigned", "Paused", "Blocked")
+BATCH = 20
+
+
+def planned_fields(p: "Project", fields: dict, issue: dict) -> dict[str, str] | None:
+    """The values an issue carries for the board in its hidden line, or None
+    when it has no line this credential should act on. Anyone may open an issue
+    in a public repository, so the line counts only from a trusted author and
+    under the hold label, which takes write access to set."""
+    line = PLANNED.search(issue.get("body") or "")
+    labels = {label["name"] for label in (issue.get("labels") or {}).get("nodes", [])}
+    if not line or "eng:hold" not in labels or (issue.get("author") or {}).get("login") not in p.policy.data["trusted_actors"]:
+        return None
+    try:
+        values = json.loads(line[1])
+    except ValueError as error:
+        raise Invalid("its board line is not JSON") from error
+    for name, value in values.items():
+        if not isinstance(value, str) or len(value) > 200 or name not in fields:
+            raise Invalid(f"its board line has an unusable {name}")
+        if name in p.spec["text_fields"]:
+            continue
+        if name not in p.spec["fields"] or option_id(fields, name, value) is None:
+            raise Invalid(f"the board has no {name} option {value!r}")
+        if name == "Automation" and value not in UNCLAIMED:
+            raise Denied(f"an issue may not set Automation to {value}")
+    return {name: value for name, value in values.items() if value}
+
+
+def fill_planned(p: "Project", store: Store, apply: bool) -> tuple[list[str], list[str]]:
+    """Give a planned issue its starting values on the board. Only an empty
+    cell is filled: what a person sets on the board stays, and a run that was
+    cut short is finished by the next. An issue the store tracks is left to
+    `sync_items`, or the two would undo each other for ever."""
+    found, fields, items = board_items(p)
+    tracked = {u["issue"] for u in store.all("select issue from units where issue is not null")}
+    actions, refused, writes = [], [], []
+    for number, item in sorted(items.items()):
+        if number in tracked:
+            continue
+        try:
+            planned = planned_fields(p, fields, item["content"])
+        except EngError as error:
+            refused.append(f"#{number}: {error}")
+            continue
+        have = shown(item)
+        empty = {name: value for name, value in (planned or {}).items() if not have.get(name)}
+        if empty:
+            actions.append(f"#{number}: fill {', '.join(empty)}")
+            writes += [(item["id"], name, value) for name, value in empty.items()]
+    for start in range(0, len(writes) if apply else 0, BATCH):
+        if start:
+            # GitHub asks for a second between writes, and a hundred issues
+            # written one cell at a time would run into its hourly limit.
+            time.sleep(1)
+        declared, body, variables = ["$p:ID!"], [], {"p": found["id"]}
+        for n, (item_id, name, value) in enumerate(writes[start:start + BATCH]):
+            text = name in p.spec["text_fields"]
+            declared.append(f"$i{n}:ID!,$f{n}:ID!,$v{n}:String!")
+            variables |= {f"i{n}": item_id, f"f{n}": fields[name]["id"], f"v{n}": value if text else option_id(fields, name, value)}
+            body.append(f"w{n}:updateProjectV2ItemFieldValue(input:{{projectId:$p,itemId:$i{n},fieldId:$f{n},value:{{{'text' if text else 'singleSelectOptionId'}:$v{n}}}}}){{projectV2Item{{id}}}}")
+        p.t.graphql(f"mutation({','.join(declared)}){{{' '.join(body)}}}", variables)
+    return actions, refused
+
+
+def sync_items(p: "Project", store: Store, issue_node, apply: bool) -> list[str]:
+    """Show each enrolled issue's state on the board. The store decides; an
+    edit made on the board is overwritten and moves no work."""
+    found, fields, items = board_items(p)
     actions = []
     for unit in store.all("select * from units where issue is not null order by id"):
         item = items.get(unit["issue"])
@@ -242,11 +327,11 @@ def sync_items(p: "Project", store: Store, issue_node, apply: bool) -> list[str]
                 continue
             made = p.t.graphql("mutation($p:ID!,$c:ID!){addProjectV2ItemById(input:{projectId:$p,contentId:$c}){item{id}}}", {"p": found["id"], "c": issue_node(unit["issue"])})
             item = {"id": made["addProjectV2ItemById"]["item"]["id"], "fieldValues": {"nodes": []}}
-        have = {v["field"]["name"]: v["name"] for v in item["fieldValues"]["nodes"] if v}
+        have = shown(item)
         for name, value in wanted_fields(store, unit).items():
             if have.get(name) == value:
                 continue
-            option = next((o["id"] for o in (fields.get(name) or {}).get("options", []) if o["name"] == value), None)
+            option = option_id(fields, name, value)
             if option is None:
                 raise Blocked(f"the board has no {name} option {value}: `./eng project reconcile`")
             actions.append(f"#{unit['issue']}: {name} -> {value}")

@@ -22,6 +22,6 @@
     "eng:hold": ["d93f0b", "Automation must leave this issue and its branch alone"]
   },
   "not_available_through_the_api": [
-    "built-in project workflows (auto-add, auto-close, Item closed -> Done) can be read but not created or edited: in the Project's Workflows tab turn OFF 'Item closed', 'Pull request merged' and 'Auto-add to project'"
+    "built-in project workflows (auto-add, auto-close, Item closed -> Done) can be read but not created or edited: in the Project's Workflows tab turn OFF 'Item closed' and 'Pull request merged'; 'Auto-add to project' may be on with the filter `is:issue label:eng:hold`, which only adds cards"
   ]
 }

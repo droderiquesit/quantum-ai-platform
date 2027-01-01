@@ -269,6 +269,9 @@ def cmd_project(args, s: Session) -> int:
     result["actions"] += project.reconcile_labels(s.github, p.spec, args.apply)
     if result["project"]:
         result["actions"] += project.sync_items(p, s.store, lambda n: s.github.issue(n)["node_id"], args.apply)
+        filled, refused = project.fill_planned(p, s.store, args.apply)
+        result["actions"] += filled
+        result["warnings"] += [f"not filled: {r}" for r in refused]
     result["applied"] = args.apply
     emit(args, result)
     return OK
