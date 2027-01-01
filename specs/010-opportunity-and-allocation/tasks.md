@@ -122,10 +122,25 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-money-engine earmarks`; the example month to the cent, a loss month, a payment returned later, an unused earmark, no signed shares
   - Break: divide before a payment is matched
 
+## Phase 10: User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T008 [US7] Enforce 9 working rules, each with its own made-up case, in `backend/crates/services/qip-opportunity-engine/src/working_rules.rs` (new)
+  - Key: ALG-ALLOC-KEPT-01
+  - Covers: AC-038, AC-039
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-opportunity-engine working_rules`; rules `RR-W01`, `RR-W02`, `RR-W03`, `RR-W04`, `RR-W05`, `RR-W06`, `RR-W07`, `RR-W08`, `RR-W09`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001 and T004 do not depend on each other. T003 and T002 need T001. T005 needs T004. T006 needs T003 and T004. T007 needs T006.
 - Real runs wait for the owner's settings; the published example does not.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

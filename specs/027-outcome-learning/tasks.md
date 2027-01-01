@@ -107,9 +107,24 @@ None.
 
 None. Each task documents its own behavior.
 
+## Phase 9: User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T007 [US6] Enforce 5 working rules, each with its own made-up case, in `backend/crates/services/qip-learning-engine/src/working_rules.rs` (new)
+  - Key: ALG-LEARN-KEPT-01
+  - Covers: AC-023, AC-024
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-learning-engine working_rules`; rules `RR-L01`, `RR-L02`, `RR-L03`, `RR-L04`, `RR-L05`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001, T002 and T003 follow each other. T004 is free, then T005. T006 closes.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

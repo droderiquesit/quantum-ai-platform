@@ -124,6 +124,21 @@ The owner sees lessons, refusals and their worth in plain words.
 
 1. **AC-018** **Given** a month of operation, **When** the owner opens *Learning*, **Then** accepted and refused lessons, changes that worked or failed, and the cost of learning are listed in plain words
 
+---
+
+### User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-023** **Given** the rules `RR-L01`, `RR-L02`, `RR-L03`, `RR-L04`, `RR-L05` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-024** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - An outcome is corrected later: the lesson is opened again.
@@ -164,6 +179,7 @@ View
 
 - **FR-013**: Lessons, refusals, effects and costs MUST be shown in plain words. (AC-018)
 - **FR-015**: Responses to events, roads not taken and the record of actions MUST be learned. (§64.8; AC-020, AC-021, AC-022)
+- **FR-016**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-023, AC-024)
 
 ### Key Entities
 

@@ -143,11 +143,26 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-assurance second_check`; a planted fault in either one, the same inputs, a missing answer, and no shared code with `backend/crates/libs/qip-risk/`
   - Break: accept the first answer when the second is missing
 
+## Phase 11: User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T010 [US7] Enforce 2 working rules, each with its own made-up case, in `backend/crates/services/qip-assurance/src/working_rules.rs` (new)
+  - Key: ALG-ASSURE-KEPT-01
+  - Covers: AC-033, AC-034
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-assurance working_rules`; rules `RR-A13`, `RR-A14`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001 comes first and needs no other feature.
 - T002, T003 and T004 follow in this order. T003 needs the candidate record of `ALG-EVOLVE`.
 - T006 comes before T007. T008 needs the halt of `ALG-AUTH`.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

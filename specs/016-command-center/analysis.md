@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `ebed94ca0a674d89` |
+| `spec.md` | `408bb75b10b6cb56` |
 | `plan.md` | `11c7548707972652` |
-| `tasks.md` | `5e52a844a44b0cdc` |
+| `tasks.md` | `ad2728d062a6f693` |
 | `data-model.md` | `224c58289f629113` |
 
-**Result**: 14 of 14 requirements and 23 of 23 criteria have tasks. 9 tasks, none unmapped. No constitution conflict.
+**Result**: 15 of 15 requirements and 25 of 25 criteria have tasks. 10 tasks, none unmapped. No constitution conflict.
 
 Corrected in this revision: task paths written in shorthand are now exact.
 

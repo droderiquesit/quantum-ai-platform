@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `59fe17d057cc6c80` |
+| `spec.md` | `778d840c3308230c` |
 | `plan.md` | `b3e0f20ce66ad491` |
-| `tasks.md` | `d1cc3d3ab0ba1b0f` |
+| `tasks.md` | `8d464ac1a1783eb6` |
 | `data-model.md` | `8a2c765d2ef39d34` |
 
-**Result**: 16 of 16 requirements and 27 of 27 criteria have tasks. 7 tasks, none unmapped. No constitution conflict.
+**Result**: 17 of 17 requirements and 29 of 29 criteria have tasks. 8 tasks, none unmapped. No constitution conflict.
 
 Corrected in this revision: a research run needs tools, so tools became story 4 and runs story 5; `FR-014` forbids outside effects in plain words.
 

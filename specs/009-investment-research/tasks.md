@@ -114,11 +114,33 @@ None.
 
 None. Each task documents its own behavior.
 
+## Phase 10: User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T007 [US7] Enforce 6 working rules, each with its own made-up case, in `backend/crates/services/qip-lifecycle/src/working_rules_1.rs` (new)
+  - Key: ALG-INVEST-KEPT-01
+  - Covers: AC-031
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-lifecycle working_rules_1`; rules `RR-M11`, `RR-M12`, `RR-M13`, `RR-M14`, `RR-M15`, `RR-M16`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+- [ ] T008 [US7] Enforce 6 working rules, each with its own made-up case, in `backend/crates/services/qip-lifecycle/src/working_rules_2.rs` (new)
+  - Key: ALG-INVEST-KEPT-02
+  - Covers: AC-032, AC-033
+  - Needs: T007
+  - Risk: High
+  - Proof: `cargo test -p qip-lifecycle working_rules_2`; rules `RR-M17`, `RR-M18`, `RR-M19`, `RR-M20`, `RR-M21`, `RR-M22`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001 waits for the register in `ALG-LAB`. T002 follows T001.
 - T003 needs nothing. T004 waits for the absence probe of `ALG-EFFECT`, the lineage of `ALG-MEMORY` and the deal room of `ALG-ACQUIRE`.
 - T005 needs T002 and T003. T006 stands alone once duties exist.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

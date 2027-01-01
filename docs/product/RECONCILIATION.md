@@ -2,7 +2,7 @@
 
 Written 2027-01-01 for the blueprint with Part X. Generated from the specifications, the audit records and a hand-written list of capabilities. Regenerate it instead of editing the tables.
 
-**In short.** 132 capabilities were compared. Version 4 had lost 55 of them and reduced 40. 34 were covered, and 3 were new in version 4. Every one now has a place in the blueprint, a specification, a task and acceptance criteria. A place in the design is not working software: **none of the 121 components is complete in the code.**
+**In short.** 141 capabilities were compared. Version 4 had lost 55 of them and reduced 49. 34 were covered, and 3 were new in version 4. Every one now has a place in the blueprint, a specification, a task and acceptance criteria. A place in the design is not working software: **none of the 121 components is complete in the code.**
 
 | Question | File |
 |---|---|
@@ -243,12 +243,21 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 | `CAP-126` | Specialists for one event | v12 | Lost | Restored | §64.3 | [`ALG-TOURNEY-WORTH-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/583) |
 | `CAP-127` | Household, seller's absence and day one in a purchase | v14, v15 | Lost | Restored | §64.9 | [`ALG-ACQUIRE-STRESS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/489) [`ALG-ACQUIRE-ROOM-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/491) [`ALG-ACQUIRE-BRIEF-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/493) |
 | `CAP-128` | Comparison with a simpler life | v14 | Lost | Restored | §64.9 | [`ALG-ALLOC-WORTH-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/486) |
-| `CAP-129` | One global wallet that supplies every exchange from one source | code, directive | Reduced | Restored | §27.13 | `ALG-LEDGER-WALLET-01` `ALG-LEDGER-SUPPLY-01` `ALG-LEDGER-TIMING-01` |
+| `CAP-129` | One global wallet that supplies every exchange from one source | code, directive | Reduced | Restored | §27.13 | [`ALG-LEDGER-WALLET-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/655) [`ALG-LEDGER-SUPPLY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/656) `ALG-LEDGER-TIMING-01` |
 | `CAP-130` | Company board: every department sees earnings, needs and spare means | directive | Reduced | Expanded | §65.1, §65.2 | `ALG-ALLOC-BOARD-01` |
 | `CAP-131` | Earmarks: profit divided by one fixed order | directive | Lost | Expanded | §65.3 | `ALG-ALLOC-EARMARK-01` |
 | `CAP-132` | Our own marketing and sales | directive | Lost | Expanded | §65.4 | `ALG-VENTURE-MARKETING-01` `ALG-VENTURE-SALES-01` |
+| `CAP-133` | Kept rules: trading and betting rules | archive | Reduced | Restored | §66.2 | `ALG-EXECUTE-KEPT-01` `ALG-INVEST-KEPT-01` `ALG-MARKETS-KEPT-01` `ALG-REGION-KEPT-01` |
+| `CAP-134` | Kept rules: risk rules | archive | Reduced | Restored | §66.3 | `ALG-AUTH-KEPT-01` `ALG-EXECUTE-KEPT-01` `ALG-MARKETS-KEPT-01` |
+| `CAP-135` | Kept rules: money and cost rules | archive | Reduced | Restored | §66.4 | `ALG-ALLOC-KEPT-01` `ALG-LEDGER-KEPT-01` |
+| `CAP-136` | Kept rules: company buying rules | archive | Reduced | Restored | §66.5 | `ALG-ACQUIRE-KEPT-01` |
+| `CAP-137` | Kept rules: company running and selling rules | archive | Reduced | Restored | §66.6 | `ALG-OPERATE-KEPT-01` |
+| `CAP-138` | Kept rules: selling rules | archive | Reduced | Restored | §66.7 | `ALG-VENTURE-KEPT-01` |
+| `CAP-139` | Kept rules: learning and science rules | archive | Reduced | Restored | §66.8 | `ALG-BELIEF-KEPT-01` `ALG-INQUIRY-KEPT-01` `ALG-LAB-KEPT-01` `ALG-LEARN-KEPT-01` `ALG-MEMORY-KEPT-01` `ALG-QUANTUM-KEPT-01` `ALG-TOURNEY-KEPT-01` |
+| `CAP-140` | Kept rules: source rules | archive | Reduced | Restored | §66.9 | `ALG-EVIDENCE-KEPT-01` |
+| `CAP-141` | Kept rules: rules for running and repairing itself | archive | Reduced | Restored | §66.10 | `ALG-ASSURE-KEPT-01` `ALG-COMMAND-KEPT-01` `ALG-EFFECT-KEPT-01` `ALG-EVOLVE-KEPT-01` `ALG-PLATFORM-KEPT-01` |
 
-34 tasks and 17 components are not named above. They support several capabilities at once, for example record formats and stores. Each is tied to a feature in [`traceability.yaml`](traceability.yaml).
+40 tasks and 17 components are not named above. They support several capabilities at once, for example record formats and stores. Each is tied to a feature in [`traceability.yaml`](traceability.yaml).
 
 ## Contradictions between versions, and how they are settled
 
@@ -390,7 +399,6 @@ These are wireframes and rules, not finished screens. Nobody has tried them yet.
 
 ## What this comparison could not do
 
-- **The archive was read twice, with the owner's permission, and is closed to agents again.** The second reading looked for small ideas and found two lists of 34, partly the same, that the newer design had lost or reduced. They are in the section *Expansion and income* of this matrix, in chapter 64 of the blueprint and in 16 specifications.
-- The archive has 1,331 files. About 90 were read in full in the second pass, and many more in part or by keyword. Most decision records were read by title only, and the long requirement tables only in part. A few small ideas may still be missing.
+- **The archive is being read a third time, file by file.** The first two readings used keywords and about 90 full files; the third reads everything that holds ideas. `ARCHIVE.md` shows the state of every file, and the recovered rules stand in chapter 66 of the blueprint.
 - Old version numbers describe designs. Whether each was ever fully built is answered by the audit of the code, not by this table.
 - The pages were sorted by address, title and code, not by watching people use them.

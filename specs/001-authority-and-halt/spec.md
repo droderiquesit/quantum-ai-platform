@@ -155,6 +155,21 @@ The owner sets parameters, and changes limits and protected objectives, through 
 5. **AC-036** **Given** the live and the archived copy of the protected objectives, **When** they differ by one character, **Then** `H2` is entered.
 6. **AC-037** **Given** the owner's capital is set or changes by more than a quarter, **When** the approval console is next opened, **Then** each class band is shown as a share of capital and must be confirmed before any D2 or higher activity.
 
+---
+
+### User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-051** **Given** the rules `RR-R01`, `RR-R02` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-052** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - Conflicting rules, an amount that cannot be computed or a payee that cannot be verified: *needs a person*, and nothing happens meanwhile.
@@ -227,6 +242,7 @@ Added after the coverage review
 - **FR-031**: Contradicting rules MUST be found before they are used. (AC-047)
 - **FR-032**: Limits MUST use the ledger's confirmed balances and nothing else. (AC-048)
 - **FR-033**: Any reader MAY ask what the answer would be, with nothing reserved. The risk steward, and the belief service after a retraction, MAY revoke a warrant and do nothing else to it. A program that does not state what each halt level stops MUST NOT start. (AC-018, AC-050)
+- **FR-034**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-051, AC-052)
 
 ### Key Entities
 

@@ -163,6 +163,22 @@ The owner sees the ceiling, alternatives, value of each term and the reasons to 
 5. **AC-045** **Given** one price limit, **When** offers are prepared, **Then** several offers of equal cost and different shape are shown
 6. **AC-046** **Given** a signing date, **When** readiness is checked, **Then** payroll, bank, insurance, licences, card payments and supplier credit are ready on day one, or signing is advised against
 
+---
+
+### User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-048** **Given** the rules `RR-C01`, `RR-C02`, `RR-C03`, `RR-C04`, `RR-C05`, `RR-C06`, `RR-C07`, `RR-C08`, `RR-C09` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-049** **Given** the rules `RR-C10`, `RR-C11`, `RR-C12`, `RR-C13`, `RR-C14`, `RR-C15`, `RR-C16`, `RR-C17` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+3. **AC-050** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - The asking price is far above the ceiling: the brief states the gap and the price at which a deal exists.
@@ -208,6 +224,7 @@ Added after the coverage review
 
 - **FR-015**: A price MUST survive higher wages. (AC-034)
 - **FR-016**: Searches MUST be bounded, sources and screens measured, and the household, the seller's role and day one examined. (§64.9; AC-035, AC-036, AC-037, AC-038, AC-039, AC-040, AC-041, AC-042, AC-043, AC-044, AC-045, AC-046, AC-047)
+- **FR-017**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-048, AC-049, AC-050)
 
 ### Key Entities
 

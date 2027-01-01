@@ -141,6 +141,21 @@ A rebuilt node knows its positions before it acts.
 1. **AC-017** **Given** a region rebuilt from its journal, **When** it starts, **Then** it compares its positions with an outside source before its first decision
 2. **AC-018** **Given** two copies of one region, **When** both are running, **Then** only the one with the newer fence number acts
 
+---
+
+### User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-027** **Given** the rules `RR-M28` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-028** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - An envelope expires while a plan is half done: only the stored exit of that plan runs.
@@ -181,6 +196,7 @@ Time and recovery
 - **FR-016**: Network paths MUST be measured, and nearness to a venue MUST be justified by measurement, cost and law. (§62.2; AC-023, AC-024)
 - **FR-017**: A region MUST find its own services without the global layer. (§62.2; AC-025)
 - **FR-018**: Leads between regions, venues and assets MUST be measured and MUST fade. (§64.8; AC-026)
+- **FR-019**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-027, AC-028)
 
 ### Key Entities
 

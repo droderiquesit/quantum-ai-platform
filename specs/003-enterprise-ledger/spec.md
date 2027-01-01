@@ -175,6 +175,22 @@ Money is added once. The wallet shows all of it, supplies every place from one s
 14. **AC-045** **Given** needs larger than the money, **When** they are ordered, **Then** duties come first, then protection of open positions, then the best use for its risk
 15. **AC-046** **Given** a month of forecasts, **When** it ends, **Then** each is scored by place and kind, and ranges change only inside signed limits
 
+---
+
+### User Story 8 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-047** **Given** the rules `RR-W10`, `RR-W11`, `RR-W12`, `RR-W13`, `RR-W14`, `RR-W15` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-048** **Given** the rules `RR-W16`, `RR-W17`, `RR-W18`, `RR-W19`, `RR-W20` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+3. **AC-049** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - The ledger cannot be read: nothing is available and `H1` holds.
@@ -240,6 +256,7 @@ The global wallet
 - **FR-028**: Supply MUST plan backwards from the time of each need, by way, fee, latest hour and closed days. (§27.13; AC-042, AC-043)
 - **FR-029**: Uncertain needs MUST be weighed by cost, and scarce money MUST follow a fixed order. (AC-044, AC-045)
 - **FR-030**: Forecasts of need MUST be scored and improve the ranges inside signed limits. (AC-046)
+- **FR-031**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-047, AC-048, AC-049)
 
 ### Key Entities
 

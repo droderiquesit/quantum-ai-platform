@@ -123,9 +123,31 @@ None.
 
 None. Each task documents its own behavior.
 
+## Phase 9: User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T009 [US6] Enforce 8 working rules, each with its own made-up case, in `backend/crates/services/qip-risk-engine/src/working_rules_1.rs` (new)
+  - Key: ALG-MARKETS-KEPT-01
+  - Covers: AC-026
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-risk-engine working_rules_1`; rules `RR-M23`, `RR-M24`, `RR-M25`, `RR-M26`, `RR-M27`, `RR-R10`, `RR-R11`, `RR-R12`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+- [ ] T010 [US6] Enforce 8 working rules, each with its own made-up case, in `backend/crates/services/qip-risk-engine/src/working_rules_2.rs` (new)
+  - Key: ALG-MARKETS-KEPT-02
+  - Covers: AC-027, AC-028
+  - Needs: T009
+  - Risk: High
+  - Proof: `cargo test -p qip-risk-engine working_rules_2`; rules `RR-R13`, `RR-R14`, `RR-R15`, `RR-R16`, `RR-R22`, `RR-R23`, `RR-R24`, `RR-R25`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001 first; T005 is free. T002 and T007 follow T001, T006 follows T005, T003 follows T002 and T004 follows T003. T008 closes.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

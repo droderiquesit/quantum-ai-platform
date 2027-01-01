@@ -138,10 +138,25 @@ None.
 
 None. Each task documents its own behavior.
 
+## Phase 9: User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T011 [US6] Enforce 5 working rules, each with its own made-up case, in `backend/crates/services/qip-evolution/src/working_rules.rs` (new)
+  - Key: ALG-EVOLVE-KEPT-01
+  - Covers: AC-038, AC-039
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-evolution working_rules`; rules `RR-A01`, `RR-A02`, `RR-A03`, `RR-A04`, `RR-A05`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001 comes first. T002, T003, T004, T005, T008 and T009 hand over to it.
 - T006 and T007 need nothing from this feature and can start at once.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

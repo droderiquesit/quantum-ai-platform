@@ -146,6 +146,22 @@ Commitments, calls, distributions and values are recorded, and the money still o
 4. **AC-025** **Given** all funds calling early while nothing comes back, **When** the stress is run, **Then** the shortfall and its date are shown
 5. **AC-027** **Given** a capital call above the open commitment, or outside its notice period or purpose, **When** it is recorded, **Then** it is held, and the mismatch is shown.
 
+---
+
+### User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-031** **Given** the rules `RR-M11`, `RR-M12`, `RR-M13`, `RR-M14`, `RR-M15`, `RR-M16` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-032** **Given** the rules `RR-M17`, `RR-M18`, `RR-M19`, `RR-M20`, `RR-M21`, `RR-M22` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+3. **AC-033** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - A forward test needs 1.6 years for a verdict: the page says how long remains, and no one may shorten it by a new registration.
@@ -186,6 +202,7 @@ Added after the coverage review
 - **FR-013**: Confidential deal material MUST stay out of investment research. (AC-026)
 - **FR-014**: A capital call MUST match its commitment before it becomes a duty. (AC-027)
 - **FR-015**: Each strategy MUST name its reason, be demoted when the reason fails, and show its results around forced flows. (§64.9; AC-028, AC-029, AC-030)
+- **FR-016**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-031, AC-032, AC-033)
 
 ### Key Entities
 

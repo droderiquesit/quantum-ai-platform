@@ -150,6 +150,22 @@ Each quarter ten choices are compared for each company.
 5. **AC-027** **Given** proceeds or a distribution, **When** the money arrives, **Then** it goes to the bucket the owner named, and allocation runs again
 6. **AC-034** **Given** a sale, **When** its money arrives, **Then** at most the stated share of what remains after tax, debt and reserves is committed in the first 90 days
 
+---
+
+### User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-035** **Given** the rules `RR-O01`, `RR-O02`, `RR-O03`, `RR-O04`, `RR-O05`, `RR-O06`, `RR-O07` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-036** **Given** the rules `RR-O08`, `RR-O09`, `RR-O10`, `RR-O11`, `RR-O12`, `RR-O13`, `RR-O14` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+3. **AC-037** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - Minority holders exist: decisions that affect them follow their agreement, and distributions are in proportion.
@@ -192,6 +208,7 @@ Added after the coverage review
 - **FR-014**: Loan terms MUST be tested every month. (AC-029)
 - **FR-015**: A shock MUST rerun the stresses without waiting for the month to close. (AC-030)
 - **FR-016**: Early changes MUST wait, add-ons MUST have a trigger, and chains of failure and money from sales MUST be bounded. (§64.9; AC-031, AC-032, AC-033, AC-034)
+- **FR-017**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-035, AC-036, AC-037)
 
 ### Key Entities
 

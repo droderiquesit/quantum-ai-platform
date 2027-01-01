@@ -169,6 +169,21 @@ The platform forecasts what will run out, opens work before something fails, and
 4. **AC-039** **Given** a fault without a listed repair, **When** it is found, **Then** nothing is changed, and the report names recent changes and dependencies and marks each cause *proved* or *suspected*
 5. **AC-040** **Given** a debt or a repeated fault, **When** it is reviewed, **Then** it becomes an item with its yearly cost in hours, incidents and risk, and no code is changed by this feature
 
+---
+
+### User Story 8 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-041** **Given** the rules `RR-A06`, `RR-A07`, `RR-A08`, `RR-A09`, `RR-A10`, `RR-A11`, `RR-A12`, `RR-A20` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-042** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - The register of accounts is down: the printed calendar still shows renewals and recovery.
@@ -236,6 +251,7 @@ Added with Part X of the blueprint
 - **FR-027**: Limited resources MUST be forecast, and work MUST open before a limit or an end is reached. (§62.7; AC-036, AC-037)
 - **FR-028**: A repair MUST be listed, reversible, rehearsed and permitted, and MUST stop after three attempts. (§62.7; AC-038)
 - **FR-029**: A fault without a listed repair MUST go to a person, with causes marked as proved or suspected. (§62.7; AC-039, AC-040)
+- **FR-030**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-041, AC-042)
 
 ### Key Entities
 

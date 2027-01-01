@@ -130,6 +130,21 @@ Each question gets a plan, a method, a stopping rule and a limit. The method sta
 5. **AC-024** **Given** three steps that barely move the estimate, **When** the run continues, **Then** it stops by its own rule
 6. **AC-025** **Given** a run that starts other runs, **When** it reaches its limit for number or depth, **Then** the next start is refused, and the parent's budget covers all its children.
 
+---
+
+### User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-028** **Given** the rules `RR-L17`, `RR-L18` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-029** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - A question without a deadline never runs: it is retired after review, not kept forever.
@@ -175,6 +190,7 @@ Added after the coverage review
 
 - **FR-015**: A run MUST NOT start more work than its parent was given. (AC-025)
 - **FR-016**: Lasting gaps between belief and price MUST open questions, and one question in ten MUST be drawn at random. (§64.3, §64.8; AC-026, AC-027)
+- **FR-017**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-028, AC-029)
 
 ### Key Entities
 

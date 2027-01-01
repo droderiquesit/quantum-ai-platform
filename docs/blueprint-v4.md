@@ -274,6 +274,7 @@ Each chapter and appendix links to its own anchor, and the cross-references thro
 - [63. Fifteen examples from end to end](#c63): 63.1 How to read them · 63.2 WE-34 A world event reaches every brain · 63.3 WE-35 An opportunity with four legs in two regions · 63.4 WE-36 A region alone for two hours and ten minutes · 63.5 WE-37 An order that was never answered · 63.6 WE-38 A hybrid quantum experiment from question to gate · 63.7 WE-39 A large model becomes a small regional one · 63.8 WE-40 A challenger beats the champion · 63.9 WE-41 A company from first sight to first year · 63.10 WE-42 From research to a product people pay for · 63.11 WE-43 Running the enterprise from a phone for a day · 63.12 WE-44 A desk with money, research, risk and advice side by side · 63.13 WE-45 A question answered with proof · 63.14 WE-46 A real result becomes a lesson · 63.15 WE-47 A quantum experiment that lost · 63.16 WE-48 A technology incident · 63.17 What the examples show together
 - [64. The enterprise that expands itself](#c64): 64.1 One loop, from a surprise to a business · 64.2 Gathering all the time · 64.3 Noticing what nobody asked about · 64.4 Ways to earn: an open list · 64.5 The ticket · 64.6 Building and testing by itself · 64.7 Scaling by itself: the mandate · 64.8 Learning faster, and proving it · 64.9 More recovered ideas, and where they work · 64.10 WE-49 A way to earn that nobody had listed · 64.11 Failure and acceptance
 - [65. One company that knows itself](#c65): 65.1 The departments · 65.2 The company board: everyone knows everyone · 65.3 Where profit goes: earmarks · 65.4 Marketing and sales of our own · 65.5 How a plan becomes work · 65.6 Failure and acceptance
+- [66. Working rules kept from earlier designs](#c66): 66.1 Why this chapter exists · 66.2 Markets, trading and betting · 66.3 Risk · 66.4 Money and costs · 66.5 Buying companies · 66.6 Running and selling companies · 66.7 Selling our own work · 66.8 Learning, thinking and science · 66.9 Data and sources · 66.10 How the system runs, repairs and protects itself · 66.11 Old ideas that stay out · 66.12 Failure and acceptance
 
 **Part XI — Catalogs and registers**
 
@@ -16292,6 +16293,246 @@ The company uses its own planning system for everything it builds: blueprint, th
 **Acceptance.** The example month is reproduced to the cent. Every dollar of a test year can be followed from payment to last use. Paper results never enter a division. Each of twelve planted needs is seen by a department that can help within one day. No message leaves without an approved text and a recipient who may be contacted.
 
 
+<a id="c66"></a>
+
+# 66. Working rules kept from earlier designs
+
+## 66.1 Why this chapter exists
+
+On 1 January 2027 the owner asked that every archived file be read and no idea be lost. The older designs held many small, useful rules that the newer ones had dropped or shortened. This chapter brings back **162** of them. How much was read, and how, is in `docs/product/ARCHIVE.md`.
+
+1. **Each number is a starting value [A].** It came from a design and was never proven. The system measures it and proposes a better one.
+2. **A rule may become stricter by itself and looser only with the owner.** Where two rules or chapters differ, the stricter one holds and the difference is shown.
+3. **Nothing here opens anything.** Real money, messages, accounts and purchases still need the keys of [Chapter 36](#c36) and [Chapter 58](#c58).
+4. **Each rule has a home.** The last column names the feature that builds and tests it.
+
+## 66.2 Markets, trading and betting
+
+| Rule | What holds | From | Built by |
+|---|---|---|---|
+| `RR-M01` | Orders of our own strategies for the same instrument and the same legal owner are added up first; opposite ones are matched inside at the middle price, at most 40% of the gross, and every fill is split back exactly. | v12, v15 10c | `ALG-EXECUTE` |
+| `RR-M02` | 512 messages are kept in reserve that can only cancel, and every order has a time to live. | v15 10c | `ALG-EXECUTE` |
+| `RR-M03` | Before anything is sent, one of eight ways to carry out the plan is chosen by total cost, among them stock held at both ends, patient orders on one side, and an equal payoff in another form. | v15 09b | `ALG-EXECUTE` |
+| `RR-M04` | Four or more changed quotes on one side within 60 seconds are stopped, because they look like layering. | Owner decision 2026-10-31 | `ALG-EXECUTE` |
+| `RR-M05` | A venue that refuses 3 of 4 orders, out of ten or more, is withdrawn by itself and returns only with a signed approval. | v15 09 | `ALG-EXECUTE` |
+| `RR-M06` | Holidays, half days and early closes are governed data, so a closed market is never taken for a broken one. | v10.1 | `ALG-EXECUTE` |
+| `RR-M07` | Quote-request and pool venues are only watched until kept quotes, front-running cost, contract risk and final settlement are measured. | v15 10d | `ALG-EXECUTE` |
+| `RR-M08` | The first ten orders of a new kind in a new real account are shown to the owner one by one; after that the signed range decides. | v14 (was a proposal) | `ALG-EXECUTE` |
+| `RR-M09` | If fills at a venue get worse than earlier ones by 5 basis points, the venue is marked as reading us, and our timing changes. | v14, v15 07d | `ALG-EXECUTE` |
+| `RR-M10` | Trading-fee steps are planned: the value of the next step counts, but volume is never made only to reach it. | v10.1 | `ALG-EXECUTE` |
+| `RR-M11` | Signals that saw the same event count as one idea; below 100 joint observations only the best one is kept; the idea ends at its measured half-life. | v15 08c | `ALG-INVEST` |
+| `RR-M12` | The named edges are tested one by one, each with its own book and stop: changed wording between two filings, insider forms, court and patent records, app rankings, web traffic, flows on chains, liquidation levels, attention that reverses. | v14, v15 08c | `ALG-INVEST` |
+| `RR-M13` | Every strategy is simulated alone and together with the others; the difference is its crowding cost. | v15 07d | `ALG-INVEST` |
+| `RR-M14` | Each passed test is run again with doubled costs, and a second, separately written program repeats it. | second review 38 | `ALG-INVEST` |
+| `RR-M15` | The first question is whether an order can work at our size: smallest order, fixed fees, network fees. Profit comes second. | v10.1 | `ALG-INVEST` |
+| `RR-M16` | A strategy is also compared with random picks from the same day and sector. | v15 08b | `ALG-INVEST` |
+| `RR-M17` | At most three strategy families are worked on at once; after twelve months with none in shadow, generation stops. | second review 37 | `ALG-INVEST` |
+| `RR-M18` | If more than one in five candidates passes the unseen test, the test itself is examined. | second review 37 | `ALG-INVEST` |
+| `RR-M19` | Of two equal strategies the shorter one wins; a library keeps at most 256 learned building words. | v15 08a | `ALG-INVEST` |
+| `RR-M20` | The bets needed are known before the start: about 100 for an edge of 10 cents, 400 for 5 cents, 1,100 for 3 cents on an even contract. | v15 01 | `ALG-INVEST` |
+| `RR-M21` | No execution software is built for a field before 500 scored forecasts show that we beat its price. | v15 18 | `ALG-INVEST` |
+| `RR-M22` | A relationship may set a size only with a written cause, even a weak one. | v10.1 | `ALG-INVEST` |
+| `RR-M23` | Small size helps in thin event contracts, quiet pairs with maker rebates, hedged positions that collect a rate, and gaps too small for large firms; the start list is ranked that way. | v15 01, v10.1 | `ALG-MARKETS` |
+| `RR-M24` | Funding capture: hold the asset, sell the matching perpetual contract and collect the payment, where the venue and the law allow it. | v10.1 | `ALG-MARKETS` |
+| `RR-M25` | More fields stand on the watch list: catastrophe, weather and freight contracts, carbon and renewable certificates, royalties, litigation funding. | v10.1 | `ALG-MARKETS` |
+| `RR-M26` | Offering a market where none exists needs a valuation, the reason why others are absent, a bounded loss and the owner's approval. | v10.1 | `ALG-MARKETS` |
+| `RR-M27` | A securities order placed by the owner's own hand gets a ticket with price limit, expiry, trial count, and later the real price against the expected one. | second review 43 | `ALG-MARKETS` |
+| `RR-M28` | The search for which region's market moves first runs on aligned clocks, and a relation that fails on new data is dropped. | System map | `ALG-REGION` |
+
+## 66.3 Risk
+
+| Rule | What holds | From | Built by |
+|---|---|---|---|
+| `RR-R01` | One number from 0 to 1, the owner's risk tolerance, shrinks every maximum at once: 0.5 halves, 0 stops all orders. It never raises a limit, and no model may change it. | Owner decision 2026-10-31 | `ALG-AUTH` |
+| `RR-R02` | A limit that never fired in 100 cycles is marked asleep and tested with a planted breach every week. | v15 11b | `ALG-AUTH` |
+| `RR-R03` | Crisis, thin or strangely quiet markets halve sizes; the brake is released after five calm cycles, and false alarms are priced. | v15 11b | `ALG-EXECUTE` |
+| `RR-R04` | Real fills 1% worse than simulated over at least 10 fills cut a strategy's money to half until it is promoted again. | Owner decision 2026-10-25 | `ALG-EXECUTE` |
+| `RR-R05` | The size shrinks by steps as a forecaster's error grows: full up to a Brier score of 0.20, then 0.75, 0.5 and 0.25; below 200 resolved forecasts it stays in shadow. | v15 11c | `ALG-EXECUTE` |
+| `RR-R06` | An old input shrinks the size by a known factor (cause model 0.75, beliefs 0.5, ledger 0.5 and then zero) before it stops everything. | v15 11b | `ALG-EXECUTE` |
+| `RR-R07` | Every position has a purpose, a horizon and a kill rule. Past its horizon without a new reason it is closed, and none is ever without an owner. | v15 10e | `ALG-EXECUTE` |
+| `RR-R08` | The assumptions behind a position are stored; after 20 new returns they are compared, and a change beyond chance raises an alarm. | Owner decision 2026-11-29 | `ALG-EXECUTE` |
+| `RR-R09` | When holdings must shrink, the order is fixed: failed reasons first, then tax, then cheapest exit, never one that a hedge or a loan depends on. | v10.1 | `ALG-EXECUTE` |
+| `RR-R10` | A map shows which asset backs which debt at which venue, so that a fall in both, and the forced sales that follow, are seen before they spread. | v10.1 | `ALG-MARKETS` |
+| `RR-R11` | Each bank, venue, custodian, stablecoin and vendor has a health score; at most 60% of wealth sits at one custodian and at most 25% may be stranded if a venue fails; pressure is followed through three links. | v15 11b | `ALG-MARKETS` |
+| `RR-R12` | Positions that moved together at 0.7 or more over 60 days count as one. | v15 11a | `ALG-MARKETS` |
+| `RR-R13` | The loss model is checked too: losses beyond it are counted by two methods, and too many tighten limits by a quarter. | v15 11a | `ALG-MARKETS` |
+| `RR-R14` | A fund or basket also counts against the limits of each of its parts. | Owner decision 2026-10-31 | `ALG-MARKETS` |
+| `RR-R15` | Money for protection and for stressed markets is set aside before new risk gets any. | v12 delta | `ALG-MARKETS` |
+| `RR-R16` | The price of something hard to sell ages: a quote halves in trust in 1 day, a cost price in 365. An old price supports no size, and without a sale price it counts as zero in withdrawable money. | v15 08, 12c | `ALG-MARKETS` |
+| `RR-R17` | When one input that used to arrive stops, nothing new is opened on anything until it returns or a person takes it off the list. | Owner decision 2026-11-29 | `ALG-EXECUTE` |
+| `RR-R18` | A new portfolio with fewer than two measured returns gets no order; no volatility is guessed. | Owner decision 2026-12-10 | `ALG-EXECUTE` |
+| `RR-R19` | If it cannot be measured whether today's market differs from what the models learned on, every grant of money is cut to a fixed floor. Missing knowledge is never read as calm. | Owner decision 2026-12-10 | `ALG-EXECUTE` |
+| `RR-R20` | After our own aggressive run on one side, an opposite order that adds risk is refused; one that reduces risk never is. | Owner decision 2026-12-10 | `ALG-EXECUTE` |
+| `RR-R21` | A regional node stops opening trades when the books are more than 1,000 records behind it. | Owner decision 2026-12-10 | `ALG-EXECUTE` |
+| `RR-R22` | Ten separate judges, among them liquidity, leverage, collateral, venue and tax, each name an amount, and the smallest wins; disagreement between forecasts shrinks it further. | Owner decision 2026-12-10 | `ALG-MARKETS` |
+| `RR-R23` | Invented extreme worlds must lose more than the worst known one, and the protected reserve is sized on that loss. | Owner decision 2026-12-10 | `ALG-MARKETS` |
+| `RR-R24` | Option limits on fast moves and on volatility are counted without cancelling long against short. | Owner decision 2026-12-10 | `ALG-MARKETS` |
+| `RR-R25` | Another hedge replaces the usual one only if it wins by a margin on scenarios that did not choose it. | Owner decision 2026-12-10 | `ALG-MARKETS` |
+
+## 66.4 Money and costs
+
+| Rule | What holds | From | Built by |
+|---|---|---|---|
+| `RR-W01` | The leading number is the growth of money the owner could withdraw today: cash, bills and holdings at today's sale price, less bills due, tax and refunds, compared with Treasury bills. | v14, v15 12c | `ALG-ALLOC` |
+| `RR-W02` | Treasury bills are the hurdle. A use gets money only if the low end of its after-tax gain beats them, and after 12 months below them it gives the money back. | v15 09b, 12b | `ALG-ALLOC` |
+| `RR-W03` | Fixed costs stay at or under 25% of average net income of three months, and at $50 a month until the first $1,000 is earned. The newest cost goes first. Until the owner signs it, this is shown beside the cost stage in force. | v14, v15 15, 16b | `ALG-ALLOC` |
+| `RR-W04` | Money for minutes, days, weeks and years sits in separate pots, so that a fast use cannot eat long-term money. | v15 09b | `ALG-ALLOC` |
+| `RR-W05` | At most eight probes run at once, each may lose at most a quarter of the probe budget, and each is judged after its set time. | v15 09b | `ALG-ALLOC` |
+| `RR-W06` | How gains are put to work again is a written rule, tested like a strategy. | v10.1 | `ALG-ALLOC` |
+| `RR-W07` | Cost estimates stay cautious until 100 real costs are known; a higher real cost counts at once, a lower one needs 100 more. | v15 12a | `ALG-ALLOC` |
+| `RR-W08` | Profit is split into forecast skill, size, execution, hedging and luck, and the parts add up to the booked profit. | v13 | `ALG-ALLOC` |
+| `RR-W09` | The enterprise has its own dates: month 3 ten talks held, month 6 change the offer, month 9 freeze the rest, month 12 stop or go on as a hobby. | v4 97 | `ALG-ALLOC` |
+| `RR-W10` | 30% of each profit is set aside the day it is booked, until an adviser gives the real rate; estimated payments are drafted 14 days ahead and elections raised 60 days ahead. | v15 12b | `ALG-LEDGER` |
+| `RR-W11` | Reserves come in two steps: bills of 90 days, then six months of costs. A later pocket gets nothing while an earlier one is short. | v14, v15 12b | `ALG-LEDGER` |
+| `RR-W12` | Money due within two months is never invested. Later needs sit in government bills that end before the payment, six months at most, and never for a higher yield. | second review 41 | `ALG-LEDGER` |
+| `RR-W13` | A new payee is checked through a second channel, gets one small first payment, and the rest waits 24 hours. | v14, v15 12b | `ALG-LEDGER` |
+| `RR-W14` | An account or supplier that has not paid its way for 90 days is proposed for closing. | v15 12b | `ALG-LEDGER` |
+| `RR-W15` | The cloud bill is a duty with a date, and two ways to pay are registered. | second review 92 | `ALG-LEDGER` |
+| `RR-W16` | Balances of the owner older than 45 days block financing papers. | v4 40 | `ALG-LEDGER` |
+| `RR-W17` | For a private fund the whole unpaid promise is reserved, and the return is also shown on all reserved money. | second review 66 | `ALG-LEDGER` |
+| `RR-W18` | A manager who sells a company to its own new fund has a conflict, and it is examined as one. | second review 66 | `ALG-LEDGER` |
+| `RR-W19` | When money is needed, a winning position shortly before its lower long-term tax rate is sold last, if the adviser confirms the rate. | Owner decision 2026-12-10 | `ALG-LEDGER` |
+| `RR-W20` | A claimed Bitcoin payment is checked offline against stored block headers at least 6 blocks deep. | Owner decision 2026-12-10 | `ALG-LEDGER` |
+
+## 66.5 Buying companies
+
+| Rule | What holds | From | Built by |
+|---|---|---|---|
+| `RR-C01` | Each loan structure is tested against the lender's full rules, read fresh for each deal: how long a seller may stay, citizenship, spouses' shares, security on home and life insurance, what counts as own money, fee waivers. | second review 56, 112 | `ALG-ACQUIRE` |
+| `RR-C02` | Until the owner sets another value, no memo says "buy" below 1.50 times coverage, though a lender may accept less. | second review 42 | `ALG-ACQUIRE` |
+| `RR-C03` | The price ceiling never rises because of a rival bid or while an offer is open. | second review 12 | `ALG-ACQUIRE` |
+| `RR-C04` | A refused company keeps the condition that would reopen it, such as price, rate, rule or owner, and returns by itself when it is met. | second review 46, 104 | `ALG-ACQUIRE` |
+| `RR-C05` | Small purchases start with refusals: nothing left after a paid manager, one customer above 35% without a long contract, revenue down more than 15% in each of two years, papers withheld, a licence only the seller has. | second review 46 | `ALG-ACQUIRE` |
+| `RR-C06` | Money for three dead deals is set aside before the first letter of intent; each can cost $5,000 to $30,000. | v4 41 | `ALG-ACQUIRE` |
+| `RR-C07` | Customers are asked whom they call when something breaks. Those who know only the seller are counted before the final price. | v4 51, 09 | `ALG-ACQUIRE` |
+| `RR-C08` | Four weeks of the seller's tasks are sorted into delegated, teachable in 90 days, needs a hire, or personal. | v4 52 | `ALG-ACQUIRE` |
+| `RR-C09` | Checks run in the order of their chance to end the deal divided by their cost; after 20 deals our own rate replaces the guess. | v4 22 | `ALG-ACQUIRE` |
+| `RR-C10` | Lenders are ranked by past loans that look like this one and how few failed, with one reason each might refuse; young loans prove little. | v4 56 | `ALG-ACQUIRE` |
+| `RR-C11` | Why the seller sells is stored as a claim and tested. Refusing any seller note is a warning that is written down. | v4 51, 55 | `ALG-ACQUIRE` |
+| `RR-C12` | Spending that the earnings need within two years lowers the price; improvements never raise it. | second review 53 | `ALG-ACQUIRE` |
+| `RR-C13` | It is asked whether an AI tool wrote the target's code and under which terms; ownership and warranty are covered in the contract. | v4 53 | `ALG-ACQUIRE` |
+| `RR-C14` | A tax clearance certificate and the consent of landlord and franchisor are obtained before closing. | v4 54 | `ALG-ACQUIRE` |
+| `RR-C15` | Invented rivals, false deadlines, money not in hand and a late price cut without a finding are refused by name. | second review 59 | `ALG-ACQUIRE` |
+| `RR-C16` | Eight weeks of listings with nothing passing, or 18 months without a good company, mean change region or trade, or stop. Each loosened criterion is shown on every later deal. | v4 107, 116, 45 | `ALG-ACQUIRE` |
+| `RR-C17` | Franchise papers, permits, inspections, job adverts, review bursts and old copies of a website are free checks of a claim. | v4 48, 51 | `ALG-ACQUIRE` |
+
+## 66.6 Running and selling companies
+
+| Rule | What holds | From | Built by |
+|---|---|---|---|
+| `RR-O01` | Hoped-for gains count at fixed discounts until we have our own record: signed saving 90%, own saving 60%, price rise 50% less lost customers, new sales 20% from year two. | v4 60 | `ALG-OPERATE` |
+| `RR-O02` | Each gain names one ledger line, a month and a person. A line is claimed once, and a gain without its one-time cost is refused. | v4 64 | `ALG-OPERATE` |
+| `RR-O03` | At most three improvements at once in a company with fewer than 50 people. | v4 60 | `ALG-OPERATE` |
+| `RR-O04` | A company grows after five yes answers: twelve months on plan, two weeks without the owner, the next unit earns, cash holds without new revenue, the one bottleneck is named. | second review 63 | `ALG-OPERATE` |
+| `RR-O05` | Until cover stayed above 1.75 for a year, at most a quarter of last year's free cash goes to growth. Two quarters of falling margin, one of falling retention or under 12 weeks of cash stop it. | v4 63 | `ALG-OPERATE` |
+| `RR-O06` | Growth shows its cash price first: how much money waits in unpaid invoices and stock. | second review 63 | `ALG-OPERATE` |
+| `RR-O07` | The second company waits until the first has met its plan for twelve months. | second review 115 | `ALG-OPERATE` |
+| `RR-O08` | An add-on is bought only if a supply agreement, licence or referral fee would not give the same. | second review 65 | `ALG-OPERATE` |
+| `RR-O09` | Each year: would we buy this company today, at today's value and debt? Two times "no" starts the preparation of a sale. | v4 68 | `ALG-OPERATE` |
+| `RR-O10` | A sale review starts at once when a covenant is near, results are three months below plan, the largest customer leaves, an offer arrives, or a loan falls due within 18 months. | second review 68 | `ALG-OPERATE` |
+| `RR-O11` | Each company is kept ready for sale from day one and scored each quarter: monthly close, contracts that can move, no customer above 15%, a manager who runs it, clean ownership. | v4 68 | `ALG-OPERATE` |
+| `RR-O12` | Written release from every personal guarantee is a condition of closing a sale. | second review 68 | `ALG-OPERATE` |
+| `RR-O13` | Staff mail and chat are never read and no named employee is scored; counts and hours are shown by role. | second review 62 | `ALG-OPERATE` |
+| `RR-O14` | Automatic repair stays out of an owned company's systems until a year of joint operation has passed and its manager agrees. | v4 83 | `ALG-OPERATE` |
+
+## 66.7 Selling our own work
+
+| Rule | What holds | From | Built by |
+|---|---|---|---|
+| `RR-S01` | Nothing takes more than two days to build without a payment, a deposit, a returning user or a prize. | v15 13 | `ALG-VENTURE` |
+| `RR-S02` | No sale in 150 fitting visitors rejects the offer; a channel stops when a customer costs more than a third of the yearly payment. | v15 13 | `ALG-VENTURE` |
+| `RR-S03` | The first income test needs no software: one fixed-price repair of one workflow, ten talks, one deposit, at most 20 hours of the owner. | second review 71 | `ALG-VENTURE` |
+| `RR-S04` | A contest is entered only with its numbers fixed: under 54 cents a question, and the top quarter after 100 questions. | second review 71 | `ALG-VENTURE` |
+| `RR-S05` | A price is found by asking ten buyers what the problem cost them; single reports come before a monthly plan. | v4 71 | `ALG-VENTURE` |
+| `RR-S06` | Nine in ten support questions close without the owner; three cases with one cause open a defect; refunds go only to the card that paid; leaving is as easy as buying. | v15 13b | `ALG-VENTURE` |
+
+## 66.8 Learning, thinking and science
+
+| Rule | What holds | From | Built by |
+|---|---|---|---|
+| `RR-L01` | When a choice was partly random its probability is stored, so that a new rule can be judged on old choices; without chance the method gives no answer. | v15 07c | `ALG-LEARN` |
+| `RR-L02` | Every refusal by a safety gate is scored, and after 200 refusals the gate is examined. A gate is loosened only by the owner. | v15 18 | `ALG-LEARN` |
+| `RR-L03` | A lesson that became a rule says how often it should fire; if it is silent for a year it is removed. Safety rules are tested instead. | v4 26 | `ALG-LEARN` |
+| `RR-L04` | A rule from fewer than 20 outcomes may tighten and never loosen. | v4 32 | `ALG-LEARN` |
+| `RR-L05` | A cause seen three times forces a structural repair, and an intermittent fault closes after 29 clean runs. | second review 77 | `ALG-LEARN` |
+| `RR-L06` | Each event is first forecast, then scored, then learned from; the best model of each market period is kept for its return. | v14 | `ALG-TOURNEY` |
+| `RR-L07` | Computing time goes to specialists by what the result loses without them; two poor periods retire one. | v14, v15 07b | `ALG-TOURNEY` |
+| `RR-L08` | Two models that contradict each other on one instrument and one horizon give no trade but a question with both views. | Owner decision 2026-11-28 | `ALG-TOURNEY` |
+| `RR-L09` | In a field without a scored result, a model's word counts half. | Owner decision 2026-11-28 | `ALG-TOURNEY` |
+| `RR-L10` | A model is held when, over at least 100 scored fills, the road not taken did better on average; this can hold and never promote. | Owner decision 2026-10-31 | `ALG-TOURNEY` |
+| `RR-L11` | A model trained on our simulator's fills is never promoted as a model of fills, and made-up training data is named in each proposal. | Owner decision 2026-10-31 | `ALG-TOURNEY` |
+| `RR-L12` | A claim to work in one kind of market needs at least 25 unseen rows from it. | Owner decision 2026-11-28 | `ALG-TOURNEY` |
+| `RR-L13` | Small models learn to say when a given forecaster is about to be wrong, and size shrinks before the error shows. | v12 delta | `ALG-TOURNEY` |
+| `RR-L14` | A model picks a word from a fixed list; code replaces it by the rate at which that word came true. | second review 29 | `ALG-BELIEF` |
+| `RR-L15` | "Not enough to say" names the one fact that would settle it and what it costs. | v4 08, 73 | `ALG-BELIEF` |
+| `RR-L16` | A news figure counts as a surprise from one standard deviation of its own past surprises; then every instrument's reaction is recorded. | Owner decision 2026-11-23 | `ALG-BELIEF` |
+| `RR-L17` | A rejected question steps aside until there is new evidence or every other question has had its turn. | Owner decision 2026-11-28 | `ALG-INQUIRY` |
+| `RR-L18` | Each goal is a record with target, budget, forbidden methods and stop. A map shows every lawful lever with cost, delay and way back, and each effect is measured against a group left alone where the owner allows such a comparison. | v12, v15 07d | `ALG-INQUIRY` |
+| `RR-L19` | A gain reported in a paper counts half until we measure it, and a preprint is no ground for spending. | v4 33 | `ALG-LAB` |
+| `RR-L20` | First cheap studies on our own data: listing age and price cuts, which add-backs fail, loan failures by trade and region. | v4 33 | `ALG-LAB` |
+| `RR-L21` | A new word for the library stays only if it makes descriptions shorter, helps on unseen cases, can be written in old words and is usable by an independent reader. | v14 | `ALG-LAB` |
+| `RR-L22` | A quantum gain must vanish when the circuit is replaced by a meaningless one, exceed its cost in dollars and repeat on new data; a tie goes to the ordinary method. | v14, v15 09 | `ALG-QUANTUM` |
+| `RR-L23` | One versioned table holds shared assumptions such as rates, multiples and costs. Each calculation records its version, and of two sources the more cautious one counts. | v4 11 | `ALG-MEMORY` |
+| `RR-L24` | Undated papers and papers from a seller count as known from the day we received them. | second review 11 | `ALG-MEMORY` |
+
+## 66.9 Data and sources
+
+| Rule | What holds | From | Built by |
+|---|---|---|---|
+| `RR-D01` | Worldwide gathering has numbers to reach: all 193 member states of the United Nations, more than 60 languages, nine classes of source. | v13 | `ALG-EVIDENCE` |
+| `RR-D02` | Each quarter old forecasts are replayed without a source; one that changes nothing in two rounds is dropped. | v14, v15 06b | `ALG-EVIDENCE` |
+| `RR-D03` | A start with at most ten active sources; the eleventh replaces one until the owner widens it. | v4 15 | `ALG-EVIDENCE` |
+| `RR-D04` | A strategy gets money only if its data has two usable sources. | v10.1 | `ALG-EVIDENCE` |
+| `RR-D05` | A value more than 8 typical deviations from its history moves no position until a second source agrees. | v15 06d | `ALG-EVIDENCE` |
+| `RR-D06` | A source that can no longer be fetched keeps its evidence with a flag, so that old conclusions show they cannot be checked again. | Roadmap | `ALG-EVIDENCE` |
+| `RR-D07` | The search for lawful sources covers places that search engines do not list. Content from hidden networks is never taken in; only a licensed security service may report a leak of our own data. | v10.1 | `ALG-EVIDENCE` |
+| `RR-D08` | Legal pages for each activity are read again every 90 days, event contracts every month. | v15 12c | `ALG-EVIDENCE` |
+
+## 66.10 How the system runs, repairs and protects itself
+
+| Rule | What holds | From | Built by |
+|---|---|---|---|
+| `RR-A01` | Each single ability climbs its own ladder: watch; shadow, 30 days of records; draft, 200 scored decisions; small, 20 drafts unchanged and 30 clean days; normal, 90 clean days; own budget, two quarters better than the frozen copy. An incident lowers it at once. | v14, v15 05b | `ALG-EVOLVE` |
+| `RR-A02` | Rival versions of one module are built, and the best tested one wins. | v14 | `ALG-EVOLVE` |
+| `RR-A03` | After 30 days 80% of the system's own changes are still live, and 95% of planted bad changes are caught before self-release is asked for. | v15 17, 18 | `ALG-EVOLVE` |
+| `RR-A04` | More coding workers start only when checked work per token improves by 10% over six tasks; 80% of the budget pauses them. | Orchestration policy | `ALG-EVOLVE` |
+| `RR-A05` | One in 100 answers of our own cheap models is asked again of the large one. | v15 14d | `ALG-EVOLVE` |
+| `RR-A06` | One encrypted copy of the data lives outside the cloud account, and once a year everything is rebuilt without the old account. | second review 92 | `ALG-PLATFORM` |
+| `RR-A07` | The main model vendor is switched off for 72 hours each quarter, and at least 80% of the work goes on. | second review 92 | `ALG-PLATFORM` |
+| `RR-A08` | A check that stays red for seven days is itself a defect: repair it or remove it with a reason. | second review 91 | `ALG-PLATFORM` |
+| `RR-A09` | Automatic repairs have a weekly allowance of ten; above it the part stops and a defect opens. | v4 83 | `ALG-PLATFORM` |
+| `RR-A10` | 80% of planted faults are repaired without a person, under 5% are repaired wrongly, and a fault is contained in under 5 minutes. | v15 14e | `ALG-PLATFORM` |
+| `RR-A11` | Under heavy load work is dropped in a fixed order: extra breadth, optional scenarios, specialist panel, new discovery. Market events, risk checks, halts and records are never dropped. | v15 07d | `ALG-PLATFORM` |
+| `RR-A12` | Background alarms share 256 wake-ups an hour, ranked by harm times money at stake. | v15 07b | `ALG-PLATFORM` |
+| `RR-A13` | A decoy key that no program uses is planted; any use of it proves an intruder. | second review 20 | `ALG-ASSURE` |
+| `RR-A14` | A lawful outside watch looks for our own leaked keys and for a breach at a venue or custodian we use. | v10.1 | `ALG-ASSURE` |
+| `RR-A15` | Each sender or purpose gets its own mail alias, so a leaked address shows who leaked it. | second review 18 | `ALG-EFFECT` |
+| `RR-A16` | Every question that waits for the owner has a default and a date, and after 60 days it ends as "no". | v4 90, 101, 113 | `ALG-COMMAND` |
+| `RR-A17` | The goal after 90 days is 30 minutes of the owner's time a week; 300 stays the ceiling until then. | v15 17 | `ALG-COMMAND` |
+| `RR-A18` | Success includes use: the owner used it in 45 of 52 weeks and agreed with 45 of 50 first verdicts. | v4 98 | `ALG-COMMAND` |
+| `RR-A19` | A drafted message waits until its possible harm to people outside the target group is worked out; a person can only make it narrower. | Owner decision 2026-12-10 | `ALG-EFFECT` |
+| `RR-A20` | An automatic return to an older version happens only if that version passes today's security check. | Owner decision 2026-12-10 | `ALG-PLATFORM` |
+
+## 66.11 Old ideas that stay out
+
+| Idea | Why |
+|---|---|
+| Managing money of outside customers | It needs a licence and counsel's answer ([Section 58.10](#c58)) |
+| Shrinking to one server and dropping quantum work and the regions | The owner refused this on 30 December 2026 |
+| Taking in content from hidden networks | It can be stolen or illegal; the search for lawful sources stays |
+| Making volume only to reach a cheaper fee step | It can count as a false signal to the market |
+
+## 66.12 Failure and acceptance
+
+| If this goes wrong | Then |
+|---|---|
+| A rule exists only on paper | Its feature is not done: each rule has a planted case that breaks it |
+| A starting value is wrong | The measured value is proposed with its evidence; the old one holds until then |
+| Rules pile up | A silent rule is removed after a year, except a safety rule |
+
+**Acceptance.** Every rule has one feature, one planted case and one result that names the rule. Changing a number leaves a dated record. No case in this chapter moves money or sends anything.
+
+
 # Part XI — Catalogs and registers
 
 <a id="aA"></a>
@@ -19121,6 +19362,7 @@ The owner's second directive is traced here by its own section numbers. Sections
 | `DIR-117` | Owner, 1 January 2027: continuous gathering and learning; any legal way to earn; finds, tickets, builds, tests and scales by itself | [Chapter 64](#c64) | `EL-11` | `CTL-102` to `CTL-104` | `WE-49` | Met in design; off until a mandate (`OD-MANDATE`) |
 | `DIR-118` | Owner, 1 January 2027: one global wallet and ledger as the single source of capital for every exchange and system; hands off for money and spending, hands on for steps such as buying a company | [Section 27.13](#c27) | `EC-01`, `EC-02`, `EC-25`, `EC-26`, `EF-08` | `CTL-90` | Section 27.13 | Met in design; moves nothing until `OD-WALLET` |
 | `DIR-119` | Owner, 1 January 2027: a whole company with finance, technology, sales and marketing, where every system knows what the others earn and need, and profit is earmarked | [Chapter 65](#c65) | `EC-01`, `EC-05`, `EC-12`, `EC-16`, `EC-26` | `CTL-104` | Section 65.3 | Met in design; shown and calculated only until `OD-EARMARK` |
+| `DIR-120` | Owner, 1 January 2027: read every archived file and leave nothing out | [Chapter 66](#c66) | `EV-02`, `EL-02` | `CTL-104` | Section 66.12 | Met in design; rules are starting values |
 
 ## I.15 Architecture views
 

@@ -152,6 +152,21 @@ One card for each department shows what it earned, spent, needs and can spare, a
 6. **AC-036** **Given** an owned company, personal data or a sealed test, **When** another department asks for it through the board, **Then** it is refused
 7. **AC-037** **Given** no signed shares, **When** the division finishes, **Then** it is shown to the owner and moves nothing
 
+---
+
+### User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-038** **Given** the rules `RR-W01`, `RR-W02`, `RR-W03`, `RR-W04`, `RR-W05`, `RR-W06`, `RR-W07`, `RR-W08`, `RR-W09` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-039** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - Six signals describe one company: they merge and count as one source.
@@ -201,6 +216,7 @@ Added after the coverage review
 - **FR-020**: Only collected and matched real money MUST be divided, in one fixed order. (§65.3; AC-032, AC-033)
 - **FR-021**: Every earmark MUST be traceable and MUST end. (AC-034)
 - **FR-022**: Without signed shares the division MUST move nothing. (`OD-EARMARK`; AC-037)
+- **FR-023**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-038, AC-039)
 
 ### Key Entities
 

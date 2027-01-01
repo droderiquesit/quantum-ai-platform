@@ -148,6 +148,21 @@ Running settings are compared with signed ones.
 3. **AC-024** **Given** the watch itself goes silent, **When** 15 minutes pass, **Then** an alarm outside the platform fires and new exposure stops
 4. **AC-029** **Given** the list of everything that was signed, **When** a signature matches no permit and no attestation, **Then** a halt of effects is asked for and the owner is told.
 
+---
+
+### User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-033** **Given** the rules `RR-A13`, `RR-A14` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-034** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - Assurance is down: promotion stops, the record queues its entries, and daily work continues.
@@ -204,6 +219,7 @@ Added after the coverage review
 Added after the coverage review
 
 - **FR-021**: The ways out MUST be exercised, and not only written. (AC-032)
+- **FR-022**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-033, AC-034)
 
 ### Key Entities
 

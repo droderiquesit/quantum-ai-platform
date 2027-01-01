@@ -127,11 +127,33 @@ None.
   - Proof: `cargo test -p qip-acceptance --test execution_control_journeys --test paper_boundary`; a halt with an open leg, a day's end, no real venue named anywhere
   - Break: skip the comparison after a reconnect
 
+## Phase 10: User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T009 [US7] Enforce 11 working rules, each with its own made-up case, in `backend/crates/services/qip-execution-engine/src/working_rules_1.rs` (new)
+  - Key: ALG-EXECUTE-KEPT-01
+  - Covers: AC-029
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-execution-engine working_rules_1`; rules `RR-M01`, `RR-M02`, `RR-M03`, `RR-M04`, `RR-M05`, `RR-M06`, `RR-M07`, `RR-M08`, `RR-M09`, `RR-M10`, `RR-R03`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+- [ ] T010 [US7] Enforce 11 working rules, each with its own made-up case, in `backend/crates/services/qip-execution-engine/src/working_rules_2.rs` (new)
+  - Key: ALG-EXECUTE-KEPT-02
+  - Covers: AC-030, AC-031
+  - Needs: T009
+  - Risk: High
+  - Proof: `cargo test -p qip-execution-engine working_rules_2`; rules `RR-R04`, `RR-R05`, `RR-R06`, `RR-R07`, `RR-R08`, `RR-R09`, `RR-R17`, `RR-R18`, `RR-R19`, `RR-R20`, `RR-R21`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001 first. T002, T003 and T004 follow in that order. T006 needs T004.
 - T005 and T007 are free after T001 and from the start.
 - A connector to a real venue has no task. It would be specified after `OD-LIVE`.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

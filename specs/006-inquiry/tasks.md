@@ -114,10 +114,25 @@ None.
 
 None. Each task documents its own behavior.
 
+## Phase 9: User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T008 [US6] Enforce 2 working rules, each with its own made-up case, in `backend/crates/libs/qip-agents/src/working_rules.rs` (new)
+  - Key: ALG-INQUIRY-KEPT-01
+  - Covers: AC-028, AC-029
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-agents working_rules`; rules `RR-L17`, `RR-L18`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001, T003, T006 and T005 do not depend on each other.
 - T007 needs T001, T003 and T006. It answers a question given by hand; T005 makes the choice automatic.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

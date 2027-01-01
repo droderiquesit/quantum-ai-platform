@@ -114,11 +114,26 @@ None.
 
 None. Each task documents its own behavior.
 
+## Phase 10: User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T007 [US7] Enforce 3 working rules, each with its own made-up case, in `backend/crates/services/qip-belief/src/working_rules.rs` (new)
+  - Key: ALG-BELIEF-KEPT-01
+  - Covers: AC-032, AC-033
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-belief working_rules`; rules `RR-L14`, `RR-L15`, `RR-L16`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001 comes first. T002, T004 and T005 need only it.
 - T003 also waits for lineage and for approvals that can be revoked.
 - T006 needs nothing from this feature.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

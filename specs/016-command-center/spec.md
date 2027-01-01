@@ -126,6 +126,21 @@ Each number in a summary points to a record.
 2. **AC-021** **Given** a summary, **When** it is shown, **Then** it is labelled as generated, and its sources open
 3. **AC-022** **Given** a paper result, **When** it appears in any summary, screen or export, **Then** it is labelled paper
 
+---
+
+### User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-024** **Given** the rules `RR-A16`, `RR-A17`, `RR-A18` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-025** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - The phone is lost: its session ends from any other device, and nothing on it can approve.
@@ -169,6 +184,7 @@ Summaries
 Added after the coverage review
 
 - **FR-014**: The owner's attention MUST be tested, kindly. (AC-023)
+- **FR-015**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-024, AC-025)
 
 ### Key Entities
 

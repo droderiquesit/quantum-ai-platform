@@ -126,11 +126,26 @@ None.
   - Proof: `cargo test -p qip-api`, `cargo test -p qip-acceptance --test api_boundary`; each former acting route is refused, and two persons with one role are told apart
   - Break: leave one acting route in place
 
+## Phase 9: User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T010 [US6] Enforce 3 working rules, each with its own made-up case, in `backend/crates/apps/qip-api/src/working_rules.rs` (new)
+  - Key: ALG-COMMAND-KEPT-01
+  - Covers: AC-024, AC-025
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-api working_rules`; rules `RR-A16`, `RR-A17`, `RR-A18`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001 comes first. T002, T003, T004 and T006 need it.
 - T005 needs the durable halt of `ALG-AUTH` and nothing from this feature.
 - T009 is last. It needs the programs of `ALG-AUTH` and `ALG-EFFECT` to be in use.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

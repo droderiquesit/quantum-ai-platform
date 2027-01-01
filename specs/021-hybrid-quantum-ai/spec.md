@@ -120,6 +120,21 @@ Taking the quantum parts away changes nothing in operation.
 2. **AC-015** **Given** agents working on quantum research, **When** they need a tool or data, **Then** they have only laboratory rights and no venue, customer or secret data
 3. **AC-018** **Given** the eleven agents of §56.7, **When** they are registered, **Then** each has its contract, its limits and its measure, and the validating agent shares no team or code with the work it checks
 
+---
+
+### User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-019** **Given** the rules `RR-L22` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-020** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - A library pins an old version of another: it runs in its own image, and the versions are in the result.
@@ -156,6 +171,7 @@ Separation
 - **FR-009**: Agents here MUST have laboratory rights only. (AC-015)
 - **FR-010**: Each family of quantum learning MUST be judged by a registered comparison, including one complete hybrid training run. (AC-016, AC-017)
 - **FR-011**: The eleven laboratory agents MUST have registered contracts, and validation MUST be independent. (AC-018)
+- **FR-012**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-019, AC-020)
 
 ### Key Entities
 

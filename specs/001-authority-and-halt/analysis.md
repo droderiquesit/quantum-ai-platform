@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `fe4293e0f27ea5d2` |
+| `spec.md` | `5729c31e4994d8fa` |
 | `plan.md` | `ebe8a6ff1b949e08` |
-| `tasks.md` | `e8d930a21e5cc5e6` |
+| `tasks.md` | `0d5c301edd41afe3` |
 | `data-model.md` | `ee7892f9b1782914` |
 
-**Result**: 33 of 33 requirements and 50 of 50 criteria have tasks. 18 tasks, none unmapped. No constitution conflict.
+**Result**: 34 of 34 requirements and 52 of 52 criteria have tasks. 19 tasks, none unmapped. No constitution conflict.
 
 Corrected in this revision: AC-040 is now proven where the halt exists; uncited constrained fields are cited; the plan's order matches the tasks; the kinds of invalid warrant are named.
 

@@ -128,6 +128,22 @@ New products and markets are designed and simulated, and a legal answer comes be
 1. **AC-017** **Given** a design for a new contract, index or market, **When** it is finished, **Then** it has rules for the result, a simulation with hostile traders, and the licences it would need
 2. **AC-018** **Given** a design without a legal answer, **When** somebody wants to offer it, **Then** it is refused
 
+---
+
+### User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-026** **Given** the rules `RR-M23`, `RR-M24`, `RR-M25`, `RR-M26`, `RR-M27`, `RR-R10`, `RR-R11`, `RR-R12` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-027** **Given** the rules `RR-R13`, `RR-R14`, `RR-R15`, `RR-R16`, `RR-R22`, `RR-R23`, `RR-R24`, `RR-R25` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+3. **AC-028** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - An event is cancelled: the rules for cancellation were part of the value.
@@ -170,6 +186,7 @@ Creation
 - **FR-012**: New products and markets MUST have result rules, a hostile simulation and a legal answer before any offer. (AC-017, AC-018)
 - **FR-013**: Every class MUST complete one synthetic life cycle before it counts as simulated. (AC-019)
 - **FR-014**: Goods MUST be matched by variant, condition and authenticity before prices are compared. (§64.9; AC-020)
+- **FR-018**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-026, AC-027, AC-028)
 
 ### Key Entities
 

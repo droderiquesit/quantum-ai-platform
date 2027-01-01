@@ -167,12 +167,34 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-capital-fabric needs`; the Monday example, a year with holidays in four time zones, a clock change, a need nothing can meet, needs larger than the money
   - Break: count days instead of business days
 
+## Phase 12: User Story 8 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T012 [US8] Enforce 6 working rules, each with its own made-up case, in `backend/crates/services/qip-money-engine/src/working_rules_1.rs` (new)
+  - Key: ALG-LEDGER-KEPT-01
+  - Covers: AC-047
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine working_rules_1`; rules `RR-W10`, `RR-W11`, `RR-W12`, `RR-W13`, `RR-W14`, `RR-W15`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+- [ ] T013 [US8] Enforce 5 working rules, each with its own made-up case, in `backend/crates/services/qip-money-engine/src/working_rules_2.rs` (new)
+  - Key: ALG-LEDGER-KEPT-02
+  - Covers: AC-048, AC-049
+  - Needs: T012
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine working_rules_2`; rules `RR-W16`, `RR-W17`, `RR-W18`, `RR-W19`, `RR-W20`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001 comes first. T006 needs nothing and can start at once.
 - T001 → T002 and T003. T003 → T004 and T005. T002, T004 and the approval console → T007.
 - T003 and T004 → T009. T005 and T009 → T010. T008 and T010 → T011.
 - `ALG-AUTH-LIMITS-01` does not wait for this feature. Without a verified balance it refuses.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

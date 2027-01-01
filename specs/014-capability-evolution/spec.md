@@ -140,6 +140,21 @@ Each model in use is registered, and training begins only when six cheaper steps
 8. **AC-033** **Given** a model from any family of §56.3, **When** it is registered, **Then** the record names its family, the simpler method tried first, both results and the reason for tuning, training, combining or compressing it; a policy learned by trial was trained in simulation only, and learning across companies moved no raw data
 9. **AC-037** **Given** a test without any rented model for 72 hours, **When** routine work runs, **Then** its score is reported against the stated share of normal
 
+---
+
+### User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-038** **Given** the rules `RR-A01`, `RR-A02`, `RR-A03`, `RR-A04`, `RR-A05` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-039** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - The judge is unavailable: nothing is promoted, and what serves keeps serving.
@@ -193,6 +208,7 @@ Added after the coverage review
 - **FR-022**: Written rules MUST point to things that exist. (AC-032)
 - **FR-023**: The choice of a model's family MUST be recorded against a simpler method. (AC-033)
 - **FR-024**: Abilities MUST be proven by hand first, predicted gains scored, and progress measured against a frozen copy and without rented models. (§64.6, §64.8; AC-034, AC-035, AC-036, AC-037)
+- **FR-025**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-038, AC-039)
 
 ### Key Entities
 

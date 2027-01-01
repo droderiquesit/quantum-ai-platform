@@ -123,6 +123,21 @@ The combination must beat the best single rival at full cost.
 2. **AC-016** **Given** the cost of a round, **When** it is above the value of the decision, **Then** fewer rivals are asked, and never none that is independent for decisions that need a challenge
 3. **AC-021** **Given** a specialist made for one event, **When** the event fades, **Then** it is retired, its lessons and scores stay, and it is not counted as a lasting brain
 
+---
+
+### User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-022** **Given** the rules `RR-L06`, `RR-L07`, `RR-L08`, `RR-L09`, `RR-L10`, `RR-L11`, `RR-L12`, `RR-L13` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-023** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - Only one rival answers: the result is marked as a single opinion.
@@ -157,6 +172,7 @@ Use
 - **FR-010**: World models MUST be scored separately, and the market price MUST be a rival whose view is the starting point. (AC-017, AC-018)
 - **FR-011**: Neighboring horizons MUST agree, or the conflict MUST become a question. (AC-019)
 - **FR-012**: Scenarios MUST have dated signs, and specialists for one event MUST end. (§64.3, §64.8; AC-020, AC-021)
+- **FR-013**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-022, AC-023)
 
 ### Key Entities
 

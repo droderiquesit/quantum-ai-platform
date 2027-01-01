@@ -126,10 +126,32 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-companies covenants`; a term just met and just missed, the lender's definition against the usual one, a jump of two points in interest
   - Break: use the usual definition in place of the lender's
 
+## Phase 11: User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T008 [US7] Enforce 7 working rules, each with its own made-up case, in `backend/crates/services/qip-money-engine/src/working_rules_1.rs` (new)
+  - Key: ALG-OPERATE-KEPT-01
+  - Covers: AC-035
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine working_rules_1`; rules `RR-O01`, `RR-O02`, `RR-O03`, `RR-O04`, `RR-O05`, `RR-O06`, `RR-O07`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+- [ ] T009 [US7] Enforce 7 working rules, each with its own made-up case, in `backend/crates/services/qip-money-engine/src/working_rules_2.rs` (new)
+  - Key: ALG-OPERATE-KEPT-02
+  - Covers: AC-036, AC-037
+  - Needs: T008
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine working_rules_2`; rules `RR-O08`, `RR-O09`, `RR-O10`, `RR-O11`, `RR-O12`, `RR-O13`, `RR-O14`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001 comes first, then T002. T003 needs T002; T004 needs T001.
 - T005 needs only the structures of `ALG-ACQUIRE`. T006 needs T002 as well.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

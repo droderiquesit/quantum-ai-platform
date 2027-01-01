@@ -130,11 +130,26 @@ No separate setup. New code starts in the first task that needs it.
 
 None. Each task documents its own behavior.
 
+## Phase 10: User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T009 [US7] Enforce 2 working rules, each with its own made-up case, in `backend/crates/services/qip-world-model/src/working_rules.rs` (new)
+  - Key: ALG-MEMORY-KEPT-01
+  - Covers: AC-032, AC-033
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-world-model working_rules`; rules `RR-L23`, `RR-L24`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001 comes first: it repairs a defect, needs nothing and is useful alone.
 - T001 → T002 → T003 and T004. T004 → T005, T007 and T008. T006 needs only T001.
 - `ALG-EVIDENCE-DELETE-01` waits for T004.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

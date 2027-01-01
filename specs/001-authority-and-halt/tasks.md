@@ -201,6 +201,20 @@ No separate setup. New crates are created by the first task that needs them.
   - Proof: `cargo test -p qip-authorityd balances`; a missing, an old and an unconfirmed balance, and a hold in both records that settles once
   - Break: use the last known balance when none arrives
 
+## Phase 10: User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T019 [US6] Enforce 2 working rules, each with its own made-up case, in `backend/crates/services/qip-authority/src/working_rules.rs` (new)
+  - Key: ALG-AUTH-KEPT-01
+  - Covers: AC-051, AC-052
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-authority working_rules`; rules `RR-R01`, `RR-R02`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 T001 comes first. Then T002, T003 and T005 touch different files and may run together, two at a time. T004 needs T002 and T003. T008 needs T002, T003 and T005; T009 follows; T006, T007 and T010 come after the service they use. T011 needs only T004. T012, T013 and T014 follow T008. T015 waits for the owner's choice of store.
@@ -212,6 +226,7 @@ T001 comes first. Then T002, T003 and T005 touch different files and may run tog
 ```text
 After T001:  T003 (limits.rs, store.rs)  with  T005 (halt.rs)
 ```
+- The rule tasks come last and need T001.
 
 ## Implementation Strategy
 

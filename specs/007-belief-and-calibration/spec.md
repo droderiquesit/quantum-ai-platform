@@ -147,6 +147,21 @@ An effect needs a design chosen beforehand, an interval and tests that try to re
 2. **AC-024** **Given** a placebo or a control that shows an effect where none can be, **When** the estimate is made, **Then** the effect is recorded as unknown
 3. **AC-025** **Given** simulated data with a known effect, **When** it is estimated, **Then** the interval covers the truth at its stated rate
 
+---
+
+### User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-032** **Given** the rules `RR-L14`, `RR-L15`, `RR-L16` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-033** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - An outcome is corrected after scoring: a new score is added and the first remains.
@@ -195,6 +210,7 @@ Added after the coverage review
 
 - **FR-016**: The owner's own judgment MUST be measured, privately. (AC-029)
 - **FR-017**: Short practice questions MUST be scored apart, and a failed assumption MUST be reported the same day. (§64.8; AC-030, AC-031)
+- **FR-018**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-032, AC-033)
 
 ### Key Entities
 

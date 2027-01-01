@@ -147,6 +147,21 @@ Each business has people who are told about it honestly, led to a payment and ke
 6. **AC-031** **Given** a text or a list of recipients that the owner has not approved, **When** sending is asked for, **Then** it ends as a draft
 7. **AC-032** **Given** a person who asks whether they talk with software, **When** the answer is written, **Then** it says yes
 
+---
+
+### User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-033** **Given** the rules `RR-S01`, `RR-S02`, `RR-S03`, `RR-S04`, `RR-S05`, `RR-S06` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-034** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - A venture uses data whose rights forbid resale: it is held until rights are confirmed in writing.
@@ -189,6 +204,7 @@ Added after the coverage review
 - **FR-014**: Marketing MUST publish only proven claims and count only customers it caused. (§65.4; AC-026, AC-027, AC-028)
 - **FR-015**: Each customer MUST have one record for each business, and a *stop* MUST hold everywhere. (AC-029, AC-030)
 - **FR-016**: Sales MUST send only approved text to approved recipients, and MUST NOT pretend to be a person. (AC-031, AC-032)
+- **FR-017**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-033, AC-034)
 
 ### Key Entities
 

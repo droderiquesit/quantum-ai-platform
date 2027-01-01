@@ -144,11 +144,26 @@ None.
 
 None. Each task documents its own behavior.
 
+## Phase 11: User Story 8 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T010 [US8] Enforce 8 working rules, each with its own made-up case, in `backend/crates/services/qip-data-finder/src/working_rules.rs` (new)
+  - Key: ALG-EVIDENCE-KEPT-01
+  - Covers: AC-035, AC-036
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-data-finder working_rules`; rules `RR-D01`, `RR-D02`, `RR-D03`, `RR-D04`, `RR-D05`, `RR-D06`, `RR-D07`, `RR-D08`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001 comes first. It changes no program until the switch is turned.
 - T001 → T003 → T004 → T005 → T006. T002, T007 and T008 need only T001.
 - T009 waits for lineage in `ALG-MEMORY`.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

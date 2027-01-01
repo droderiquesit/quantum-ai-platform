@@ -144,6 +144,22 @@ Permission depends on activity, product, venue, person, entity and place, and th
 2. **AC-020** **Given** a place that cannot be established, **When** an activity depends on place, **Then** the answer is no
 3. **AC-021** **Given** a recorded answer, **When** it is used, **Then** it carries the adviser's own signature, the scope and the date it ends; a name without a valid signature, or a signature by the owner or by software, counts as no answer
 
+---
+
+### User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-029** **Given** the rules `RR-M01`, `RR-M02`, `RR-M03`, `RR-M04`, `RR-M05`, `RR-M06`, `RR-M07`, `RR-M08`, `RR-M09`, `RR-M10`, `RR-R03` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-030** **Given** the rules `RR-R04`, `RR-R05`, `RR-R06`, `RR-R07`, `RR-R08`, `RR-R09`, `RR-R17`, `RR-R18`, `RR-R19`, `RR-R20`, `RR-R21` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+3. **AC-031** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - The venue says an order is unknown that our journal shows as sent: it stays *unknown* and a person is told.
@@ -189,6 +205,7 @@ Law
 - **FR-015**: Stages, loss brakes, waiting times for destinations and a way to close without software MUST be proven in simulation. (AC-024 to AC-026)
 - **FR-016**: One identity MUST NOT supply two keys. (AC-027)
 - **FR-017**: A production label, permit or activation MUST NOT be constructible outside tests while ADR 0003 stands. (AC-028)
+- **FR-018**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-029, AC-030, AC-031)
 
 ### Key Entities
 

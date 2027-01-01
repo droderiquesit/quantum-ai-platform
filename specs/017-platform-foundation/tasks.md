@@ -181,11 +181,26 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-accounts upkeep`; a quota that fills in 20 days, a certificate inside its lead time, an unknown end, a repair that fails three times, a repair without an undo, a fault that is not listed
   - Break: run a repair that is not on the list
 
+## Phase 12: User Story 8 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T014 [US8] Enforce 8 working rules, each with its own made-up case, in `backend/crates/tests/qip-acceptance/tests/working_rules.rs` (new)
+  - Key: ALG-PLATFORM-KEPT-01
+  - Covers: AC-041, AC-042
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test working_rules`; rules `RR-A06`, `RR-A07`, `RR-A08`, `RR-A09`, `RR-A10`, `RR-A11`, `RR-A12`, `RR-A20`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001 and T002 need nothing and can start at once. No task of another feature is blocked by them; purchases, monthly closing and ventures move onto them once they exist.
 - T003 and T006 need T002. T007 needs T006 and the halt of `ALG-AUTH`.
 - T008 needs nothing. T010 and T011 follow it. T009 needs the source register of `ALG-EVIDENCE`. T013 comes last.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

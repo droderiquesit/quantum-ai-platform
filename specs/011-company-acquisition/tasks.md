@@ -122,11 +122,33 @@ None.
 
 None. Each task documents its own behavior.
 
+## Phase 10: User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T008 [US7] Enforce 9 working rules, each with its own made-up case, in `backend/crates/services/qip-private-markets/src/working_rules_1.rs` (new)
+  - Key: ALG-ACQUIRE-KEPT-01
+  - Covers: AC-048
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-private-markets working_rules_1`; rules `RR-C01`, `RR-C02`, `RR-C03`, `RR-C04`, `RR-C05`, `RR-C06`, `RR-C07`, `RR-C08`, `RR-C09`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+- [ ] T009 [US7] Enforce 8 working rules, each with its own made-up case, in `backend/crates/services/qip-private-markets/src/working_rules_2.rs` (new)
+  - Key: ALG-ACQUIRE-KEPT-02
+  - Covers: AC-049, AC-050
+  - Needs: T008
+  - Risk: High
+  - Proof: `cargo test -p qip-private-markets working_rules_2`; rules `RR-C10`, `RR-C11`, `RR-C12`, `RR-C13`, `RR-C14`, `RR-C15`, `RR-C16`, `RR-C17`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001 and T004 do not depend on each other. T002 needs T001, and T003 needs T002.
 - T005 and T006 need T004.
 - T007 joins everything.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

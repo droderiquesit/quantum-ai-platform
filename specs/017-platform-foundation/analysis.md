@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `d7be53db390cd209` |
+| `spec.md` | `63172135a8277c1f` |
 | `plan.md` | `30e0213a6f973e85` |
-| `tasks.md` | `178a59d730f075fb` |
+| `tasks.md` | `3e097ed37284bfa0` |
 | `data-model.md` | `5cfbdf8525bbc714` |
 
-**Result**: 29 of 29 requirements and 40 of 40 criteria have tasks. 13 tasks, none unmapped. No constitution conflict.
+**Result**: 30 of 30 requirements and 42 of 42 criteria have tasks. 14 tasks, none unmapped. No constitution conflict.
 
 Corrected in this revision: a sentence said that many features wait for workflows and messages, and no task of another feature names them, so it was replaced; an unchecked count of programs was removed; task paths written in shorthand are now exact.
 

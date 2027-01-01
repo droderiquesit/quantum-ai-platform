@@ -147,6 +147,21 @@ Search returns exact passages the reader may see, and says what it did not find.
 4. **AC-030** **Given** search by meaning is unavailable, **When** a question is asked, **Then** word search answers, and the reply says so and limits its confidence
 5. **AC-031** **Given** a search index built with another version of the meaning model than the question uses, **When** a search runs, **Then** search by meaning is refused, the mismatch is named, and word search answers as in AC-030.
 
+---
+
+### User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-032** **Given** the rules `RR-L23`, `RR-L24` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-033** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - Two observations at the same instant that differ: both stay, and the later-known one answers later questions.
@@ -195,6 +210,7 @@ Search
 Added after the coverage review
 
 - **FR-016**: Search MUST refuse an index that does not match the question. (AC-031)
+- **FR-017**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-032, AC-033)
 
 ### Key Entities
 

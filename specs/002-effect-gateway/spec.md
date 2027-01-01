@@ -138,6 +138,21 @@ The place where live trading would connect is marked, empty and tested every day
 2. **AC-021** **Given** any one of the five planted in a test environment, **When** the probe runs, **Then** it is found, `H2` is entered and the owner is told
 3. **AC-022** **Given** a request for a live financial effect, in any form, **When** it reaches the gateway, **Then** there is no such type, and the request is refused as unknown
 
+---
+
+### User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-023** **Given** the rules `RR-A15`, `RR-A19` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-024** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - The gateway cannot read the halt state: it behaves as in `H2`.
@@ -173,6 +188,7 @@ Kinds of effect
 Absence
 
 - **FR-012**: No deployment MUST contain an address, route, identity, secret or image for live financial execution, and a daily probe MUST prove it. (`INV-17`, `INV-04`, Constitution I; AC-020 to AC-022)
+- **FR-013**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-023, AC-024)
 
 ### Key Entities
 

@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `c1165cc404f6c58e` |
+| `spec.md` | `9186131c700cbcd4` |
 | `plan.md` | `25db0b1b50f4b452` |
-| `tasks.md` | `00ca480b311718ef` |
+| `tasks.md` | `cac214e3934abfca` |
 | `data-model.md` | `75912b481b4af02a` |
 
-**Result**: 16 of 16 requirements and 34 of 34 criteria have tasks. 7 tasks, none unmapped. No constitution conflict.
+**Result**: 17 of 17 requirements and 37 of 37 criteria have tasks. 9 tasks, none unmapped. No constitution conflict.
 
 Checked with care: the two definitions of a verified saving in the blueprint are separated as "contracted" and "verified"; the register of companies and guarantees has one owner, `ALG-LEDGER`.
 

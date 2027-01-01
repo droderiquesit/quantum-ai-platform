@@ -163,6 +163,21 @@ Retention ends on schedule. A deletion reaches everything derived from the sourc
 3. **AC-028** **Given** stored material with personal data nobody needs, or a label set too low, **When** the regular scan runs, **Then** it is set aside, labelled again, and copies made from it are withdrawn.
 4. **AC-029** **Given** a person's request about their own data, **When** it is accepted, **Then** everything held about that person is found, and shown, corrected or removed, unless the law requires keeping it.
 
+---
+
+### User Story 8 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-035** **Given** the rules `RR-D01`, `RR-D02`, `RR-D03`, `RR-D04`, `RR-D05`, `RR-D06`, `RR-D07`, `RR-D08` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-036** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - A source changes its format without notice: the new fields are kept, the affected readings stop, the steward is told.
@@ -212,6 +227,7 @@ Added after the coverage review
 
 - **FR-016**: Changed terms MUST stop use until someone has read them. (AC-030)
 - **FR-017**: Coverage gaps MUST be mapped and ranked, sources MUST be scored by earliness and use, and translations MUST keep their original. (§64.2; AC-031, AC-032, AC-033, AC-034)
+- **FR-018**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-035, AC-036)
 
 ### Key Entities
 

@@ -126,6 +126,21 @@ Each month the system compares decisions with capabilities and proposes at most 
 1. **AC-022** **Given** a gap that existing mechanisms can cover, **When** it is reviewed, **Then** the proposal is a configuration and a validation, not a new component
 2. **AC-023** **Given** a capability adopted by trial, **When** two quarters pass without a measured contribution to a decision, **Then** it is proposed for removal
 
+---
+
+### User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-024** **Given** the rules `RR-L19`, `RR-L20`, `RR-L21` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-025** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - An experiment harms a customer: the stopping rule ends it, an incident opens and the results are kept.
@@ -159,6 +174,7 @@ Quantum and discovery
 - **FR-009**: A quantum report MUST include the best classical result at equal cost and MUST NOT claim advantage from simulation. (AC-018 to AC-020)
 - **FR-010**: Quantum methods MUST NOT serve a running decision process. (AC-021)
 - **FR-011**: Discovery MUST end in proposals, and adopted capabilities MUST earn their place. (AC-022, AC-023)
+- **FR-012**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-024, AC-025)
 
 ### Key Entities
 
