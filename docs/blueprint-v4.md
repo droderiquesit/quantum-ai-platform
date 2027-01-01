@@ -8484,7 +8484,7 @@ In the Solo profile the owner holds every steward role, so the separation of dut
 | Control | What it replaces | How it works |
 |---|---|---|
 | Delays | A second approver's pause | 1, 24 and 72 hours for D2, D3 and D4; 24 hours for any loosening; 7 days for protected objectives |
-| Second confirmation | A second signature | For D3, D4 and every loosening, a second passkey assertion after the delay, preferably from another registered device |
+| Second confirmation | A second signature | For D3, D4 and every loosening, a second passkey assertion after the delay, preferably from another registered device. It proves intention, not a second opinion |
 | Independent challenge | A colleague's objection | A model from another vendor argues against every D2 and higher proposal; the owner must open the challenge before approving D3 or D4 |
 | External assurance | An internal audit team | An external reviewer acts as `ST-ASR`: quarterly review of a sample of approvals, overrides and incidents, and sign-off on changes to protected objectives |
 | Adviser as second person | A board | D4 needs the adviser within their scope, or the successor |
@@ -14317,7 +14317,7 @@ A production order can exist only if five conditions, held by different componen
 
 No person or component can turn two keys alone, except that the owner can always *remove* any of them. Each key is signed by its own identity, and no identity may sign two. `AU-08` checks the signatures of keys 1 to 4 and can produce only key 5.
 
-In a Solo profile one person stands behind key 1, and the ceiling they write also bounds key 3. That is a real weakness, and a second device of the same person does not remove it: it proves intention, not a second opinion. Independence then rests on key 2, signed by an outside adviser; key 4, signed by the validation identity; key 5, a program with its own data and release; and the seven-day wait. If the adviser's signature is missing, nothing can be activated. This is the amended invariant `INV-17`.
+In a Solo profile one person stands behind key 1, and the ceiling they write also bounds key 3. That is a real weakness, and a second device of the same person does not remove it: it proves intention, not a second opinion. Independence then rests on key 2, the adviser's own signed determination, which `AU-10` keeps and passes on unchanged; key 4, signed by the external reviewer, who may not be that adviser; key 5, a program with its own data and release; and the seven-day wait. `AU-08` and `AU-09` share one steward, `ST-RSK`, so they have separate signing identities and separate releases, and the same release never changes both. If the adviser's signature is missing, nothing can be activated. This is the amended invariant `INV-17`.
 
 **Activation is narrow.** The first activation is expected to be one account, one venue, one asset class, and an amount whose total loss the owner has written down as acceptable. Each widening is a new activation.
 
@@ -14448,7 +14448,7 @@ Crypto and bank transfers are not trades. They pass `EF-08`, need their own warr
 
 | Event | First second | Then |
 |---|---|---|
-| No answer to an order | Mark *unknown*; count as filled; stop new orders in that instrument | Query, drop copy, statement; resolve or call the venue |
+| No answer to an order in the set time | It has counted as filled since it was sent; stop new orders in that instrument | Query, drop copy, statement; resolve or call the venue |
 | Session drops | Venue cancels on disconnect where offered; otherwise cancel all on a second session | Reconnect, replay gaps, compare, resume |
 | Fill we did not expect | Take it as real; include it; stop the strategy | Investigate; hedge or close |
 | Gateway crashes | Supervisor starts the copy with a higher fence number | Rebuild from journal and venue; no order before they match |
@@ -14482,7 +14482,7 @@ Crypto and bank transfers are not trades. They pass `EF-08`, need their own warr
 - The paper simulator is deleted from the build, and the production suite passes.
 - A million random sequences of sends, losses, repeats, late fills and restarts never double an order, lose a fill or exceed a limit.
 - The daily absence probe passes for every activity that has not been activated.
-- A printed list names every simulated position, its venue and how to close it, and is enough to close them on the simulated venues with all of this software off. A call to the real broker is rehearsed before a first activation; it is a condition of it, not a test here.
+- A printed list names every simulated position once, with its venue and how to close it, and matches the books. A call to the real broker is rehearsed before a first activation; it is a condition of it, not a test here.
 
 
 <a id="c59"></a>
@@ -14566,7 +14566,7 @@ With leg probabilities 0.97, 0.98, 0.94 and 0.95, all four fill 84.9% of the tim
 
 A 31 bp headline is worth 7 bp. Reports show both figures.
 
-The average is for valuing, not for reserving. Legs 1 to 3 filled, leg 4 lost and the exit at its stressed price is the worst partial state of this plan: 95 bp, or **$475**. That amount is reserved before the start.
+The average is for valuing, not for reserving. Legs 1 to 3 filled, leg 4 lost and the exit at its stressed price is the worst partial state of this plan. With an assumed stressed exit of 95 bp **[A]** it costs **$475**. That amount is reserved before the start.
 
 ## 59.5 No plan is atomic
 
@@ -14635,7 +14635,7 @@ The partial case loses more than the failed one. That is normal, and it is why t
 | A plan fits only with borrowed capital | Borrowing is an edge with cost and recall risk |
 | Profit depends on moving money between venues quickly | Refused; inventory must already be there |
 
-**Acceptance.** Every partial state of a generated 8-leg plan has an action and a bound, checked by enumeration for all 255 non-empty subsets of filled legs, of which 254 are partial. A leg can also be *partly filled* or *unknown*. Both count at the amount that makes the loss largest, so the bound of a subset covers them, and a test checks this for random amounts. Twenty-leg plans run in simulation with realistic failures. An accepted plan never exceeds its reserved loss in a million simulated courses, except by a market gap, which is reported as such. Two contracts with different resolution rules are never joined by an edge marked equivalent.
+**Acceptance.** Every partial state of a generated 8-leg plan has an action and a bound, checked by enumeration for all 255 non-empty subsets of filled legs, of which 254 are partial. A leg can also be *partly filled* or *unknown*. Both count at the amount that makes the loss largest, so the bound of a subset covers them, and a test checks this for random amounts. This rule is for the reserved loss; exposure counts an unknown leg as filled ([Section 58.5](#c58)). Twenty-leg plans run in simulation with realistic failures. An accepted plan never exceeds its reserved loss in a million simulated courses, except by a market gap, which is reported as such. Two contracts with different resolution rules are never joined by an edge marked equivalent.
 
 
 <a id="c60"></a>
@@ -15032,6 +15032,7 @@ Earlier text chose an installed web page. The design now uses native application
 | Approve D3 and above | Console plus security key | Console plus security key | Console plus security key held to the phone | Never |
 | Second confirmation on another device | Yes | Yes | Yes | Never |
 | Stop: halt, suspend, tighten | Yes | Yes | Yes | Halt `H1`, after unlock |
+| Add a device | An existing device, a security key and a wait of 24 hours **[P]**; every device is told | Same | Same | Never |
 | Loosen a limit, activate trading, register a destination, change a right | Desktop, with security key and waiting period | Same | Read, and confirm in the separate console after the desktop has signed; the phone alone is never enough | Never |
 | Enter an order by hand | No such path | No | No | No |
 | Export records | Yes | Yes | One document | No |
@@ -15268,7 +15269,7 @@ They meet only through contracts with versions and through the event backbone. A
 | Features | One definition; offline and online copies compared daily | Both | — |
 | Backup and recovery | [Chapter 39](#c39) for the core; regions rebuild from journals and venue queries | — | — |
 
-Raw market data stays in the region where its licence and law allow. Personal data never travels with market data. **Residency** is a label on each record that `EV-13` enforces at the boundary of the region: a labelled record does not cross it, and the refusal is recorded.
+Raw market data stays in the region where its licence and law allow. Personal data never travels with market data. **Residency** is a label on each record that says where it may go. `EV-13` enforces it at the boundary of the region: a record confined to a region does not leave it, and the refusal is recorded. Envelopes, halts, positions and beliefs are made so that they carry nothing confined.
 
 ## 62.6 Boundaries of authority
 
@@ -15382,16 +15383,16 @@ Each example names everything that takes part, and shows what happens to money, 
 3. **0.4 s.** `EV-04` receives the official text. A small language model in the region extracts the new rate, and a rule checks it against the publisher's data field. They agree.
 4. **2 s.** A small regional model, distilled from the Economic Brain, publishes the surprise. Regional brains in Europe and Asia receive it on the backbone within 300 ms and re-price their own beliefs. The Economic Brain's own path of future rates follows after four minutes.
 5. **30 s.** Global recomputes exposure: the bonds lose about 0.25% × 3.5 × $2.0 million = **$17,500**, and interest at the company rises **$4,500** a year **[E]**.
-6. **The next batch run, two hours later.** Three world models give different paths. The structural one expects slower growth, the statistical one a partial reversal. Both stay open, each with a test date.
+6. **That night, the next world-model run.** Three world models give different paths. The structural one expects slower growth, the statistical one a partial reversal. Both stay open, each with a test date.
 
 | | |
 |---|---|
 | **Systems** | `EV-04`, `EV-15`, `CG-14`, `CG-05`, `CG-17`, `FN-10` |
 | **Brains** | `BN-06`, `BN-05`, `BN-04`, `BN-03`, `BN-02`, `BN-15` |
 | **Agents** | Market monitoring, Research |
-| **Data flow** | Official text and prices → regional facts → global belief → regional beliefs |
+| **Data flow** | Official text and prices → regional facts → surprise from the regional model → other regions; the global belief follows |
 | **Decision flow** | Withdraw quotes (rule) → re-price → treasury review → no forced trade |
-| **Models** | Small extraction model; rate model; three world models |
+| **Models** | Small extraction model; distilled surprise model; rate model; three world models |
 | **Quantum** | None: too slow for the event. Scenario sampling may be studied later |
 | **Money** | $17,500 lower value, $4,500 a year more interest; a proposal to fix part of the debt |
 | **Authority checks** | Withdrawal is inside the envelope; the debt change is a draft for the owner |
@@ -15406,7 +15407,7 @@ Each example names everything that takes part, and shows what happens to money, 
 **Situation.** The plan of [Section 59.4](#c59) with Tokyo as Region A and Singapore as Region B, 26 ms apart at best.
 
 1. Tokyo finds the cycle: 31.0 bp before costs, 15.0 after, 7.0 expected.
-2. `AU-08` in both places reserves $50,000 of notional and $475 of loss, the worst partial state and not the average one.
+2. `AU-08` in both places reserves its own legs and its share of one loss of $475, the worst partial state and not the average one.
 3. *Prepare* reaches Singapore at 26 ms; the reservation takes 3 ms; *Ready* is back at 55 ms. Tokyo re-checks its two quotes and sends *Go*. Singapore acts at about 81 ms **[E]**.
 4. The quotes are allowed to be 250 ms old, so the plan fits. A longer link uses more of the same 250 ms. The planner works with the measured time of each link, queues included, and forms no plan that cannot finish inside the limit.
 5. All four legs fill. Profit is $75.00 less nothing unexpected.
@@ -16605,8 +16606,8 @@ Make sure the system cannot redefine success. *Owner:* OWN. *Runs in:* D2, copy 
 Refuse any order that breaks a limit, using its own view. *Owner:* ST-RSK. *Runs in:* D10, Z16. *Load:* 1 µs budget on `EP-1`; 1 ms on `EP-2`.
 
 - **Does:** Run `PT-01` to `PT-14`; reserve; issue single-use permits; narrow with age. **Never:** propose, enlarge or reprice an order.
-- **In:** Intents, fills, envelope, halt. **Out:** Permits, refusals. **Interfaces:** `IF-77`. **Events:** `au.permit.v1`.
-- **Owns:** `DE-87`. **Depends on:** `AU-05`, `AU-09`, `EC-25`, local reference prices. **Permissions:** Sign permits with its own key.
+- **In:** Intents, fills, envelope, activation, determination, attestation, halt. **Out:** Permits, refusals. **Interfaces:** `IF-77`. **Events:** `au.permit.v1`.
+- **Owns:** `DE-87`. **Depends on:** `AU-05`, `AU-07`, `AU-09`, `AU-10`, `AS-05`, `EC-25`, local reference prices; signed copies are held locally. **Permissions:** Sign permits with its own key.
 - **If it fails:** No orders; stored exit plans only. **Recovery:** Rebuild exposure from venue and journal before the first permit.
 - **Accepted when:** Fuzzed intents never pass a limit; it shares no code with strategies.
 
@@ -16622,7 +16623,7 @@ Issue envelopes whose losses add up to less than the limit. *Owner:* ST-RSK. *Ru
 
 ### `AU-10` Legal Eligibility Service
 
-Answer whether this person may do this here today. *Owner:* ST-ASR, determinations signed by qualified people. It is released and signed apart from `AU-08` and `AU-09`, so that one stream cannot supply three keys. *Runs in:* D2, Z4. *Load:* Every plan; cached by day.
+Answer whether this person may do this here today. *Owner:* ST-DAT, who keeps the determinations and cannot sign them; each carries the signature of the outside adviser. It is released apart from `AU-08`, `AU-09` and `AS-05`. *Runs in:* D2, Z4. *Load:* Every plan; cached by day.
 
 - **Does:** Apply recorded determinations; expire them; default to no. **Never:** interpret law.
 - **In:** Determinations, location, entity, instrument. **Out:** Yes or no with reason and expiry. **Interfaces:** `IF-85`. **Events:** `au.eligibility.v1`.
