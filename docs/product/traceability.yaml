@@ -1,6 +1,6 @@
 # Links between blueprint, requirements, code, findings and work. Generated.
 generated: From specs/, docs/product/ and the audit records. Regenerate instead of editing by hand.
-baseline: {product: 95a323da, blueprint: docs/blueprint-v4.md, blueprint_commit: b0275e8b, blueprint_sha256: dbe2ab3b857109303e4fe12dfeefcac91e212fbeef1deaf90afc2cd8801fea1e, constitution: '0.2.0, not ratified'}
+baseline: {product: 95a323da, blueprint: docs/blueprint-v4.md, blueprint_commit: b0275e8b, blueprint_sha256: a6cd8049bbf50975d0d0b948f67e8479b5fb6b86bfa13e1093d0dd1b38cb51e4, constitution: '0.2.0, not ratified'}
 authority: blueprint = target design; .claude/rules = in force; PRD = draft until the owner approves it
 features:
 - feature: ALG-AUTH
@@ -7910,85 +7910,85 @@ blueprint_sections:
   - {line: 14721, title: 60.1 One financial model for unlike things, disposition: requirements extracted, owner: ALG-MARKETS}
   - {line: 14729, title: 60.2 Coverage, disposition: requirements extracted, owner: ALG-MARKETS}
   - {line: 14756, title: 60.3 Market making, disposition: requirements extracted, owner: ALG-REFLEX}
-  - {line: 14771, title: 60.4 Event markets and wagering, disposition: requirements extracted, owner: ALG-MARKETS}
-  - {line: 14809, title: 60.5 Hedging, disposition: requirements extracted, owner: ALG-MARKETS}
-  - {line: 14824, title: 60.6 Buying and reselling goods, disposition: requirements extracted, owner: ALG-MARKETS}
-  - {line: 14840, title: 60.7 Creating businesses and property, disposition: requirements extracted, owner: ALG-MARKETS}
-  - {line: 14848, title: 60.8 Failure and acceptance, disposition: requirements extracted, owner: ALG-MARKETS}
-  - {line: 14855, title: 61. The financial operating system, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 14857, title: 61.1 One place to run everything, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 14881, title: 61.2 The shell, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 14954, title: 61.3 Information architecture, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 14976, title: 61.4 The applications, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 15055, title: 61.5 The assistant, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 15077, title: 61.6 Seeing the whole enterprise, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 15095, title: 61.7 AI and Quantum Operations, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 15099, title: 61.8 Native Android and iOS, disposition: requirements extracted, owner: ALG-MOBILE}
-  - {line: 15154, title: 61.9 Public and external experiences, disposition: requirements extracted, owner: ALG-MOBILE}
-  - {line: 15167, title: 61.10 Journeys, disposition: requirements extracted, owner: ALG-MOBILE}
-  - {line: 15178, title: 61.11 Design system, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 15239, title: 61.12 Permissions, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 15254, title: 61.13 Failure and acceptance, disposition: requirements extracted, owner: ALG-SHELL}
-  - {line: 15263, title: 62. Worldwide deployment and self-managing technology, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 15265, title: 62.1 Physical shape, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 15308, title: 62.2 Network, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 15341, title: 62.3 Platform and languages, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 15355, title: 62.4 Application structure, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 15365, title: 62.5 Data at worldwide scale, disposition: requirements extracted, owner: ALG-REGION}
-  - {line: 15382, title: 62.6 Boundaries of authority, disposition: requirements extracted, owner: ALG-EXECUTE}
-  - {line: 15400, title: 62.7 Technology that looks after itself, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 15435, title: '62.8 What intelligence costs, and when to buy more', disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 15470, title: 62.9 Failure and acceptance, disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 15479, title: 63. Fifteen examples from end to end, disposition: requirements extracted, owner: by identifier}
-  - {line: 15481, title: 63.1 How to read them, disposition: requirements extracted, owner: by identifier}
-  - {line: 15485, title: 63.2 WE-34 A world event reaches every brain, disposition: requirements extracted, owner: by identifier}
-  - {line: 15513, title: 63.3 WE-35 An opportunity with four legs in two regions, disposition: requirements extracted, owner: by identifier}
-  - {line: 15540, title: 63.4 WE-36 A region alone for two hours and ten minutes, disposition: requirements extracted, owner: by identifier}
-  - {line: 15566, title: 63.5 WE-37 An order that was never answered, disposition: requirements extracted, owner: by identifier}
-  - {line: 15593, title: 63.6 WE-38 A hybrid quantum experiment from question to gate, disposition: requirements extracted, owner: by identifier}
-  - {line: 15621, title: 63.7 WE-39 A large model becomes a small regional one, disposition: requirements extracted, owner: by identifier}
-  - {line: 15648, title: 63.8 WE-40 A challenger beats the champion, disposition: requirements extracted, owner: by identifier}
-  - {line: 15675, title: 63.9 WE-41 A company from first sight to first year, disposition: requirements extracted, owner: by identifier}
-  - {line: 15703, title: 63.10 WE-42 From research to a product people pay for, disposition: requirements extracted, owner: by identifier}
-  - {line: 15730, title: 63.11 WE-43 Running the enterprise from a phone for a day, disposition: requirements extracted, owner: by identifier}
-  - {line: 15757, title: '63.12 WE-44 A desk with money, research, risk and advice side by side', disposition: requirements extracted, owner: by identifier}
-  - {line: 15784, title: 63.13 WE-45 A question answered with proof, disposition: requirements extracted, owner: by identifier}
-  - {line: 15811, title: 63.14 WE-46 A real result becomes a lesson, disposition: requirements extracted, owner: by identifier}
-  - {line: 15839, title: 63.15 WE-47 A quantum experiment that lost, disposition: requirements extracted, owner: by identifier}
-  - {line: 15866, title: 63.16 WE-48 A technology incident, disposition: requirements extracted, owner: by identifier}
-  - {line: 15894, title: 63.17 What the examples show together, disposition: requirements extracted, owner: by identifier}
-  - {line: 15903, title: 64. The enterprise that expands itself, disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 15909, title: '64.1 One loop, from a surprise to a business', disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 15944, title: 64.2 Gathering all the time, disposition: requirements extracted, owner: ALG-EVIDENCE}
-  - {line: 15969, title: 64.3 Noticing what nobody asked about, disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 15991, title: '64.4 Ways to earn: an open list', disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 16026, title: 64.5 The ticket, disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 16044, title: 64.6 Building and testing by itself, disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 16053, title: '64.7 Scaling by itself: the mandate', disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 16109, title: '64.8 Learning faster, and proving it', disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 16124, title: '64.9 More recovered ideas, and where they work', disposition: explanatory, owner: PRD}
-  - {line: 16156, title: 64.10 WE-49 A way to earn that nobody had listed, disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 16173, title: 64.11 Failure and acceptance, disposition: requirements extracted, owner: ALG-EXPAND}
-  - {line: 16195, title: 65. One company that knows itself, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 16199, title: 65.1 The departments, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 16218, title: '65.2 The company board: everyone knows everyone', disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 16237, title: '65.3 Where profit goes: earmarks', disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 16265, title: 65.4 Marketing and sales of our own, disposition: requirements extracted, owner: ALG-VENTURE}
-  - {line: 16279, title: 65.5 How a plan becomes work, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 16283, title: 65.6 Failure and acceptance, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 16298, title: 66. Working rules kept from earlier designs, disposition: requirements extracted, owner: ALG-MEMORY}
-  - {line: 16300, title: 66.1 Why this chapter exists, disposition: requirements extracted, owner: ALG-MEMORY}
-  - {line: 16309, title: '66.2 Markets, trading and betting', disposition: requirements extracted, owner: ALG-EXECUTE}
-  - {line: 16376, title: 66.3 Risk, disposition: requirements extracted, owner: ALG-AUTH}
-  - {line: 16440, title: 66.4 Money and costs, disposition: requirements extracted, owner: ALG-ALLOC}
-  - {line: 16483, title: 66.5 Buying companies, disposition: requirements extracted, owner: ALG-ACQUIRE}
-  - {line: 16506, title: 66.6 Running and selling companies, disposition: requirements extracted, owner: ALG-OPERATE}
-  - {line: 16525, title: 66.7 Selling our own work, disposition: requirements extracted, owner: ALG-VENTURE}
-  - {line: 16536, title: '66.8 Learning, thinking and science', disposition: requirements extracted, owner: ALG-LEARN}
-  - {line: 16613, title: 66.9 Data and sources, disposition: requirements extracted, owner: ALG-EVIDENCE}
-  - {line: 16636, title: '66.10 How the system runs, repairs and protects itself', disposition: requirements extracted, owner: ALG-PLATFORM}
-  - {line: 16678, title: 66.11 Old ideas that stay out, disposition: requirements extracted, owner: ALG-MEMORY}
-  - {line: 16687, title: 66.12 Failure and acceptance, disposition: requirements extracted, owner: ALG-MEMORY}
+  - {line: 14772, title: 60.4 Event markets and wagering, disposition: requirements extracted, owner: ALG-MARKETS}
+  - {line: 14810, title: 60.5 Hedging, disposition: requirements extracted, owner: ALG-MARKETS}
+  - {line: 14825, title: 60.6 Buying and reselling goods, disposition: requirements extracted, owner: ALG-MARKETS}
+  - {line: 14841, title: 60.7 Creating businesses and property, disposition: requirements extracted, owner: ALG-MARKETS}
+  - {line: 14849, title: 60.8 Failure and acceptance, disposition: requirements extracted, owner: ALG-MARKETS}
+  - {line: 14856, title: 61. The financial operating system, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 14858, title: 61.1 One place to run everything, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 14882, title: 61.2 The shell, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 14955, title: 61.3 Information architecture, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 14977, title: 61.4 The applications, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 15056, title: 61.5 The assistant, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 15078, title: 61.6 Seeing the whole enterprise, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 15096, title: 61.7 AI and Quantum Operations, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 15100, title: 61.8 Native Android and iOS, disposition: requirements extracted, owner: ALG-MOBILE}
+  - {line: 15155, title: 61.9 Public and external experiences, disposition: requirements extracted, owner: ALG-MOBILE}
+  - {line: 15168, title: 61.10 Journeys, disposition: requirements extracted, owner: ALG-MOBILE}
+  - {line: 15179, title: 61.11 Design system, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 15240, title: 61.12 Permissions, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 15255, title: 61.13 Failure and acceptance, disposition: requirements extracted, owner: ALG-SHELL}
+  - {line: 15264, title: 62. Worldwide deployment and self-managing technology, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 15266, title: 62.1 Physical shape, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 15309, title: 62.2 Network, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 15342, title: 62.3 Platform and languages, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 15356, title: 62.4 Application structure, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 15366, title: 62.5 Data at worldwide scale, disposition: requirements extracted, owner: ALG-REGION}
+  - {line: 15383, title: 62.6 Boundaries of authority, disposition: requirements extracted, owner: ALG-EXECUTE}
+  - {line: 15401, title: 62.7 Technology that looks after itself, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 15436, title: '62.8 What intelligence costs, and when to buy more', disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 15471, title: 62.9 Failure and acceptance, disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 15480, title: 63. Fifteen examples from end to end, disposition: requirements extracted, owner: by identifier}
+  - {line: 15482, title: 63.1 How to read them, disposition: requirements extracted, owner: by identifier}
+  - {line: 15486, title: 63.2 WE-34 A world event reaches every brain, disposition: requirements extracted, owner: by identifier}
+  - {line: 15514, title: 63.3 WE-35 An opportunity with four legs in two regions, disposition: requirements extracted, owner: by identifier}
+  - {line: 15541, title: 63.4 WE-36 A region alone for two hours and ten minutes, disposition: requirements extracted, owner: by identifier}
+  - {line: 15567, title: 63.5 WE-37 An order that was never answered, disposition: requirements extracted, owner: by identifier}
+  - {line: 15594, title: 63.6 WE-38 A hybrid quantum experiment from question to gate, disposition: requirements extracted, owner: by identifier}
+  - {line: 15622, title: 63.7 WE-39 A large model becomes a small regional one, disposition: requirements extracted, owner: by identifier}
+  - {line: 15649, title: 63.8 WE-40 A challenger beats the champion, disposition: requirements extracted, owner: by identifier}
+  - {line: 15676, title: 63.9 WE-41 A company from first sight to first year, disposition: requirements extracted, owner: by identifier}
+  - {line: 15704, title: 63.10 WE-42 From research to a product people pay for, disposition: requirements extracted, owner: by identifier}
+  - {line: 15731, title: 63.11 WE-43 Running the enterprise from a phone for a day, disposition: requirements extracted, owner: by identifier}
+  - {line: 15758, title: '63.12 WE-44 A desk with money, research, risk and advice side by side', disposition: requirements extracted, owner: by identifier}
+  - {line: 15785, title: 63.13 WE-45 A question answered with proof, disposition: requirements extracted, owner: by identifier}
+  - {line: 15812, title: 63.14 WE-46 A real result becomes a lesson, disposition: requirements extracted, owner: by identifier}
+  - {line: 15840, title: 63.15 WE-47 A quantum experiment that lost, disposition: requirements extracted, owner: by identifier}
+  - {line: 15867, title: 63.16 WE-48 A technology incident, disposition: requirements extracted, owner: by identifier}
+  - {line: 15895, title: 63.17 What the examples show together, disposition: requirements extracted, owner: by identifier}
+  - {line: 15904, title: 64. The enterprise that expands itself, disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 15910, title: '64.1 One loop, from a surprise to a business', disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 15945, title: 64.2 Gathering all the time, disposition: requirements extracted, owner: ALG-EVIDENCE}
+  - {line: 15970, title: 64.3 Noticing what nobody asked about, disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 15992, title: '64.4 Ways to earn: an open list', disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 16027, title: 64.5 The ticket, disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 16045, title: 64.6 Building and testing by itself, disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 16054, title: '64.7 Scaling by itself: the mandate', disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 16110, title: '64.8 Learning faster, and proving it', disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 16125, title: '64.9 More recovered ideas, and where they work', disposition: explanatory, owner: PRD}
+  - {line: 16157, title: 64.10 WE-49 A way to earn that nobody had listed, disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 16174, title: 64.11 Failure and acceptance, disposition: requirements extracted, owner: ALG-EXPAND}
+  - {line: 16196, title: 65. One company that knows itself, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 16200, title: 65.1 The departments, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 16219, title: '65.2 The company board: everyone knows everyone', disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 16238, title: '65.3 Where profit goes: earmarks', disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 16266, title: 65.4 Marketing and sales of our own, disposition: requirements extracted, owner: ALG-VENTURE}
+  - {line: 16280, title: 65.5 How a plan becomes work, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 16284, title: 65.6 Failure and acceptance, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 16299, title: 66. Working rules kept from earlier designs, disposition: requirements extracted, owner: ALG-MEMORY}
+  - {line: 16301, title: 66.1 Why this chapter exists, disposition: requirements extracted, owner: ALG-MEMORY}
+  - {line: 16310, title: '66.2 Markets, trading and betting', disposition: requirements extracted, owner: ALG-EXECUTE}
+  - {line: 16377, title: 66.3 Risk, disposition: requirements extracted, owner: ALG-AUTH}
+  - {line: 16441, title: 66.4 Money and costs, disposition: requirements extracted, owner: ALG-ALLOC}
+  - {line: 16484, title: 66.5 Buying companies, disposition: requirements extracted, owner: ALG-ACQUIRE}
+  - {line: 16507, title: 66.6 Running and selling companies, disposition: requirements extracted, owner: ALG-OPERATE}
+  - {line: 16526, title: 66.7 Selling our own work, disposition: requirements extracted, owner: ALG-VENTURE}
+  - {line: 16537, title: '66.8 Learning, thinking and science', disposition: requirements extracted, owner: ALG-LEARN}
+  - {line: 16614, title: 66.9 Data and sources, disposition: requirements extracted, owner: ALG-EVIDENCE}
+  - {line: 16637, title: '66.10 How the system runs, repairs and protects itself', disposition: requirements extracted, owner: ALG-PLATFORM}
+  - {line: 16679, title: 66.11 Old ideas that stay out, disposition: requirements extracted, owner: ALG-MEMORY}
+  - {line: 16688, title: 66.12 Failure and acceptance, disposition: requirements extracted, owner: ALG-MEMORY}
   - {line: 16698, title: Part XI — Catalogs and registers, disposition: explanatory}
   - {line: 16702, title: Appendix A. Component catalog, disposition: requirements extracted, owner: by component}
   - {line: 16708, title: 'A.1 Experience plane (XP, 11 components)', disposition: requirements extracted, owner: by component}

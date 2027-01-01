@@ -156,11 +156,11 @@ Small rules that older designs had worked out are built here and tested one by o
 
 **Acceptance Scenarios**:
 
-1. **AC-029** **Given** the rules `RR-M01`, `RR-M02`, `RR-M03`, `RR-M04`, `RR-M05`, `RR-M06`, `RR-M07`, `RR-M08`, `RR-M09`, `RR-M10` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
-2. **AC-030** **Given** the rules `RR-R03`, `RR-R04`, `RR-R05`, `RR-R06`, `RR-R07`, `RR-R08`, `RR-R09`, `RR-R17`, `RR-R18`, `RR-R19` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
-3. **AC-031** **Given** the rules `RR-R20`, `RR-R21`, `RR-M30`, `RR-M31`, `RR-M33`, `RR-M34`, `RR-M36`, `RR-R32`, `RR-R33`, `RR-R36` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
-4. **AC-032** **Given** the rules `RR-R37`, `RR-R38`, `RR-M42`, `RR-M43`, `RR-M44`, `RR-M45`, `RR-R42`, `RR-M48`, `RR-R44`, `RR-R48` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
-5. **AC-033** **Given** the rules `RR-R49`, `RR-R50`, `RR-R51`, `RR-M54`, `RR-M55`, `RR-M56`, `RR-M57`, `RR-M58`, `RR-M60`, `RR-R57` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+1. **AC-029** **Given** the rules `RR-M01`, `RR-M02`, `RR-M03`, `RR-M04`, `RR-M05`, `RR-M06`, `RR-M07`, `RR-M08`, `RR-M09`, `RR-M10`, `RR-R03` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-030** **Given** the rules `RR-R04`, `RR-R05`, `RR-R06`, `RR-R07`, `RR-R08`, `RR-R09`, `RR-R17`, `RR-R18`, `RR-R19`, `RR-R20`, `RR-R21` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+3. **AC-031** **Given** the rules `RR-R22`, `RR-M30`, `RR-M31`, `RR-M33`, `RR-M34`, `RR-M36`, `RR-R32`, `RR-R33`, `RR-R36`, `RR-R37`, `RR-R38` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+4. **AC-032** **Given** the rules `RR-M42`, `RR-M43`, `RR-M44`, `RR-M45`, `RR-R42`, `RR-M48`, `RR-R44`, `RR-R48`, `RR-R49`, `RR-R50`, `RR-R51` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+5. **AC-033** **Given** the rules `RR-M54`, `RR-M55`, `RR-M56`, `RR-M57`, `RR-M58`, `RR-M60`, `RR-R57` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 6. **AC-034** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
 ### Edge Cases

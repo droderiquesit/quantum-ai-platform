@@ -145,7 +145,7 @@ Each business has people who are told about it honestly, led to a payment and ke
 4. **AC-029** **Given** a customer, **When** the record is opened, **Then** it runs from first contact to last payment for that business alone
 5. **AC-030** **Given** a person who said stop, **When** any department prepares a contact, **Then** it is refused
 6. **AC-031** **Given** a text or a list of recipients that the owner has not approved, **When** sending is asked for, **Then** it ends as a draft
-7. **AC-032** **Given** a person who asks whether they talk with software, **When** the answer is written, **Then** it says yes
+7. **AC-032** **Given** any talk with a person, **When** it starts, **Then** it says that they talk with software, and a question about it is answered truthfully
 
 ---
 
@@ -159,7 +159,7 @@ Small rules that older designs had worked out are built here and tested one by o
 
 **Acceptance Scenarios**:
 
-1. **AC-033** **Given** the rules `RR-S01`, `RR-S02`, `RR-S03`, `RR-S04`, `RR-S05`, `RR-S06` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+1. **AC-033** **Given** the rules `RR-W09`, `RR-S01`, `RR-S02`, `RR-S03`, `RR-S04`, `RR-S05`, `RR-S06` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 2. **AC-034** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
 ### Edge Cases

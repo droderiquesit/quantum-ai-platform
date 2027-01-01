@@ -4,9 +4,9 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `a7f70a3c46c77b43` |
+| `spec.md` | `71361ea982090a5c` |
 | `plan.md` | `f5fd978cb5d88105` |
-| `tasks.md` | `5ecd91dc2603e618` |
+| `tasks.md` | `05c36b43faafc150` |
 | `data-model.md` | `5bdd724a266330b5` |
 
 **Result**: 18 of 18 requirements and 29 of 29 criteria have tasks. 11 tasks, none unmapped. 18 constrained fields, each cited by the task that enforces it. No constitution conflict. The paper boundary is unchanged in all three layers.

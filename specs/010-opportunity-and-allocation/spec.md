@@ -147,7 +147,7 @@ One card for each department shows what it earned, spent, needs and can spare, a
 1. **AC-031** **Given** the books of a day, **When** cards are built, **Then** each department shows earned, spent, left over, needs for 90 days, what it can spare and warnings, from records only
 2. **AC-032** **Given** real, paper and forecast results, **When** they are shown, **Then** they are never added together, and only collected and matched real money is divided
 3. **AC-033** **Given** the example month of §65.3, **When** it is divided, **Then** all six amounts equal the blueprint and add up to the whole
-4. **AC-034** **Given** an earmark, **When** it is followed, **Then** its source payment, purpose, date and last use are shown, and an unused one returns to the common pool at its date
+4. **AC-034** **Given** an earmark, **When** it is followed, **Then** its source payment, purpose, date and last use are shown, and an unused one for growth or from the pool returns to the common pool at its date, while tax, reserve and the owner's share never do
 5. **AC-035** **Given** two departments that need the same dollar, **When** it is given, **Then** both were compared by the same rules, and the other sees the reason
 6. **AC-036** **Given** an owned company, personal data or a sealed test, **When** another department asks for it through the board, **Then** it is refused
 7. **AC-037** **Given** no signed shares, **When** the division finishes, **Then** it is shown to the owner and moves nothing
@@ -164,8 +164,8 @@ Small rules that older designs had worked out are built here and tested one by o
 
 **Acceptance Scenarios**:
 
-1. **AC-038** **Given** the rules `RR-W01`, `RR-W02`, `RR-W03`, `RR-W04`, `RR-W05`, `RR-W06`, `RR-W07`, `RR-W08` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
-2. **AC-039** **Given** the rules `RR-W09`, `RR-W21`, `RR-W23`, `RR-W24`, `RR-W25`, `RR-W26`, `RR-W37` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+1. **AC-038** **Given** the rules `RR-W01`, `RR-W02`, `RR-W03`, `RR-W04`, `RR-W05`, `RR-W06`, `RR-W07` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-039** **Given** the rules `RR-W08`, `RR-W21`, `RR-W23`, `RR-W24`, `RR-W25`, `RR-W26`, `RR-W37` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 3. **AC-040** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
 ### Edge Cases

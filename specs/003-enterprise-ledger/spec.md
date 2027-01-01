@@ -165,7 +165,7 @@ Money is added once. The wallet shows all of it, supplies every place from one s
 4. **AC-035** **Given** the worked movement of §27.13, **When** it is replayed, **Then** every amount and the total equal the blueprint before, during and after the transfers
 5. **AC-036** **Given** money on its way, **When** something wants to spend it, **Then** it is refused until arrival is confirmed, and the total never changes
 6. **AC-037** **Given** a place that is unregistered, newer than 24 hours or of another owner, or a move between two exchanges, **When** a transfer is proposed, **Then** it is refused and the reason is named
-7. **AC-038** **Given** a target plus money on its way above the most that may be lost at a place, **When** supply is calculated, **Then** the amount is refused, not reduced in silence
+7. **AC-038** **Given** money at a place plus money on its way above the most that may be lost there, **When** supply is calculated, **Then** the amount is refused, not reduced in silence
 8. **AC-039** **Given** a statement that differs from the books, a halt or unreserved due bills, **When** supply is calculated, **Then** that place, or everything, gets no money, and the books are not changed to fit
 9. **AC-040** **Given** two legal entities, **When** the wallet shows them together, **Then** no transfer between them is made by supply, and each total stays its own
 10. **AC-041** **Given** no signed ranges, **When** supply finishes, **Then** it ends as one list for the owner, and no program can send it
@@ -187,7 +187,7 @@ Small rules that older designs had worked out are built here and tested one by o
 
 **Acceptance Scenarios**:
 
-1. **AC-047** **Given** the rules `RR-W10`, `RR-W11`, `RR-W12`, `RR-W13`, `RR-W14`, `RR-W15`, `RR-W16`, `RR-W17`, `RR-W18`, `RR-W19` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+1. **AC-047** **Given** the rules `RR-R11`, `RR-W10`, `RR-W11`, `RR-W12`, `RR-W13`, `RR-W14`, `RR-W15`, `RR-W16`, `RR-W17`, `RR-W18`, `RR-W19` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 2. **AC-048** **Given** the rules `RR-W20`, `RR-W22`, `RR-R31`, `RR-W27`, `RR-W31`, `RR-W32`, `RR-W33`, `RR-W34`, `RR-W35`, `RR-W36` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 3. **AC-049** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 

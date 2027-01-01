@@ -39,7 +39,7 @@ They are listed so that no change is silent. Newer words of the owner stand behi
 ## Every file
 
 - Read: 887
-- Sorted by program: no text that could hold an idea and was not already read: 303
+- Sorted by program only: evidence lists, test results, code or repeats: 303
 - Selected fields read: 104
 - Document lines read: 35
 - Compared with its text copy: no word missing: 2
@@ -401,7 +401,7 @@ They are listed so that no change is silent. Newer words of the owner stand behi
 | `architecture/lane-placement.md` | Read |
 | `architecture/mesh-networking.md` | Read |
 | `architecture/permissive-defaults.md` | Read |
-| `architecture/phase-register.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `architecture/phase-register.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint-v4-second-review/00-Executive-Summary.md` | Read |
 | `blueprint-v4-second-review/01-Platform-Mission.md` | Read |
 | `blueprint-v4-second-review/02-Existing-Architecture-Audit.md` | Read |
@@ -529,12 +529,12 @@ They are listed so that no change is silent. Newer words of the owner stand behi
 | `blueprint-v4-second-review/tools/AUTHORING.md` | Read |
 | `blueprint-v4-second-review/tools/backlog.txt` | Read |
 | `blueprint-v4-second-review/tools/bp4.py` | Read |
-| `blueprint-v4-second-review/tools/coverage-map.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint-v4-second-review/tools/crate-classes.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint-v4-second-review/tools/deal-inputs.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint-v4-second-review/tools/finops-inputs.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint-v4-second-review/tools/coverage-map.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint-v4-second-review/tools/crate-classes.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint-v4-second-review/tools/deal-inputs.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint-v4-second-review/tools/finops-inputs.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint-v4-second-review/tools/measure.py` | Read |
-| `blueprint-v4-second-review/tools/roadmap.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint-v4-second-review/tools/roadmap.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint-v4/00-Executive-Summary.md` | Read |
 | `blueprint-v4/01-Platform-Mission.md` | Read |
 | `blueprint-v4/02-Existing-Architecture-Audit.md` | Read |
@@ -664,17 +664,17 @@ They are listed so that no change is silent. Newer words of the owner stand behi
 | `blueprint-v4/tools/scorecard.py` | Read |
 | `blueprint-v4/tools/trace.py` | Read |
 | `blueprint/README.md` | Read |
-| `blueprint/assessment/R12-G1.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/assessment/R12-G2.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/assessment/R12-G3.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/assessment/R12-M1.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/assessment/R12-M2.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/assessment/R12-M3.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/assessment/R12-M4.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/assessment/R12-M5.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/assessment/R12-M6.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/assessment/R12-M7.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/assessment/R13-M1.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/assessment/R12-G1.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/assessment/R12-G2.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/assessment/R12-G3.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/assessment/R12-M1.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/assessment/R12-M2.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/assessment/R12-M3.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/assessment/R12-M4.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/assessment/R12-M5.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/assessment/R12-M6.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/assessment/R12-M7.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/assessment/R13-M1.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/branch-disposition-2026-11-16.md` | Read |
 | `blueprint/components/README.md` | Read |
 | `blueprint/components/backlog.md` | Read |
@@ -684,7 +684,7 @@ They are listed so that no change is silent. Newer words of the owner stand behi
 | `blueprint/components/inventory.md` | Read |
 | `blueprint/components/plan.json` | Selected fields read |
 | `blueprint/components/register.json` | Selected fields read |
-| `blueprint/components/test-evidence.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/components/test-evidence.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/deploy-brief-2026-11-29.md` | Read |
 | `blueprint/drafts/v15/OUTLINES.txt` | Read |
 | `blueprint/drafts/v15/README.md` | Read |
@@ -738,7 +738,7 @@ They are listed so that no change is silent. Newer words of the owner stand behi
 | `blueprint/drafts/v15/parts/90-appendices.md` | Read |
 | `blueprint/drafts/v15/tools/assemble.py` | Read |
 | `blueprint/drafts/v15/tools/check_part.py` | Read |
-| `blueprint/drafts/v15/tools/framing.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/drafts/v15/tools/framing.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/drafts/v15/tools/reg.py` | Read |
 | `blueprint/drafts/v15/tools/wired.sh` | Read |
 | `blueprint/drafts/v15/volumes/REPORT.txt` | Read |
@@ -746,35 +746,35 @@ They are listed so that no change is silent. Newer words of the owner stand behi
 | `blueprint/drafts/v15/volumes/algorik-master-blueprint-v15.0-volume-3.md` | Read |
 | `blueprint/drafts/v15/volumes/algorik-master-blueprint-v15.0-volume-4.md` | Read |
 | `blueprint/drafts/v15/volumes/algorik-master-blueprint-v15.0.md` | Read |
-| `blueprint/lanes/L02-owner-patch-2026-10-19.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/L02-owner-patch-2026-10-19.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/L02-protected-patches.md` | Read |
-| `blueprint/lanes/L23-patch-CICD-9072.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/L4-quant-research-families-adr0150.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/M1-KERNEL-EDGE-triage.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/M2-DATA-AGENTS-triage.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/N1-KERNEL-ACCEPT-triage.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/N3-MODEL-EDGE-INFRA-triage.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/L23-patch-CICD-9072.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/L4-quant-research-families-adr0150.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/M1-KERNEL-EDGE-triage.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/M2-DATA-AGENTS-triage.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/N1-KERNEL-ACCEPT-triage.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/N3-MODEL-EDGE-INFRA-triage.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/R12-EVID-2031-adr.md` | Read |
 | `blueprint/lanes/R12-GOV-10004-protected-patch.md` | Read |
 | `blueprint/lanes/README.md` | Read |
-| `blueprint/lanes/T1-EDGE-triage.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/T3-FABRIC-triage.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/T4-LEDGER-triage.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/T5-MESH-INFRA-triage.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/T6-MODEL-AGENTS-triage.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/T7-KERNEL-triage.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/T8-RESIDUAL-triage.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/T1-EDGE-triage.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/T3-FABRIC-triage.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/T4-LEDGER-triage.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/T5-MESH-INFRA-triage.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/T6-MODEL-AGENTS-triage.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/T7-KERNEL-triage.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/T8-RESIDUAL-triage.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/adr-c-2026-10-19.json` | Selected fields read |
 | `blueprint/lanes/audit-2-2026-10-24.md` | Read |
 | `blueprint/lanes/audit-3-2026-10-24.md` | Read |
-| `blueprint/lanes/audit-4-2026-10-24.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/audit-4-2026-10-24.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/audit-4-A4-1-2026-10-24.md` | Read |
 | `blueprint/lanes/audit-4-A4-2-2026-10-24.md` | Read |
 | `blueprint/lanes/audit-4-A4-3-2026-10-24.md` | Read |
-| `blueprint/lanes/audit-5-2026-10-24.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/audit-5-2026-10-24.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/audit-5-2026-10-24.md` | Read |
 | `blueprint/lanes/audit-5-bar.md` | Read |
-| `blueprint/lanes/audit-5-proposals.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/audit-5-proposals.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/audit-5-verification-2026-10-24.md` | Read |
 | `blueprint/lanes/b52-01.json` | Selected fields read |
 | `blueprint/lanes/b52-02.json` | Selected fields read |
@@ -823,65 +823,65 @@ They are listed so that no change is silent. Newer words of the owner stand behi
 | `blueprint/lanes/b52-45.json` | Selected fields read |
 | `blueprint/lanes/b52-46.json` | Selected fields read |
 | `blueprint/lanes/b52-brief.md` | Read |
-| `blueprint/lanes/b52-rows.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/b53-10.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/b53-13.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/b53-14.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/b53-15.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/b53-16.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/b53-17.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/b53-19.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/b53-2.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/b53-3.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/b53-5.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/b53-6.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/b53-7.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/b53-8.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/b53-9.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/b52-rows.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/b53-10.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/b53-13.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/b53-14.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/b53-15.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/b53-16.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/b53-17.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/b53-19.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/b53-2.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/b53-3.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/b53-5.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/b53-6.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/b53-7.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/b53-8.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/b53-9.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/billed-plan-2026-10-19.md` | Read |
-| `blueprint/lanes/cicd-9106-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/cicd-9107-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/cicd-9106-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/cicd-9107-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/design-decisions-2026-10-18.json` | Selected fields read |
 | `blueprint/lanes/execution-tracker-2026-11-11.json` | Selected fields read |
 | `blueprint/lanes/gate-2026-10-24.md` | Read |
 | `blueprint/lanes/l1-commerce-breadth-plan-dev.patch` | Document lines read |
-| `blueprint/lanes/l1-d1-01-R12-CAPITAL-1098-architecture.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l1-ledger-5014-chain-opened-wip.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/l1-d1-01-R12-CAPITAL-1098-architecture.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l1-ledger-5014-chain-opened-wip.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/l5-edge-GOV-9075.patch` | Document lines read |
-| `blueprint/lanes/l5b-peer-mesh-root.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l6-arch-9071-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l6-c1-01-coverage-7170-wip.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l6-cicd-10203-sha-pins.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l6-cicd-7116-7119-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l6-cicd-8031-secrets-fixtures-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l6-cicd-9066-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l6-cicd-9083-lane-manifest.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l6-gcp-9120-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l6-ncc-hubs-parked.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l6-node-prereqs-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/l5b-peer-mesh-root.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l6-arch-9071-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l6-c1-01-coverage-7170-wip.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l6-cicd-10203-sha-pins.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l6-cicd-7116-7119-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l6-cicd-8031-secrets-fixtures-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l6-cicd-9066-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l6-cicd-9072-role-model-trailers-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l6-cicd-9083-lane-manifest.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l6-gcp-9120-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l6-ncc-hubs-parked.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l6-node-prereqs-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/l6-res-7106-decision25-wip.patch` | Document lines read |
 | `blueprint/lanes/l6-res-8026-observability-rule.patch` | Document lines read |
-| `blueprint/lanes/l6-res-9177-secondary-registry.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l6-sec-10053-kms-split-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l6-sec-10157-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l6-sec-7014-bundle-date-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/l6-res-9177-secondary-registry.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l6-sec-10053-kms-split-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l6-sec-10157-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l6-sec-7014-bundle-date-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l6-sec-9068-credential-workflows-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/l8-sast-barrier.patch` | Document lines read |
 | `blueprint/lanes/l9-CICD-10117.patch` | Document lines read |
-| `blueprint/lanes/l9-CICD-8032.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l9-CICD-9083.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/l9-CICD-8032.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l9-CICD-9083.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/l9-CICD-9095.patch` | Document lines read |
-| `blueprint/lanes/l9-P1.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l9-P2.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/l9-P1.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l9-P2.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/l9-P3.patch` | Document lines read |
 | `blueprint/lanes/l9-P4.patch` | Document lines read |
-| `blueprint/lanes/l9-P5.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l9-P6.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/l9-P7.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/next26-2026-10-24.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/next40-2026-10-24.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/node-enable-newyork-1-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/l9-P5.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l9-P6.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/l9-P7.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/next26-2026-10-24.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/next40-2026-10-24.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/node-enable-newyork-1-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/owner-unblock-sheet-2026-11-11.md` | Read |
 | `blueprint/lanes/r63-r65-build.json` | Selected fields read |
 | `blueprint/lanes/r63-r65-readers.json` | Selected fields read |
@@ -890,297 +890,297 @@ They are listed so that no change is silent. Newer words of the owner stand behi
 | `blueprint/lanes/r68-r69-build-and-readers.json` | Selected fields read |
 | `blueprint/lanes/r70-r71-triage-build-and-readers.json` | Selected fields read |
 | `blueprint/lanes/r75-readers.json` | Selected fields read |
-| `blueprint/lanes/r78-drive-home.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/retriage-2026-10-18b.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/r78-drive-home.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/retriage-2026-10-18b.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/review-2026-10-18-pr236.md` | Read |
 | `blueprint/lanes/sast-unsafe-deserialization-barriers-protected.patch` | Document lines read |
-| `blueprint/lanes/secrets-scan-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/t5-04-R12-REASON-7203.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/secrets-scan-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/t5-04-R12-REASON-7203.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/t50-17-obs-1172-scope-map.md` | Read |
 | `blueprint/lanes/tick-2052-host-clock-error-amendment.md` | Read |
-| `blueprint/lanes/top100-2026-10-24.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/top100-2026-10-24.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/triage-2026-10-18.json` | Selected fields read |
 | `blueprint/lanes/wave1031-handoff-2-2026-10-31.json` | Selected fields read |
 | `blueprint/lanes/wave1031-handoff-2026-10-31.json` | Selected fields read |
 | `blueprint/lanes/wave1031-owner-rulings-2-2026-10-31.json` | Selected fields read |
 | `blueprint/lanes/wave1031-owner-rulings-2026-10-31.json` | Selected fields read |
-| `blueprint/lanes/wave1031-triage-2026-10-31.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1101-older-rows-unverified-2026-11-01.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1031-triage-2026-10-31.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1101-older-rows-unverified-2026-11-01.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1111-session-brief.md` | Read |
-| `blueprint/lanes/wave1112-team50-batches.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1112-team50-batches.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1128-already-met-evidence.md` | Read |
 | `blueprint/lanes/wave1128-brief.md` | Read |
 | `blueprint/lanes/wave1128-small-code-evidence.md` | Read |
 | `blueprint/lanes/wave1128-world-3036-evidence.md` | Read |
-| `blueprint/lanes/wave1129-batch1-commerce-5090.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1129-batch1-commerce-5090.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1129-batch1-evidence.md` | Read |
 | `blueprint/lanes/wave1129-decisions.json` | Selected fields read |
 | `blueprint/lanes/wave1129-deploy-readiness.md` | Read |
-| `blueprint/lanes/wave1130-classification.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1130-classification.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-A07-a2-benefit-note-arbitrage-cycles.md` | Read |
-| `blueprint/lanes/wave1204-A07.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-A07.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-A09-readers.json` | Selected fields read |
-| `blueprint/lanes/wave1204-A09.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-A13-R12-FINOPS-9189-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-A09.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-A13-R12-FINOPS-9189-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-A13-adr-agent-sandbox-concurrent-lane-cap.md` | Read |
 | `blueprint/lanes/wave1204-A13-readers.json` | Selected fields read |
-| `blueprint/lanes/wave1204-A13.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-A13.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-A14-R12-OBS-7127-protected.patch` | Document lines read |
 | `blueprint/lanes/wave1204-A14-readers.json` | Selected fields read |
-| `blueprint/lanes/wave1204-A14.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-A14.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B01-readers.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B01.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B02-readers.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B02.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B01.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B02-readers.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B02.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B03-a2-benefit-note-hedge-basket.md` | Read |
 | `blueprint/lanes/wave1204-B03-readers.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B03.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B03.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B04-readers.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B04.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B04.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B05-readers.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B05.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B05.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B06-readers.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B06.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B07-readers.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B07.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B08-readers.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B08.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B06.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B07-readers.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B07.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B08-readers.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B08.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B09-readers.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B09.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B10-SEC-9122-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B10-readers.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B10.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B09.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B10-SEC-9122-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B10-readers.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B10.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B108-release-step-peer-mesh.md` | Read |
-| `blueprint/lanes/wave1204-B108.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B109.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B11-R12-GCP-9120-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B108.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B109.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B11-R12-GCP-9120-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B11-readers.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B11.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B12-R12-FINOPS-8040-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B12-R12-SEC-10002-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B12-readers.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B11.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B12-R12-CICD-9066-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B12-R12-FINOPS-8040-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B12-R12-SEC-10002-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B12-readers.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B12-reread-readers.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B12.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B12.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B13-readers.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B13.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B13.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B130-R12-FABRIC-10016-srv-discovery-guard.patch` | Document lines read |
 | `blueprint/lanes/wave1204-B130-R12-FABRIC-10077-adr-0757-accept-protected.patch` | Document lines read |
 | `blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-release-protected.patch` | Document lines read |
-| `blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-service-route-template.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-FABRIC-1027-desk-ships-to-fabric-dev-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-FABRIC-8092-dev-archive-storage-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-FABRIC-8092-probe-stream-flag-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-FABRIC-9182-daemon-partition-boundary.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-FINOPS-9186-bigquery-reservations-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B130-R12-FABRIC-10077-keyed-spine-seed-list-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-produce-by-identity-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-FABRIC-1027-broker-service-route-template.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-FABRIC-1027-desk-ships-to-fabric-dev-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-FABRIC-1027-fabricd-service-listener-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-FABRIC-1027-service-interface-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-FABRIC-8092-dev-archive-storage-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-FABRIC-8092-node-probe-archive-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-FABRIC-8092-probe-stream-flag-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-FABRIC-9182-daemon-partition-boundary.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-FINOPS-9186-bigquery-reservations-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-GCP-10060-dev-tfvars-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B130-R12-GCP-8036-node-collector-url-guard.patch` | Document lines read |
-| `blueprint/lanes/wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-GCP-8056-ncc-star-spokes-tfvars-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-GCP-8057-ncc-latency-spokes-tfvars-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-ack-peers-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-operations-pair-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-read-peers-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-LEDGER-5018-postings-serve-operations-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B130-R12-SEC-9134-dlp-key-decrypt-grant.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B130-R12-GCP-8036-node-openobserve-drain-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-GCP-8053-ncc-hubs-spokes-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-GCP-8056-ncc-star-spokes-tfvars-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-GCP-8057-ncc-latency-spokes-tfvars-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-ack-peers-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-operations-pair-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-LEDGER-5018-ledger-read-peers-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-LEDGER-5018-node-ledger-read-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-LEDGER-5018-postings-serve-operations-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B130-R12-SEC-9134-dlp-key-decrypt-grant.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B130-adr-0121-amendment-node-and-openobserve.md` | Read |
 | `blueprint/lanes/wave1204-B130-adr-bigquery-standard-reservations.md` | Read |
 | `blueprint/lanes/wave1204-B130-adr-fabric-archive-probe-stream.md` | Read |
 | `blueprint/lanes/wave1204-B130.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B131-R12-CICD-10045-base-registry-substitution.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B131-R12-CICD-10046-dev-secondary-region.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B131-R12-CICD-10088-containeranalysis-v1-schema.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B131-R12-CICD-7116-sast-mesh-anchored.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B131-R12-CICD-9098-sandbox-manifest-path.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B131-R12-CICD-9101-partition-contexts.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B131-R12-CICD-10045-base-registry-substitution.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-flip.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-on.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B131-R12-CICD-10045-build-pool-private-egress-switch.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B131-R12-CICD-10045-dockerfile-base-registry-arg.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B131-R12-CICD-10045-refuse-runner-build.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B131-R12-CICD-10046-dev-secondary-region.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B131-R12-CICD-10088-containeranalysis-v1-schema.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-and-sbom.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B131-R12-CICD-10088-provenance-notes-flag.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B131-R12-CICD-7116-sast-mesh-anchored.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B131-R12-CICD-8030-apps-placeholder-gate.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B131-R12-CICD-9098-locked-everywhere.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B131-R12-CICD-9098-sandbox-manifest-path.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B131-R12-CICD-9101-partition-contexts.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B131-R12-CICD-9112-negative-control.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B131-adr-private-build-pool.md` | Read |
 | `blueprint/lanes/wave1204-B131-adr-secondary-registry-ceiling.md` | Read |
-| `blueprint/lanes/wave1204-B131.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B132-R12-FINOPS-8040-image-nvme-test.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B132-R12-GCP-8035-prod-guard-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B131.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B132-R12-ARCH-9071-agent-boundary-selfcheck-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B132-R12-FINOPS-8040-image-nvme-test.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B132-R12-GCP-8035-prod-guard-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B132-R12-GCP-8035-prod-regions-protected.patch` | Document lines read |
 | `blueprint/lanes/wave1204-B132-adr-prod-execution-regions.md` | Read |
 | `blueprint/lanes/wave1204-B132-adr-specialist-brain-decomposition.md` | Read |
-| `blueprint/lanes/wave1204-B132.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B133-R12-DATA-8014-deepbrain-manifest-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B133-R12-DATA-8014-manifest-registry-caller-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B132.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B133-R12-DATA-8014-deepbrain-manifest-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B133-R12-DATA-8014-manifest-registry-caller-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B133-R12-DATA-8014-registry-env-protected.patch` | Document lines read |
-| `blueprint/lanes/wave1204-B133-R12-DATA-8127-warehouse-manifest-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B133-R12-OBS-10057-monitoring-egress-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B133-R12-OBS-3118-gate-flip-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B133-R12-OBS-3118-metrics-export-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B133-R12-OBS-9146-fabric-log-database-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B133-R12-OBS-9146-spanner-egress-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B133-R12-OBS-9156-stage-verification-release.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B133-R12-OBS-9160-mirror-objectives-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B133-R12-REASON-7203-reflex-path-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B133-R12-DATA-8127-warehouse-manifest-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B133-R12-OBS-10057-monitoring-egress-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B133-R12-OBS-3118-gate-flip-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B133-R12-OBS-3118-metrics-export-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B133-R12-OBS-9146-broker-bake-envoy-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B133-R12-OBS-9146-fabric-log-database-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B133-R12-OBS-9146-spanner-egress-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B133-R12-OBS-9156-stage-verification-release.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B133-R12-OBS-9160-mirror-objectives-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-idle-lag-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B133-R12-OBS-9162-ledgerd-metrics-listener-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B133-R12-REASON-7203-reflex-path-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B133-adr-fabric-mirror-objectives.md` | Read |
 | `blueprint/lanes/wave1204-B133-adr-release-standing-reachability.md` | Read |
 | `blueprint/lanes/wave1204-B133-adr-release-verify-identity.md` | Read |
 | `blueprint/lanes/wave1204-B133-adr-source-manifest-registry-on-spanner.md` | Read |
 | `blueprint/lanes/wave1204-B133.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-dev-tfvars-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-dev-tfvars-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B134-R12-SEC-9064-scout-vpc-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B134-adr-scout-zone-network.md` | Read |
 | `blueprint/lanes/wave1204-B134.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B135-R12-GOV-6126-deepbrain-ageing-tick-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B135-R12-GOV-6126-fastbrain-ageing-tick-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B135-R12-LEDGER-5011-ledgerd-account-id-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B135-R12-LEDGER-5014-fill-events-route.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B135-R12-LEDGER-5014-ledger-export.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B135-R12-LEDGER-5018-receipt-check.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B135-R12-RISK-4096-quote-gate-door-test-kernel.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B135-R12-GOV-6126-deepbrain-ageing-tick-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B135-R12-GOV-6126-fastbrain-ageing-tick-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B135-R12-LEDGER-10179-image-ledger-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B135-R12-LEDGER-5011-ledgerd-account-id-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B135-R12-LEDGER-5014-cli-lineage.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B135-R12-LEDGER-5014-fill-events-route.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B135-R12-LEDGER-5014-journal-export-walk.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B135-R12-LEDGER-5014-ledger-export.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B135-R12-LEDGER-5014-node-plan-pricing-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B135-R12-LEDGER-5018-desk-operations-stream-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B135-R12-LEDGER-5018-operations-stream-consumer.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B135-R12-LEDGER-5018-receipt-check.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B135-R12-LEDGER-5018-shipper-token-hashes-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B135-R12-RISK-4096-paper-borrow-roots-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B135-R12-RISK-4096-quote-gate-door-test-kernel.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B135-R12-RISK-4116-adr-0685-revision-protected.patch` | Document lines read |
-| `blueprint/lanes/wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B135-R12-SEC-8100-fabricd-peer-accounts.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B135-adr-0112-amendment-desk-shippers.md` | Read |
 | `blueprint/lanes/wave1204-B135-adr-desk-operations-binding.md` | Read |
 | `blueprint/lanes/wave1204-B135-adr-ledger-spanner-route-and-fabric-settings.md` | Read |
 | `blueprint/lanes/wave1204-B135-adr-paper-borrow-licence-record.md` | Read |
-| `blueprint/lanes/wave1204-B135.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B135.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B136-R12-ARCH-9012-adr-0759-accept-protected.patch` | Document lines read |
-| `blueprint/lanes/wave1204-B136-R12-LEDGER-5022-custody-halt-no-mesh-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B136-R12-MESH-1166-clock-bound-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B136-R12-MESH-1166-venue-tape-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B136.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B136-R12-LEDGER-5022-custody-halt-no-mesh-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B136-R12-MESH-1166-clock-bound-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B136-R12-MESH-1166-venue-tape-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B136.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B14-readers.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B14.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B14.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B15-a2-benefit-note-simulation-states.md` | Read |
 | `blueprint/lanes/wave1204-B15-readers.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B15.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B16.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B19.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B20-R12-CICD-9082-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B20-R12-CICD-9097-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B15.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B16.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B19.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B20-R12-CICD-9082-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B20-R12-CICD-9097-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B20-R12-CICD-9103-protected.patch` | Document lines read |
-| `blueprint/lanes/wave1204-B20-R12-GCP-10011-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B20-R12-GCP-10011-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B20-R12-MODEL-10084-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B20-adr-approved-models.md` | Read |
 | `blueprint/lanes/wave1204-B20-adr-branch-push-plan.md` | Read |
-| `blueprint/lanes/wave1204-B20-readers.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B20.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B20-readers.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B20.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B21-R12-ASSET-1160-protected.patch` | Document lines read |
-| `blueprint/lanes/wave1204-B21-R12-GOV-6118-proposed.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B21-R12-GOV-6127-proposed.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B21-R12-MESH-10112-proposed.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B21-readers.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B21.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B21-R12-GOV-6118-proposed.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B21-R12-GOV-6127-proposed.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B21-R12-MESH-10112-proposed.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B21-readers.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B21.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B22-R12-GOV-10004-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B22-adr-us-eu-resource-locations.md` | Read |
 | `blueprint/lanes/wave1204-B22.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-ledger-reads-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-custody-halt-series-qip-api.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-infra-owner-supplied-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-ledger-reads-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-post-deploy-series.md` | Read |
 | `blueprint/lanes/wave1204-B23-R12-CAPITAL-4086-release-step.md` | Read |
-| `blueprint/lanes/wave1204-B23-R12-LEDGER-10185-ledgerd-custody-halt-outbox.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B23-R12-LEDGER-10185-ledgerd-custody-halt-outbox.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B23-R12-OBS-9074-adr-0683-acceptance-protected.patch` | Document lines read |
-| `blueprint/lanes/wave1204-B23-R12-OBS-9074-deepbrain-journalled-build.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B23-R12-OBS-9074-deepbrain-journalled-build.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B23-R12-RISK-9049-adr-0134-slice-note.patch` | Document lines read |
 | `blueprint/lanes/wave1204-B23-R12-SEC-10013-release-step.md` | Read |
 | `blueprint/lanes/wave1204-B23-R12-SEC-9128-adr-NNNN-broker-reflex-interface.md` | Read |
-| `blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-bake-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B23-R12-SEC-9128-broker-reflex-access-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B23-R12-SEC-9128-event-fabric-broker-dev-protected.patch` | Document lines read |
-| `blueprint/lanes/wave1204-B23-R12-SEC-9128-fabric-token-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B23-R12-SEC-9128-fabric-token-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B23-adr-0112-amendment-api-to-ledgerd.md` | Read |
 | `blueprint/lanes/wave1204-B23-adr-model-risk-seam.md` | Read |
 | `blueprint/lanes/wave1204-B23-adr-promotion-by-declared-alpha-family.md` | Read |
 | `blueprint/lanes/wave1204-B23.json` | Selected fields read |
 | `blueprint/lanes/wave1204-B24-adr-ledger-book-of-record.md` | Read |
 | `blueprint/lanes/wave1204-B24.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B25-R12-CAPITAL-9047-declare-treasury-qip-api.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B25-R12-EXEC-1067-books-producer-qip-api.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B25-R12-CAPITAL-9047-declare-treasury-qip-api.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B25-R12-EXEC-1067-books-producer-qip-api.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B25-R12-GOV-6125-operator-presence-wiring-protected.patch` | Document lines read |
-| `blueprint/lanes/wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B25-R12-RISK-4096-composition-root-refusal-qip-api.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B25-R12-GOV-6125-spent-nonce-journal-qip-api.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B25-R12-LEDGER-5010-operator-funding-route-qip-api.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B25-R12-RISK-4096-composition-root-refusal-qip-api.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-call-site-kernel.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B25-R12-RISK-4096-quote-gate-fixture-qip-api.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B25-R12-RISK-4116-api-boundary-reviews-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B25-R12-RISK-4116-joint-tail-reserve-roots-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B25.json` | Selected fields read |
 | `blueprint/lanes/wave1204-B26.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B27-R12-LEDGER-8141-export-job.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B27-R12-RISK-4096-quote-gate.wip.diff` | Read |
 | `blueprint/lanes/wave1204-B27-R12-RISK-4096-refused-fixtures.txt` | Read |
 | `blueprint/lanes/wave1204-B27.json` | Selected fields read |
 | `blueprint/lanes/wave1204-B28-R12-COVERAGE-5104-api-route.patch` | Document lines read |
-| `blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B28-R12-LEDGER-10114-edge-node.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B28-R12-LEDGER-10185-edge-node.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B28-R12-FABRIC-8076-quorum-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B28-R12-LEDGER-10114-edge-node.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B28-R12-LEDGER-10185-edge-node.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B28-adr-cycle-records-on-p1.md` | Read |
 | `blueprint/lanes/wave1204-B28-adr-ledger-tail-keys-sharded.md` | Read |
 | `blueprint/lanes/wave1204-B28-ledgerd-deploy-image-protected.patch` | Document lines read |
 | `blueprint/lanes/wave1204-B28.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B29-R12-EXEC-1067-node-arms-book-ownership.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B29.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B29-R12-EXEC-1067-node-arms-book-ownership.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B29-R12-GOV-6120-node-catalogue-authority.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B29.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B30-adr-hedge-brain-placement.md` | Read |
 | `blueprint/lanes/wave1204-B30.json` | Selected fields read |
 | `blueprint/lanes/wave1204-B79-R12-EXEC-5081-dev-mount-protected.patch` | Document lines read |
 | `blueprint/lanes/wave1204-B79-R12-GOV-9067-protected.patch` | Document lines read |
-| `blueprint/lanes/wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B79-R12-SEC-7014-trust-bundle-post-apply-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B79-release-notes.md` | Read |
 | `blueprint/lanes/wave1204-B79.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B80-R12-LEDGER-10041-check-held-crate.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B80-R12-LEDGER-10041-check-held-crate.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B80-R12-LEDGER-10041-enable-spanner-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B80-R12-LEDGER-10041-ledgerd-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B80-R12-LEDGER-10179-adr-0720-protected.patch` | Document lines read |
-| `blueprint/lanes/wave1204-B80-R12-SEC-10157-drill-held-crate.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B80-R12-SEC-10157-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B80-R12-SEC-9134-sdp-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B80-R12-SEC-10157-drill-held-crate.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B80-R12-SEC-10157-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B80-R12-SEC-9134-enable-cloud-storage-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B80-R12-SEC-9134-sdp-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B80.json` | Selected fields read |
 | `blueprint/lanes/wave1204-B81-adr-ledgerd-deployed-store.md` | Read |
 | `blueprint/lanes/wave1204-B81.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B82-R12-EXEC-5075-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B82-R12-GOV-10005-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B82-R12-LEDGER-1197-protected.patch` | Document lines read |
 | `blueprint/lanes/wave1204-B82-R12-LEDGER-8140-protected.patch` | Document lines read |
 | `blueprint/lanes/wave1204-B82-adr-0130-amendment-cell-fill-inventory.md` | Read |
 | `blueprint/lanes/wave1204-B82-adr-ledger-backup-schedule.md` | Read |
 | `blueprint/lanes/wave1204-B82-adr-simulated-venue-market-references.md` | Read |
 | `blueprint/lanes/wave1204-B82.json` | Selected fields read |
-| `blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B83-R12-RES-10127-ledger-lag-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B83-R12-RES-10131-uplink-outlook-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B83-R12-RISK-4101-build-set-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B83-R12-SEC-10055-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B83-R12-GOV-6127-reprice-admission-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B83-R12-RES-10127-ledger-lag-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B83-R12-RES-10131-uplink-outlook-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B83-R12-RISK-4101-build-set-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B83-R12-RISK-4103-deepbrain-ambient-inputs.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B83-R12-SEC-10055-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B83-R12-SEC-9077-protected.patch` | Document lines read |
-| `blueprint/lanes/wave1204-B83-R12-SEC-9129-enforce-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B83-R12-SEC-9129-foundation-editors.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B83-R12-SEC-9129-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-B83-R12-SEC-9132-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B83-R12-SEC-9129-enforce-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B83-R12-SEC-9129-foundation-editors.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B83-R12-SEC-9129-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-B83-R12-SEC-9132-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-B83-adr-0118-amendment-access-policy.md` | Read |
 | `blueprint/lanes/wave1204-B83-adr-0146-d6-amendment-conduct-checks.md` | Read |
 | `blueprint/lanes/wave1204-B83-adr-credential-expiry-halt.md` | Read |
@@ -1188,38 +1188,38 @@ They are listed so that no change is silent. Newer words of the owner stand behi
 | `blueprint/lanes/wave1204-B83.json` | Selected fields read |
 | `blueprint/lanes/wave1204-B85-R12-MESH-peer-mesh-dev-protected.patch` | Document lines read |
 | `blueprint/lanes/wave1204-B85-adr-second-execution-node.md` | Read |
-| `blueprint/lanes/wave1204-B85.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-O92.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-O93.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-O94.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-B85.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-O92.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-O93.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-O94.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-custody-halt-ack.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-keyed-mesh.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-node-cloud-run-link.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-ORCH-R12-FABRIC-10077-patches.md` | Read |
 | `blueprint/lanes/wave1204-README.md` | Read |
-| `blueprint/lanes/wave1204-W01-R12-RES-9176-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-W01-R12-RES-9176-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-W01-readers.json` | Selected fields read |
-| `blueprint/lanes/wave1204-W01.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-W01.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1204-W02-readers.json` | Selected fields read |
-| `blueprint/lanes/wave1204-W02.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-plan.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-results.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1204-secrets-reviewed-15d1c4d-protected.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1210-R12-MESH-5055-arbitrage-policy-wiring.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1204-W02.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-plan.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-results.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1204-secrets-reviewed-15d1c4d-protected.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1210-R12-MESH-5055-arbitrage-policy-wiring.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1210-decisions.json` | Selected fields read |
 | `blueprint/lanes/wave1210-priority.json` | Selected fields read |
 | `blueprint/lanes/wave1210-priority.md` | Read |
 | `blueprint/lanes/wave1210-release-step.md` | Read |
-| `blueprint/lanes/wave1211-readers.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1226-R12-CAPITAL-1098-central-treasury-read-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1226-R12-LEDGER-8138-obligations-reader-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1226-R12-OBS-7115-node-drain-keyed-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave1226-R12-RISK-4101-policy-sources-apps.patch` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave1211-readers.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1226-R12-CAPITAL-1098-central-treasury-read-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1226-R12-LEDGER-8138-obligations-reader-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1226-R12-OBS-7115-node-drain-keyed-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave1226-R12-RISK-4101-policy-sources-apps.patch` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/lanes/wave1227-R12-TICK-2085-adr-0767-protected.patch` | Document lines read |
-| `blueprint/lanes/wave580-triage-2026-10-24.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave580-triage-l2-2026-10-25.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave580-triage-l56-2026-10-25.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `blueprint/lanes/wave9-2026-10-19.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/lanes/wave580-triage-2026-10-24.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave580-triage-l2-2026-10-25.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave580-triage-l56-2026-10-25.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `blueprint/lanes/wave9-2026-10-19.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/owner-decisions-2026-10-11.md` | Read |
 | `blueprint/owner-decisions-2026-10-24.md` | Read |
 | `blueprint/owner-decisions-2026-10-25.md` | Read |
@@ -1235,7 +1235,7 @@ They are listed so that no change is silent. Newer words of the owner stand behi
 | `blueprint/owner-decisions-2026-12-30.md` | Read |
 | `blueprint/plan-2026-11-28.md` | Read |
 | `blueprint/readiness-2026-11-30.md` | Read |
-| `blueprint/release-candidates/v13.0-rc1.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/release-candidates/v13.0-rc1.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/release-patch-order.txt` | Read |
 | `blueprint/requirements.md` | Read |
 | `blueprint/requirements/R12-G1.json` | Selected fields read |
@@ -1270,7 +1270,7 @@ They are listed so that no change is silent. Newer words of the owner stand behi
 | `blueprint/source/algorik-master-blueprint-v13.0.md` | Read |
 | `blueprint/source/algorik-master-blueprint-v14.0.md` | Read |
 | `blueprint/traceability-matrix.md` | Read |
-| `blueprint/v12-completeness-targets.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `blueprint/v12-completeness-targets.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `blueprint/v12-completeness-targets.md` | Read |
 | `blueprint/v12-completion-plan.md` | Read |
 | `blueprint/v12-delta-gcp.md` | Read |
@@ -1317,29 +1317,29 @@ They are listed so that no change is silent. Newer words of the owner stand behi
 | `ops/execution-measurements.md` | Read |
 | `ops/execution-region-selection.md` | Read |
 | `ops/game-days/README.md` | Read |
-| `ops/game-days/agent-escalation/2026-10-18-agent-escalation.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `ops/game-days/agent-escalation/2026-10-18-agent-escalation.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `ops/game-days/agent-escalation/2026-12-11-sandbox-drill-mutations.md` | Read |
 | `ops/game-days/gitops-plane-loss.md` | Read |
 | `ops/game-days/ledger-spanner.md` | Read |
-| `ops/game-days/results/2026-10-11-broker-loss.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `ops/game-days/results/2026-10-11-ledgerd-loss.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `ops/game-days/results/2026-10-11-region-isolation.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `ops/game-days/results/2026-10-11-stale-policy.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `ops/game-days/results/2026-10-25-frozen-sink.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `ops/game-days/results/2026-12-18-independent-lane-deploy.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `ops/game-days/v13-bad-model-rollback.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `ops/game-days/v13-crawler-scout-zone-loss.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `ops/game-days/v13-loss-budget-stop.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `ops/game-days/v13-model-provider-outage.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `ops/game-days/v13-poisoned-source-quarantine.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `ops/game-days/v13-qpu-timeout-cancel.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `ops/game-days/results/2026-10-11-broker-loss.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `ops/game-days/results/2026-10-11-ledgerd-loss.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `ops/game-days/results/2026-10-11-region-isolation.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `ops/game-days/results/2026-10-11-stale-policy.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `ops/game-days/results/2026-10-25-frozen-sink.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `ops/game-days/results/2026-12-18-independent-lane-deploy.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `ops/game-days/v13-bad-model-rollback.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `ops/game-days/v13-crawler-scout-zone-loss.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `ops/game-days/v13-loss-budget-stop.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `ops/game-days/v13-model-provider-outage.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `ops/game-days/v13-poisoned-source-quarantine.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `ops/game-days/v13-qpu-timeout-cancel.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `ops/gcp-8060-post-deploy-check.sh` | Read |
 | `ops/hermes-baseline-2026-10-04.md` | Read |
 | `ops/iam-usage/README.md` | Read |
 | `ops/iam-usage/dispositions.txt` | Read |
-| `ops/iam-usage/fixture/policy.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `ops/iam-usage/fixture/recommendations.json` | Sorted by program: no text that could hold an idea and was not already read |
-| `ops/iam-usage/observation.json` | Sorted by program: no text that could hold an idea and was not already read |
+| `ops/iam-usage/fixture/policy.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `ops/iam-usage/fixture/recommendations.json` | Sorted by program only: evidence lists, test results, code or repeats |
+| `ops/iam-usage/observation.json` | Sorted by program only: evidence lists, test results, code or repeats |
 | `ops/live-source-frankfurter-2026-09-06.md` | Read |
 | `ops/mutation/round-2-a.md` | Read |
 | `ops/mutation/round-2-b.md` | Read |

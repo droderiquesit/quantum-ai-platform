@@ -249,7 +249,7 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 | `CAP-132` | Our own marketing and sales | directive | Lost | Expanded | §65.4 | `ALG-VENTURE-MARKETING-01` `ALG-VENTURE-SALES-01` |
 | `CAP-133` | Kept rules: trading and betting rules | archive | Reduced | Restored | §66.2 | `ALG-EXECUTE-KEPT-01` `ALG-INVEST-KEPT-01` `ALG-MARKETS-KEPT-01` `ALG-PLANS-KEPT-01` `ALG-REGION-KEPT-01` |
 | `CAP-134` | Kept rules: risk rules | archive | Reduced | Restored | §66.3 | `ALG-AUTH-KEPT-01` `ALG-EXECUTE-KEPT-01` `ALG-INVEST-KEPT-01` `ALG-LEDGER-KEPT-01` `ALG-MARKETS-KEPT-01` `ALG-REGION-KEPT-01` |
-| `CAP-135` | Kept rules: money and cost rules | archive | Reduced | Restored | §66.4 | `ALG-ALLOC-KEPT-01` `ALG-AUTH-KEPT-01` `ALG-INVEST-KEPT-01` `ALG-LEDGER-KEPT-01` `ALG-REGION-KEPT-01` `ALG-TOURNEY-KEPT-01` |
+| `CAP-135` | Kept rules: money and cost rules | archive | Reduced | Restored | §66.4 | `ALG-ALLOC-KEPT-01` `ALG-AUTH-KEPT-01` `ALG-INVEST-KEPT-01` `ALG-LEDGER-KEPT-01` `ALG-REGION-KEPT-01` `ALG-TOURNEY-KEPT-01` `ALG-VENTURE-KEPT-01` |
 | `CAP-136` | Kept rules: company buying rules | archive | Reduced | Restored | §66.5 | `ALG-ACQUIRE-KEPT-01` `ALG-INVEST-KEPT-01` |
 | `CAP-137` | Kept rules: company running and selling rules | archive | Reduced | Restored | §66.6 | `ALG-OPERATE-KEPT-01` |
 | `CAP-138` | Kept rules: selling rules | archive | Reduced | Restored | §66.7 | `ALG-VENTURE-KEPT-01` |

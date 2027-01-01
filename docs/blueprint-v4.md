@@ -6913,7 +6913,7 @@ While both transfers travel, the wallet shows $64,000 + $4,000 + $12,000 + $7,00
 **Safety.**
 
 - Money moves only between the home account and places a person registered at least 24 hours earlier, always in the name of the same entity. It never goes from one exchange to another, or to a stranger.
-- Each place has a most-we-could-lose amount. Target and money on the way together stay under it, because an exchange can fail.
+- Each place has a most-we-could-lose amount. What is there and what is on its way together stay under it, because an exchange can fail.
 - If the wallet and a statement disagree, that place stops: nothing goes in, and no new risk is taken there. The wallet never corrects the books to make them fit.
 - Due bills and the protected reserve come first (`BR-18`).
 - A halt stops transfers. Money at a place that seems to be failing is not moved automatically; the owner is asked at once.
@@ -6927,7 +6927,7 @@ While both transfers travel, the wallet shows $64,000 + $4,000 + $12,000 + $7,00
 | Watching, matching, forecasting, stopping | Buying or selling a company, borrowing, a guarantee, signing |
 | Tightening a limit or closing a place to new money | Raising a range, a limit or a ceiling; switching on real money |
 
-Today [Section 36.4](#c36) asks for an approval of each transfer list, and a person pays it at the bank. `OD-WALLET` asks the owner to sign the ranges once instead. Until then the wallet calculates, prepares one list for the whole world, and moves nothing.
+Today [Section 36.4](#c36) asks for an approval of each transfer list, and a person pays it at the bank. `OD-WALLET` asks the owner to sign the ranges once instead. The signature alone moves nothing: `EF-08` must also be switched on under [Section 36.8](#c36), and real money needs `OD-LIVE`. Until then the wallet calculates, prepares one list for the whole world, and moves nothing.
 
 **Accepted when** the worked movement and the Monday example are reproduced; no need in a test year with holidays in four time zones is met late when it was known in time; no order of arrivals, repeats and losses ever makes the total change; and a transfer to an unregistered place, above a ceiling, between two exchanges or during a halt is refused.
 
@@ -14762,6 +14762,7 @@ Quoting both sides is a service paid by the spread and taxed by people who know 
 - **Inventory** has a target, a soft band that shifts quotes and a hard band that stops one side.
 - **Toxicity**: after fills, price movement at 1, 10 and 60 seconds is measured. If losses after fills exceed the spread, quotes widen, then leave.
 - **Events**: quotes are withdrawn before scheduled releases and on any surprise.
+- **Changing quotes**: one of our own quotes may replace itself at any time. Several quotes on one side that appear and vanish together are stopped (`RR-M04`).
 - **Order**: illiquid, slow markets first, where thinking matters more than speed.
 
 *Example (synthetic).* Half spread 4.0 bp, fee 0.5 bp, average adverse movement 2.6 bp: 0.9 bp is left per fill. If adverse movement rises to 3.6 bp, the result is −0.1 bp and the strategy leaves. **[E]**
@@ -14772,7 +14773,7 @@ Quoting both sides is a service paid by the spread and taxed by people who know 
 
 The engine reads the resolution text first, and prices second. It combines its probability with the market's ([Section 54.3](#c54)), sizes for a binary total loss, and counts money as locked until resolution. Correlated contracts on one event are one position. The sum of a complete set must be checked against the rules for cancellations and ties.
 
-For wagering by a person: the owner sets limits for money and time; the system can lower them and never raise them; a cooling-off period cannot be shortened; losses are never chased, because stake size may not depend on recent losses. If an operator forbids automation, the system stops at analysis.
+For wagering by a person: the owner sets limits for money and time; the system can lower them and never raise them; a cooling-off period cannot be shortened; losses are never chased: a stake is never larger because of a loss. If an operator forbids automation, the system stops at analysis.
 
 **Three doors, and who opens each.** On 1 January 2027 the owner asked for prediction markets and sports betting, with sites such as DraftKings and FanDuel named. They are wanted businesses, each behind the law of the owner's state ([Section 58.10](#c58)).
 
@@ -14780,11 +14781,11 @@ For wagering by a person: the owner sets limits for money and time; the system c
 |---|---|---|---|
 | Prediction exchanges with a documented interface | Kalshi **[V: REF-157]** | Finds, prices, and can trade by itself once all five keys of [Section 58.3](#c58) are given | Opens the account, signs the limits |
 | Prediction apps of betting companies | FanDuel Predicts, live in 50 states and with sports in 18 in January 2026 **[S: REF-162]**; DraftKings Predictions **[S: REF-163]** | Finds and prices. No public trading interface was found **[U]** | Places the trade |
-| Sportsbooks and fantasy contests | DraftKings, FanDuel | Finds and prices, and writes a **bet card** | Places the bet by hand |
+| Sportsbooks and fantasy contests | DraftKings, FanDuel | Finds and prices from licensed price sources, and writes a **bet card** | Places the bet by hand |
 
-FanDuel's fantasy terms forbid robots, scripts and other automated means, more than one account, and hiding one's location **[V: REF-161]**. The sportsbook terms of both companies still have to be read for the owner's state **[U]**. Until they are, both count as *by hand only*. The system never logs in to such a site, never uses another person's account and never hides a place.
+FanDuel's fantasy terms forbid robots, scripts and other automated means, more than one account, and hiding one's location **[V: REF-161]**. The sportsbook terms of both companies still have to be read for the owner's state **[U]**. Until they are, both count as *by hand only*. *By hand only* covers reading too: software takes prices only from a source whose terms allow it, and otherwise the person types them in. The system never logs in to such a site, never uses another person's account and never hides a place.
 
-**Anywhere in the world.** The owner wants every state, country and operator considered. So the system keeps a **map of places**: for each state or country and each operator it records whether a licence exists, who may play, whether software may trade, the limits, the tax, the currency and how money gets in and out. Each place is *open*, *paper only* or *closed*, with a date and a source. Research and paper bets run for all of them from the start. Real money opens place by place, where three things are true: the operator is licensed there, the law there lets this person or company take part, and the person is really there if the rules ask for it. Most rules look at where the player *is*, not where the company is, so a permit in one place never opens another. Hiding a location would lose the winnings and may be a crime.
+**Anywhere in the world.** The owner wants every state, country and operator considered. So the system keeps a **map of places**: for each state or country and each operator it records whether a licence exists, who may play, whether software may trade, the limits, the tax, the currency and how money gets in and out. Each place is *open*, *paper only* or *closed*, with a date and a source. Research and paper bets may cover all of them from the start, with prices from allowed sources. Real money opens place by place, and only where all of this is true: all five keys of [Section 58.3](#c58) are given for that place, `OD-LIVE` and `OD-ACTIVITIES` are answered, the operator is licensed there, the law there lets this person or company take part, and the person is really there if the rules ask for it. Many rules look at where the player *is* **[A]**, so a permit in one place never opens another. A location is never hidden.
 
 **What a bet card says.** Event, side, site, the worst price still worth taking, the amount, the reason in one sentence, and the minute it ends. After it ends, or when the price is worse, the card says *no bet*. The person enters what was really placed, and the wallet counts it.
 
@@ -14800,9 +14801,9 @@ FanDuel's fantasy terms forbid robots, scripts and other automated means, more t
 
 Information that is secret, stolen, or known only to players, teams or officials is never used.
 
-**Proof before money.** The best test is the last price before the game starts. A method must beat it over at least 500 recorded paper bets **[P]**, chosen before the result was known. Winning alone is no proof: luck can last for months.
+**Proof before money.** The best test is the last price before the game starts. A method must beat it over at least 500 recorded paper bets **[P]**, chosen before the result was known. Winning alone is no proof: luck can last for months. For the example below, showing a profit by results alone would take about 750 bets; comparing prices needs fewer.
 
-**What one good bet is worth (synthetic).** At odds of −110, $100 wins $90.91, so a bettor must be right 52.4% of the time only to break even. With a true chance of 56%, each bet earns 0.56 × 90.91 − 0.44 × 100 = **$6.91** on average. In 100 such bets, winnings are $5,091 and losses $4,400, which leaves $691. From 2026, US federal tax law lets only 90% of losses count **[S: REF-164]**. So $5,091 − $3,960 = $1,131 is taxed; at 30% that is $339, and **$352** remains. Tax can turn a small advantage into a loss, so it is part of every price. An adviser confirms the treatment.
+**What one good bet is worth (synthetic).** At odds of −110, $100 wins $90.91, so a bettor must be right 52.4% of the time only to break even. With a true chance of 56%, each bet earns 0.56 × 90.91 − 0.44 × 100 = **$6.91** on average. In 100 such bets, winnings are $5,091 and losses $4,400, which leaves $691. From 2026, US federal tax law lets only 90% of losses count **[S: REF-164]**. So $5,091 − $3,960 = $1,131 is taxed; at 30% that is $339, and **$352** remains. This assumes that the losses may be deducted at all. A person in the United States who does not itemize may deduct none **[U]**: then $1,527 of tax is due on $5,091, and the $691 becomes a loss of **$836**. How event contracts are taxed is not settled **[U]**. Tax is part of every price, and an adviser confirms the treatment first.
 
 **Limits.** One bet is at most 1% of the betting money, and at most a quarter of what the growth formula allows **[P]**. Betting money is a small *place* in the global wallet ([Section 27.13](#c27)) with its own largest loss. Betting companies often limit people who win **[S: REF-165]**, so this income is planned as small and short-lived. Exchanges, where people trade with each other, come first.
 
@@ -16228,11 +16229,11 @@ Each department keeps one card, rebuilt every day from records and never typed b
 | What it has learned that could help others | `EL-10` |
 | Warnings | `AU-02`, `AS-02` |
 
-Every department reads every card and may act on it. Research sees that a source earned money for commerce and offers it to investing. Sales sees which product leaves most for each customer. Finance sees in March that buying a company in June needs cash. When two departments want the same dollar, `EC-05` compares both by the same rules, and the loser sees why.
+Every department reads every card and may propose work from it. Research sees that a source earned money for commerce and offers it to investing, if its licence allows that use. Sales sees which product leaves most for each customer. Finance sees in March that buying a company in June needs cash. When two departments want the same dollar, `EC-05` compares both by the same rules, and the loser sees why.
 
 Three walls stay. One owned company cannot see another's customers or books ([Section 32.3](#c32)). Personal data stays where it was collected. Nobody sees sealed tests before they are used.
 
-Work that one department does for another is charged at cost, so that a profit is a real one.
+Work that one department does for another is charged at cost, so that a profit is a real one. Between separate legal companies the reviewed price of [Section 32.4](#c32) counts.
 
 ## 65.3 Where profit goes: earmarks
 
@@ -16241,7 +16242,7 @@ Money that was earned, collected and matched with a statement is divided in one 
 | Step | What | Rule |
 |---|---|---|
 | 1 | Shared costs | Paid first |
-| 2 | Tax | A share is set aside the same day; the adviser sets it |
+| 2 | Tax | A share of what is left after costs is set aside the same day; the adviser sets it |
 | 3 | Reserve | Filled up to the owner's floor |
 | 4 | Growth of the line that earned it | Only a budget step that was already approved ([Section 64.7](#c64)) |
 | 5 | Owner | A share the owner sets |
@@ -16258,9 +16259,9 @@ Money that was earned, collected and matched with a statement is divided in one 
 | Owner, 25% of the rest **[A]** | $900 | $2,700 |
 | Common pool | $2,700 | $0 |
 
-Each earmark is a label in the books with a purpose, a date and an owner. It can be followed from the customer's payment to its last use. An earmark that is not used by its date goes back to the common pool. An owned company first keeps what its own bills, loans and agreements need; only what its board pays out enters this order.
+Each earmark is a label in the books with a purpose, a date and an owner. It can be followed from the customer's payment to its last use. An earmark for growth or from the common pool that is not used by its date goes back to the pool. Tax, reserve and the owner's share never do; the reserve is released only by the owner ([Section 27.3](#c27)). An owned company first keeps what its own bills, loans and agreements need; only what its board pays out enters this order.
 
-Moving money between purposes needs the owner today ([Section 27.3](#c27)). `OD-EARMARK` asks the owner to sign the shares once, so that the division runs by itself. Until then it is calculated and shown.
+`OD-EARMARK` asks the owner to sign the shares once. Then the labels in the books are set by themselves. The money itself still moves only as [Section 36.4](#c36) and [Section 36.5](#c36) allow, and a payment to the owner always needs the owner. If the owner also wants the money to move by itself, those sections must be changed first, which is part of the question. Until it is answered, the division is calculated and shown.
 
 ## 65.4 Marketing and sales of our own
 
@@ -16270,7 +16271,7 @@ Moving money between purposes needs the owner today ([Section 27.3](#c27)). `OD-
 | What do we say? | Writes pages, posts, videos, messages in each language | True claims only, each with its proof; advertising is marked as such |
 | Where? | Tests channels with small, equal budgets | Inside the mandate ([Section 64.7](#c64)) |
 | Did it work? | Compares with people who did not see it | Clicks are not counted as success |
-| Talk | Answers questions, sends offers, books calls | Says that it is software when asked; the owner approves text and recipients until `OD-MANDATE` is answered |
+| Talk | Answers questions, sends offers, books calls | Says that it is software at the start of every talk. Drafts only, until `OD-OUTREACH` and `OD-MANDATE` are answered; after that each new text and each new list of recipients still comes to the owner ([Section 36.5](#c36)). Live answers wait for their own approval |
 | Close | Prepares the offer and the invoice | Terms approved by the owner |
 | Keep | Helps, renews, asks why someone leaves | One clear way to cancel |
 
@@ -16302,7 +16303,7 @@ The company uses its own planning system for everything it builds: blueprint, th
 On 1 January 2027 the owner asked that every archived file be read and no idea be lost. The older designs held many small, useful rules that the newer ones had dropped or shortened. This chapter brings back **324** of them. How much was read, and how, is in `docs/product/ARCHIVE.md`.
 
 1. **Each number is a starting value [A].** It came from a design and was never proven. The system measures it and proposes a better one.
-2. **A rule may become stricter by itself and looser only with the owner.** Where two rules or chapters differ, the stricter one holds and the difference is shown.
+2. **A changed number follows [Section 35.8](#c35), and a looser one always needs the owner.** Where two rules or chapters differ, the stricter one holds and the difference is shown.
 3. **Nothing here opens anything.** Real money, messages, accounts and purchases still need the keys of [Chapter 36](#c36) and [Chapter 58](#c58).
 4. **Each rule has a home.** The last column names the feature that builds and tests it.
 
@@ -16310,10 +16311,10 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 
 | Rule | What holds | From | Built by |
 |---|---|---|---|
-| `RR-M01` | Orders of our own strategies for the same instrument and the same legal owner are added up first; opposite ones are matched inside at the middle price, at most 40% of the gross, and every fill is split back exactly. | v12, v15 10c | `ALG-EXECUTE` |
+| `RR-M01` | Orders of our own strategies for the same instrument and the same legal owner are added up first; opposite ones are matched inside at the middle price, at most 40% of the value of all orders in 60 seconds, and every fill is split back exactly. | v12, v15 10c | `ALG-EXECUTE` |
 | `RR-M02` | 512 messages are kept in reserve that can only cancel, and every order has a time to live. | v15 10c | `ALG-EXECUTE` |
 | `RR-M03` | Before anything is sent, one of eight ways to carry out the plan is chosen by total cost, among them stock held at both ends, patient orders on one side, and an equal payoff in another form. | v15 09b | `ALG-EXECUTE` |
-| `RR-M04` | Four or more changed quotes on one side within 60 seconds are stopped, because they look like layering. | Owner decision 2026-10-31 | `ALG-EXECUTE` |
+| `RR-M04` | Four or more separate quotes on one side that appear and vanish within 60 seconds without a fill are stopped, because they look like layering. One quote that replaces itself is not meant. | Owner decision 2026-10-31 | `ALG-EXECUTE` |
 | `RR-M05` | A venue that refuses 3 of 4 orders, out of ten or more, is withdrawn by itself and returns only with a signed approval. | v15 09 | `ALG-EXECUTE` |
 | `RR-M06` | Holidays, half days and early closes are governed data, so a closed market is never taken for a broken one. | v10.1 | `ALG-EXECUTE` |
 | `RR-M07` | Quote-request and pool venues are only watched until kept quotes, front-running cost, contract risk and final settlement are measured. | v15 10d | `ALG-EXECUTE` |
@@ -16332,9 +16333,9 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-M20` | The bets needed are known before the start: about 100 for an edge of 10 cents, 400 for 5 cents, 1,100 for 3 cents on an even contract. | v15 01 | `ALG-INVEST` |
 | `RR-M21` | No execution software is built for a field before 500 scored forecasts show that we beat its price. | v15 18 | `ALG-INVEST` |
 | `RR-M22` | A relationship may set a size only with a written cause, even a weak one. | v10.1 | `ALG-INVEST` |
-| `RR-M23` | Small size helps in thin event contracts, quiet pairs with maker rebates, hedged positions that collect a rate, and gaps too small for large firms; the start list is ranked that way. | v15 01, v10.1 | `ALG-MARKETS` |
+| `RR-M23` | Each field on the start list says why small size helps there, as in thin event contracts, quiet pairs with maker rebates, hedged positions that collect a rate, and gaps too small for large firms. A field without such a reason comes last. | v15 01, v10.1 | `ALG-MARKETS` |
 | `RR-M24` | Funding capture: hold the asset, sell the matching perpetual contract and collect the payment, where the venue and the law allow it. | v10.1 | `ALG-MARKETS` |
-| `RR-M25` | More fields stand on the watch list: catastrophe, weather and freight contracts, carbon and renewable certificates, royalties, litigation funding. | v10.1 | `ALG-MARKETS` |
+| `RR-M25` | More fields stay on paper until each has its own valuation and the owner's approval: catastrophe, weather and freight contracts, carbon and renewable certificates, royalties, litigation funding. | v10.1 | `ALG-MARKETS` |
 | `RR-M26` | Offering a market where none exists needs a valuation, the reason why others are absent, a bounded loss and the owner's approval. | v10.1 | `ALG-MARKETS` |
 | `RR-M27` | A securities order placed by the owner's own hand gets a ticket with price limit, expiry, trial count, and later the real price against the expected one. | second review 43 | `ALG-MARKETS` |
 | `RR-M28` | The search for which region's market moves first runs on aligned clocks, and a relation that fails on new data is dropped. | System map | `ALG-REGION` |
@@ -16343,9 +16344,9 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-M31` | The market itself is checked for tricks of others before new risk: an order book with 20 times its normal size within five price steps, or five times the usual volume on a close that hardly moved, blocks new risk there. | Old matrix | `ALG-EXECUTE` |
 | `RR-M32` | A forecast supports a position only if its answer comes after the trade settles and before the contract ends. | Old matrix | `ALG-INVEST` |
 | `RR-M33` | No short sale without a reading, at most one day old, that the security can be borrowed and at what fee. | Old matrix | `ALG-EXECUTE` |
-| `RR-M34` | If our clock runs more than 500 milliseconds ahead of every venue, no new exposure is opened. | Old matrix | `ALG-EXECUTE` |
+| `RR-M34` | If our clock is more than 500 milliseconds away from the middle of all venue clocks, in either direction, no new exposure is opened. | Old matrix | `ALG-EXECUTE` |
 | `RR-M35` | Where a trading region stands is decided by measured round-trip times to venues and data; the first node is the probe. | Old matrix | `ALG-REGION` |
-| `RR-M36` | If a price feed stops while we hold a position, a written rule acts once: offset it at another working venue, or hold until the feed returns. If neither works, the reason is recorded. | Old matrix | `ALG-EXECUTE` |
+| `RR-M36` | If a price feed stops while we hold a position, a written rule acts once: it proposes an offset at another working venue, or holding until the feed returns. It acts by itself only inside a protective permission signed before. | Old matrix | `ALG-EXECUTE` |
 | `RR-M37` | A result counts as final, and money as won, only after the time for disputes has ended and the source named in the contract was checked. | Old matrix | `ALG-MARKETS` |
 | `RR-M38` | Goods on the same route travel together when that lowers the full cost of each. | Old matrix | `ALG-MARKETS` |
 | `RR-M39` | A second trading node starts only after the first has produced a recorded finding. | Work notes | `ALG-REGION` |
@@ -16354,7 +16355,7 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-M42` | Orders to several venues are released so that they arrive together, slowest first, by the median of the last 64 fills; a leg that would be late is withdrawn. | Decision 0084 | `ALG-EXECUTE` |
 | `RR-M43` | The venue with the tightest usable spread is chosen, and every venue that was compared is recorded with the order. | Decision 0078 | `ALG-EXECUTE` |
 | `RR-M44` | On chain venues the smallest order follows from the network cost; if no room is left after slippage and front-running, the venue is refused, and risk in the contract code has its own limit. | Decision 0070 | `ALG-EXECUTE` |
-| `RR-M45` | Two separate nodes must agree before a venue is withdrawn for everybody. | Decision 0062 | `ALG-EXECUTE` |
+| `RR-M45` | Two separate nodes must agree before a venue is withdrawn for everybody; one node may always withdraw it for itself. | Decision 0062 | `ALG-EXECUTE` |
 | `RR-M46` | A region whose gain would last for hours anyway, measured by how fast it fades with delay, is folded back into the centre. | Decision 0008 | `ALG-REGION` |
 | `RR-M47` | A new trading place starts with zero money, and its screen says why it does nothing. | Decision 0039 | `ALG-REGION` |
 | `RR-M48` | A settlement day counts only when our calendar and the market's are both open. | Review notes | `ALG-EXECUTE` |
@@ -16377,18 +16378,18 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 
 | Rule | What holds | From | Built by |
 |---|---|---|---|
-| `RR-R01` | One number from 0 to 1, the owner's risk tolerance, shrinks every maximum at once: 0.5 halves, 0 stops all orders. It never raises a limit, and no model may change it. | Owner decision 2026-10-31 | `ALG-AUTH` |
+| `RR-R01` | One number from 0 to 1, the owner's risk tolerance, shrinks every maximum at once: 0.5 halves, 0 stops every order that adds risk; reducing and cancelling go on. It never raises a limit, and no model may change it. | Owner decision 2026-10-31 | `ALG-AUTH` |
 | `RR-R02` | A limit that never fired in 100 cycles is marked asleep and tested with a planted breach every week. | v15 11b | `ALG-AUTH` |
 | `RR-R03` | Crisis, thin or strangely quiet markets halve sizes; the brake is released after five calm cycles, and false alarms are priced. | v15 11b | `ALG-EXECUTE` |
 | `RR-R04` | Real fills 1% worse than simulated over at least 10 fills cut a strategy's money to half until it is promoted again. | Owner decision 2026-10-25 | `ALG-EXECUTE` |
-| `RR-R05` | The size shrinks by steps as a forecaster's error grows: full up to a Brier score of 0.20, then 0.75, 0.5 and 0.25; below 200 resolved forecasts it stays in shadow. | v15 11c | `ALG-EXECUTE` |
+| `RR-R05` | The size shrinks by steps as a forecaster's error grows: full up to a Brier score of 0.20, 0.75 of it up to 0.25, half up to 0.30, and a quarter beyond; below 200 resolved forecasts it stays in shadow. | v15 11c | `ALG-EXECUTE` |
 | `RR-R06` | An old input shrinks the size by a known factor (cause model 0.75, beliefs 0.5, ledger 0.5 and then zero) before it stops everything. | v15 11b | `ALG-EXECUTE` |
-| `RR-R07` | Every position has a purpose, a horizon and a kill rule. Past its horizon without a new reason it is closed, and none is ever without an owner. | v15 10e | `ALG-EXECUTE` |
+| `RR-R07` | Every position has a purpose, a horizon and a kill rule. Past its horizon without a new reason a closing proposal is raised the same day, and no position is ever without an owner. | v15 10e | `ALG-EXECUTE` |
 | `RR-R08` | The assumptions behind a position are stored; after 20 new returns they are compared, and a change beyond chance raises an alarm. | Owner decision 2026-11-29 | `ALG-EXECUTE` |
 | `RR-R09` | When holdings must shrink, the order is fixed: failed reasons first, then tax, then cheapest exit, never one that a hedge or a loan depends on. | v10.1 | `ALG-EXECUTE` |
 | `RR-R10` | A map shows which asset backs which debt at which venue, so that a fall in both, and the forced sales that follow, are seen before they spread. | v10.1 | `ALG-MARKETS` |
-| `RR-R11` | Each bank, venue, custodian, stablecoin and vendor has a health score; at most 60% of wealth sits at one custodian and at most 25% may be stranded if a venue fails; pressure is followed through three links. | v15 11b | `ALG-MARKETS` |
-| `RR-R12` | Positions that moved together at 0.7 or more over 60 days count as one. | v15 11a | `ALG-MARKETS` |
+| `RR-R11` | Each bank, venue, custodian, stablecoin and vendor has a health score; at most 60% of wealth above insured amounts sits at one custodian other than the home account, and at most 25% may be stranded if a venue fails; pressure is followed through three links. | v15 11b | `ALG-LEDGER` |
+| `RR-R12` | Positions that moved together at 0.7 or more over 60 days count as one. | v15 11a | `ALG-AUTH` |
 | `RR-R13` | The loss model is checked too: losses beyond it are counted by two methods, and too many tighten limits by a quarter. | v15 11a | `ALG-MARKETS` |
 | `RR-R14` | A fund or basket also counts against the limits of each of its parts. | Owner decision 2026-10-31 | `ALG-MARKETS` |
 | `RR-R15` | Money for protection and for stressed markets is set aside before new risk gets any. | v12 delta | `ALG-MARKETS` |
@@ -16398,7 +16399,7 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-R19` | If it cannot be measured whether today's market differs from what the models learned on, every grant of money is cut to a fixed floor. Missing knowledge is never read as calm. | Owner decision 2026-12-10 | `ALG-EXECUTE` |
 | `RR-R20` | After our own aggressive run on one side, an opposite order that adds risk is refused; one that reduces risk never is. | Owner decision 2026-12-10 | `ALG-EXECUTE` |
 | `RR-R21` | A regional node stops opening trades when the books are more than 1,000 records behind it. | Owner decision 2026-12-10 | `ALG-EXECUTE` |
-| `RR-R22` | Ten separate judges, among them liquidity, leverage, collateral, venue and tax, each name an amount, and the smallest wins; disagreement between forecasts shrinks it further. | Owner decision 2026-12-10 | `ALG-MARKETS` |
+| `RR-R22` | Ten separate judges, among them liquidity, leverage, collateral, venue and tax, each name an amount, and the smallest wins; disagreement between forecasts shrinks it further. | Owner decision 2026-12-10 | `ALG-EXECUTE` |
 | `RR-R23` | Invented extreme worlds must lose more than the worst known one, and the protected reserve is sized on that loss. | Owner decision 2026-12-10 | `ALG-MARKETS` |
 | `RR-R24` | Option limits on fast moves and on volatility are counted without cancelling long against short. | Owner decision 2026-12-10 | `ALG-MARKETS` |
 | `RR-R25` | Another hedge replaces the usual one only if it wins by a margin on scenarios that did not choose it. | Owner decision 2026-12-10 | `ALG-MARKETS` |
@@ -16433,7 +16434,7 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-R54` | A hedge the centre wants is shared among regions by what each holds, only toward zero and with a deadline. | Decision 0407 | `ALG-MARKETS` |
 | `RR-R55` | A strategy candidate goes through all disasters at the largest position it ever held, with the cost of getting out. | Decision 0408 | `ALG-INVEST` |
 | `RR-R56` | A breach climbs by count: the first allows only reducing orders, three in a row or four hours stop that area, and a loss past its threshold stops everything. | Operations notes | `ALG-AUTH` |
-| `RR-R57` | An idea whose evidence or direction is disputed, or whose confidence is below 0.50, is not traded at all, not even small. It is scored as if it had been made. This is stricter than making the size smaller, so it holds. | Owner ruling 2026-10-31 | `ALG-EXECUTE` |
+| `RR-R57` | An idea whose evidence or direction is disputed, or whose evidence is trusted less than 0.50, is not traded. The chance of the event itself may be lower. It is scored as if it had been made. This is stricter than making the size smaller, so it holds. | Owner ruling 2026-10-31 | `ALG-EXECUTE` |
 | `RR-R58` | In each cycle the main hidden driver shared by all holdings is measured. When its share rises, a new common risk is reported before any limit is reached. | Work notes | `ALG-MARKETS` |
 | `RR-R59` | The platform also forecasts its own book: leverage, net exposure, days needed to sell, distance to the floor. These forecasts are scored and may only make sizes smaller. | Work notes | `ALG-MARKETS` |
 
@@ -16449,8 +16450,8 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-W06` | How gains are put to work again is a written rule, tested like a strategy. | v10.1 | `ALG-ALLOC` |
 | `RR-W07` | Cost estimates stay cautious until 100 real costs are known; a higher real cost counts at once, a lower one needs 100 more. | v15 12a | `ALG-ALLOC` |
 | `RR-W08` | Profit is split into forecast skill, size, execution, hedging and luck, and the parts add up to the booked profit. | v13 | `ALG-ALLOC` |
-| `RR-W09` | The enterprise has its own dates: month 3 ten talks held, month 6 change the offer, month 9 freeze the rest, month 12 stop or go on as a hobby. | v4 97 | `ALG-ALLOC` |
-| `RR-W10` | 30% of each profit is set aside the day it is booked, until an adviser gives the real rate; estimated payments are drafted 14 days ahead and elections raised 60 days ahead. | v15 12b | `ALG-LEDGER` |
+| `RR-W09` | Each new line of work has its dates: month 3 ten talks held, month 6 change the offer, month 9 freeze everything else in it, month 12 a proposal to stop or go on as a hobby. | v4 97 | `ALG-VENTURE` |
+| `RR-W10` | 30% of what is left of each profit after its costs is set aside the day it is booked, until an adviser gives the real rate; estimated payments are drafted 14 days ahead and elections raised 60 days ahead. | v15 12b | `ALG-LEDGER` |
 | `RR-W11` | Reserves come in two steps: bills of 90 days, then six months of costs. A later pocket gets nothing while an earlier one is short. | v14, v15 12b | `ALG-LEDGER` |
 | `RR-W12` | Money due within two months is never invested. Later needs sit in government bills that end before the payment, six months at most, and never for a higher yield. | second review 41 | `ALG-LEDGER` |
 | `RR-W13` | A new payee is checked through a second channel, gets one small first payment, and the rest waits 24 hours. | v14, v15 12b | `ALG-LEDGER` |
@@ -16497,7 +16498,7 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-C11` | Why the seller sells is stored as a claim and tested. Refusing any seller note is a warning that is written down. | v4 51, 55 | `ALG-ACQUIRE` |
 | `RR-C12` | Spending that the earnings need within two years lowers the price; improvements never raise it. | second review 53 | `ALG-ACQUIRE` |
 | `RR-C13` | It is asked whether an AI tool wrote the target's code and under which terms; ownership and warranty are covered in the contract. | v4 53 | `ALG-ACQUIRE` |
-| `RR-C14` | A tax clearance certificate and the consent of landlord and franchisor are obtained before closing. | v4 54 | `ALG-ACQUIRE` |
+| `RR-C14` | Where one is issued, a tax clearance certificate, and the consent of landlord and franchisor are obtained before closing. | v4 54 | `ALG-ACQUIRE` |
 | `RR-C15` | Invented rivals, false deadlines, money not in hand and a late price cut without a finding are refused by name. | second review 59 | `ALG-ACQUIRE` |
 | `RR-C16` | Eight weeks of listings with nothing passing, or 18 months without a good company, mean change region or trade, or stop. Each loosened criterion is shown on every later deal. | v4 107, 116, 45 | `ALG-ACQUIRE` |
 | `RR-C17` | Franchise papers, permits, inspections, job adverts, review bursts and old copies of a website are free checks of a claim. | v4 48, 51 | `ALG-ACQUIRE` |
@@ -16529,7 +16530,7 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-S01` | Nothing takes more than two days to build without a payment, a deposit, a returning user or a prize. | v15 13 | `ALG-VENTURE` |
 | `RR-S02` | No sale in 150 fitting visitors rejects the offer; a channel stops when a customer costs more than a third of the yearly payment. | v15 13 | `ALG-VENTURE` |
 | `RR-S03` | The first income test needs no software: one fixed-price repair of one workflow, ten talks, one deposit, at most 20 hours of the owner. | second review 71 | `ALG-VENTURE` |
-| `RR-S04` | A contest is entered only with its numbers fixed: under 54 cents a question, and the top quarter after 100 questions. | second review 71 | `ALG-VENTURE` |
+| `RR-S04` | A contest is entered only with its numbers fixed: at most 54 cents of cost for each forecast question, and a place in the top quarter after 100 questions. | second review 71 | `ALG-VENTURE` |
 | `RR-S05` | A price is found by asking ten buyers what the problem cost them; single reports come before a monthly plan. | v4 71 | `ALG-VENTURE` |
 | `RR-S06` | Nine in ten support questions close without the owner; three cases with one cause open a defect; refunds go only to the card that paid; leaving is as easy as buying. | v15 13b | `ALG-VENTURE` |
 
@@ -16539,13 +16540,13 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 |---|---|---|---|
 | `RR-L01` | When a choice was partly random its probability is stored, so that a new rule can be judged on old choices; without chance the method gives no answer. | v15 07c | `ALG-LEARN` |
 | `RR-L02` | Every refusal by a safety gate is scored, and after 200 refusals the gate is examined. A gate is loosened only by the owner. | v15 18 | `ALG-LEARN` |
-| `RR-L03` | A lesson that became a rule says how often it should fire; if it is silent for a year it is removed. Safety rules are tested instead. | v4 26 | `ALG-LEARN` |
+| `RR-L03` | A lesson that became a rule says how often it should fire; if it is silent for a year, its removal is proposed to the owner. Rules of sections 66.2 to 66.5 and 66.10 are safety rules: they are tested instead. | v4 26 | `ALG-LEARN` |
 | `RR-L04` | A rule from fewer than 20 outcomes may tighten and never loosen. | v4 32 | `ALG-LEARN` |
 | `RR-L05` | A cause seen three times forces a structural repair, and an intermittent fault closes after 29 clean runs. | second review 77 | `ALG-LEARN` |
 | `RR-L06` | Each event is first forecast, then scored, then learned from; the best model of each market period is kept for its return. | v14 | `ALG-TOURNEY` |
 | `RR-L07` | Computing time goes to specialists by what the result loses without them; two poor periods retire one. | v14, v15 07b | `ALG-TOURNEY` |
 | `RR-L08` | Two models that contradict each other on one instrument and one horizon give no trade but a question with both views. | Owner decision 2026-11-28 | `ALG-TOURNEY` |
-| `RR-L09` | In a field without a scored result, a model's word counts half. | Owner decision 2026-11-28 | `ALG-TOURNEY` |
+| `RR-L09` | In a field where a model has no scored result, its support counts for nothing and its objection still counts in full. | Owner decision 2026-11-28 | `ALG-TOURNEY` |
 | `RR-L10` | A model is held when, over at least 100 scored fills, the road not taken did better on average; this can hold and never promote. | Owner decision 2026-10-31 | `ALG-TOURNEY` |
 | `RR-L11` | A model trained on our simulator's fills is never promoted as a model of fills, and made-up training data is named in each proposal. | Owner decision 2026-10-31 | `ALG-TOURNEY` |
 | `RR-L12` | A claim to work in one kind of market needs at least 25 unseen rows from it. | Owner decision 2026-11-28 | `ALG-TOURNEY` |
@@ -16575,7 +16576,7 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-L36` | When a source is thrown out, open forecasts that used it are withdrawn and counted as withdrawn; when it is only retired, they keep half their trust. | Old matrix | `ALG-TOURNEY` |
 | `RR-L37` | A correction to the model of fills passes history, simulation, paper and shadow in this order, each on its own period. | Old matrix | `ALG-TOURNEY` |
 | `RR-L38` | A forecast too close to even for the size of its test does not enter the contest. | Work notes | `ALG-TOURNEY` |
-| `RR-L39` | Quantum methods are tried where exact search already fails and the simulator still works, about 22 to 24 yes-or-no choices. A problem is never enlarged to reach that size. | Work notes | `ALG-QUANTUM` |
+| `RR-L39` | Quantum methods are tried first at sizes where the exact ordinary answer is still known, so that the gap can be measured. A problem is never enlarged to make the method look useful. | Work notes | `ALG-QUANTUM` |
 | `RR-L40` | A review that asks to loosen a control counts as a try, and its bar gets higher with each such review in the quarter; reviews that tighten are free. | Decision 0077 | `ALG-LEARN` |
 | `RR-L41` | A drift alarm fires only when the change is larger than the meter's own error. | Decision 0074 | `ALG-LEARN` |
 | `RR-L42` | A test of whether one market leads another holds the common market move constant. A link with a known but unmeasured common cause stays "suggestive". | Decision 0071 | `ALG-BELIEF` |
@@ -16584,7 +16585,7 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-L45` | A known coming event may widen a forecast's range and never narrow it. | Decision 0632 | `ALG-BELIEF` |
 | `RR-L46` | An alarm is never trusted more than the one source behind it. | Decision 0622 | `ALG-BELIEF` |
 | `RR-L47` | Worlds invented from causes without a data feed are marked as made up and never reach a decision. | Decision 0608 | `ALG-LAB` |
-| `RR-L48` | After the panel a referee weighs each specialist by its record in the present kind of market. Without such a record the weight is zero, and the referee never votes. | Decisions 0466, 0488 | `ALG-TOURNEY` |
+| `RR-L48` | After the panel a referee weighs each specialist by its record in the present kind of market. Without such a record its support weighs nothing, its objection stays, and the referee never votes. | Decisions 0466, 0488 | `ALG-TOURNEY` |
 | `RR-L49` | A forecaster that would only repeat another abstains, and several causes of one move are averaged, never added. | Decisions 0498, 0499 | `ALG-TOURNEY` |
 | `RR-L50` | After a sale the result is compared with holding, and after a hedge with none. | Decision 0680 | `ALG-LEARN` |
 | `RR-L51` | A miss wakes the learner only when it lies more than a tenth of the range beyond the edge, since one miss in five is normal. | Decision 0432 | `ALG-LEARN` |
@@ -16614,8 +16615,8 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 
 | Rule | What holds | From | Built by |
 |---|---|---|---|
-| `RR-D01` | Worldwide gathering has numbers to reach: all 193 member states of the United Nations, more than 60 languages, nine classes of source. | v13 | `ALG-EVIDENCE` |
-| `RR-D02` | Each quarter old forecasts are replayed without a source; one that changes nothing in two rounds is dropped. | v14, v15 06b | `ALG-EVIDENCE` |
+| `RR-D01` | Coverage is reported against all 193 member states of the United Nations, more than 60 languages and nine classes of source; a gap is shown and never counted as covered. | v13 | `ALG-EVIDENCE` |
+| `RR-D02` | Each quarter old forecasts are replayed without a source; one that changes nothing in two rounds is dropped, unless it is kept as the second source that another rule asks for. | v14, v15 06b | `ALG-EVIDENCE` |
 | `RR-D03` | A start with at most ten active sources; the eleventh replaces one until the owner widens it. | v4 15 | `ALG-EVIDENCE` |
 | `RR-D04` | A strategy gets money only if its data has two usable sources. | v10.1 | `ALG-EVIDENCE` |
 | `RR-D05` | A value more than 8 typical deviations from its history moves no position until a second source agrees. | v15 06d | `ALG-EVIDENCE` |
@@ -16637,7 +16638,7 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 
 | Rule | What holds | From | Built by |
 |---|---|---|---|
-| `RR-A01` | Each single ability climbs its own ladder: watch; shadow, 30 days of records; draft, 200 scored decisions; small, 20 drafts unchanged and 30 clean days; normal, 90 clean days; own budget, two quarters better than the frozen copy. An incident lowers it at once. | v14, v15 05b | `ALG-EVOLVE` |
+| `RR-A01` | Each single ability has its own ladder, and each step up is proposed by the system and signed by the owner: watch; shadow, 30 days of records; draft, 200 scored decisions; small, 20 drafts unchanged and 30 clean days; normal, 90 clean days; own budget, two quarters better than the frozen copy. An incident lowers it at once. | v14, v15 05b | `ALG-EVOLVE` |
 | `RR-A02` | Rival versions of one module are built, and the best tested one wins. | v14 | `ALG-EVOLVE` |
 | `RR-A03` | After 30 days 80% of the system's own changes are still live, and 95% of planted bad changes are caught before self-release is asked for. | v15 17, 18 | `ALG-EVOLVE` |
 | `RR-A04` | More coding workers start only when checked work per token improves by 10% over six tasks; 80% of the budget pauses them. | Orchestration policy | `ALG-EVOLVE` |
@@ -16690,7 +16691,6 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 |---|---|
 | A rule exists only on paper | Its feature is not done: each rule has a planted case that breaks it |
 | A starting value is wrong | The measured value is proposed with its evidence; the old one holds until then |
-| Rules pile up | A silent rule is removed after a year, except a safety rule |
 
 **Acceptance.** Every rule has one feature, one planted case and one result that names the rule. Changing a number leaves a dated record. No case in this chapter moves money or sends anything.
 

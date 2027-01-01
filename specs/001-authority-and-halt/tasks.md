@@ -207,12 +207,12 @@ No separate setup. New crates are created by the first task that needs them.
 
 **Independent Test**: one made-up case for each rule.
 
-- [ ] T019 [US6] Enforce 8 working rules, each with its own made-up case, in `backend/crates/services/qip-authority/src/working_rules.rs` (new)
+- [ ] T019 [US6] Enforce 9 working rules, each with its own made-up case, in `backend/crates/services/qip-authority/src/working_rules.rs` (new)
   - Key: ALG-AUTH-KEPT-01
   - Covers: AC-051, AC-052
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-authority working_rules`; rules `RR-R01`, `RR-R02`, `RR-R29`, `RR-A31`, `RR-R47`, `RR-W38`, `RR-R56`, `RR-A35`, each broken once and kept once
+  - Proof: `cargo test -p qip-authority working_rules`; rules `RR-R01`, `RR-R02`, `RR-R12`, `RR-R29`, `RR-A31`, `RR-R47`, `RR-W38`, `RR-R56`, `RR-A35`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
 ## Dependencies & Execution Order

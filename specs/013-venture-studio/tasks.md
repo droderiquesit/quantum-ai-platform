@@ -129,12 +129,12 @@ None. Each task documents its own behavior.
 
 **Independent Test**: one made-up case for each rule.
 
-- [ ] T008 [US7] Enforce 6 working rules, each with its own made-up case, in `backend/crates/services/qip-venture/src/working_rules.rs` (new)
+- [ ] T008 [US7] Enforce 7 working rules, each with its own made-up case, in `backend/crates/services/qip-venture/src/working_rules.rs` (new)
   - Key: ALG-VENTURE-KEPT-01
   - Covers: AC-033, AC-034
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-venture working_rules`; rules `RR-S01`, `RR-S02`, `RR-S03`, `RR-S04`, `RR-S05`, `RR-S06`, each broken once and kept once
+  - Proof: `cargo test -p qip-venture working_rules`; rules `RR-W09`, `RR-S01`, `RR-S02`, `RR-S03`, `RR-S04`, `RR-S05`, `RR-S06`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
 ## Dependencies & Execution Order

@@ -25,7 +25,7 @@ The corrections of round 2 were checked by the author and by the structure scrip
 | Any web page could have raised a severity-1 alarm | Only an attempt by one of our own identities does |
 | The promised freedom is smaller than it sounds: messages and customer terms still need the owner | Said openly, and part of `OD-MANDATE` |
 
-**The global wallet** (§27.13, `specs/003` US7), **sports betting** (§60.4, `specs/024` US2), **the recovered rules** (chapter 66) and **one company** (chapter 65, `specs/010` US6, `specs/013` US6) were added after these readings. Only its structure and sums were checked; no second reader has seen them.
+**The global wallet** (§27.13, `specs/003` US7), **sports betting** (§60.4, `specs/024` US2), **the recovered rules** (chapter 66) and **one company** (chapter 65, `specs/010` US6, `specs/013` US6) were added after these readings. A fresh reader in the review role read them and named 14 points that had to change and 11 that could. Examples: a sentence that opened real bets without the five keys, unused tax money flowing back to the pool, two rules that sold by themselves, and a false statement about quantum sizes. The author corrected all 25; nobody else has read the corrections.
 
 ## The findings that mattered most
 

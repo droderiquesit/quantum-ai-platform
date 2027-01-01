@@ -173,12 +173,12 @@ None. Each task documents its own behavior.
 
 **Independent Test**: one made-up case for each rule.
 
-- [ ] T012 [US8] Enforce 10 working rules, each with its own made-up case, in `backend/crates/services/qip-money-engine/src/working_rules_1.rs` (new)
+- [ ] T012 [US8] Enforce 11 working rules, each with its own made-up case, in `backend/crates/services/qip-money-engine/src/working_rules_1.rs` (new)
   - Key: ALG-LEDGER-KEPT-01
   - Covers: AC-047
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-money-engine working_rules_1`; rules `RR-W10`, `RR-W11`, `RR-W12`, `RR-W13`, `RR-W14`, `RR-W15`, `RR-W16`, `RR-W17`, `RR-W18`, `RR-W19`, each broken once and kept once
+  - Proof: `cargo test -p qip-money-engine working_rules_1`; rules `RR-R11`, `RR-W10`, `RR-W11`, `RR-W12`, `RR-W13`, `RR-W14`, `RR-W15`, `RR-W16`, `RR-W17`, `RR-W18`, `RR-W19`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 - [ ] T013 [US8] Enforce 10 working rules, each with its own made-up case, in `backend/crates/services/qip-money-engine/src/working_rules_2.rs` (new)
   - Key: ALG-LEDGER-KEPT-02
