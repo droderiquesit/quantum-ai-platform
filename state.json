@@ -219,7 +219,7 @@
 "scope": "specification",
 "sensitivity": "public",
 "source": "issue:386",
-"status": "submitted",
+"status": "withdrawn",
 "title": "Record why the repository has an autonomous engineering engine",
 "token_ceiling": 300000
 }
