@@ -133,6 +133,16 @@ class Git:
         """Compare-and-delete in one server transaction."""
         if not ref.startswith("refs/heads/ai/") or "*" in ref:
             raise Denied(f"{ref} is outside the automation namespace")
+        return self._delete(remote, ref, old)
+
+    def delete_named(self, remote: str, ref: str, old: str, keep: str) -> str:
+        """The same, for a branch a person named. The caller has shown that
+        its work is on `keep`, and `keep` itself never goes."""
+        if not ref.startswith("refs/heads/") or "*" in ref or ref == keep:
+            raise Denied(f"{ref} is not a branch that may be removed")
+        return self._delete(remote, ref, old)
+
+    def _delete(self, remote: str, ref: str, old: str) -> str:
         valid_oid(old)
         current = self.remote_oid(remote, ref)
         if current is None:

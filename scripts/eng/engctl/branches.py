@@ -9,7 +9,7 @@ from __future__ import annotations
 import pathlib
 import subprocess
 
-from .core import Blocked, Denied, Invalid, Policy
+from .core import Blocked, Denied, EngError, Invalid, Policy
 from .git import Git, valid_oid
 from .scheduler import check_lease, host_id
 from .store import Store
@@ -255,6 +255,81 @@ class Branches:
                     self._log(row["ref"], "eligibility", "retained", "; ".join(verdict["reasons"]) or item["outcome"])
             items.append(item)
         return {"mode": "live" if live else "preview", "counts": counts, "items": items}
+
+    # --- branches a person names ------------------------------------------------
+    def named(self, github, names: list[str], apply: bool) -> dict:
+        """Say whether the work on each branch is already on the default
+        branch, and with `apply` remove the ones where it is.
+
+        The registry knows only the engine's own branches, so a person's
+        merged ones would stay for ever. Nothing but the exact name makes one
+        of them a candidate: a branch somebody started a minute ago also has
+        all its commits on the default branch. Without names this lists every
+        branch and removes nothing."""
+        if apply and not names:
+            raise Invalid("name each branch to remove; nothing is removed by pattern")
+        if apply and self.store.control("automation") == "stopped":
+            raise Blocked("the engine is stopped; resume it before removing a branch")
+        keep = f"refs/heads/{self.policy.repository['default_branch']}"
+        tip = self.git.fetch(self.remote, keep)
+        found = [line.split("\t")[1].removeprefix("refs/heads/") for line in self.git.out("ls-remote", "--heads", self.remote).splitlines()]
+        items = []
+        for name in dict.fromkeys(names or sorted(found)):
+            ref = f"refs/heads/{self.git.check_ref(name)}"
+            item = {"branch": name, "tip": None, "merged": None, "reasons": [], "outcome": "retained"}
+            try:
+                item |= self._named_verdict(github, name, ref, keep, tip)
+                if not item["reasons"]:
+                    item["outcome"] = self.git.delete_named(self.remote, ref, item["tip"], keep) if apply else "would remove"
+            except (EngError, OSError) as error:
+                item["reasons"] = [f"could not be checked: {error}"]
+            if apply:
+                self._log(ref, "named", item["outcome"], f"tip {item['tip']}; {item['merged'] or '; '.join(item['reasons'])}")
+            items.append(item)
+        return {"mode": "live" if apply else "preview", "items": items}
+
+    def _named_verdict(self, github, name: str, ref: str, keep: str, default_tip: str) -> dict:
+        oid = self.git.remote_oid(self.remote, ref)
+        if oid is None:
+            return {"reasons": ["not on the remote"]}
+        why = []
+        if ref == keep:
+            why.append("the default branch")
+        if self.store.one("select ref from registry where ref=? and state='active'", ref):
+            why.append("the engine tracks it; `cleanup` retires it")
+        if github.is_protected(name):
+            why.append("protected")
+        pulls = github.pulls_for(name)
+        if any(p["state"] == "open" for p in pulls):
+            why.append("its pull request is open")
+        dependents = github.open_pulls_on(name)
+        if dependents is None or dependents:
+            why.append("an open pull request may still merge into it")
+        if why:
+            return {"tip": oid, "reasons": why}
+        self.git.fetch(self.remote, ref)
+        merged = self._merged_by(pulls, name, keep, oid, default_tip)
+        return {"tip": oid, "merged": merged, "reasons": [] if merged else ["it holds work that is not on the default branch"]}
+
+    def _merged_by(self, pulls: list[dict], name: str, keep: str, oid: str, default_tip: str) -> str | None:
+        """Why this exact commit has nothing the default branch lacks."""
+        if self.git.is_ancestor(oid, default_tip):
+            return "every commit is on the default branch"
+        for p in pulls:
+            # A squash leaves the commits off the default branch, so the
+            # proof is GitHub's merge of this very commit. A branch that got
+            # one more commit afterwards has another tip and stays.
+            if (p["merged"] and p["head_oid"] == oid and p["head_ref"] == name and f"refs/heads/{p['base_ref']}" == keep
+                    and p["head_repo_id"] == p["base_repo_id"] == self.policy.repository["id"]
+                    and p["merge_commit"] and self.git.is_ancestor(p["merge_commit"], default_tip)):
+                return f"merged by pull request #{p['number']}"
+        base = self.git.run("merge-base", oid, default_tip, check=False).stdout.strip()
+        if base and all(self._entry(oid, path) == self._entry(default_tip, path) for path in self.git.changed_paths(base, oid)):
+            return "the default branch already has every file as this branch leaves it"
+        return None
+
+    def _entry(self, commit: str, path: str) -> str:
+        return self.git.run("ls-tree", "-z", valid_oid(commit), "--", f":(top,literal){path}").stdout
 
     def _log(self, ref: str, step: str, outcome: str, detail: str) -> None:
         with self.store.tx() as db:

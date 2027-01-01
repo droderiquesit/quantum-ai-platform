@@ -5,7 +5,7 @@ import subprocess
 import unittest
 
 from engctl import intake, scheduler
-from engctl.core import Blocked, Denied, Invalid
+from engctl.core import ROOT, Blocked, Denied, Invalid
 from engctl.git import Git
 from tests.support import A, Lab, part, toy, write
 
@@ -282,6 +282,130 @@ class Creation(Lab):
         u = self.unit("u1")
         self.assertEqual(u["state"], "Validation", u["blocker"])
         self.assertTrue(self.git.is_ancestor(head, self.git.fetch("origin", self.store.one("select ref from registry")["ref"])))
+
+
+class NamedBranches(Lab):
+    """Branches people made. The registry does not know them."""
+
+    def setUp(self):
+        super().setUp()
+        self.person = self.clone("person")
+
+    def branch(self, name, path=None, text="work", merge=False):
+        """Push a branch with one commit and, with `merge`, squash it."""
+        self.person.run("checkout", "-q", "-B", name.replace("/", "-"), "origin/main")
+        if path:
+            write(self.person.path, path, text)
+            self.person.run("add", "-A")
+            self.person.run("commit", "-qm", name)
+        self.person.run("push", "-q", "origin", f"HEAD:refs/heads/{name}")
+        if merge:
+            self.github.squash(self.github.open_pull(name, "main", f"{name} (squashed)", "")["number"])
+            self.person.run("fetch", "-q", "origin")
+        return self.person.out("rev-parse", "HEAD")
+
+    def sweep(self, *names, apply=True):
+        return {i["branch"]: i for i in self.engine().branches.named(self.github, list(names), apply)["items"]}
+
+    def heads(self):
+        return {r.removeprefix("refs/heads/") for r in self.remote_refs() if r.startswith("refs/heads/")}
+
+    def test_named_merged_branches_go_and_the_rest_stay(self):
+        tip = self.branch("fix/squashed", f"{A}/one.txt", merge=True)
+        self.branch("fix/not-named", f"{A}/two.txt", merge=True)
+        self.branch("old/at-main")
+        self.assertFalse(self.person.is_ancestor(tip, self.person.out("rev-parse", "origin/main")), "premise: a squash")
+        preview = self.sweep("fix/squashed", "old/at-main", apply=False)
+        self.assertEqual({i["outcome"] for i in preview.values()}, {"would remove"})
+        self.assertEqual(self.heads(), {"main", "fix/squashed", "fix/not-named", "old/at-main"})
+        gone = self.sweep("fix/squashed", "old/at-main")
+        self.assertEqual((gone["fix/squashed"]["outcome"], gone["fix/squashed"]["tip"]), ("REMOVED", tip), "the tip is reported, so it can be put back")
+        self.assertIn("merged by pull request #", gone["fix/squashed"]["merged"])
+        self.assertEqual(gone["old/at-main"]["merged"], "every commit is on the default branch")
+        self.assertEqual(self.heads(), {"main", "fix/not-named"})
+        logged = self.store.one("select * from cleanup_log where ref='refs/heads/fix/squashed'")
+        self.assertIn(tip, logged["detail"])
+
+    def test_work_that_is_not_on_main_is_kept(self):
+        self.branch("feat/unmerged", f"{A}/new.txt")
+        self.branch("feat/one-more", f"{A}/three.txt", merge=True)
+        write(self.person.path, f"{A}/late.txt", "after the merge")
+        self.person.run("add", "-A")
+        self.person.run("commit", "-qm", "late")
+        self.person.run("push", "-q", "origin", "HEAD:refs/heads/feat/one-more")
+        before = self.remote_refs()
+        for name, item in self.sweep("feat/unmerged", "feat/one-more").items():
+            self.assertEqual((item["outcome"], item["reasons"]), ("retained", ["it holds work that is not on the default branch"]), name)
+        self.assertEqual(self.remote_refs(), before)
+
+    def test_a_branch_whose_result_main_already_has_may_go(self):
+        self.branch("same/result", f"{A}/same.txt", "equal")
+        self.branch("other/way", f"{A}/same.txt", "equal", merge=True)
+        self.branch("same/path-other-text", f"{A}/base.txt", "different")
+        out = self.sweep("same/result", "same/path-other-text")
+        self.assertIn("already has every file", out["same/result"]["merged"])
+        self.assertEqual(out["same/path-other-text"]["outcome"], "retained")
+        self.assertEqual(self.heads(), {"main", "other/way", "same/path-other-text"})
+
+    def test_the_default_a_protected_an_open_and_a_tracked_branch_are_kept(self):
+        for name in ("guarded", "open/head", "open/base"):
+            self.branch(name)
+        self.github.protected.add("guarded")
+        self.github.open_pull("open/head", "main", "t", "")
+        self.github.open_pull("topic", "open/base", "t", "")
+        self.start(self.objective(toy()))
+        self.engine().run()
+        ours = self.store.one("select ref from registry")["ref"].removeprefix("refs/heads/")
+        before = self.remote_refs()
+        out = self.sweep("main", "guarded", "open/head", "open/base", ours, "never/was")
+        for name, said in {"main": "the default branch", "guarded": "protected", "open/head": "its pull request is open", "open/base": "may still merge into it", ours: "the engine tracks it", "never/was": "not on the remote"}.items():
+            self.assertEqual(out[name]["outcome"], "retained", name)
+            self.assertIn(said, " ".join(out[name]["reasons"]), name)
+        self.assertEqual(self.remote_refs(), before)
+        with self.assertRaises(Denied):
+            self.git.delete_named("origin", "refs/heads/main", before["refs/heads/main"], "refs/heads/main")
+
+    def test_it_removes_nothing_without_a_name_or_while_stopped(self):
+        self.branch("old/at-main")
+        with self.assertRaises(Invalid):
+            self.sweep()
+        with self.assertRaises(Invalid):
+            self.sweep("old/*")
+        self.assertEqual(self.sweep(apply=False)["old/at-main"]["outcome"], "would remove")
+        self.store.set_control("automation", "stopped", "t")
+        with self.assertRaises(Blocked):
+            self.sweep("old/at-main")
+        self.assertEqual(self.heads(), {"main", "old/at-main"})
+
+    def test_a_branch_that_moves_after_the_check_is_kept(self):
+        self.branch("fix/moves", f"{A}/one.txt", merge=True)
+        branches = self.engine().branches
+        real, new = branches._merged_by, {}
+
+        def racing(*a):
+            write(self.person.path, f"{A}/race.txt", "x")
+            self.person.run("add", "-A")
+            self.person.run("commit", "-qm", "race")
+            self.person.run("push", "-q", "origin", "HEAD:refs/heads/fix/moves")
+            new["oid"] = self.person.out("rev-parse", "HEAD")
+            return real(*a)
+
+        branches._merged_by = racing
+        self.assertEqual(branches.named(self.github, ["fix/moves"], True)["items"][0]["outcome"], "RETAINED_NEW_HEAD")
+        self.assertEqual(self.remote_refs()["refs/heads/fix/moves"], new["oid"])
+
+    def test_the_phone_control_passes_names_as_single_arguments(self):
+        fake = self.dir / "fake"
+        (fake / "scripts").mkdir(parents=True)
+        write(fake, "eng", '#!/bin/sh\nprintf "[%s]" "$@"\n')
+        (fake / "eng").chmod(0o755)
+
+        def control(command, names):
+            return subprocess.run(["bash", str(ROOT / "scripts/eng/control.sh")], cwd=fake, env={"PATH": "/usr/bin:/bin", "COMMAND": command, "BRANCHES": names}, capture_output=True, text=True)
+
+        self.assertEqual(control("branches-remove", "a/b  $(id) --apply").stdout, "[branches][merged][--apply][--branch=a/b][--branch=$(id)][--branch=--apply]")
+        self.assertEqual(control("branches-preview", "").stdout, "[branches][merged]")
+        self.assertEqual(control("branches-remove", "").returncode, 2)
 
 
 if __name__ == "__main__":

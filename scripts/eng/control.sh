@@ -20,6 +20,11 @@ case "${COMMAND}" in
   drain) set -- drain ;;
   cleanup-enable) set -- cleanup enable --owned-merged-only ;;
   cleanup-disable) set -- cleanup disable ;;
+  branches-preview) set -- branches merged ;;
+  branches-remove)
+    need branches "${BRANCHES}"
+    read -ra names <<<"${BRANCHES}"
+    set -- branches merged --apply "${names[@]/#/--branch=}" ;;
   project-preview) set -- project reconcile --dry-run ;;
   project-apply) set -- project reconcile --apply ;;
   *) echo "no command '${COMMAND}'"; exit 2 ;;
