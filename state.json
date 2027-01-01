@@ -108,8 +108,43 @@
 }
 ],
 "meta": [],
-"objectives": [],
-"parts": [],
+"objectives": [
+{
+"acceptance": "[\"A1\",\"A2\",\"A3\",\"A4\",\"A5\"]",
+"actor": "droderiquesit",
+"created_at": 1798768161.2163365,
+"digest": "3501f8717bdaaaaccf949de64a5f0f0c24c63e85725711adc9cf94c022e9b82d",
+"exclusions": "[\"code\",\"workflows\",\"rules and settings\",\"docs/archive\"]",
+"id": "o-3501f8717b",
+"mode": "once",
+"priority": 2,
+"risk": "Low",
+"scope": "specification",
+"sensitivity": "public",
+"source": "issue:386",
+"status": "submitted",
+"title": "Record why the repository has an autonomous engineering engine",
+"token_ceiling": 300000
+}
+],
+"parts": [
+{
+"base_oid": null,
+"depends": "[]",
+"evidence": null,
+"function": "implementer-docs",
+"generation": 0,
+"id": "write",
+"minutes": 10.0,
+"objective": "Write docs/architecture/engineering-engine.md, a decision record of at most 150 lines for the ./eng engineering engine. A1: the problem, the decision and the alternatives considered, including running without an engine. A2: the controls that keep a person in charge: who may start work, pause and stop, the limits in scripts/eng/policy.json, the paths no worker may change, and that merging is left to a person. A3: what the engine does not do: deploy, apply Terraform, submit an order, or spend on paid APIs. A4: known weaknesses: saved state is public, one model call at a time while account capacity is unknown, no completed objective before this one. A5: every factual claim names the file or command that shows it; leave out a claim that cannot be checked. Use no ADR number and read nothing under docs/archive.",
+"paths": "[\"docs/architecture/engineering-engine.md\"]",
+"resources": "[]",
+"result_oid": null,
+"session": null,
+"state": "pending",
+"unit_id": "i386"
+}
+],
 "registry": [],
 "reservations": [
 {
@@ -200,7 +235,61 @@
 }
 ],
 "telemetry": [],
-"transitions": [],
-"units": []
+"transitions": [
+{
+"actor": "intake",
+"at": 1798768161.2193713,
+"dst": "Requirements",
+"evidence": "{\"authority\":\"droderiquesit via actions\",\"objective\":\"o-3501f8717b\"}",
+"id": 1,
+"idem": "i386:1:Backlog>Requirements",
+"src": "Backlog",
+"unit_id": "i386"
+},
+{
+"actor": "intake",
+"at": 1798768161.2194595,
+"dst": "Ready",
+"evidence": "{\"acceptance\":[\"A1\",\"A2\",\"A3\",\"A4\",\"A5\"],\"scope\":[[\"docs/architecture/engineering-engine.md\"]],\"skip_reason\":\"Low risk with a bounded acceptance contract\",\"tests\":\"acceptance IDs bound to parts\"}",
+"id": 2,
+"idem": "i386:2:Requirements>Ready",
+"src": "Requirements",
+"unit_id": "i386"
+}
+],
+"units": [
+{
+"acceptance": "[\"A1\",\"A2\",\"A3\",\"A4\",\"A5\"]",
+"accepted": "[]",
+"attempts": 0,
+"base_oid": null,
+"blocker": null,
+"branch": null,
+"checkpoint_at": 1798768161.2194595,
+"checks": null,
+"created_at": 1798768161.2191367,
+"depends": "[]",
+"escalations": 0,
+"head_oid": null,
+"id": "i386",
+"issue": 386,
+"kind": "docs",
+"merge": null,
+"next_action": "elaborate",
+"objective_id": "o-3501f8717b",
+"pr": null,
+"priority": 2,
+"review": null,
+"risk": "Low",
+"run_id": "815a9087",
+"slug": "record-why-the-repository-has-an-autonom",
+"spec_revision": null,
+"state": "Ready",
+"title": "Record why the repository has an autonomous engineering engine",
+"version": 3,
+"wake_at": null,
+"worktree": null
+}
+]
 }
 }
