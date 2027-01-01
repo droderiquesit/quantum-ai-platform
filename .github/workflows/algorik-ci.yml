@@ -15,10 +15,6 @@ on:
   pull_request:
     branches: [main]
   merge_group:
-  push:
-    # This branch only, so its own checks run before the files are on main.
-    # Remove the push trigger once they are: main is algorik-integration.yml's.
-    branches: [chore/autonomous-ai-engineering-environment]
   workflow_dispatch:
     # A pull request opened with the Actions token starts no run of its own,
     # so the publisher dispatches one on its branch.

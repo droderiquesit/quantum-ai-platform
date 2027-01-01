@@ -154,7 +154,6 @@ fn only_the_triggers_that_exist_today_can_reach_an_environment() {
             &[
                 "pull_request",
                 "merge_group",
-                "push",
                 "workflow_dispatch",
                 "workflow_call",
             ],
