@@ -359,6 +359,15 @@ def cmd_offload(args, s: Session) -> int:
 
 def cmd_objective(args, s: Session) -> int:
     actor = s.actor()
+    if args.action == "withdraw":
+        if not args.objective:
+            raise Invalid("withdraw needs --objective")
+        result = intake.withdraw(s.store, s.policy, actor, args.objective)
+        s.share(f"withdraw {args.objective}")
+        emit(args, result)
+        return OK
+    if not args.scope:
+        raise Invalid("submit needs --scope")
     if args.issue:
         issue = s.github.issue(args.issue)
         # Anyone can open an issue on a public repository. Only its own
@@ -560,9 +569,10 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("action", choices=["probe", "export"])
     c.add_argument("--input")
     c.add_argument("--output")
-    c = add("objective", cmd_objective, "record an authorized objective; starts nothing")
-    c.add_argument("action", choices=["submit"])
-    c.add_argument("--scope", choices=intake.SCOPES, required=True)
+    c = add("objective", cmd_objective, "record an authorized objective, or withdraw one that never started; starts nothing")
+    c.add_argument("action", choices=["submit", "withdraw"])
+    c.add_argument("--scope", choices=intake.SCOPES, help="submit: what it may produce")
+    c.add_argument("--objective", help="withdraw: its id")
     c.add_argument("--input")
     c.add_argument("--issue", type=int)
     c = add("start", cmd_start, "work on a submitted objective")

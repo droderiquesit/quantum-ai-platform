@@ -216,7 +216,8 @@ def wanted_fields(store: Store, unit: dict) -> dict[str, str]:
     objective = store.one("select status from objectives where id=?", unit["objective_id"])["status"]
     held = store.one("select 1 from leases where unit_id=? and active=1", unit["id"])
     automation = "Blocked" if unit["state"] == "Blocked" else "Claimed" if held else "Paused" if objective == "paused" else "Eligible" if objective == "active" else "Unassigned"
-    return {"Status": STATUS[unit["state"]], "Priority": PRIORITY[unit["priority"]], "Risk": unit["risk"], "Automation": automation}
+    status = "Backlog" if objective == "withdrawn" else STATUS[unit["state"]]
+    return {"Status": status, "Priority": PRIORITY[unit["priority"]], "Risk": unit["risk"], "Automation": automation}
 
 
 def board_items(p: "Project") -> tuple[dict, dict, dict]:

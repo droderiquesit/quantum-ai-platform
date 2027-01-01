@@ -10,6 +10,7 @@ case "${COMMAND}" in
   status) set -- status ;;
   doctor) set -- doctor --mode unattended ;;
   submit) need issue "${ISSUE}"; set -- objective submit --scope "${SCOPE}" --issue "${ISSUE}" ;;
+  withdraw) need objective "${OBJECTIVE}"; set -- objective withdraw --objective "${OBJECTIVE}" ;;
   start)
     need objective "${OBJECTIVE}"
     set -- start --objective "${OBJECTIVE}" --record-only
