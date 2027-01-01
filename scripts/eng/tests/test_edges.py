@@ -843,10 +843,23 @@ class SpecKit(unittest.TestCase):
             shared = self.resolve(d, SPECIFY_FEATURE_DIRECTORY="docs/product/alpha")
             self.assertTrue((pathlib.Path(d) / ".specify/feature.json").exists(), f"premise: without the flag a pointer is written {shared}")
 
-    def test_no_deferred_document_was_created(self):
-        self.assertFalse((ROOT / ".specify/memory/constitution.md").exists())
-        self.assertFalse((ROOT / "specs").exists())
-        self.assertFalse(any("extension" in p.name for p in (ROOT / ".specify").iterdir()), "no git-branching extension")
+    def test_spec_kit_adds_no_branch_extension_and_commits_no_pointer(self):
+        """A branch for each specification, or one shared pointer to "the
+        current" one, would have parallel sessions overwrite each other."""
+        tracked = subprocess.run(["git", "ls-files", ".specify", "specs"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+        self.assertTrue(tracked, "premise: Spec Kit's files are tracked")
+        self.assertEqual([f for f in tracked if "extension" in f or f.endswith("feature.json")], [])
+
+    def test_the_constitution_does_not_call_itself_ratified_before_the_owner_does(self):
+        """Merging the draft is not ratifying it. By its own rule a version
+        below 1.0.0 is unratified, and the line has to say so."""
+        text = (ROOT / ".specify/memory/constitution.md").read_text()
+        line = re.search(r"^\*\*Version\*\*: (\d+)\.\d+\.\d+ \| \*\*Ratified\*\*: (.+) \| \*\*Last Amended", text, re.M)
+        self.assertIsNotNone(line, "the version line is missing")
+        if line[1] == "0":
+            self.assertTrue(line[2].startswith("TODO(RATIFICATION_DATE)"), line[2])
+        else:
+            self.assertRegex(line[2], r"^\d{4}-\d{2}-\d{2}$")
 
 
 if __name__ == "__main__":
