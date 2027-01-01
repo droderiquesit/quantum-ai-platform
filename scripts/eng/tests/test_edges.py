@@ -107,6 +107,17 @@ class Board:
             return {"node": {**copy.deepcopy(self.projects[v["id"]]), "items": {"totalCount": self.items}}}
         if query == project.ITEMS:
             return {"node": {"items": {"pageInfo": {"hasNextPage": False}, "nodes": list(self.board.values())}}}
+        if "w0:" in query:
+            # Several cells in one request, each under its own alias.
+            p, calls = self.projects[v["p"]], re.findall(r"w(\d+):updateProjectV2ItemFieldValue\(input:\{projectId:\$p,itemId:\$i\1,fieldId:\$f\1,value:\{(\w+):\$v\1\}\}\)", query)
+            self.writes.append(f"{len(calls)} cells")
+            assert len(calls) == query.count("updateProjectV2ItemFieldValue"), query
+            for n, kind in calls:
+                item = next(i for i in self.board.values() if i["id"] == v[f"i{n}"])
+                f = next(f for f in p["fields"]["nodes"] if f["id"] == v[f"f{n}"])
+                value = {"text": v[f"v{n}"]} if kind == "text" else {"name": next(o["name"] for o in f["options"] if o["id"] == v[f"v{n}"])}
+                item["fieldValues"]["nodes"].append({"field": {"name": f["name"]}, **value})
+            return {}
         self.writes.append(re.search(r"\{(\w+)\(input", query).group(1))
         p = self.projects.get(v.get("p"))
         if "addProjectV2ItemById" in query:
@@ -250,6 +261,71 @@ class BoardSync(Lab):
         next(v for v in board.board[417]["fieldValues"]["nodes"] if v["field"]["name"] == "Status")["name"] = "Done"
         self.assertEqual(project.sync_items(p, self.store, int, True), ["#417: Status -> Ready"])
         self.assertEqual(self.unit("i417")["state"], "Ready")
+
+
+class PlannedIssues(Lab):
+    LINE = {"Status": "Specification", "Priority": "P1 High", "Automation": "Paused", "Spec ref": "specs/001 T001", "Blueprint ref": ""}
+
+    def setUp(self):
+        super().setUp()
+        self.b = Board(self.policy.repository["id"])
+        self.p = project.Project(self.b, self.policy)
+        self.p.reconcile(True)
+
+    def card(self, number, line=None, author="droderiquesit", labels=("eng:hold",), cells=()):
+        body = f"<!-- algorik-work-key=K-{number} -->\n<!-- algorik-board={json.dumps(line or self.LINE) if not isinstance(line, str) else line} -->\n### Purpose"
+        self.b.board[number] = {"id": f"I{number}", "fieldValues": {"nodes": [{}] + [{"field": {"name": f}, "name": v} for f, v in cells]}, "content": {
+            "id": number, "number": number, "body": body, "author": {"login": author}, "labels": {"nodes": [{"name": x} for x in labels]}, "repository": {"databaseId": self.policy.repository["id"]}}}
+
+    def shown(self, number):
+        return project.shown(self.b.board[number])
+
+    def test_a_planned_issue_gets_its_values_once_and_a_persons_edit_stays(self):
+        self.card(500)
+        self.card(501, cells=[("Status", "Backlog")])
+        before = list(self.b.writes)
+        self.assertEqual(project.fill_planned(self.p, self.store, False), (["#500: fill Status, Priority, Automation, Spec ref", "#501: fill Priority, Automation, Spec ref"], []))
+        self.assertEqual(self.b.writes, before, "a preview writes nothing")
+        project.fill_planned(self.p, self.store, True)
+        self.assertEqual(self.shown(500), {k: v for k, v in self.LINE.items() if v})
+        self.assertEqual(self.shown(501)["Status"], "Backlog")
+        self.assertEqual(self.b.writes, before + ["7 cells"])
+        self.assertEqual(project.fill_planned(self.p, self.store, True), ([], []), "a second run finds nothing to do")
+
+    def test_more_cells_than_one_request_holds_are_all_written(self):
+        for number in range(500, 511):
+            self.card(number)
+        with mock.patch.object(project.time, "sleep") as slept:
+            project.fill_planned(self.p, self.store, True)
+        self.assertEqual(self.b.writes[-3:], ["20 cells", "20 cells", "4 cells"])
+        self.assertEqual(slept.call_count, 2)
+        self.assertEqual({len(self.shown(n)) for n in range(500, 511)}, {4})
+
+    def test_a_strangers_line_or_one_without_the_hold_label_is_ignored(self):
+        self.card(500, author="someone-else")
+        self.card(501, labels=())
+        self.card(502)
+        self.assertEqual(project.fill_planned(self.p, self.store, True)[0], ["#502: fill Status, Priority, Automation, Spec ref"])
+        self.assertEqual((self.shown(500), self.shown(501)), ({}, {}))
+
+    def test_a_line_that_claims_work_or_names_no_option_fills_nothing_and_is_reported(self):
+        self.card(500, {**self.LINE, "Automation": "Eligible"})
+        self.card(501, {**self.LINE, "Status": "Shipped"})
+        self.card(502, "{broken}")
+        self.card(503, {**self.LINE, "Title": "x"})
+        self.card(504)
+        actions, refused = project.fill_planned(self.p, self.store, True)
+        self.assertEqual(actions, ["#504: fill Status, Priority, Automation, Spec ref"])
+        self.assertEqual([r.split(":")[0] for r in refused], ["#500", "#501", "#502", "#503"])
+        for said, line in zip(("may not set Automation to Eligible", "no Status option 'Shipped'", "not JSON", "unusable Title"), refused, strict=True):
+            self.assertIn(said, line)
+        self.assertEqual([self.shown(n) for n in range(500, 504)], [{}] * 4)
+
+    def test_an_issue_the_store_tracks_keeps_the_stores_values(self):
+        self.start(self.objective(toy("i417", issue=417, priority=1), toy("u2", [part("two", [f"{B}/**"])])))
+        self.card(417)
+        self.card(500)
+        self.assertEqual(project.fill_planned(self.p, self.store, False)[0], ["#500: fill Status, Priority, Automation, Spec ref"])
 
 
 class Local(http.server.BaseHTTPRequestHandler):
