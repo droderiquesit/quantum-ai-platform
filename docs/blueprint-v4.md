@@ -14317,7 +14317,7 @@ A production order can exist only if five conditions, held by different componen
 
 No person or component can turn two keys alone, except that the owner can always *remove* any of them. Each key is signed by its own identity, and no identity may sign two. `AU-08` checks the signatures of keys 1 to 4 and can produce only key 5.
 
-In a Solo profile one person stands behind key 1, and the ceiling they write also bounds key 3. That is a real weakness, and a second device of the same person does not remove it: it proves intention, not a second opinion. Independence then rests on key 2, the adviser's own signed determination, which `AU-10` keeps and passes on unchanged; key 4, signed by the external reviewer, who may not be that adviser; key 5, a program with its own data and release; and the seven-day wait. `AU-08` and `AU-09` share one steward, `ST-RSK`, so they have separate signing identities and separate releases, and the same release never changes both. If the adviser's signature is missing, nothing can be activated. This is the amended invariant `INV-17`.
+In a Solo profile one person stands behind key 1, and the ceiling they write also bounds key 3. That is a real weakness, and a second device of the same person does not remove it: it proves intention, not a second opinion. Independence then rests on key 2, the adviser's own signed determination, which `AU-10` keeps and passes on unchanged; key 4, signed by the validation service `AS-05` with its own key after the external reviewer, who may not be that adviser, has agreed; key 5, a program with its own data and release; and the seven-day wait. `AU-08` and `AU-09` share one steward, `ST-RSK`, so they have separate signing identities and separate releases, and the same release never changes both. If the adviser's signature is missing, nothing can be activated. This is the amended invariant `INV-17`.
 
 **Activation is narrow.** The first activation is expected to be one account, one venue, one asset class, and an amount whose total loss the owner has written down as acceptable. Each widening is a new activation.
 
@@ -15269,7 +15269,7 @@ They meet only through contracts with versions and through the event backbone. A
 | Features | One definition; offline and online copies compared daily | Both | — |
 | Backup and recovery | [Chapter 39](#c39) for the core; regions rebuild from journals and venue queries | — | — |
 
-Raw market data stays in the region where its licence and law allow. Personal data never travels with market data. **Residency** is a label on each record that says where it may go. `EV-13` enforces it at the boundary of the region: a record confined to a region does not leave it, and the refusal is recorded. Envelopes, halts, positions and beliefs are made so that they carry nothing confined.
+Raw market data stays in the region where its licence and law allow. Personal data never travels with market data. **Residency** is a label on each record that says where it may go. `EV-13` enforces it at the boundary of the region: a record confined to a region does not leave it, and the refusal is recorded. Envelopes, halts, positions and beliefs are made so that they carry nothing confined. A journal leaves with its confined records replaced by their digests, and the region rebuilds those from its own copy.
 
 ## 62.6 Boundaries of authority
 
@@ -16613,7 +16613,7 @@ Refuse any order that breaks a limit, using its own view. *Owner:* ST-RSK. *Runs
 
 ### `AU-09` Capital Grant Service
 
-Issue envelopes whose losses add up to less than the limit. *Owner:* ST-RSK. *Runs in:* D2, Z4. *Load:* One per region every few minutes.
+Issue envelopes whose losses add up to less than the limit. It is released and signed apart from `AU-08`. *Owner:* ST-RSK. *Runs in:* D2, Z4. *Load:* One per region every few minutes.
 
 - **Does:** Reserve worst losses; sign envelopes; revoke; count silence as full loss. **Never:** issue beyond the activation; extend by request of a region.
 - **In:** Allocation, limits, activations. **Out:** Envelopes. **Interfaces:** `IF-70`. **Events:** `au.envelope.v1`.
