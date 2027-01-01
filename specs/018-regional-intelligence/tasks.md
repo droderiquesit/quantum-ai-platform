@@ -128,11 +128,75 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-mesh working_rules`; rules `RR-M28`, `RR-M29`, `RR-M35`, `RR-M39`, `RR-R34`, `RR-R35`, `RR-M41`, `RR-R41`, `RR-W28`, `RR-M46`, `RR-M47`, `RR-M51`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
+## Phase 11: User Story 8 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T008 [US8] Run all eleven coverage regions in one process and split them later without changing a result, in `backend/crates/services/qip-mesh/src/eleven_regions.rs` (new)
+  - Key: ALG-REGION-ELEVENREG-01
+  - Covers: AC-029 to AC-031
+  - Needs: ALG-REGION-TOTAL-01, ALG-REGION-EXCHANGE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh eleven_regions`; each condition with its made-up case, once kept and once broken
+  - Break: let two regions share one journal
+- [ ] T009 [US8] Destroy a simulated region and rebuild it within 60 minutes while neighbors can only reduce, in `backend/crates/services/qip-mesh/src/region_rebuild.rs` (new)
+  - Key: ALG-REGION-REBUILD-01
+  - Covers: AC-032 to AC-035
+  - Needs: ALG-REGION-RETURN-01, ALG-REGION-TOTAL-01
+  - Risk: High
+  - Proof: `cargo test -p qip-mesh region_rebuild`; each condition with its made-up case, once kept and once broken
+  - Break: let the neighbor open a position
+
+## Phase 12: User Story 9 - Bring its brains to life (Priority: P2)
+
+**Goal**: each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+- [ ] T010 [US9] Build the Global Intelligence brain, whose purpose is written as "Keep one current picture of the world; find links between regions; set enterprise priorities", with the inputs "Regional beliefs, world models, macro and news evidence", the outputs "Global belief state, priority questions, regime" and a memory of its own: "Global belief history", in `backend/crates/services/qip-mesh/src/brains/global_intelligence.rs` (new)
+  - Key: ALG-REGION-BRAIN-01
+  - Covers: AC-036 to AC-039
+  - Needs: ALG-REGION-BRAINS-01, ALG-REGION-EXCHANGE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh brains::global_intelligence`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: global forecasts scored by horizon; fastest path `EP-4`; first methods to try: Ensemble over competing world models, graph neural networks on relations
+  - Break: average the two reports into one calm number
+- [ ] T011 [US9] Build the Regional Intelligence brain, whose purpose is written as "Understand one region and decide inside its envelope", with the inputs "Regional feeds, news, rules, inventory, capital", the outputs "Regional beliefs, plans, capital use, alarms" and a memory of its own: "Regional episodes, local calendars", in `backend/crates/services/qip-mesh/src/brains/regional_intelligence.rs` (new)
+  - Key: ALG-REGION-BRAIN-03
+  - Covers: AC-039 to AC-042
+  - Needs: ALG-REGION-BRAINS-01, ALG-REGION-AGING-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh brains::regional_intelligence`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: regional calibration, profit per unit of envelope; fastest path `EP-2`; first methods to try: Compact fused models, regional graph, solver with deadline
+  - Break: extend the envelope because the region did well
+
+## Phase 13: User Story 10 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T012 [US10] Test the interfaces `IF-69`, `IF-70`, `IF-74` and the record kinds `DE-82`, `DE-83`, `DE-100` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_region.rs` (new)
+  - Key: ALG-REGION-FORMS-01
+  - Covers: AC-043, AC-044
+  - Needs: T005, T006
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test forms_region`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+- [ ] T013 [US10] Run the figures of `WE-34`, `WE-36` through the finished parts, in `backend/crates/tests/qip-acceptance/tests/examples_region.rs` (new)
+  - Key: ALG-REGION-EXAMPLES-01
+  - Covers: AC-045
+  - Needs: ALG-REGION-RETURN-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test examples_region`; every figure, every refusal and every waiting time of the example, on made-up data
+  - Break: round a difference away
+
 ## Dependencies & Execution Order
 
 - T001, T002 and T005 need nothing in this feature.
 - T003 follows T002. T004 follows T001. T006 closes the feature.
 - The rule tasks come last and need T001.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 

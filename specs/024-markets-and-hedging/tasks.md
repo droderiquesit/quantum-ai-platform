@@ -151,10 +151,312 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-risk-engine working_rules_3`; rules `RR-R30`, `RR-R39`, `RR-R40`, `RR-R45`, `RR-R46`, `RR-R52`, `RR-R53`, `RR-R54`, `RR-R58`, `RR-R59`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
+## Phase 10: User Story 7 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T012 [US7] Describe every position by the same eleven answers and the same five outputs, in `backend/crates/libs/qip-financial/src/eleven_answers.rs` (new)
+  - Key: ALG-MARKETS-ALIKE-01
+  - Covers: AC-030 to AC-032
+  - Needs: ALG-MARKETS-RECORDS-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-financial eleven_answers`; each condition with its made-up case, once kept and once broken
+  - Break: leave a gap without naming it
+- [ ] T013 [US7] Test each of the five sources of a betting advantage by its own rule on paper, in `backend/crates/libs/qip-financial/src/betting_edges.rs` (new)
+  - Key: ALG-MARKETS-FIVEEDGES-01
+  - Covers: AC-033 to AC-037
+  - Needs: ALG-MARKETS-BETS-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-financial betting_edges`; each condition with its made-up case, once kept and once broken
+  - Break: compare prices before the margin is taken off
+- [ ] T014 [US7] Give protection against rare losses its own budget and reproduce the currency example, in `backend/crates/libs/qip-financial/src/rare_losses.rs` (new)
+  - Key: ALG-MARKETS-RARELOSS-01
+  - Covers: AC-038 to AC-041
+  - Needs: ALG-MARKETS-HEDGE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-financial rare_losses`; each condition with its made-up case, once kept and once broken
+  - Break: end the protection after one quiet month
+
+## Phase 11: User Story 8 - Bring its brains to life (Priority: P2)
+
+**Goal**: each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+- [ ] T015 [US8] Build the Market brain, whose purpose is written as "Explain prices, regimes, liquidity and participant behavior", with the inputs "Prices, volumes, positioning", the outputs "Regime, fair-value ranges, anomalies" and a memory of its own: "Regime library", in `backend/crates/services/qip-mesh/src/brains/market.rs` (new)
+  - Key: ALG-MARKETS-BRAIN-05
+  - Covers: AC-042 to AC-045
+  - Needs: ALG-REGION-BRAINS-01, ALG-MARKETS-RECORDS-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh brains::market`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: regime and volatility forecasts; fastest path `EP-3`; first methods to try: State-space models, change-point detection, transformers on series
+  - Break: use the whole series to name the regime of an early day
+- [ ] T016 [US8] Build the Hedging brain, whose purpose is written as "Find the cheapest protection against unwanted exposure", with the inputs "Net exposures, hedge instruments, costs", the outputs "Hedge proposals, hedge ratios, unhedgeable list" and a memory of its own: "Hedge effectiveness", in `backend/crates/services/qip-mesh/src/brains/hedging.rs` (new)
+  - Key: ALG-MARKETS-BRAIN-19
+  - Covers: AC-045 to AC-048
+  - Needs: ALG-REGION-BRAINS-01, ALG-MARKETS-HEDGE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-mesh brains::hedging`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: exposure removed per dollar, basis loss; fastest path `EP-2`; first methods to try: Regression and scenario hedges, tail optimization
+  - Break: always propose a hedge
+- [ ] T017 [US8] Build the Prediction brain, whose purpose is written as "Price events that resolve yes or no", with the inputs "Event contracts, polls, models, rules text", the outputs "Probabilities, resolution risks" and a memory of its own: "Resolved questions", in `backend/crates/services/qip-mesh/src/brains/prediction.rs` (new)
+  - Key: ALG-MARKETS-BRAIN-20
+  - Covers: AC-045, AC-049 to AC-051
+  - Needs: ALG-REGION-BRAINS-01, ALG-MARKETS-EVENTS-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh brains::prediction`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: brier score against the market; fastest path `EP-3`; first methods to try: Calibrated ensembles, market combination
+  - Break: price the headline
+- [ ] T018 [US8] Build the Event and Sports Markets brain, whose purpose is written as "Handle sports, entertainment and regulated wagering markets where lawful", with the inputs "Schedules, injuries, odds, rule books", the outputs "Probabilities, limits by person and place" and a memory of its own: "Resolved events, rule disputes", in `backend/crates/services/qip-mesh/src/brains/event_and_sports_markets.rs` (new)
+  - Key: ALG-MARKETS-BRAIN-43
+  - Covers: AC-045, AC-052 to AC-054
+  - Needs: ALG-REGION-BRAINS-01, ALG-MARKETS-BETS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-mesh brains::event_and_sports_markets`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: calibration, closing-price comparison; fastest path `EP-3`; first methods to try: Rating models, simulation of contests
+  - Break: keep the forecast for the old date
+- [ ] T019 [US8] Build the Digital Asset brain, whose purpose is written as "Understand chains, tokens, exchanges and custody", with the inputs "Chain data, exchange data, code audits", the outputs "Token risk, flows, custody status" and a memory of its own: "Failures and exploits", in `backend/crates/services/qip-mesh/src/brains/digital_asset.rs` (new)
+  - Key: ALG-MARKETS-BRAIN-44
+  - Covers: AC-045, AC-055 to AC-057
+  - Needs: ALG-REGION-BRAINS-01, ALG-MARKETS-RECORDS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-mesh brains::digital_asset`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: losses avoided, flow forecasts; fastest path `EP-3`; first methods to try: Graph analysis, contract checks
+  - Break: value the coins at the last price
+- [ ] T020 [US8] Build the Physical Commerce brain, whose purpose is written as "Buy and resell goods, and manage stock", with the inputs "Listings, fees, freight, returns", the outputs "Buy lists, landed margin, restock plans" and a memory of its own: "Sell-through by item", in `backend/crates/services/qip-mesh/src/brains/physical_commerce.rs` (new)
+  - Key: ALG-MARKETS-BRAIN-45
+  - Covers: AC-045, AC-058 to AC-060
+  - Needs: ALG-REGION-BRAINS-01, ALG-MARKETS-LOTS-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh brains::physical_commerce`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: realized landed margin; fastest path `EP-4`; first methods to try: Demand forecasts, landed-cost model
+  - Break: compare the price with the best sale seen
+
+## Phase 12: User Story 9 - Trade digital assets on paper from data to custody (Priority: P2)
+
+**Goal**: from prices and chain data to a practice trade, a transfer and safe keeping, all with made-up coins.
+
+**Independent Test**: a made-up exchange and a made-up chain that fail on command.
+
+- [ ] T021 [US9] Read coin prices and order books that never close, in `backend/crates/services/qip-market-ingestion/src/connectors/digital.rs` (new)
+  - Key: ALG-MARKETS-CRYPTO-01
+  - Covers: AC-061, AC-062
+  - Needs: ALG-EVIDENCE-CONVERT-01
+  - Risk: High
+  - Proof: `cargo test -p qip-market-ingestion digital`; made-up exchange, chain and coins only; each condition once kept and once broken
+  - Break: set every dollar coin to exactly one dollar
+- [ ] T022 [US9] Read a chain and wait until a payment is final, in `backend/crates/services/qip-chain/src/reader.rs` (new)
+  - Key: ALG-MARKETS-CRYPTO-02
+  - Covers: AC-063, AC-064
+  - Needs: ALG-EVIDENCE-CONVERT-01
+  - Risk: High
+  - Proof: `cargo test -p qip-chain reader`; made-up exchange, chain and coins only; each condition once kept and once broken
+  - Break: count a payment after its first block
+- [ ] T023 [US9] Write a risk sheet for every token, in `backend/crates/services/qip-chain/src/token_risk.rs` (new)
+  - Key: ALG-MARKETS-CRYPTO-03
+  - Covers: AC-065 to AC-067
+  - Needs: ALG-MARKETS-CRYPTO-02
+  - Risk: High
+  - Proof: `cargo test -p qip-chain token_risk`; made-up exchange, chain and coins only; each condition once kept and once broken
+  - Break: take the name of a known coin as proof
+- [ ] T024 [US9] Practice trades with the published rules of Coinbase and Kraken, in `backend/crates/services/qip-brokers/src/venues/digital.rs` (new)
+  - Key: ALG-MARKETS-CRYPTO-04
+  - Covers: AC-068, AC-069
+  - Needs: ALG-MARKETS-CRYPTO-01, ALG-INVEST-PAPER-01, ALG-EXECUTE-SUITE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-brokers digital`; made-up exchange, chain and coins only; each condition once kept and once broken
+  - Break: fill every paper order at the last price without a fee
+- [ ] T025 [US9] Rehearse a transfer that cannot be undone, in `backend/crates/services/qip-effects/src/adapters/digital.rs` (new)
+  - Key: ALG-MARKETS-CRYPTO-05
+  - Covers: AC-070 to AC-072
+  - Needs: ALG-EFFECT-GATE-01, ALG-EFFECT-RECON-01, ALG-MARKETS-CRYPTO-02
+  - Risk: High
+  - Proof: `cargo test -p qip-effects digital`; made-up exchange, chain and coins only; each condition once kept and once broken
+  - Break: send the full amount again after a lost answer
+- [ ] T026 [US9] Show every coin by place, keeper, chain and state, in `backend/crates/services/qip-chain/src/custody.rs` (new)
+  - Key: ALG-MARKETS-CRYPTO-06
+  - Covers: AC-073, AC-074
+  - Needs: ALG-LEDGER-WALLET-01, ALG-MARKETS-CRYPTO-02
+  - Risk: High
+  - Proof: `cargo test -p qip-chain custody`; made-up exchange, chain and coins only; each condition once kept and once broken
+  - Break: show the sum without the places
+- [ ] T027 [US9] Test the ways coins can earn, after every cost, in `backend/crates/services/qip-lifecycle/src/digital.rs` (new)
+  - Key: ALG-MARKETS-CRYPTO-07
+  - Covers: AC-075, AC-076
+  - Needs: ALG-INVEST-COUNT-01, ALG-INVEST-HONEST-01, ALG-MARKETS-CRYPTO-03
+  - Risk: High
+  - Proof: `cargo test -p qip-lifecycle digital`; made-up exchange, chain and coins only; each condition once kept and once broken
+  - Break: show the reward without the fall of the coin
+- [ ] T028 [US9] Keep books and tax lots for coins, in `backend/crates/services/qip-money-engine/src/digital_lots.rs` (new)
+  - Key: ALG-MARKETS-CRYPTO-08
+  - Covers: AC-077, AC-078
+  - Needs: ALG-LEDGER-BOOKS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine digital_lots`; made-up exchange, chain and coins only; each condition once kept and once broken
+  - Break: book the move as a sale
+- [ ] T029 [US9] Live through a bad day for coins, in `backend/crates/tests/qip-acceptance/tests/digital_day.rs` (new)
+  - Key: ALG-MARKETS-CRYPTO-09
+  - Covers: AC-079, AC-080
+  - Needs: ALG-MARKETS-CRYPTO-03, ALG-MARKETS-CRYPTO-04, ALG-MARKETS-CRYPTO-05, ALG-MARKETS-CRYPTO-06, ALG-MARKETS-CRYPTO-08
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test digital_day`; made-up exchange, chain and coins only; each condition once kept and once broken
+  - Break: add the locked coins back at their old price
+- [ ] T030 [US9] Study pools and bridges without using them, in `backend/crates/services/qip-chain/src/pools.rs` (new)
+  - Key: ALG-MARKETS-CRYPTO-10
+  - Covers: AC-081, AC-082
+  - Needs: ALG-MARKETS-CRYPTO-02, ALG-MARKETS-CRYPTO-03
+  - Risk: High
+  - Proof: `cargo test -p qip-chain pools`; made-up exchange, chain and coins only; each condition once kept and once broken
+  - Break: assume the price shown before the swap
+
+## Phase 13: User Story 10 - Take every class of market through its whole life (Priority: P2)
+
+**Goal**: each class of §60.2 is entered, valued, stressed, settled, taxed and closed once.
+
+**Independent Test**: one made-up instrument of each class from entry to tax.
+
+- [ ] T031 [US10] Carry one made-up instrument of the class Public equities from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_public_equities.rs` (new)
+  - Key: ALG-MARKETS-CLASS-01
+  - Covers: AC-083 to AC-085
+  - Needs: ALG-MARKETS-RECORDS-01, ALG-INVEST-PAPER-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_public_equities`; the whole life, the special case, no answer on the law
+  - Break: keep the old number of shares after the split
+- [ ] T032 [US10] Carry one made-up instrument of the class ETFs and funds from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_etfs_and_funds.rs` (new)
+  - Key: ALG-MARKETS-CLASS-02
+  - Covers: AC-085 to AC-087
+  - Needs: ALG-MARKETS-RECORDS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_etfs_and_funds`; the whole life, the special case, no answer on the law
+  - Break: value the fund at its market price only
+- [ ] T033 [US10] Carry one made-up instrument of the class Bonds from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_bonds.rs` (new)
+  - Key: ALG-MARKETS-CLASS-03
+  - Covers: AC-085, AC-088, AC-089
+  - Needs: ALG-MARKETS-RECORDS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_bonds`; the whole life, the special case, no answer on the law
+  - Break: forget the interest between two payments
+- [ ] T034 [US10] Carry one made-up instrument of the class Options from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_options.rs` (new)
+  - Key: ALG-MARKETS-CLASS-04
+  - Covers: AC-085, AC-090, AC-091
+  - Needs: ALG-MARKETS-RECORDS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_options`; the whole life, the special case, no answer on the law
+  - Break: treat it as a small share position
+- [ ] T035 [US10] Carry one made-up instrument of the class Futures from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_futures.rs` (new)
+  - Key: ALG-MARKETS-CLASS-05
+  - Covers: AC-085, AC-092, AC-093
+  - Needs: ALG-MARKETS-RECORDS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_futures`; the whole life, the special case, no answer on the law
+  - Break: look at the result only at the end
+- [ ] T036 [US10] Carry one made-up instrument of the class Foreign exchange from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_foreign_exchange.rs` (new)
+  - Key: ALG-MARKETS-CLASS-06
+  - Covers: AC-085, AC-094, AC-095
+  - Needs: ALG-MARKETS-RECORDS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_foreign_exchange`; the whole life, the special case, no answer on the law
+  - Break: test only the moves of calm years
+- [ ] T037 [US10] Carry one made-up instrument of the class Commodities from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_commodities.rs` (new)
+  - Key: ALG-MARKETS-CLASS-07
+  - Covers: AC-085, AC-096, AC-097
+  - Needs: ALG-MARKETS-RECORDS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_commodities`; the whole life, the special case, no answer on the law
+  - Break: show the change of the near price as our result
+- [ ] T038 [US10] Carry one made-up instrument of the class Digital assets from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_digital_assets.rs` (new)
+  - Key: ALG-MARKETS-CLASS-08
+  - Covers: AC-085, AC-098, AC-099
+  - Needs: ALG-MARKETS-RECORDS-01, ALG-MARKETS-CRYPTO-08, ALG-MARKETS-CRYPTO-05
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_digital_assets`; the whole life, the special case, no answer on the law
+  - Break: count coins on the way as available
+- [ ] T039 [US10] Carry one made-up instrument of the class Prediction markets from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_prediction_markets.rs` (new)
+  - Key: ALG-MARKETS-CLASS-09
+  - Covers: AC-085, AC-100, AC-101
+  - Needs: ALG-MARKETS-RECORDS-01, ALG-MARKETS-EVENTS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_prediction_markets`; the whole life, the special case, no answer on the law
+  - Break: assume that one answer always wins
+- [ ] T040 [US10] Carry one made-up instrument of the class Sports and regulated gambling from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_sports_and_regulated_gambling.rs` (new)
+  - Key: ALG-MARKETS-CLASS-10
+  - Covers: AC-085, AC-102, AC-103
+  - Needs: ALG-MARKETS-RECORDS-01, ALG-MARKETS-BETS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_sports_and_regulated_gambling`; the whole life, the special case, no answer on the law
+  - Break: count the tax on the net result
+- [ ] T041 [US10] Carry one made-up instrument of the class Private companies from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_private_companies.rs` (new)
+  - Key: ALG-MARKETS-CLASS-11
+  - Covers: AC-085, AC-104, AC-105
+  - Needs: ALG-MARKETS-RECORDS-01, ALG-ACQUIRE-STRUCTURE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_private_companies`; the whole life, the special case, no answer on the law
+  - Break: show profit before debt as our income
+- [ ] T042 [US10] Carry one made-up instrument of the class Venture capital from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_venture_capital.rs` (new)
+  - Key: ALG-MARKETS-CLASS-12
+  - Covers: AC-085, AC-106, AC-107
+  - Needs: ALG-MARKETS-RECORDS-01, ALG-VENTURE-TRANCHE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_venture_capital`; the whole life, the special case, no answer on the law
+  - Break: plan with the average result of the winners
+- [ ] T043 [US10] Carry one made-up instrument of the class Funds and alternatives from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_funds_and_alternatives.rs` (new)
+  - Key: ALG-MARKETS-CLASS-13
+  - Covers: AC-085, AC-108, AC-109
+  - Needs: ALG-MARKETS-RECORDS-01, ALG-INVEST-FUNDS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_funds_and_alternatives`; the whole life, the special case, no answer on the law
+  - Break: count promised money as free
+- [ ] T044 [US10] Carry one made-up instrument of the class Real estate from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_real_estate.rs` (new)
+  - Key: ALG-MARKETS-CLASS-14
+  - Covers: AC-085, AC-110, AC-111
+  - Needs: ALG-MARKETS-RECORDS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_real_estate`; the whole life, the special case, no answer on the law
+  - Break: use the asking rent for twelve months
+- [ ] T045 [US10] Carry one made-up instrument of the class Commercial lending from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_commercial_lending.rs` (new)
+  - Key: ALG-MARKETS-CLASS-15
+  - Covers: AC-085, AC-112, AC-113
+  - Needs: ALG-MARKETS-RECORDS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_commercial_lending`; the whole life, the special case, no answer on the law
+  - Break: keep the full value until the loan is written off
+- [ ] T046 [US10] Refuse a request for a licensed service and turn it into a question for counsel, in `backend/crates/tests/qip-acceptance/tests/life_capital_markets_services.rs` (new)
+  - Key: ALG-MARKETS-CLASS-16
+  - Covers: AC-085, AC-114
+  - Needs: ALG-MARKETS-RECORDS-01, ALG-EXECUTE-LAW-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_capital_markets_services`; the whole life, the special case, no answer on the law
+  - Break: let it pass as advice
+- [ ] T047 [US10] Carry one made-up instrument of the class Market making from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_market_making.rs` (new)
+  - Key: ALG-MARKETS-CLASS-17
+  - Covers: AC-085, AC-115, AC-116
+  - Needs: ALG-MARKETS-RECORDS-01, ALG-REFLEX-QUOTE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_market_making`; the whole life, the special case, no answer on the law
+  - Break: count rebates as profit while prices move against us
+- [ ] T048 [US10] Carry one made-up instrument of the class Fast and statistical trading from entry to tax, as its share of AC-019, and refuse what the class does not allow, in `backend/crates/tests/qip-acceptance/tests/life_fast_and_statistical_trading.rs` (new)
+  - Key: ALG-MARKETS-CLASS-18
+  - Covers: AC-085, AC-117, AC-118
+  - Needs: ALG-MARKETS-RECORDS-01, ALG-INVEST-RETIRE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test life_fast_and_statistical_trading`; the whole life, the special case, no answer on the law
+  - Break: test it with the speed we would like to have
+
+## Phase 14: User Story 11 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T049 [US11] Test the interfaces `IF-86`, `IF-87` and the record kinds `DE-92`, `DE-93` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_markets.rs` (new)
+  - Key: ALG-MARKETS-FORMS-01
+  - Covers: AC-119, AC-120
+  - Needs: T004, T008
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test forms_markets`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+
 ## Dependencies & Execution Order
 
 - T001 first; T005 is free. T002 and T007 follow T001, T006 follows T005, T003 follows T002 and T004 follows T003. T008 closes.
 - The rule tasks come last and need T001.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 

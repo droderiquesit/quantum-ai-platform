@@ -135,12 +135,83 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-belief working_rules_2`; rules `RR-L44`, `RR-L45`, `RR-L46`, `RR-L60`, `RR-L61`, `RR-L62`, `RR-L72`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
+## Phase 11: User Story 8 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T009 [US8] Show how good the thinking is: regret, coverage, cost for each right decision, speed of correction, in `backend/crates/services/qip-belief/src/thinking_quality.rs` (new)
+  - Key: ALG-BELIEF-REGRET-01
+  - Covers: AC-035 to AC-037
+  - Needs: ALG-BELIEF-FORECAST-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-belief thinking_quality`; each condition with its made-up case, once kept and once broken
+  - Break: give a figure for three cases
+- [ ] T010 [US8] Mark a conclusion as not to be trusted on any of twelve signs, and hold it for a person, in `backend/crates/services/qip-belief/src/distrust.rs` (new)
+  - Key: ALG-BELIEF-DISTRUST-01
+  - Covers: AC-038 to AC-041
+  - Needs: ALG-BELIEF-CONFIDENCE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-belief distrust`; each condition with its made-up case, once kept and once broken
+  - Break: show the mark and still let it act
+
+## Phase 12: User Story 9 - Bring its brains to life (Priority: P2)
+
+**Goal**: each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+- [ ] T011 [US9] Build the Causal brain, whose purpose is written as "Separate causes from coincidence; advise on interventions", with the inputs "Graph, experiments, natural tests", the outputs "Effect estimates, intervention plans" and a memory of its own: "Causal graph versions", in `backend/crates/services/qip-mesh/src/brains/causal.rs` (new)
+  - Key: ALG-BELIEF-BRAIN-22
+  - Covers: AC-042 to AC-045
+  - Needs: ALG-REGION-BRAINS-01, ALG-BELIEF-CAUSE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh brains::causal`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: predicted against measured effects; fastest path `EP-6`; first methods to try: Structural causal models, instruments, difference in differences
+  - Break: report the correlation as an effect
+- [ ] T012 [US9] Build the Behavioral brain, whose purpose is written as "Understand how people decide: crowds, customers, counterparties and ourselves", with the inputs "Flows, surveys, aggregate behavior, own decisions", the outputs "Crowding, sentiment, own biases" and a memory of its own: "Bias log of the enterprise", in `backend/crates/services/qip-mesh/src/brains/behavioral.rs` (new)
+  - Key: ALG-BELIEF-BRAIN-23
+  - Covers: AC-045 to AC-048
+  - Needs: ALG-REGION-BRAINS-01, ALG-BELIEF-CLAIMS-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh brains::behavioral`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: predictions of crowd moves, fewer repeated biases; fastest path `EP-4`; first methods to try: Choice models, sequence models
+  - Break: build a profile of one named customer
+- [ ] T013 [US9] Build the Geopolitical brain, whose purpose is written as "Follow conflict, elections, sanctions, trade and regulation", with the inputs "News, official acts, expert sources", the outputs "Event probabilities, exposure by country" and a memory of its own: "Timelines of events", in `backend/crates/services/qip-mesh/src/brains/geopolitical.rs` (new)
+  - Key: ALG-BELIEF-BRAIN-24
+  - Covers: AC-045, AC-049 to AC-051
+  - Needs: ALG-REGION-BRAINS-01, ALG-BELIEF-FORECAST-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh brains::geopolitical`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: event calibration; fastest path `EP-3`; first methods to try: Event coding, scenario trees, language models with citations
+  - Break: treat the first report as a fact
+
+## Phase 13: User Story 10 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T014 [US10] Plant the failures `FM-041` to `FM-050` (intelligence and epistemics) one at a time and check signal, first response, warning and recovery, in `backend/crates/tests/qip-acceptance/tests/drills_belief_01.rs` (new)
+  - Key: ALG-BELIEF-DRILL-01
+  - Covers: AC-052, AC-053
+  - Needs: ALG-BELIEF-CORRECT-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test drills_belief_01`; each entry of §47.5 once, on a test copy with made-up data; a silent failure
+  - Break: let one failure pass without its signal and still report the drill as good
+- [ ] T015 [US10] Test the interfaces `IF-19`, `IF-22` and the record kinds `DE-16`, `DE-19`, `DE-20`, `DE-24` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_belief.rs` (new)
+  - Key: ALG-BELIEF-FORMS-01
+  - Covers: AC-054, AC-055
+  - Needs: T002, T003, T004, T005, T006
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test forms_belief`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+
 ## Dependencies & Execution Order
 
 - T001 comes first. T002, T004 and T005 need only it.
 - T003 also waits for lineage and for approvals that can be revoked.
 - T006 needs nothing from this feature.
 - The rule tasks come last and need T001.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 

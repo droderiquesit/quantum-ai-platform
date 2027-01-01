@@ -166,6 +166,69 @@ Small rules that older designs had worked out are built here and tested one by o
 2. **AC-036** **Given** the rules `RR-O08`, `RR-O09`, `RR-O10`, `RR-O11`, `RR-O12`, `RR-O13`, `RR-O14` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 3. **AC-037** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
+---
+
+### User Story 8 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-038** **Given** a synthetic company, **When** its month closes, **Then** all 14 measures show source and baseline or are marked missing
+2. **AC-039** **Given** a better margin that comes only from the mix, **When** it is judged, **Then** it is no improvement
+3. **AC-040** **Given** a higher market multiple, **When** enterprise value is measured, **Then** the purchase multiple is used
+4. **AC-041** **Given** hours called saved but still paid, **When** automation is judged, **Then** it counts nothing
+5. **AC-042** **Given** a contract, effect or payment in the wrong entity's name, **When** it is offered, **Then** it is refused
+6. **AC-043** **Given** new debt, **When** it is proposed, **Then** the entity's capital and duties are reviewed first
+7. **AC-044** **Given** a decision that needs a body, **When** no resolution signed by its officers exists, **Then** it waits; the system only drafts it
+8. **AC-045** **Given** each entity, **When** the yearly check runs, **Then** missing accounts, books, licences, filings and named insurance are listed
+9. **AC-046** **Given** a synthetic closure, **When** it runs, **Then** duties come first, then staff, customers, suppliers and data, and a skipped step stops it
+10. **AC-047** **Given** customer data, **When** closure ends, **Then** each customer's return or deletion has a certificate
+11. **AC-048** **Given** missing final tax filings or an open retention period, **When** dissolution is asked, **Then** it is refused
+12. **AC-049** **Given** a sale, **When** it closes, **Then** holdback release, claims, services, final adjustment and tax filing are dated duties
+
+---
+
+### User Story 9 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-050** **Given** the contract of `BN-26` and made-up inputs of each kind ("Each company's own systems"), **When** it is asked, **Then** it gives its outputs ("Plans, alarms, verified savings"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+2. **AC-051** **Given** a company whose costs fell only because a bill was late, **When** a saving is claimed, **Then** the claim is refused until the bill is counted, and the plan goes on
+3. **AC-052** **Given** the Business Operations brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Managers run the company as before"
+4. **AC-053** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+5. **AC-054** **Given** the contract of `BN-37` and made-up inputs of each kind ("State of the real object"), **When** it is asked, **Then** it gives its outputs ("Twin state, what-if results"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+6. **AC-055** **Given** the model of a company that moves away from the real accounts for two months, **When** a what-if is asked, **Then** the model is marked as out of date, its error is shown, and no answer is used until it fits again
+7. **AC-056** **Given** the Digital Twin brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Twin marked stale, not used"
+
+---
+
+### User Story 10 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-057** **Given** each failure `FM-130` to `FM-141` of §47.12 planted alone, **When** it starts, **Then** the signal named there reports it, the automatic response named there happens (or a person is told where it says none), and unrelated work goes on
+2. **AC-058** **Given** a planted failure that no signal reports, **When** the drill ends, **Then** it counts as unprotected, its steward is named, and what it touches stays closed
+3. **AC-059** **Given** the interfaces `IF-36`, `IF-37`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+4. **AC-060** **Given** the record kinds `DE-39`, `DE-40`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+5. **AC-061** **Given** the figures of `WE-19`, `WE-20`, `WE-21`, `WE-22`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
+
 ### Edge Cases
 
 - Minority holders exist: decisions that affect them follow their agreement, and distributions are in proportion.
@@ -209,6 +272,9 @@ Added after the coverage review
 - **FR-015**: A shock MUST rerun the stresses without waiting for the month to close. (AC-030)
 - **FR-016**: Early changes MUST wait, add-ons MUST have a trigger, and chains of failure and money from sales MUST be bounded. (§64.9; AC-031, AC-032, AC-033, AC-034)
 - **FR-017**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-035, AC-036, AC-037)
+- **FR-018**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§30.2, 32.3, 32.5, 32.6, 32.7, 32.8; AC-038 to AC-049)
+- **FR-019**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-050 to AC-056)
+- **FR-020**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-057 to AC-061)
 
 ### Key Entities
 

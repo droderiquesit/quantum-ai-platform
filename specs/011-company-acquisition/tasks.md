@@ -143,12 +143,111 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-private-markets working_rules_2`; rules `RR-C10`, `RR-C11`, `RR-C12`, `RR-C13`, `RR-C14`, `RR-C15`, `RR-C16`, `RR-C17`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
+## Phase 11: User Story 8 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T010 [US8] Lower the price ceiling for the winner's curse, in `backend/crates/services/qip-private-markets/src/winners_curse.rs` (new)
+  - Key: ALG-ACQUIRE-CURSE-01
+  - Covers: AC-051 to AC-053
+  - Needs: ALG-ACQUIRE-EARNINGS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-private-markets winners_curse`; each condition with its made-up case, once kept and once broken
+  - Break: assume one bidder when the number is unknown
+- [ ] T011 [US8] Price the terms of a deal as money: peg, holdback, indemnity, earn-out and rollover, in `backend/crates/services/qip-private-markets/src/deal_terms.rs` (new)
+  - Key: ALG-ACQUIRE-TERMS-01
+  - Covers: AC-054 to AC-057
+  - Needs: ALG-ACQUIRE-STRUCTURE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-private-markets deal_terms`; each condition with its made-up case, once kept and once broken
+  - Break: leave the earn-out out of the price
+- [ ] T012 [US8] Test eight seller claims against outside records and escalate open findings, in `backend/crates/services/qip-private-markets/src/seller_claims.rs` (new)
+  - Key: ALG-ACQUIRE-CLAIMS-01
+  - Covers: AC-058 to AC-061
+  - Needs: ALG-ACQUIRE-ROOM-01
+  - Risk: High
+  - Proof: `cargo test -p qip-private-markets seller_claims`; each condition with its made-up case, once kept and once broken
+  - Break: close a finding with a remark
+- [ ] T013 [US8] Check brokers, finders and premerger duties before a deal moves, in `backend/crates/services/qip-private-markets/src/brokers.rs` (new)
+  - Key: ALG-ACQUIRE-BROKERS-01
+  - Covers: AC-062 to AC-064
+  - Needs: ALG-ACQUIRE-PARTIES-01
+  - Risk: High
+  - Proof: `cargo test -p qip-private-markets brokers`; each condition with its made-up case, once kept and once broken
+  - Break: take an old check as current
+- [ ] T014 [US8] Score lender and investor fit against what they really did, in `backend/crates/services/qip-private-markets/src/lender_fit.rs` (new)
+  - Key: ALG-ACQUIRE-FIT-01
+  - Covers: AC-065 to AC-067
+  - Needs: ALG-ACQUIRE-PARTIES-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-private-markets lender_fit`; each condition with its made-up case, once kept and once broken
+  - Break: count interest as promised money
+- [ ] T015 [US8] Measure the whole deal funnel and propose a pause when it yields no offer, in `backend/crates/services/qip-private-markets/src/deal_funnel.rs` (new)
+  - Key: ALG-ACQUIRE-DEALFUNNEL-01
+  - Covers: AC-068 to AC-070
+  - Needs: ALG-ACQUIRE-DEAL-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-private-markets deal_funnel`; each condition with its made-up case, once kept and once broken
+  - Break: count only the companies we made offers for
+
+## Phase 12: User Story 9 - Bring its brains to life (Priority: P2)
+
+**Goal**: each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+- [ ] T016 [US9] Build the Business Acquisition brain, whose purpose is written as "Find, value and finance companies to buy", with the inputs "Sellers, filings, deal rooms", the outputs "Queue, maximum price, diligence plan" and a memory of its own: "Deals won, lost, avoided", in `backend/crates/services/qip-mesh/src/brains/business_acquisition.rs` (new)
+  - Key: ALG-ACQUIRE-BRAIN-25
+  - Covers: AC-071 to AC-074
+  - Needs: ALG-REGION-BRAINS-01, ALG-ACQUIRE-EARNINGS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-mesh brains::business_acquisition`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: price against later cash flows; fastest path `EP-4`; first methods to try: Twelve valuation methods, credit models
+  - Break: rank both copies
+- [ ] T017 [US9] Build the Private Equity brain, whose purpose is written as "Judge funds, co-investments and portfolio construction across owned companies", with the inputs "Fund reports, cash flows, holdings", the outputs "Commitment proposals, exit timing" and a memory of its own: "Fund cash-flow history", in `backend/crates/services/qip-mesh/src/brains/private_equity.rs` (new)
+  - Key: ALG-ACQUIRE-BRAIN-27
+  - Covers: AC-074 to AC-077
+  - Needs: ALG-REGION-BRAINS-01, ALG-INVEST-FUNDS-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh brains::private_equity`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: realized multiples against public equivalents; fastest path `EP-4`; first methods to try: Cash-flow pacing, public-market equivalents
+  - Break: rank funds by the return alone
+
+## Phase 13: User Story 10 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T018 [US10] Plant the failures `FM-142` to `FM-149` (financing and funds) one at a time and check signal, first response, warning and recovery, in `backend/crates/tests/qip-acceptance/tests/drills_acquire_01.rs` (new)
+  - Key: ALG-ACQUIRE-DRILL-01
+  - Covers: AC-078, AC-079
+  - Needs: ALG-ACQUIRE-STRESS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test drills_acquire_01`; each entry of §47.13 once, on a test copy with made-up data; a silent failure
+  - Break: let one failure pass without its signal and still report the drill as good
+- [ ] T019 [US10] Test the interfaces `IF-31`, `IF-32`, `IF-33`, `IF-34`, `IF-63` and the record kinds `DE-34`, `DE-35`, `DE-36`, `DE-37`, `DE-43` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_acquire.rs` (new)
+  - Key: ALG-ACQUIRE-FORMS-01
+  - Covers: AC-080, AC-081
+  - Needs: T003, T007
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test forms_acquire`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+- [ ] T020 [US10] Run the figures of `WE-12`, `WE-13`, `WE-14`, `WE-15`, `WE-16`, `WE-17`, `WE-18`, `WE-41` through the finished parts, in `backend/crates/tests/qip-acceptance/tests/examples_acquire.rs` (new)
+  - Key: ALG-ACQUIRE-EXAMPLES-01
+  - Covers: AC-082
+  - Needs: ALG-ACQUIRE-BRIEF-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test examples_acquire`; every figure, every refusal and every waiting time of the example, on made-up data
+  - Break: round a difference away
+
 ## Dependencies & Execution Order
 
 - T001 and T004 do not depend on each other. T002 needs T001, and T003 needs T002.
 - T005 and T006 need T004.
 - T007 joins everything.
 - The rule tasks come last and need T001.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 

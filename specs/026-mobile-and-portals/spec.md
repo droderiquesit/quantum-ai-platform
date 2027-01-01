@@ -136,6 +136,43 @@ Each audience has its own address, identity and data, and no way in.
 3. **AC-017** **Given** the investor portal, **When** anyone asks for it, **Then** it is closed, until a lawyer confirms that an offering is lawful
 4. **AC-018** **Given** the public site, **When** it is read, **Then** it has no live figure, no promise of return and no private fact
 
+---
+
+### User Story 7 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-022** **Given** an adviser or auditor, **When** the evidence room is open, **Then** only the selected records up to a cut-off date are readable, each view is recorded, and a later record is absent
+2. **AC-023** **Given** an owned company with its own identities, **When** it uses its interface, **Then** it sees its own closes, requests and services, and no other company and none of the owner's finances
+3. **AC-024** **Given** an operator with a security key, **When** the administration is opened, **Then** it shows settings and no balances, and it has no way to approve
+4. **AC-025** **Given** one identity of any door, **When** it is used at another, **Then** it is refused
+5. **AC-026** **Given** a successor whose access was opened in a drill, **When** they sign in with their own key, **Then** one page lists what runs, what is due with dates and money, and whom to call, in plain words
+6. **AC-027** **Given** a person who has never seen the system, **When** the drill runs, **Then** within the first hour they have read what runs, what is due and whom to call, and know how to stop everything
+7. **AC-028** **Given** a successor who has not been activated, **When** they sign in, **Then** nothing is shown
+8. **AC-029** **Given** the platform is down, **When** the page is needed, **Then** the last dated copy can be read without it
+
+---
+
+### User Story 8 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-030** **Given** the interfaces `IF-92`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+2. **AC-031** **Given** the record kinds `DE-99`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+3. **AC-032** **Given** the figures of `WE-43`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
+
 ### Edge Cases
 
 - A store refuses or removes the app: the web version does the same, without widgets.
@@ -179,6 +216,8 @@ Portals
 - **FR-013**: Public pages MUST have no live figure or promise. (AC-018)
 - **FR-014**: Adding a device MUST need an existing device, a security key and a wait, and losing all MUST use the succession path. (AC-019, AC-020)
 - **FR-015**: The environment MUST be named on every phone screen, widget and notice. (AC-021)
+- **FR-016**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§61.9, 61.10, 61.12; AC-022 to AC-029)
+- **FR-017**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-030 to AC-032)
 
 ### Key Entities
 

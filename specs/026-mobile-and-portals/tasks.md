@@ -135,10 +135,53 @@ None.
   - Proof: Tests of each platform and the same journeys on two real phones; no approval from a notice, widget or watch
   - Break: calculate a figure on the phone
 
+## Phase 10: User Story 7 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T010 [US7] Open the three other doors: adviser or auditor, owned company, and operator, in `frontend/portals/` (new)
+  - Key: ALG-MOBILE-DOORS-01
+  - Covers: AC-022 to AC-025
+  - Needs: ALG-MOBILE-ROOMS-01
+  - Risk: High
+  - Proof: `npx playwright test frontend/portals`; each condition with its made-up case, once kept and once broken
+  - Break: let one identity use two doors
+- [ ] T011 [US7] Give the successor one plain page for the first hour, in `frontend/portal/src/shell/first-hour/` (new)
+  - Key: ALG-MOBILE-FIRSTHOUR-01
+  - Covers: AC-026 to AC-029
+  - Needs: ALG-AUTH-ABSENCE-01, ALG-COMMAND-SPLIT-01
+  - Risk: High
+  - Proof: `npx playwright test tests/shell/first-hour.spec.ts`; each condition with its made-up case, once kept and once broken
+  - Break: show the page to a successor who is not activated
+
+## Phase 11: User Story 8 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T012 [US8] Test the interfaces `IF-92` and the record kinds `DE-99` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_mobile.rs` (new)
+  - Key: ALG-MOBILE-FORMS-01
+  - Covers: AC-030, AC-031
+  - Needs: T008, T009
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test forms_mobile`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+- [ ] T013 [US8] Run the figures of `WE-43` through the finished parts, in `backend/crates/tests/qip-acceptance/tests/examples_mobile.rs` (new)
+  - Key: ALG-MOBILE-EXAMPLES-01
+  - Covers: AC-032
+  - Needs: ALG-MOBILE-PHONE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test examples_mobile`; every figure, every refusal and every waiting time of the example, on made-up data
+  - Break: round a difference away
+
 ## Dependencies & Execution Order
 
 - T001, then T002 and T005, then T003. T006 before T004.
 - T007 before T008. T009 waits for the owner's decision and for everything a phone needs.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 

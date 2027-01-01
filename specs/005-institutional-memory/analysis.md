@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `7bee2ce4189fc64d` |
+| `spec.md` | `81d90624efda8842` |
 | `plan.md` | `f3e5e7e11fb0d2ce` |
-| `tasks.md` | `779a85f501273029` |
+| `tasks.md` | `77af925d49002e98` |
 | `data-model.md` | `119c2f388ec49a60` |
 
-**Result**: 17 of 17 requirements and 33 of 33 criteria have tasks. 9 tasks, none unmapped. No constitution conflict.
+**Result**: 19 of 19 requirements and 47 of 47 criteria have tasks. 14 tasks, none unmapped. No constitution conflict.
 
 Checked with care: T001 replaces an existing test. Constitution VII forbids weakening a test to pass. Here the test asserts the defect, the replacement is stricter, and the plan requires the reviewer to agree. 
 

@@ -123,9 +123,45 @@ None.
 
 None. Each task documents its own behavior.
 
+## Phase 9: User Story 6 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T009 [US6] Refuse the forbidden ways to earn, whatever a mandate says or a profit promises, in `backend/crates/services/qip-expansion/src/forbidden_ways.rs` (new)
+  - Key: ALG-EXPAND-FORBIDDEN-01
+  - Covers: AC-031 to AC-034
+  - Needs: ALG-EXPAND-WAYS-01, ALG-EXPAND-MANDATE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-expansion forbidden_ways`; each condition with its made-up case, once kept and once broken
+  - Break: accept the same idea in softer words
+- [ ] T010 [US6] Build a new product apart from the platform, with its test out of the builder's reach, in `backend/crates/services/qip-expansion/src/build_apart.rs` (new)
+  - Key: ALG-EXPAND-APART-01
+  - Covers: AC-035 to AC-038
+  - Needs: ALG-EXPAND-TICKET-01, ALG-EXPAND-HOLD-01
+  - Risk: High
+  - Proof: `cargo test -p qip-expansion build_apart`; each condition with its made-up case, once kept and once broken
+  - Break: let the builder read the test
+
+## Phase 10: User Story 7 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T011 [US7] Test the interfaces `IF-94` and the record kinds `DE-104` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_expand.rs` (new)
+  - Key: ALG-EXPAND-FORMS-01
+  - Covers: AC-039, AC-040
+  - Needs: T008
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test forms_expand`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+
 ## Dependencies & Execution Order
 
 - T001, then T002 and T003, then T004. T005 is free once the decision service exists. T006 needs both, T007 needs T005, T008 closes.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 

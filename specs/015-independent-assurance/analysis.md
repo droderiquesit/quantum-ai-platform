@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `d69f0c04205de9a2` |
+| `spec.md` | `d170ad12e52dd0b4` |
 | `plan.md` | `bdb98830f834e7ad` |
-| `tasks.md` | `4f424607435566fc` |
+| `tasks.md` | `6cab7bf843d6a4e8` |
 | `data-model.md` | `59f9d9f97e40f159` |
 
-**Result**: 22 of 22 requirements and 34 of 34 criteria have tasks. 10 tasks, none unmapped. No constitution conflict.
+**Result**: 27 of 27 requirements and 114 of 114 criteria have tasks. 42 tasks, none unmapped. No constitution conflict.
 
 Checked with care: the program has no operation that repairs, releases or spends; probes run against the written layout and a local stand-in only; a probe that could not run does not count as blocked. The size of regression to be found is set for each hidden set when it is designed, so AC-005 refers to that design and not to one number.
 

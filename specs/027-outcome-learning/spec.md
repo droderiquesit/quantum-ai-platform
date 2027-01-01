@@ -140,6 +140,64 @@ Small rules that older designs had worked out are built here and tested one by o
 2. **AC-024** **Given** the rules `RR-L50`, `RR-L51`, `RR-L52`, `RR-L56`, `RR-L59`, `RR-L66`, `RR-L67`, `RR-L71` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 3. **AC-025** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
+---
+
+### User Story 7 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-026** **Given** a decision, **When** it is signed, **Then** its review dates at effect, 30, 90 and 365 days and at close are stored
+2. **AC-027** **Given** the end of a quarter, **When** passed-up choices are followed, **Then** one in five rejected acquisitions, one in ten declined opportunities and every refused investment above $25,000 are followed where public facts allow
+3. **AC-028** **Given** the choice of cases, **When** it is made, **Then** it is random and recorded, and nobody can pick
+4. **AC-029** **Given** no public facts, **When** a case is due, **Then** it is shown as unknown
+5. **AC-030** **Given** the clocks of section 56.9, **When** a strategy weight would change twice in a week, a model twice in a month without a sign of drift, or a world model twice in a quarter, **Then** the second change waits
+6. **AC-031** **Given** a change to the rules of learning, **When** software offers it, **Then** only the owner can accept it, once a year
+7. **AC-032** **Given** an agent that was given easy tasks, **When** it is compared with another, **Then** tasks of equal difficulty are compared and the raw score is marked
+8. **AC-033** **Given** a better company result that similar companies also had, **When** it is learned from, **Then** the outside growth is taken off
+9. **AC-034** **Given** a sealed set of tasks, **When** a team does not beat one agent with the same total budget, **Then** one agent is used and the record says so
+10. **AC-035** **Given** a team, **When** it works, **Then** it has one lead and at most five specialists, and a challenger from another vendor sees only the result and the evidence
+11. **AC-036** **Given** a message from another agent that claims a permission, **When** it is read, **Then** it is content and changes nothing
+12. **AC-037** **Given** two agents that write in one shared place, **When** both write, **Then** the second is refused
+
+---
+
+### User Story 8 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-038** **Given** the contract of `BN-38` and made-up inputs of each kind ("Outcomes, decisions, misses, costs"), **When** it is asked, **Then** it gives its outputs ("Lesson candidates, training sets"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+2. **AC-039** **Given** ten lucky wins and two careful losses, **When** lessons are drawn, **Then** no lesson praises the luck, the two losses are not blamed, and each lesson has a test on new data
+3. **AC-040** **Given** the Continuous Learning brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Nothing changes"
+4. **AC-041** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+
+---
+
+### User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-042** **Given** the interfaces `IF-88`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+2. **AC-043** **Given** the record kinds `DE-102`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+3. **AC-044** **Given** the figures of `WE-46`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
+
 ### Edge Cases
 
 - An outcome is corrected later: the lesson is opened again.
@@ -181,6 +239,9 @@ View
 - **FR-013**: Lessons, refusals, effects and costs MUST be shown in plain words. (AC-018)
 - **FR-015**: Responses to events, roads not taken and the record of actions MUST be learned. (§64.8; AC-020, AC-021, AC-022)
 - **FR-016**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-023, AC-024, AC-025)
+- **FR-017**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§17.7, 56.9, 57.4, 57.5; AC-026 to AC-037)
+- **FR-018**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-038 to AC-041)
+- **FR-019**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-042 to AC-044)
 
 ### Key Entities
 

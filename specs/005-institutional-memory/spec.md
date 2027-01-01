@@ -162,6 +162,46 @@ Small rules that older designs had worked out are built here and tested one by o
 1. **AC-032** **Given** the rules `RR-L23`, `RR-L24` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 2. **AC-033** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
+---
+
+### User Story 8 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-034** **Given** a day, **When** the check runs, **Then** a sample of stored inputs is computed again from the raw data
+2. **AC-035** **Given** a planted difference, **When** it is found, **Then** the input is withdrawn and its users are told
+3. **AC-036** **Given** a table that fails its quality rules, **When** it is read, **Then** the last good version is served with a notice
+4. **AC-037** **Given** any table, **When** it is opened, **Then** its quality measures of section 13.6 are shown
+5. **AC-038** **Given** a deleted subject and an older copy, **When** the copy is restored, **Then** the subject is removed before the first read
+6. **AC-039** **Given** the list of deletions is missing, **When** a restore is tried, **Then** the data stays closed
+7. **AC-040** **Given** each class of data, **When** its keeping period ends, **Then** it is removed or its hold is named
+8. **AC-041** **Given** a planted subject, **When** all stores are searched after deletion, **Then** it is found nowhere
+9. **AC-042** **Given** past decisions set aside, **When** they are made with and without memory, **Then** the difference and its range are shown
+10. **AC-043** **Given** a summary built from episodes, **When** it is renewed, **Then** it is built from the episodes and not from the older summary
+11. **AC-044** **Given** no measurable gain of a kind of memory, **When** the review runs, **Then** that kind is proposed for closing
+
+---
+
+### User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-045** **Given** the interfaces `IF-09`, `IF-10`, `IF-11`, `IF-12`, `IF-13`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+2. **AC-046** **Given** the record kinds `DE-06`, `DE-07`, `DE-08`, `DE-09`, `DE-10`, `DE-11`, `DE-77`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+3. **AC-047** **Given** the figures of `WE-04`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
+
 ### Edge Cases
 
 - Two observations at the same instant that differ: both stay, and the later-known one answers later questions.
@@ -211,6 +251,8 @@ Added after the coverage review
 
 - **FR-016**: Search MUST refuse an index that does not match the question. (AC-031)
 - **FR-017**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-032, AC-033)
+- **FR-018**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§12.6, 13.6, 13.8, 13.11, 14.6, 14.10; AC-034 to AC-044)
+- **FR-019**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-045 to AC-047)
 
 ### Key Entities
 

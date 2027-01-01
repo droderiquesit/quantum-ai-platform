@@ -139,6 +139,66 @@ Small rules that older designs had worked out are built here and tested one by o
 2. **AC-023** **Given** the rules `RR-L29`, `RR-L35`, `RR-L36`, `RR-L37`, `RR-L38`, `RR-W30`, `RR-L48`, `RR-L49`, `RR-L57`, `RR-L69`, `RR-L70` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 3. **AC-024** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
+---
+
+### User Story 7 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-025** **Given** a new, a shown, a weighted, a suspended and a retired rival, **When** weights are read, **Then** only the weighted one has any, and each change names its evidence and who decided
+2. **AC-026** **Given** drift, an error or doubt about independence, **When** it is found, **Then** the rival is suspended at once and its weight is zero until it is judged again
+3. **AC-027** **Given** the tournament service is down, **When** an answer is needed, **Then** the last signed weights hold until they expire, and after that only base rates are used
+4. **AC-028** **Given** the internal forecast market with play money, **When** it has not beaten the scored combination on a sealed set, **Then** its view is shown beside it and changes no weight
+5. **AC-029** **Given** a decision of the group, **When** its record is opened, **Then** it shows who was asked, each answer before and after the others were seen, each weight with its scores, every objection and its fate, and who was ignored and why
+6. **AC-030** **Given** a unanimous group and one refusal by independent risk, **When** the decision is asked for, **Then** it is stopped
+7. **AC-031** **Given** a unanimous group above a limit, **When** it is checked, **Then** the limit holds
+8. **AC-032** **Given** a dispute about what the enterprise should want, **When** it appears, **Then** no vote is taken and the owner is asked
+
+---
+
+### User Story 8 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-033** **Given** the contract of `BN-02` and made-up inputs of each kind ("Flows, prices, accounts, policy"), **When** it is asked, **Then** it gives its outputs ("Scenario distributions, causal paths, refutation tests"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+2. **AC-034** **Given** three models of the same economy, one of which a planted fact refutes, **When** the fact arrives, **Then** the refuted model loses weight with its reason, the others stay, and the spread grows instead of shrinking
+3. **AC-035** **Given** the World Model brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "The remaining models run; spread widens"
+4. **AC-036** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+5. **AC-037** **Given** the contract of `BN-06` and made-up inputs of each kind ("Official statistics, surveys, trade data by release time"), **When** it is asked, **Then** it gives its outputs ("Nowcasts, policy paths, surprise estimates"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+6. **AC-038** **Given** an economic figure that was published, then revised twice, **When** a forecast of its first release is checked, **Then** only the numbers known on that day are used, and each of the three versions is kept
+7. **AC-039** **Given** the Economic brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Consensus is used"
+8. **AC-040** **Given** the contract of `BN-21` and made-up inputs of each kind ("Forecasts from all brains"), **When** it is asked, **Then** it gives its outputs ("Combined distributions, conflicts between horizons"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+9. **AC-041** **Given** a one-week and a one-year forecast that cannot both be true, **When** they are combined, **Then** the conflict is named, one consistent set is returned, and its ranges hold the later result as often as promised
+10. **AC-042** **Given** the Forecasting brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Last weights, then base rates"
+
+---
+
+### User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-043** **Given** the interfaces `IF-73`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+2. **AC-044** **Given** the record kinds `DE-84`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+3. **AC-045** **Given** the figures of `WE-40`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
+
 ### Edge Cases
 
 - Only one rival answers: the result is marked as a single opinion.
@@ -174,6 +234,9 @@ Use
 - **FR-011**: Neighboring horizons MUST agree, or the conflict MUST become a question. (AC-019)
 - **FR-012**: Scenarios MUST have dated signs, and specialists for one event MUST end. (§64.3, §64.8; AC-020, AC-021)
 - **FR-013**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-022, AC-023, AC-024)
+- **FR-014**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§54.3, 54.5, 54.6, 54.7; AC-025 to AC-032)
+- **FR-015**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-033 to AC-042)
+- **FR-016**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-043 to AC-045)
 
 ### Key Entities
 

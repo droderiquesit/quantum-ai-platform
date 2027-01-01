@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `13ffb1bf25620e6b` |
+| `spec.md` | `c79faff381c757e4` |
 | `plan.md` | `75eef694eba7adf9` |
-| `tasks.md` | `e54ec9e6476b5f50` |
+| `tasks.md` | `c969ede7aa57bf5c` |
 | `data-model.md` | `e5d5726d72536f20` |
 
-**Result**: 17 of 17 requirements and 50 of 50 criteria have tasks. 9 tasks, none unmapped. No constitution conflict.
+**Result**: 20 of 20 requirements and 82 of 82 criteria have tasks. 20 tasks, none unmapped. No constitution conflict.
 
 Corrected in this revision: search now comes before the document room, because a room belongs to a deal record; stories and criteria were renumbered.
 

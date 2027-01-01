@@ -113,10 +113,88 @@ None.
 
 None. Each task documents its own behavior.
 
+## Phase 9: User Story 6 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T008 [US6] Build the one way to measure latency that cannot hide a stall, in `backend/crates/edge/qip-strategy/src/latency_measure.rs` (new)
+  - Key: ALG-REFLEX-STALLS-01
+  - Covers: AC-018 to AC-021
+  - Needs: ALG-REFLEX-SPEED-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-strategy latency_measure`; each condition with its made-up case, once kept and once broken
+  - Break: send the next request only after the last answer
+- [ ] T009 [US6] Shed work on an overloaded path in the order that protects exits, in `backend/crates/edge/qip-strategy/src/shed_work.rs` (new)
+  - Key: ALG-REFLEX-SHED-01
+  - Covers: AC-022 to AC-024
+  - Needs: ALG-REFLEX-QUOTE-01, ALG-REFLEX-NOWAIT-01
+  - Risk: High
+  - Proof: `cargo test -p qip-strategy shed_work`; each condition with its made-up case, once kept and once broken
+  - Break: drop cancellations with the rest
+- [ ] T010 [US6] Try a pack in its own region, load it beside the old one and return within one tick, in `backend/crates/edge/qip-strategy/src/pack_switch.rs` (new)
+  - Key: ALG-REFLEX-SWITCH-01
+  - Covers: AC-025 to AC-028
+  - Needs: ALG-REFLEX-PACK-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-strategy pack_switch`; each condition with its made-up case, once kept and once broken
+  - Break: unload the old pack at the switch
+- [ ] T011 [US6] Set simulated quotes from a fair value that our own trades cannot move, in `backend/crates/edge/qip-strategy/src/fair_value.rs` (new)
+  - Key: ALG-REFLEX-FAIRVALUE-01
+  - Covers: AC-029 to AC-031
+  - Needs: ALG-REFLEX-QUOTE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-strategy fair_value`; each condition with its made-up case, once kept and once broken
+  - Break: count our own last trade
+
+## Phase 10: User Story 7 - Bring its brains to life (Priority: P2)
+
+**Goal**: each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+- [ ] T012 [US7] Build the Local Intelligence brain, whose purpose is written as "Sense and act at one venue or broker", with the inputs "Order book, trades, acknowledgements, balances", the outputs "Book state, local signals, quotes, orders, anomalies" and a memory of its own: "Last session, venue quirks"; its quotes and orders go to the practice venue only and say PAPER TRADING, in `backend/crates/edge/qip-edge/src/brains/local_intelligence.rs` (new)
+  - Key: ALG-REFLEX-BRAIN-04
+  - Covers: AC-032 to AC-035
+  - Needs: ALG-REGION-BRAINS-01, ALG-REFLEX-BOOKS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-edge brains::local_intelligence`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: markouts, fill quality, reject rate; fastest path `EP-1`; first methods to try: Fixed small models, tables, rules from packs
+  - Break: go on quoting from the last good book
+- [ ] T013 [US7] Build the High-Frequency brain, whose purpose is written as "Run strategies whose value lies in queue and microseconds", with the inputs "Full depth books", the outputs "Quotes, takes, cancels" and a memory of its own: "Queue statistics"; its quotes and orders go to the practice venue only and say PAPER TRADING, in `backend/crates/edge/qip-edge/src/brains/high_frequency.rs` (new)
+  - Key: ALG-REFLEX-BRAIN-12
+  - Covers: AC-035 to AC-038
+  - Needs: ALG-REGION-BRAINS-01, ALG-REFLEX-QUOTE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-edge brains::high_frequency`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: markout after 1 s, 10 s and 60 s; fastest path `EP-1`; first methods to try: Microstructure models, compiled tables
+  - Break: measure the result only at the end of the day
+
+## Phase 11: User Story 8 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T014 [US8] Test the interfaces `IF-71`, `IF-81`, `IF-82` and the record kinds `DE-80`, `DE-81`, `DE-85`, `DE-91` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_reflex.rs` (new)
+  - Key: ALG-REFLEX-FORMS-01
+  - Covers: AC-039, AC-040
+  - Needs: T001, T002, T004, T005, T006
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test forms_reflex`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+- [ ] T015 [US8] Run the figures of `WE-39` through the finished parts, in `backend/crates/tests/qip-acceptance/tests/examples_reflex.rs` (new)
+  - Key: ALG-REFLEX-EXAMPLES-01
+  - Covers: AC-041
+  - Needs: ALG-REFLEX-DISTILL-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test examples_reflex`; every figure, every refusal and every waiting time of the example, on made-up data
+  - Break: round a difference away
+
 ## Dependencies & Execution Order
 
 - T001, T002 and T007 start alone. T003 needs T007. T004, T005 and T006 need T003.
 - T007 comes before T003 and T004, because both refuse a slower release by its record.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 

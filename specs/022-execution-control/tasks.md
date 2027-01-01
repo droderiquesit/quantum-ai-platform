@@ -169,12 +169,104 @@ None.
   - Proof: `cargo test -p qip-execution-engine working_rules_5`; rules `RR-M54`, `RR-M55`, `RR-M56`, `RR-M57`, `RR-M58`, `RR-M60`, `RR-R57`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
+## Phase 11: User Story 8 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T014 [US8] Rehearse the end of an activation and prove that nothing of it remains, in `backend/crates/services/qip-execution-engine/src/activation_end.rs` (new)
+  - Key: ALG-EXECUTE-AFTERWARDS-01
+  - Covers: AC-035 to AC-037
+  - Needs: ALG-EXECUTE-KEYS-01, ALG-EXECUTE-LABEL-01
+  - Risk: High
+  - Proof: `cargo test -p qip-execution-engine activation_end`; each condition with its made-up case, once kept and once broken
+  - Break: leave the route open when the credential ends
+- [ ] T015 [US8] Let a strategy climb its stages only with the evidence each stage asks for, in `backend/crates/services/qip-execution-engine/src/strategy_stages.rs` (new)
+  - Key: ALG-EXECUTE-STAGES-01
+  - Covers: AC-038 to AC-041
+  - Needs: ALG-EXECUTE-KEYS-01, ALG-INVEST-HONEST-01
+  - Risk: High
+  - Proof: `cargo test -p qip-execution-engine strategy_stages`; each condition with its made-up case, once kept and once broken
+  - Break: count days without decisions
+- [ ] T016 [US8] Admit a simulated venue by a signed capability sheet and a fixed list of steps, in `backend/crates/services/qip-execution-engine/src/venue_sheets.rs` (new)
+  - Key: ALG-EXECUTE-SHEETS-01
+  - Covers: AC-042 to AC-045
+  - Needs: ALG-EXECUTE-SUITE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-execution-engine venue_sheets`; each condition with its made-up case, once kept and once broken
+  - Break: keep the venue after its interface changed
+- [ ] T017 [US8] Take every simulated order permit out of its envelope first, and never enlarge the envelope, in `backend/crates/services/qip-execution-engine/src/envelope_deduction.rs` (new)
+  - Key: ALG-EXECUTE-DEDUCT-01
+  - Covers: AC-046 to AC-049
+  - Needs: ALG-EXECUTE-CHECK-01, ALG-REGION-TOTAL-01
+  - Risk: High
+  - Proof: `cargo test -p qip-execution-engine envelope_deduction`; each condition with its made-up case, once kept and once broken
+  - Break: deduct after the order was filled
+- [ ] T018 [US8] Follow each simulated trade through settlement and treat a failed delivery as a break, in `backend/crates/services/qip-execution-engine/src/settlement.rs` (new)
+  - Key: ALG-EXECUTE-SETTLE-01
+  - Covers: AC-050 to AC-052
+  - Needs: ALG-EXECUTE-VIEWS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-execution-engine settlement`; each condition with its made-up case, once kept and once broken
+  - Break: count cash on the trade date
+- [ ] T019 [US8] Store an exit plan with every simulated position and play the seven execution failures against it, in `backend/crates/services/qip-execution-engine/src/exit_plan.rs` (new)
+  - Key: ALG-EXECUTE-EXITPLAN-01
+  - Covers: AC-053 to AC-056
+  - Needs: ALG-EXECUTE-CHECK-01, ALG-EXECUTE-ORDERS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-execution-engine exit_plan`; each condition with its made-up case, once kept and once broken
+  - Break: trap a reduction behind the full list
+
+## Phase 12: User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T020 [US9] Plant the failures `FM-150` to `FM-157` (legal and regulatory) one at a time and check signal, first response, warning and recovery, in `backend/crates/tests/qip-acceptance/tests/drills_execute_01.rs` (new)
+  - Key: ALG-EXECUTE-DRILL-01
+  - Covers: AC-057, AC-058
+  - Needs: ALG-EXECUTE-LAW-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test drills_execute_01`; each entry of §47.14 once, on a test copy with made-up data; a silent failure
+  - Break: let one failure pass without its signal and still report the drill as good
+- [ ] T021 [US9] Plant the failures `FM-196` to `FM-207` (worldwide intelligence and production execution) one at a time and check signal, first response, warning and recovery, in `backend/crates/tests/qip-acceptance/tests/drills_execute_02.rs` (new)
+  - Key: ALG-EXECUTE-DRILL-02
+  - Covers: AC-058, AC-059
+  - Needs: ALG-EXECUTE-JOURNEY-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test drills_execute_02`; each entry of §47.19 once, on a test copy with made-up data; a silent failure
+  - Break: let one failure pass without its signal and still report the drill as good
+- [ ] T022 [US9] Plant the failures `FM-208` to `FM-219` (worldwide intelligence and production execution) one at a time and check signal, first response, warning and recovery, in `backend/crates/tests/qip-acceptance/tests/drills_execute_03.rs` (new)
+  - Key: ALG-EXECUTE-DRILL-03
+  - Covers: AC-058, AC-060
+  - Needs: ALG-EXECUTE-JOURNEY-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test drills_execute_03`; each entry of §47.19 once, on a test copy with made-up data; a silent failure
+  - Break: let one failure pass without its signal and still report the drill as good
+- [ ] T023 [US9] Test the interfaces `IF-47`, `IF-77`, `IF-78`, `IF-80`, `IF-84`, `IF-85`, `IF-89` and the record kinds `DE-87`, `DE-88`, `DE-94`, `DE-103` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_execute.rs` (new)
+  - Key: ALG-EXECUTE-FORMS-01
+  - Covers: AC-061, AC-062
+  - Needs: T005, T008
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test forms_execute`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+- [ ] T024 [US9] Run the figures of `WE-37` through the finished parts, in `backend/crates/tests/qip-acceptance/tests/examples_execute.rs` (new)
+  - Key: ALG-EXECUTE-EXAMPLES-01
+  - Covers: AC-063
+  - Needs: ALG-EXECUTE-ORDERS-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test examples_execute`; every figure, every refusal and every waiting time of the example, on made-up data
+  - Break: round a difference away
+
 ## Dependencies & Execution Order
 
 - T001 first. T002, T003 and T004 follow in that order. T006 needs T004.
 - T005 and T007 are free after T001 and from the start.
 - A connector to a real venue has no task. It would be specified after `OD-LIVE`.
 - The rule tasks come last and need T001.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 

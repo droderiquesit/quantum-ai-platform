@@ -121,11 +121,89 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-quantum working_rules`; rules `RR-L22`, `RR-L39`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
+## Phase 10: User Story 7 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T008 [US7] Calibrate the quantum laboratory each month and refuse runs that do not fit in memory, in `backend/images/quantum-lab/calibration/` (new)
+  - Key: ALG-QUANTUM-CALIBRATE-01
+  - Covers: AC-021 to AC-023
+  - Needs: ALG-QUANTUM-IMAGE-01
+  - Risk: Standard
+  - Proof: `python3 -m unittest discover backend/images/quantum-lab/calibration`; each condition with its made-up case, once kept and once broken
+  - Break: mark a miss of 12% as good
+- [ ] T009 [US7] Watch four quantum triggers and open a technology evaluation when one fires, in `backend/crates/libs/qip-quantum/src/four_triggers.rs` (new)
+  - Key: ALG-QUANTUM-WATCH-01
+  - Covers: AC-024 to AC-026
+  - Needs: ALG-QUANTUM-JUDGE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-quantum four_triggers`; each condition with its made-up case, once kept and once broken
+  - Break: fire on a claim at a toy size
+- [ ] T010 [US7] Keep code breaking and sensitive data out of the quantum laboratory, in `backend/crates/libs/qip-quantum/src/no_code_breaking.rs` (new)
+  - Key: ALG-QUANTUM-NOCODES-01
+  - Covers: AC-027, AC-028
+  - Needs: ALG-QUANTUM-PROBLEM-01
+  - Risk: High
+  - Proof: `cargo test -p qip-quantum no_code_breaking`; each condition with its made-up case, once kept and once broken
+  - Break: accept the problem under another name
+- [ ] T011 [US7] Hold a verdict for each of the seven further quantum domains and forbid a win with a missing entry, in `backend/crates/libs/qip-quantum/src/seven_domains.rs` (new)
+  - Key: ALG-QUANTUM-SEVEN-01
+  - Covers: AC-029 to AC-032
+  - Needs: ALG-QUANTUM-JUDGE-01, ALG-QUANTUM-METHODS-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-quantum seven_domains`; each condition with its made-up case, once kept and once broken
+  - Break: write advantage while the queue time is unknown
+
+## Phase 11: User Story 8 - Bring its brains to life (Priority: P2)
+
+**Goal**: each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+- [ ] T012 [US8] Build the Quantum brain, whose purpose is written as "Decide where quantum methods may help, and find out", with the inputs "Formulations, baselines, access state", the outputs "Experiments, verdicts, quantum-inspired methods" and a memory of its own: "Circuit and verdict history", in `backend/crates/services/qip-mesh/src/brains/quantum.rs` (new)
+  - Key: ALG-QUANTUM-BRAIN-35
+  - Covers: AC-033 to AC-036
+  - Needs: ALG-REGION-BRAINS-01, ALG-QUANTUM-METHODS-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh brains::quantum`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: advantage claims that survive review; fastest path `EP-6`; first methods to try: Section 56.4
+  - Break: plan a run because one is possible
+
+## Phase 12: User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T013 [US9] Plant the failures `FM-069` to `FM-073` (quantum) one at a time and check signal, first response, warning and recovery, in `backend/crates/tests/qip-acceptance/tests/drills_quantum_01.rs` (new)
+  - Key: ALG-QUANTUM-DRILL-01
+  - Covers: AC-037, AC-038
+  - Needs: ALG-QUANTUM-JUDGE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test drills_quantum_01`; each entry of §47.7 once, on a test copy with made-up data; a silent failure
+  - Break: let one failure pass without its signal and still report the drill as good
+- [ ] T014 [US9] Test the interfaces `IF-75`, `IF-76` and the record kinds `DE-86` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_quantum.rs` (new)
+  - Key: ALG-QUANTUM-FORMS-01
+  - Covers: AC-039, AC-040
+  - Needs: T003, T005, T006
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test forms_quantum`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+- [ ] T015 [US9] Run the figures of `WE-08`, `WE-38`, `WE-47` through the finished parts, in `backend/crates/tests/qip-acceptance/tests/examples_quantum.rs` (new)
+  - Key: ALG-QUANTUM-EXAMPLES-01
+  - Covers: AC-041
+  - Needs: ALG-QUANTUM-JUDGE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test examples_quantum`; every figure, every refusal and every waiting time of the example, on made-up data
+  - Break: round a difference away
+
 ## Dependencies & Execution Order
 
 - T001 first, then T002. T004 follows T002, T005 follows T004.
 - T003 waits for the owner's answer on languages. T006 needs only T001.
 - The rule tasks come last and need T001.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 

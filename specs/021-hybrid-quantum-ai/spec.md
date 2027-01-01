@@ -135,6 +135,66 @@ Small rules that older designs had worked out are built here and tested one by o
 1. **AC-019** **Given** the rules `RR-L22`, `RR-L39` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 2. **AC-020** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
+---
+
+### User Story 7 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-021** **Given** the two published resource estimates, **When** the monthly calibration runs, **Then** each is reproduced within 10% and a larger miss is reported
+2. **AC-022** **Given** the published error-correction threshold, **When** the calibration runs, **Then** the laboratory reproduces it within its stated tolerance or marks new claims as not judged
+3. **AC-023** **Given** a job whose declared qubits need more memory than the machine has, **When** it is submitted, **Then** it is refused before it starts and the needed memory is named
+4. **AC-024** **Given** a planted source for each of the four triggers, **When** the radar reads it, **Then** one evaluation at class D2 opens and names the trigger and the source
+5. **AC-025** **Given** a claim at a toy size or without equal cost, **When** it is read, **Then** no trigger fires and the missing condition is named
+6. **AC-026** **Given** no trigger, **When** spending on quantum hardware is proposed, **Then** it is refused; simulation spending above 1% of the monthly ceiling is refused too
+7. **AC-027** **Given** a planted problem that attacks a cipher or a key, **When** it is registered, **Then** it is refused and recorded
+8. **AC-028** **Given** an instance labelled Confidential or higher, **When** a quantum run asks for it, **Then** it is refused and a synthetic or public one is asked for
+9. **AC-029** **Given** the seven domains of section 56.4, **When** the register is read, **Then** each has its formulation, its classical method and its present verdict with a date
+10. **AC-030** **Given** a comparison where one of its ten entries, such as queue time or data preparation, is unknown, **When** a verdict is written, **Then** it cannot be advantage
+11. **AC-031** **Given** an agent that cites an unknown verdict, **When** its text says promising, **Then** it is refused
+12. **AC-032** **Given** the search for shorter circuits and new classical methods, **When** one is found on a planted case, **Then** it is offered as an ordinary classical candidate
+
+---
+
+### User Story 8 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-033** **Given** the contract of `BN-35` and made-up inputs of each kind ("Formulations, baselines, access state"), **When** it is asked, **Then** it gives its outputs ("Experiments, verdicts, quantum-inspired methods"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+2. **AC-034** **Given** a problem that a laptop solves in a second, **When** a quantum method is considered, **Then** it says that none is needed, and names the size at which the question is worth asking again
+3. **AC-035** **Given** the Quantum brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Classical method continues unchanged"
+4. **AC-036** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+
+---
+
+### User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-037** **Given** each failure `FM-069` to `FM-073` of §47.7 planted alone, **When** it starts, **Then** the signal named there reports it, the automatic response named there happens (or a person is told where it says none), and unrelated work goes on
+2. **AC-038** **Given** a planted failure that no signal reports, **When** the drill ends, **Then** it counts as unprotected, its steward is named, and what it touches stays closed
+3. **AC-039** **Given** the interfaces `IF-75`, `IF-76`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+4. **AC-040** **Given** the record kinds `DE-86`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+5. **AC-041** **Given** the figures of `WE-08`, `WE-38`, `WE-47`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
+
 ### Edge Cases
 
 - A library pins an old version of another: it runs in its own image, and the versions are in the result.
@@ -172,6 +232,9 @@ Separation
 - **FR-010**: Each family of quantum learning MUST be judged by a registered comparison, including one complete hybrid training run. (AC-016, AC-017)
 - **FR-011**: The eleven laboratory agents MUST have registered contracts, and validation MUST be independent. (AC-018)
 - **FR-012**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-019, AC-020)
+- **FR-013**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§18.6, 18.7, 18.8, 18.9, 56.4, 56.7, 56.8; AC-021 to AC-032)
+- **FR-014**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-033 to AC-036)
+- **FR-015**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-037 to AC-041)
 
 ### Key Entities
 

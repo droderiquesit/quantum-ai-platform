@@ -268,7 +268,7 @@ Each chapter and appendix links to its own anchor, and the cross-references thro
 - [57. The agent enterprise](#c57): 57.1 What an agent is here · 57.2 Routing a problem · 57.3 Twenty-one agent families · 57.4 Life of an agent · 57.5 Cooperation with limits · 57.6 Failure and acceptance
 - [58. Production financial execution](#c58): 58.1 What changes, and what does not · 58.2 Seven environments · 58.3 Five keys · 58.4 From idea to size · 58.5 The path of one production order · 58.6 Independent pre-trade checks · 58.7 One framework for every venue and bank · 58.8 Positions, settlement and custody · 58.9 When execution goes wrong · 58.10 Jurisdictions and permission · 58.11 Failure and acceptance
 - [59. Opportunities with many legs](#c59): 59.1 One graph for every relationship · 59.2 Kinds of opportunity · 59.3 Why twenty legs are rare · 59.4 Finding and valuing · 59.5 No plan is atomic · 59.6 How regions coordinate · 59.7 Five courses of one plan · 59.8 Failure and acceptance
-- [60. Markets, market services, hedging and commerce](#c60): 60.1 One financial model for unlike things · 60.2 Coverage · 60.3 Market making · 60.4 Event markets and wagering · 60.5 Hedging · 60.6 Buying and reselling goods · 60.7 Creating businesses and property · 60.8 Failure and acceptance
+- [60. Markets, market services, hedging and commerce](#c60): 60.1 One financial model for unlike things · 60.2 Coverage · 60.3 Market making · 60.4 Event markets and wagering · 60.5 Hedging · 60.6 Buying and reselling goods · 60.7 Creating businesses and property · 60.8 Failure and acceptance · 60.9 Digital assets
 - [61. The financial operating system](#c61): 61.1 One place to run everything · 61.2 The shell · 61.3 Information architecture · 61.4 The applications · 61.5 The assistant · 61.6 Seeing the whole enterprise · 61.7 AI and Quantum Operations · 61.8 Native Android and iOS · 61.9 Public and external experiences · 61.10 Journeys · 61.11 Design system · 61.12 Permissions · 61.13 Failure and acceptance
 - [62. Worldwide deployment and self-managing technology](#c62): 62.1 Physical shape · 62.2 Network · 62.3 Platform and languages · 62.4 Application structure · 62.5 Data at worldwide scale · 62.6 Boundaries of authority · 62.7 Technology that looks after itself · 62.8 What intelligence costs, and when to buy more · 62.9 Failure and acceptance
 - [63. Fifteen examples from end to end](#c63): 63.1 How to read them · 63.2 WE-34 A world event reaches every brain · 63.3 WE-35 An opportunity with four legs in two regions · 63.4 WE-36 A region alone for two hours and ten minutes · 63.5 WE-37 An order that was never answered · 63.6 WE-38 A hybrid quantum experiment from question to gate · 63.7 WE-39 A large model becomes a small regional one · 63.8 WE-40 A challenger beats the champion · 63.9 WE-41 A company from first sight to first year · 63.10 WE-42 From research to a product people pay for · 63.11 WE-43 Running the enterprise from a phone for a day · 63.12 WE-44 A desk with money, research, risk and advice side by side · 63.13 WE-45 A question answered with proof · 63.14 WE-46 A real result becomes a lesson · 63.15 WE-47 A quantum experiment that lost · 63.16 WE-48 A technology incident · 63.17 What the examples show together
@@ -5308,9 +5308,9 @@ An honest, unbiased valuation therefore loses money in competitive processes. `E
 
 | Confidence | Normal quantile | Heavy-tailed quantile | Ratio | Ratio for expected shortfall |
 |---:|---:|---:|---:|---:|
-| 99% | 2.33 | 2.63 | 1.13 | 1.53 |
-| 99.5% | 2.58 | 3.38 | 1.31 | 1.79 |
-| 99.9% | 3.09 | 5.96 | 1.93 | 2.67 |
+| 99% | 2.33 | 2.62 | 1.13 | 1.52 |
+| 99.5% | 2.58 | 3.37 | 1.31 | 1.78 |
+| 99.9% | 3.09 | 5.90 | 1.91 | 2.64 |
 
 A limit set on a normal model at 99.9% would understate expected shortfall by more than half. Risk limits in `AU-02` use the heavier of the fitted and the stress distributions.
 
@@ -8394,7 +8394,7 @@ Thresholds come from three places. **Owner** means a value from `OWNER.LIMITS.*`
 
 **Correlation, worked [E].** *N*<sub>eff</sub> generalizes the inverse of the Herfindahl index: with no correlation it equals 1/Σ*w*², and with perfect correlation it equals 1. Four equal holdings with pairwise stressed correlation of 0.5 are worth 1.6 independent bets, not four. Ten equal holdings at 0.3 are worth 2.7. The three IT services exposures of [Section 28.6](#c28), weighted 0.5, 0.3 and 0.2 with a stressed correlation of 0.6, are worth 1.33. Stressed correlations come from shared drivers (industry, region, customers, lender, key people), because correlations measured in calm periods understate what happens in a crisis.
 
-**Why the tail limits assume heavy tails [E].** With the same volatility, a Student-*t* distribution with three degrees of freedom has a 99% expected shortfall 53% larger than a normal distribution's ([Section 19.4](#c19)). Even with four degrees of freedom the excess is 38%: 3.69 standard deviations against 2.67. At 95% the differences are smaller, 8% and 10%, which is why the tail limit looks at the worst one percent and not only the worst twentieth. A tail limit computed under normality would understate the worst one percent by a third or more. `RL-13` simulations therefore use heavy-tailed marginal distributions and dependence ([Section 19.4](#c19)), and report the result under a normal assumption beside it so the difference is visible.
+**Why the tail limits assume heavy tails [E].** With the same volatility, a Student-*t* distribution with three degrees of freedom has a 99% expected shortfall 52% larger than a normal distribution's ([Section 19.4](#c19)). Even with four degrees of freedom the excess is 38%: 3.69 standard deviations against 2.67. At 95% the differences are smaller, 8% and 10%, which is why the tail limit looks at the worst one percent and not only the worst twentieth. A tail limit computed under normality would understate the worst one percent by a third or more. `RL-13` simulations therefore use heavy-tailed marginal distributions and dependence ([Section 19.4](#c19)), and report the result under a normal assumption beside it so the difference is visible.
 
 ## 35.5 Inputs and how fresh they must be
 
@@ -14849,6 +14849,28 @@ Software, SaaS, services, data products, e-commerce brands, licensed inventions 
 ## 60.8 Failure and acceptance
 
 **Acceptance.** Each class above is entered, valued, stressed, settled, taxed and closed in one synthetic life cycle through the same interfaces. An instrument without a resolution text, custody route or tax treatment is refused. A market maker facing informed simulated traders withdraws before its loss budget is used. A responsible-participation limit cannot be raised by any software identity.
+
+## 60.9 Digital assets
+
+Coins and tokens trade every hour of the year, on many venues, under rules that differ by venue and by country. This section gathers what the platform needs for them, from the first price to the tax lot. Everything here runs on paper: no account, no address and no coin is real until the owner has opened that stage (§58.9 and [Chapter 62](#c62) still hold).
+
+| Part | What it must do | What it must never do |
+|---|---|---|
+| Prices and order books | Read spot, future and funding prices per venue, every day of the week; rebuild a book after a gap | Treat a dollar coin as a dollar, or trust volume a venue reports about itself |
+| Chains | Read balances and payments with two independent readers; count a payment only when it is final for that chain | Act on a payment a chain may still take back |
+| Token sheet | Name who can create, freeze, move or change a token, who holds most of it, where it trades and what the law calls it | Let a known name stand in for a check |
+| Practice venues | Follow the published sizes, price steps, fees, request limits and order kinds of each named exchange, Coinbase and Kraken first, with the day they were read | Know a real login or a real address |
+| Transfers | Accept only places registered at least 24 hours before, send a small test first, match network and note, and look up a lost answer | Be asked for by a strategy, or sent twice |
+| Keeping | Show each coin by place, keeper, chain and state; cap the share of each place (`RR-R11`, [Chapter 66](#c66)) | Count a coin as free before it has arrived |
+| Ways to earn | Test trend, the gap between spot and future, and rewards for locking coins, after fees, waiting, penalties and the fall of the coin itself | Show a reward without who pays it and what may be lost |
+| Books and tax | Keep a lot for every purchase, swap, fee and reward; move lots with a transfer | Book a move between two own places as a sale |
+| Pools and bridges | Study them on paper, with the price moved by the trade itself and by watchers | Use a bridge, or give a program an open-ended right over coins |
+
+**The brain** for this market is `BN-44`. It proposes; limits, warrants and the gate decide, as for every other market. **The screens** are Digital Assets and Venues, next to the wallet view of §61.4.
+
+**What stays closed.** New tokens that are being sold for the first time, tokens without a full sheet, borrowed money on coins, and any place the law or the venue closes to the owner.
+
+**Acceptance.** One made-up day in which a dollar coin breaks, an exchange closes, a chain stops and a bridge is robbed ends with every loss under its cap. Lost, locked and late money are three separate sums. A transfer to a new address inside 24 hours is refused, and a payment in a block that is taken back is counted as unknown.
 
 
 <a id="c61"></a>

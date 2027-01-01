@@ -156,6 +156,62 @@ Small rules that older designs had worked out are built here and tested one by o
 1. **AC-027** **Given** the rules `RR-M28`, `RR-M29`, `RR-M35`, `RR-M39`, `RR-R34`, `RR-R35`, `RR-M41`, `RR-R41`, `RR-W28`, `RR-M46`, `RR-M47`, `RR-M51` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 2. **AC-028** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
+---
+
+### User Story 8 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-029** **Given** one process with eleven logical regions, **When** a recorded day runs, **Then** each has its own envelope, journal and state, and none reads another's
+2. **AC-030** **Given** the same day on two and on four processes, **When** the results are compared, **Then** decisions, positions and reserved losses are equal
+3. **AC-031** **Given** one region that fails in the shared process, **When** the others continue, **Then** their limits and journals are unchanged
+4. **AC-032** **Given** a simulated region that is destroyed, **When** it is rebuilt from code, journal and simulated venue queries, **Then** positions are identical and the measured time is under 60 minutes, or the drill counts as failed
+5. **AC-033** **Given** a region that is down, **When** a neighbor acts for it, **Then** it can only cancel and reduce, and only with a permission stored before
+6. **AC-034** **Given** a neighbor without that permission, or one that asks to open a position there, **When** it tries, **Then** it is refused
+7. **AC-035** **Given** the loss, **When** the owner is told, **Then** the message lists what remains exposed
+
+---
+
+### User Story 9 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-036** **Given** the contract of `BN-01` and made-up inputs of each kind ("Regional beliefs, world models, macro and news evidence"), **When** it is asked, **Then** it gives its outputs ("Global belief state, priority questions, regime"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+2. **AC-037** **Given** two regions whose reports contradict each other, and one that is silent, **When** the world picture is made, **Then** the contradiction stays visible, the silent region is shown as unknown, and the questions are ranked by what an answer would change
+3. **AC-038** **Given** the Global Intelligence brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Regions keep the last signed belief, which ages"
+4. **AC-039** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+5. **AC-040** **Given** the contract of `BN-03` and made-up inputs of each kind ("Regional feeds, news, rules, inventory, capital"), **When** it is asked, **Then** it gives its outputs ("Regional beliefs, plans, capital use, alarms"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+6. **AC-041** **Given** a region whose contact with the center ends for two hours, **When** it goes on deciding, **Then** it keeps its full limits for 60 minutes, then they halve, it only reduces once its envelope has ended, and after contact returns no new envelope comes before the positions were rebuilt and compared
+7. **AC-042** **Given** the Regional Intelligence brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "A neighbor does not take over; positions reduce only"
+
+---
+
+### User Story 10 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-043** **Given** the interfaces `IF-69`, `IF-70`, `IF-74`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+2. **AC-044** **Given** the record kinds `DE-82`, `DE-83`, `DE-100`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+3. **AC-045** **Given** the figures of `WE-34`, `WE-36`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
+
 ### Edge Cases
 
 - An envelope expires while a plan is half done: only the stored exit of that plan runs.
@@ -197,6 +253,9 @@ Time and recovery
 - **FR-017**: A region MUST find its own services without the global layer. (§62.2; AC-025)
 - **FR-018**: Leads between regions, venues and assets MUST be measured and MUST fade. (§64.8; AC-026)
 - **FR-019**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-027, AC-028)
+- **FR-020**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§53.2, 62.2, 62.8, 62.9; AC-029 to AC-035)
+- **FR-021**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-036 to AC-042)
+- **FR-022**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-043 to AC-045)
 
 ### Key Entities
 

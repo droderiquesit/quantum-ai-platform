@@ -141,6 +141,97 @@ Small rules that older designs had worked out are built here and tested one by o
 1. **AC-024** **Given** the rules `RR-L19`, `RR-L20`, `RR-L21`, `RR-L47` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 2. **AC-025** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
+---
+
+### User Story 7 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-026** **Given** the end of a quarter, **When** the search runs, **Then** each of the eleven questions has an answer with evidence or none found
+2. **AC-027** **Given** a proposed new ability, **When** it is judged, **Then** it was tried on past decisions and its change in results is shown
+3. **AC-028** **Given** a planted kind of error that nobody covers, **When** the search runs, **Then** it is named
+4. **AC-029** **Given** objections with known endings, **When** they are scored, **Then** one who was right more often gains weight and one who objects to everything loses it
+5. **AC-030** **Given** several agreeing opinions from one origin, **When** agreement is shown, **Then** the effective number of opinions is shown, not the raw count
+6. **AC-031** **Given** a week, **When** the random look runs, **Then** it reports questions that fit no known type, or none
+7. **AC-032** **Given** a planted study with many tries and one reported, **When** it is reviewed, **Then** it is caught and marked exploratory
+8. **AC-033** **Given** several hypotheses in one study, **When** significance is computed, **Then** a correction for their number is applied and named
+9. **AC-034** **Given** a review, **When** it is closed, **Then** all nine questions have an answer and a reviewer from another provider
+10. **AC-035** **Given** a field experiment, **When** it is registered, **Then** its random unit, possible interference and full business cycle are stated
+11. **AC-036** **Given** a quarter of experiments, **When** the report runs, **Then** it shows decisions changed, capabilities created, cost per validated finding and the null share, all from records
+12. **AC-037** **Given** planted records, **When** the report is recomputed, **Then** the numbers are the same and each opens its experiments
+13. **AC-038** **Given** a validated finding, **When** the screen runs, **Then** five answers are recorded and each yes opens its route: method change, opportunity, secret, publication question or rights request
+14. **AC-039** **Given** a finding that others may own or that may be patented, **When** it is screened, **Then** nothing is published or filed, and counsel and the contribution of each person are named
+15. **AC-040** **Given** a finding that is not validated, **When** it is offered, **Then** it is refused
+16. **AC-041** **Given** ten typed relations, **When** a record uses an unknown one, **Then** it is refused
+17. **AC-042** **Given** a belief based on a single study that nobody replicated, **When** the question is asked, **Then** it is listed with that study
+18. **AC-043** **Given** a failed replication, **When** it is recorded, **Then** every result derived from the original is listed
+19. **AC-044** **Given** an outside paper, **When** it enters, **Then** its claims are at grade G1 until reproduced
+20. **AC-045** **Given** methods and open problems, **When** the monthly search runs, **Then** promising cells become questions inside the question budget, without doubles
+21. **AC-046** **Given** each of the ten listed combinations, **When** it is registered, **Then** it holds its first test, data need and passing mark
+22. **AC-047** **Given** a combination that passes, **When** it ends, **Then** it becomes a capability candidate with an owner; one that fails stays as a negative result
+23. **AC-048** **Given** base, slowdown, inflation shock, rate shock and credit squeeze, **When** the set is loaded, **Then** each has a path for 12 variables and its source, or is marked as a departure
+24. **AC-049** **Given** a set older than one quarter, **When** a model asks for it, **Then** it is marked overdue
+25. **AC-050** **Given** one changed path, **When** models rerun, **Then** each result names the version it used
+26. **AC-051** **Given** a synthetic company with customers, prices, churn, staff and margins, **When** the model runs over its past, **Then** it reproduces it within a stated error or stays at label V1
+27. **AC-052** **Given** a new report pack, **When** the month closes, **Then** the model is brought in step and its error is published
+28. **AC-053** **Given** two months outside the tolerance, **When** the second closes, **Then** the label falls to V1 until it is fitted again
+29. **AC-054** **Given** four new customers a month, **When** churn is 3% or 5%, **Then** the level is about 133 or 80
+30. **AC-055** **Given** a forecast above that level without a reason for a changed flow, **When** it is offered, **Then** it is refused and the level is shown
+31. **AC-056** **Given** the sign of churn reversed, **When** the extreme tests run, **Then** the model is withdrawn
+32. **AC-057** **Given** 12 tickets an hour and 20 minutes each, **When** 5, 6 and 7 technicians are tried, **Then** the chances of waiting over 15 minutes are 26, 6.4 and 1.4%
+33. **AC-058** **Given** bursts and shifts, **When** the event model runs, **Then** its difference from the formula is shown
+34. **AC-059** **Given** a saving that cuts staff, **When** it breaks the promised response, **Then** the plan names the breach
+35. **AC-060** **Given** daily bills and telemetry, **When** the month ends, **Then** the cost forecast is within 10% or the miss is explained
+36. **AC-061** **Given** a proposed route change, **When** it is tried on recorded calls, **Then** predicted cost, delay and pass rate are shown before use and compared with the real values later
+37. **AC-062** **Given** two periods outside tolerance, **When** the second ends, **Then** the model is downgraded to V1
+38. **AC-063** **Given** a chance near 16.8% and a margin of 0.5 points, **When** the number of paths is computed, **Then** it is 21,479
+39. **AC-064** **Given** fewer paths than that, **When** the result supports a decision of class D2 or higher, **Then** it is refused and the needed number is named
+40. **AC-065** **Given** several inputs without a stated dependence, **When** the run is registered, **Then** it is refused
+
+---
+
+### User Story 8 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-066** **Given** the contract of `BN-32` and made-up inputs of each kind ("Literature, data sets, instruments of partners"), **When** it is asked, **Then** it gives its outputs ("Findings, null results, inventions"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+2. **AC-067** **Given** a made-up data set with no effect in it, **When** a question is studied, **Then** it ends with "no effect found", which is kept as a result and can be found later
+3. **AC-068** **Given** the Scientific Research brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Experiments pause at checkpoints"
+4. **AC-069** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+5. **AC-070** **Given** the contract of `BN-36` and made-up inputs of each kind ("Distributions, agents, rules"), **When** it is asked, **Then** it gives its outputs ("Simulated outcomes with uncertainty"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+6. **AC-071** **Given** a simulated world that misses one in five real results, **When** a decision asks it for advice, **Then** the answer says that it is not valid for this question, and the decision waits
+7. **AC-072** **Given** the Simulation brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Decisions that need it wait"
+
+---
+
+### User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-073** **Given** each failure `FM-029` to `FM-040` of §47.4 planted alone, **When** it starts, **Then** the signal named there reports it, the automatic response named there happens (or a person is told where it says none), and unrelated work goes on
+2. **AC-074** **Given** a planted failure that no signal reports, **When** the drill ends, **Then** it counts as unprotected, its steward is named, and what it touches stays closed
+3. **AC-075** **Given** the interfaces `IF-20`, `IF-21`, `IF-23`, `IF-24`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+4. **AC-076** **Given** the record kinds `DE-17`, `DE-18`, `DE-21`, `DE-22`, `DE-23`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+5. **AC-077** **Given** the figures of `WE-09`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
+
 ### Edge Cases
 
 - An experiment harms a customer: the stopping rule ends it, an incident opens and the results are kept.
@@ -175,6 +266,9 @@ Quantum and discovery
 - **FR-010**: Quantum methods MUST NOT serve a running decision process. (AC-021)
 - **FR-011**: Discovery MUST end in proposals, and adopted capabilities MUST earn their place. (AC-022, AC-023)
 - **FR-012**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-024, AC-025)
+- **FR-013**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§9.5, 10.9, 10.11, 19.4, 20.3, 20.6, 20.7, 20.8, 20.9, 20.10, 20.11, 20.12, 21.2, 21.3, 21.4, 21.5, 21.6, 21.7; AC-026 to AC-065)
+- **FR-014**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-066 to AC-072)
+- **FR-015**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-073 to AC-077)
 
 ### Key Entities
 

@@ -153,6 +153,37 @@ Small rules that older designs had worked out are built here and tested one by o
 1. **AC-023** **Given** the rules `RR-A15`, `RR-A19`, `RR-A21`, `RR-A22`, `RR-A26`, `RR-A27`, `RR-A28` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 2. **AC-024** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
+---
+
+### User Story 8 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-025** **Given** an event with a replay mark, **When** it reaches the effect gateway, **Then** nothing is sent and the refusal is recorded
+2. **AC-026** **Given** a planted replay without its mark, **When** an already consumed warrant is used, **Then** it is refused as used
+
+---
+
+### User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-027** **Given** the interfaces `IF-45`, `IF-46`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+2. **AC-028** **Given** the record kinds `DE-55`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+3. **AC-029** **Given** the figures of `WE-30`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
+
 ### Edge Cases
 
 - The gateway cannot read the halt state: it behaves as in `H2`.
@@ -189,6 +220,8 @@ Absence
 
 - **FR-012**: No deployment MUST contain an address, route, identity, secret or image for live financial execution, and a daily probe MUST prove it. (`INV-17`, `INV-04`, Constitution I; AC-020 to AC-022)
 - **FR-013**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-023, AC-024)
+- **FR-014**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§12.9; AC-025, AC-026)
+- **FR-015**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-027 to AC-029)
 
 ### Key Entities
 

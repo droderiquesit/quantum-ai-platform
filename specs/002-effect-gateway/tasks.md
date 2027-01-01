@@ -148,12 +148,48 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-effects working_rules`; rules `RR-A15`, `RR-A19`, `RR-A21`, `RR-A22`, `RR-A26`, `RR-A27`, `RR-A28`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
+## Phase 11: User Story 8 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T011 [US8] Refuse every replayed event at the door to the outside, in `backend/crates/services/qip-effects/src/replay_mark.rs` (new)
+  - Key: ALG-EFFECT-REPLAY-01
+  - Covers: AC-025, AC-026
+  - Needs: ALG-EFFECT-GATE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-effects replay_mark`; each condition with its made-up case, once kept and once broken
+  - Break: drop the mark when an event is copied
+
+## Phase 12: User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T012 [US9] Test the interfaces `IF-45`, `IF-46` and the record kinds `DE-55` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_effect.rs` (new)
+  - Key: ALG-EFFECT-FORMS-01
+  - Covers: AC-027, AC-028
+  - Needs: T005, T006, T007, T008, T009
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test forms_effect`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+- [ ] T013 [US9] Run the figures of `WE-30` through the finished parts, in `backend/crates/tests/qip-acceptance/tests/examples_effect.rs` (new)
+  - Key: ALG-EFFECT-EXAMPLES-01
+  - Covers: AC-029
+  - Needs: ALG-EFFECT-RECON-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test examples_effect`; every figure, every refusal and every waiting time of the example, on made-up data
+  - Break: round a difference away
+
 ## Dependencies & Execution Order
 
 - `ALG-AUTH` types come first; T002 also needs its warrants and its direct halt reader.
 - T001 → T002 → T003 and T004. No adapter starts before T004, because each needs lost answers settled.
 - T009 needs T003, which runs it every day, and the halt state.
 - The rule tasks come last and need T001.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 

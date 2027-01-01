@@ -257,7 +257,7 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 | `CAP-140` | Kept rules: source rules | archive | Reduced | Restored | §66.9 | [`ALG-EVIDENCE-KEPT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/663) |
 | `CAP-141` | Kept rules: rules for running and repairing itself | archive | Reduced | Restored | §66.10 | [`ALG-ASSURE-KEPT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/684) [`ALG-AUTH-KEPT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/658) [`ALG-COMMAND-KEPT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/685) [`ALG-EFFECT-KEPT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/659) [`ALG-EVOLVE-KEPT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/683) [`ALG-PLATFORM-KEPT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/686) |
 
-50 tasks and 17 components are not named above. They support several capabilities at once, for example record formats and stores. Each is tied to a feature in [`traceability.yaml`](traceability.yaml).
+481 tasks and 17 components are not named above. They support several capabilities at once, for example record formats and stores. Each is tied to a feature in [`traceability.yaml`](traceability.yaml).
 
 ## Contradictions between versions, and how they are settled
 

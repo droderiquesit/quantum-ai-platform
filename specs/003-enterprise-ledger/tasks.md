@@ -188,6 +188,125 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-money-engine working_rules_2`; rules `RR-W20`, `RR-W22`, `RR-R31`, `RR-W27`, `RR-W31`, `RR-W32`, `RR-W33`, `RR-W34`, `RR-W35`, `RR-W36`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
+## Phase 13: User Story 9 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T014 [US9] Propose one weekly payment list and match each line to order, delivery and payee, in `backend/crates/services/qip-money-engine/src/payment_list.rs` (new)
+  - Key: ALG-LEDGER-PAYLIST-01
+  - Covers: AC-050 to AC-053
+  - Needs: ALG-LEDGER-DUTIES-01, ALG-LEDGER-STATEMENT-01
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine payment_list`; each condition with its made-up case, once kept and once broken
+  - Break: approve the list again after an account changed without asking
+- [ ] T015 [US9] Age money that customers owe and match receipts to invoices, in `backend/crates/services/qip-money-engine/src/receivables.rs` (new)
+  - Key: ALG-LEDGER-RECEIVE-01
+  - Covers: AC-054 to AC-057
+  - Needs: ALG-LEDGER-STATEMENT-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-money-engine receivables`; each condition with its made-up case, once kept and once broken
+  - Break: book a promise as cash
+- [ ] T016 [US9] Keep a register of every loan with confirmed terms and the chance of a breach, in `backend/crates/services/qip-money-engine/src/loan_register.rs` (new)
+  - Key: ALG-LEDGER-LOANS-01
+  - Covers: AC-058 to AC-060
+  - Needs: ALG-LEDGER-DUTIES-01
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine loan_register`; each condition with its made-up case, once kept and once broken
+  - Break: use terms that only a model has read
+- [ ] T017 [US9] Remeasure foreign balances at month end and report exposure by currency, in `backend/crates/services/qip-money-engine/src/foreign_balances.rs` (new)
+  - Key: ALG-LEDGER-FOREIGN-01
+  - Covers: AC-061 to AC-063
+  - Needs: ALG-LEDGER-BOOKS-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-money-engine foreign_balances`; each condition with its made-up case, once kept and once broken
+  - Break: use today's rate for last month's close
+- [ ] T018 [US9] Prepare the accounting of a purchased company from its closing papers, in `backend/crates/services/qip-money-engine/src/purchase_accounting.rs` (new)
+  - Key: ALG-LEDGER-PURCHASE-01
+  - Covers: AC-064 to AC-066
+  - Needs: ALG-LEDGER-ENTITIES-01, ALG-LEDGER-BOOKS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine purchase_accounting`; each condition with its made-up case, once kept and once broken
+  - Break: post the schedule before the accountant approves it
+- [ ] T019 [US9] Give the auditor a read-only package that rebuilds every report to the cent, in `backend/crates/services/qip-money-engine/src/audit_package.rs` (new)
+  - Key: ALG-LEDGER-AUDIT-01
+  - Covers: AC-067 to AC-070
+  - Needs: ALG-LEDGER-CLOSE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine audit_package`; each condition with its made-up case, once kept and once broken
+  - Break: rebuild a report from the live books
+- [ ] T020 [US9] Check each of the seventeen financial actions against its entries and its outside proof, in `backend/crates/services/qip-money-engine/src/seventeen_actions.rs` (new)
+  - Key: ALG-LEDGER-ACTIONS-01
+  - Covers: AC-071 to AC-073
+  - Needs: ALG-LEDGER-CLOSE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine seventeen_actions`; each condition with its made-up case, once kept and once broken
+  - Break: post on approval and not on proof
+- [ ] T021 [US9] Compare every contract with the duty calendar each quarter and add up all guarantees, in `backend/crates/services/qip-money-engine/src/contract_duties.rs` (new)
+  - Key: ALG-LEDGER-CONTRACTS-01
+  - Covers: AC-074 to AC-076
+  - Needs: ALG-LEDGER-DUTIES-01, ALG-LEDGER-ENTITIES-01
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine contract_duties`; each condition with its made-up case, once kept and once broken
+  - Break: leave out a guarantee that has no amount
+- [ ] T022 [US9] Show what idle cash earns beside the owner's benchmark, in `backend/crates/services/qip-money-engine/src/idle_cash.rs` (new)
+  - Key: ALG-LEDGER-IDLE-01
+  - Covers: AC-077 to AC-079
+  - Needs: ALG-LEDGER-CASH-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-money-engine idle_cash`; each condition with its made-up case, once kept and once broken
+  - Break: offer money kept for duties as idle
+
+## Phase 14: User Story 10 - Bring its brains to life (Priority: P2)
+
+**Goal**: each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+- [ ] T023 [US10] Build the Treasury brain, whose purpose is written as "Keep cash safe, ready and productive", with the inputs "Cash, forecasts, rates, limits", the outputs "Ladders, currency and funding proposals" and a memory of its own: "Payment behavior", in `backend/crates/services/qip-mesh/src/brains/treasury.rs` (new)
+  - Key: ALG-LEDGER-BRAIN-15
+  - Covers: AC-080 to AC-083
+  - Needs: ALG-REGION-BRAINS-01, ALG-LEDGER-TIMING-01
+  - Risk: High
+  - Proof: `cargo test -p qip-mesh brains::treasury`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: yield at the promised liquidity, forecast error; fastest path `EP-4`; first methods to try: Cash-flow forecasts, stochastic programming
+  - Break: place the money until the day of payment itself
+- [ ] T024 [US10] Build the Liquidity brain, whose purpose is written as "Know what can be turned into cash, where, how fast and at what cost", with the inputs "Depth, volumes, lockups, settlement", the outputs "Liquidity ladder, pre-positioning needs" and a memory of its own: "Stress episodes", in `backend/crates/services/qip-mesh/src/brains/liquidity.rs` (new)
+  - Key: ALG-LEDGER-BRAIN-16
+  - Covers: AC-083 to AC-086
+  - Needs: ALG-REGION-BRAINS-01, ALG-LEDGER-BUCKETS-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh brains::liquidity`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: exit cost forecast against actual; fastest path `EP-3`; first methods to try: Impact models, queue models
+  - Break: count the locked holding at its market price
+
+## Phase 15: User Story 11 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T025 [US11] Plant the failures `FM-001` to `FM-008` (financial and accounting) one at a time and check signal, first response, warning and recovery, in `backend/crates/tests/qip-acceptance/tests/drills_ledger_01.rs` (new)
+  - Key: ALG-LEDGER-DRILL-01
+  - Covers: AC-087, AC-088
+  - Needs: ALG-LEDGER-CLOSE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test drills_ledger_01`; each entry of §47.2 once, on a test copy with made-up data; a silent failure
+  - Break: let one failure pass without its signal and still report the drill as good
+- [ ] T026 [US11] Plant the failures `FM-009` to `FM-016` (financial and accounting) one at a time and check signal, first response, warning and recovery, in `backend/crates/tests/qip-acceptance/tests/drills_ledger_02.rs` (new)
+  - Key: ALG-LEDGER-DRILL-02
+  - Covers: AC-088, AC-089
+  - Needs: ALG-LEDGER-CLOSE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test drills_ledger_02`; each entry of §47.2 once, on a test copy with made-up data; a silent failure
+  - Break: let one failure pass without its signal and still report the drill as good
+- [ ] T027 [US11] Test the interfaces `IF-26`, `IF-27`, `IF-28`, `IF-38`, `IF-62` and the record kinds `DE-26`, `DE-27`, `DE-28`, `DE-29`, `DE-44`, `DE-45` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_ledger.rs` (new)
+  - Key: ALG-LEDGER-FORMS-01
+  - Covers: AC-090, AC-091
+  - Needs: T006, T007, T011
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test forms_ledger`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+
 ## Dependencies & Execution Order
 
 - T001 comes first. T006 needs nothing and can start at once.
@@ -195,6 +314,7 @@ None. Each task documents its own behavior.
 - T003 and T004 → T009. T005 and T009 → T010. T008 and T010 → T011.
 - `ALG-AUTH-LIMITS-01` does not wait for this feature. Without a verified balance it refuses.
 - The rule tasks come last and need T001.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 

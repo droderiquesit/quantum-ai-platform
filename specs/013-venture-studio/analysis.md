@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `2b3012c4aaaf379e` |
+| `spec.md` | `eceb665514ae3342` |
 | `plan.md` | `980128310c7f7f0e` |
-| `tasks.md` | `d3569ce17f5e3518` |
+| `tasks.md` | `2264649be08cc917` |
 | `data-model.md` | `adb26c7473b4eb10` |
 
-**Result**: 17 of 17 requirements and 34 of 34 criteria have tasks. 8 tasks, none unmapped. No constitution conflict.
+**Result**: 20 of 20 requirements and 59 of 59 criteria have tasks. 16 tasks, none unmapped. No constitution conflict.
 
 Checked with care: the cash limit stops a venture even when every monthly check passes; no task adds a way to pay or to contact anyone.
 

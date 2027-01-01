@@ -163,6 +163,61 @@ Small rules that older designs had worked out are built here and tested one by o
 5. **AC-033** **Given** the rules `RR-M54`, `RR-M55`, `RR-M56`, `RR-M57`, `RR-M58`, `RR-M60`, `RR-R57` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 6. **AC-034** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
+---
+
+### User Story 8 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-035** **Given** a made-up activation in the test environment, **When** it ends, **Then** its credential, route and identity are gone within a day and the daily checks cover them again
+2. **AC-036** **Given** a planted leftover of each kind, **When** the check runs, **Then** it is found and reported
+3. **AC-037** **Given** two made-up activities, **When** the first is opened, **Then** the second stays closed
+4. **AC-038** **Given** 59 forward days with 100 decisions, or 60 days with 99, **When** the forward stage is asked to end, **Then** it is refused and the missing number is named
+5. **AC-039** **Given** an effect size that needs a larger sample, **When** the two minimums are compared, **Then** the larger one holds
+6. **AC-040** **Given** a strategy that skips a stage, or brings evidence that expired, **When** it asks for the next stage, **Then** it is refused
+7. **AC-041** **Given** any stage that needs real orders, **When** it is asked for, **Then** it stays closed and its size is zero
+8. **AC-042** **Given** an adapter without a signed sheet, or a sheet without one of the listed facts, **When** a strategy wants it, **Then** it is refused
+9. **AC-043** **Given** a strategy that needs something the sheet lacks, **When** it is matched, **Then** it does not run there and the lack is named
+10. **AC-044** **Given** account permissions that differ from the expected ones, **When** they are read, **Then** the account opens nothing new
+11. **AC-045** **Given** a changed interface version, **When** it is seen, **Then** the venue is set back and recorded sessions, replay and suite run again in order; no step opens a real venue
+12. **AC-046** **Given** a signed simulated envelope, **When** many permits are cut at the same moment, **Then** each is deducted before use and their sum never passes the envelope
+13. **AC-047** **Given** an envelope outside a risk limit or the legal answer, **When** it is asked for, **Then** it is made smaller or refused, and never larger than the person approved
+14. **AC-048** **Given** a permit that is refused, expired or partly used, **When** it ends, **Then** exactly the unused part returns once
+15. **AC-049** **Given** a payment, transfer or withdrawal, **When** it asks for an envelope or a permit, **Then** it is refused, because each needs its own warrant
+16. **AC-050** **Given** a trade, **When** its days pass on the market calendar, **Then** its stage is known each day, the position counts from the trade date and the cash from settlement
+17. **AC-051** **Given** a planted failed or partial delivery, **When** settlement is due, **Then** a break opens with an owner and an age, and the cash and goods stay not spendable
+18. **AC-052** **Given** a fill without a match for more than 60 seconds, or a cash difference older than one business day, **When** the comparison runs, **Then** that account opens nothing new
+19. **AC-053** **Given** a position without an exit plan, **When** it would open, **Then** it is refused
+20. **AC-054** **Given** H2, **When** it is entered, **Then** resting orders are cancelled, and a hedge that the exit plan names stays
+21. **AC-055** **Given** a full or broken set of checks for new risk, **When** a reduction is asked for, **Then** it is judged by its own shorter list and is not trapped
+22. **AC-056** **Given** each event of section 58.9 in simulation, among them an unexpected fill, a halted market and a failed exchange, **When** it happens, **Then** the first action and the follow-up are as written, and nothing is moved automatically from a failed exchange
+
+---
+
+### User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-057** **Given** each failure `FM-150` to `FM-157` of §47.14 planted alone, **When** it starts, **Then** the signal named there reports it, the automatic response named there happens (or a person is told where it says none), and unrelated work goes on
+2. **AC-058** **Given** a planted failure that no signal reports, **When** the drill ends, **Then** it counts as unprotected, its steward is named, and what it touches stays closed
+3. **AC-059** **Given** each failure `FM-196` to `FM-207` of §47.19 planted alone, **When** it starts, **Then** the signal named there reports it, the automatic response named there happens (or a person is told where it says none), and unrelated work goes on
+4. **AC-060** **Given** each failure `FM-208` to `FM-219` of §47.19 planted alone, **When** it starts, **Then** the signal named there reports it, the automatic response named there happens (or a person is told where it says none), and unrelated work goes on
+5. **AC-061** **Given** the interfaces `IF-47`, `IF-77`, `IF-78`, `IF-80`, `IF-84`, `IF-85`, `IF-89`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing; for `IF-47` no address, identity, program or credential exists at all, and `IF-78` and `IF-80` meet simulated adapters only
+6. **AC-062** **Given** the record kinds `DE-87`, `DE-88`, `DE-94`, `DE-103`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+7. **AC-063** **Given** the figures of `WE-37`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
+
 ### Edge Cases
 
 - The venue says an order is unknown that our journal shows as sent: it stays *unknown* and a person is told.
@@ -209,6 +264,8 @@ Law
 - **FR-016**: One identity MUST NOT supply two keys. (AC-027)
 - **FR-017**: A production label, permit or activation MUST NOT be constructible outside tests while ADR 0003 stands. (AC-028)
 - **FR-018**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-029, AC-030, AC-031, AC-032, AC-033, AC-034)
+- **FR-019**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§45.8, 58.4, 58.5, 58.6, 58.7, 58.8, 58.9; AC-035 to AC-056)
+- **FR-020**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-057 to AC-063)
 
 ### Key Entities
 

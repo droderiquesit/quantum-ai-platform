@@ -119,6 +119,69 @@ Speeds are measured end to end with their spread, and never guessed.
 1. **AC-016** **Given** a speed shown anywhere, **When** it is read, **Then** it names hardware, load, date and p99, or says *not measured*
 2. **AC-017** **Given** a new pack or program, **When** it is released, **Then** its speed is compared with the last, and a slower one is refused
 
+---
+
+### User Story 6 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-018** **Given** a planted stall, **When** load arrives at times fixed beforehand, **Then** the stall appears in p99, p99.9 and the maximum, and a tool that waits for the system is shown to miss it
+2. **AC-019** **Given** a recorded day with its opening burst, **When** the benchmark runs, **Then** it is played at 1, 2 and 5 times speed and repeated on three days
+3. **AC-020** **Given** the budgets of EP-1 and EP-2, **When** a result is written, **Then** it stands beside 10 µs median, 50 µs p99 and 200 µs p99.9, and beside 15 ms median and 50 ms p99, with sample size and no mean
+4. **AC-021** **Given** only software timestamps, **When** a whole path is reported, **Then** it is labelled as a part and not as wire to wire
+5. **AC-022** **Given** a path over its budget for a sustained minute, **When** it sheds, **Then** new entries stop first and quotes second, while reductions and cancellations continue to the end
+6. **AC-023** **Given** a load that would delay a cancel, **When** both wait, **Then** the cancel is handled first
+7. **AC-024** **Given** the load falls, **When** the path recovers, **Then** quotes and entries return only after the budget was met again, and the episode is recorded
+8. **AC-025** **Given** a new pack, **When** it asks to serve a region, **Then** it has passed replay and shadow on that region's own data, and a pass in another region does not count
+9. **AC-026** **Given** the switch, **When** it happens, **Then** the old pack stays loaded and its state is complete
+10. **AC-027** **Given** a stop condition of the new pack, **When** it becomes true, **Then** the old pack acts at the next tick without a message to the centre
+11. **AC-028** **Given** a parent model or data set that is withdrawn, **When** descendants are listed, **Then** every loaded pack made from it is suspended
+12. **AC-029** **Given** several price sources and our own last trade, **When** fair value is computed, **Then** our trade has no part in it, and with too few sources no quote is made
+13. **AC-030** **Given** half a spread of 4.0, a fee of 0.5 and an adverse move of 2.6 basis points, **When** the result is computed, **Then** 0.9 is left
+14. **AC-031** **Given** an adverse move of 3.6, **When** it is computed, **Then** the result is minus 0.1 and the strategy leaves
+
+---
+
+### User Story 7 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-032** **Given** the contract of `BN-04` and made-up inputs of each kind ("Order book, trades, acknowledgements, balances"), **When** it is asked, **Then** it gives its outputs ("Book state, local signals, quotes, orders, anomalies"), each with sources, version and time, and each number with a range or chance, and a missing input is named; its quotes and orders go to the practice venue only and say PAPER TRADING
+2. **AC-033** **Given** a made-up venue that drops messages and then sends a wrong size, **When** the local brain reads it, **Then** it marks the book as broken, withdraws its simulated quotes and keeps its exits
+3. **AC-034** **Given** the Local Intelligence brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Cancel resting orders, keep exits"
+4. **AC-035** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+5. **AC-036** **Given** the contract of `BN-12` and made-up inputs of each kind ("Full depth books"), **When** it is asked, **Then** it gives its outputs ("Quotes, takes, cancels"), each with sources, version and time, and each number with a range or chance, and a missing input is named; its quotes and orders go to the practice venue only and say PAPER TRADING
+6. **AC-037** **Given** informed made-up traders who always trade before the price moves, **When** it quotes on a simulated venue, **Then** losses after 1, 10 and 60 seconds are measured, quotes widen and then leave before the loss budget is used
+7. **AC-038** **Given** the High-Frequency brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Quotes withdrawn"
+
+---
+
+### User Story 8 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-039** **Given** the interfaces `IF-71`, `IF-81`, `IF-82`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+2. **AC-040** **Given** the record kinds `DE-80`, `DE-81`, `DE-85`, `DE-91`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+3. **AC-041** **Given** the figures of `WE-39`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
+
 ### Edge Cases
 
 - Two feeds disagree: the book says which one it follows and why.
@@ -152,6 +215,9 @@ Quotes
 Speed
 
 - **FR-008**: Each speed MUST be a measurement with its conditions or be marked *not measured*. (AC-016, AC-017)
+- **FR-009**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§55.2, 55.5, 55.7, 55.8, 56.3, 56.8, 60.3; AC-018 to AC-031)
+- **FR-010**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-032 to AC-038)
+- **FR-011**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-039 to AC-041)
 
 ### Key Entities
 

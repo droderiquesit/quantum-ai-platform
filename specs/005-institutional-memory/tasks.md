@@ -144,12 +144,62 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-world-model working_rules`; rules `RR-L23`, `RR-L24`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
+## Phase 11: User Story 8 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T010 [US8] Recompute a daily sample of inputs from raw data and withdraw one that differs, in `backend/crates/services/qip-world-model/src/daily_sample.rs` (new)
+  - Key: ALG-MEMORY-RESAMPLE-01
+  - Covers: AC-034 to AC-037
+  - Needs: ALG-MEMORY-STUDY-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-world-model daily_sample`; each condition with its made-up case, once kept and once broken
+  - Break: compare a stored value with itself
+- [ ] T011 [US8] Apply the list of deletions at every restore before anyone can read the data, in `backend/crates/services/qip-world-model/src/erased_at_restore.rs` (new)
+  - Key: ALG-MEMORY-ERASED-01
+  - Covers: AC-038 to AC-041
+  - Needs: ALG-EVIDENCE-DELETE-01, ALG-ASSURE-RESTORE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-world-model erased_at_restore`; each condition with its made-up case, once kept and once broken
+  - Break: open a restored copy first and clean it later
+- [ ] T012 [US8] Prove that memory makes decisions better, and keep summaries tied to their first sources, in `backend/crates/services/qip-world-model/src/memory_worth.rs` (new)
+  - Key: ALG-MEMORY-WORTH-01
+  - Covers: AC-042 to AC-044
+  - Needs: ALG-MEMORY-MEMORY-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-world-model memory_worth`; each condition with its made-up case, once kept and once broken
+  - Break: renew a summary from the older summary
+
+## Phase 12: User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T013 [US9] Test the interfaces `IF-09`, `IF-10`, `IF-11`, `IF-12`, `IF-13` and the record kinds `DE-06`, `DE-07`, `DE-08`, `DE-09`, `DE-10`, `DE-11`, `DE-77` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_memory.rs` (new)
+  - Key: ALG-MEMORY-FORMS-01
+  - Covers: AC-045, AC-046
+  - Needs: T003, T005, T006, T007, T008
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test forms_memory`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+- [ ] T014 [US9] Run the figures of `WE-04` through the finished parts, in `backend/crates/tests/qip-acceptance/tests/examples_memory.rs` (new)
+  - Key: ALG-MEMORY-EXAMPLES-01
+  - Covers: AC-047
+  - Needs: ALG-MEMORY-ASOF-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test examples_memory`; every figure, every refusal and every waiting time of the example, on made-up data
+  - Break: round a difference away
+
 ## Dependencies & Execution Order
 
 - T001 comes first: it repairs a defect, needs nothing and is useful alone.
 - T001 → T002 → T003 and T004. T004 → T005, T007 and T008. T006 needs only T001.
 - `ALG-EVIDENCE-DELETE-01` waits for T004.
 - The rule tasks come last and need T001.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 

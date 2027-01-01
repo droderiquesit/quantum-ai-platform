@@ -121,10 +121,67 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-arbitrage working_rules`; rules `RR-M50`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
+## Phase 10: User Story 7 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T008 [US7] Tell the forms of one thing apart in the graph and end every search on time, in `backend/crates/edge/qip-arbitrage/src/forms_of_one_thing.rs` (new)
+  - Key: ALG-PLANS-FORMSOF-01
+  - Covers: AC-021 to AC-023
+  - Needs: ALG-PLANS-EDGES-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-arbitrage forms_of_one_thing`; each condition with its made-up case, once kept and once broken
+  - Break: join settled and unsettled dollars
+- [ ] T009 [US7] Treat a surprising profit as an error first, and measure how long each kind of edge lives, in `backend/crates/edge/qip-arbitrage/src/surprising_profit.rs` (new)
+  - Key: ALG-PLANS-SURPRISE-01
+  - Covers: AC-024 to AC-027
+  - Needs: ALG-PLANS-EDGES-01, ALG-PLANS-COMPARE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-arbitrage surprising_profit`; each condition with its made-up case, once kept and once broken
+  - Break: take the large gain as the best plan
+- [ ] T010 [US7] Reproduce the worked plan with its five courses, and put the riskiest leg first, in `backend/crates/edge/qip-arbitrage/src/worked_plan.rs` (new)
+  - Key: ALG-PLANS-COURSES-01
+  - Covers: AC-028 to AC-032
+  - Needs: ALG-PLANS-VALUE-01, ALG-PLANS-EXITS-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-arbitrage worked_plan`; each condition with its made-up case, once kept and once broken
+  - Break: reserve the average loss and not the worst
+
+## Phase 11: User Story 8 - Bring its brains to life (Priority: P2)
+
+**Goal**: each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+- [ ] T011 [US8] Build the Arbitrage brain, whose purpose is written as "Find and plan price inconsistencies across two to many legs", with the inputs "Opportunity graph", the outputs "Ranked plans with partial-fill rules" and a memory of its own: "Edge life by type", in `backend/crates/services/qip-mesh/src/brains/arbitrage.rs` (new)
+  - Key: ALG-PLANS-BRAIN-11
+  - Covers: AC-033 to AC-036
+  - Needs: ALG-REGION-BRAINS-01, ALG-PLANS-VALUE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-mesh brains::arbitrage`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: net profit per plan, unwind rate; fastest path `EP-2`; first methods to try: Cycle search, mixed-integer search, fill models
+  - Break: leave one fee out of the sum
+
+## Phase 12: User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T012 [US9] Test the interfaces `IF-72`, `IF-83`, `IF-93` and the record kinds `DE-89`, `DE-90`, `DE-95` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_plans.rs` (new)
+  - Key: ALG-PLANS-FORMS-01
+  - Covers: AC-037, AC-038
+  - Needs: T006
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test forms_plans`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+
 ## Dependencies & Execution Order
 
 - T001, T002 and T004 follow each other. T003 is free. T005 needs T004. T006 closes.
 - The rule tasks come last and need T001.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 

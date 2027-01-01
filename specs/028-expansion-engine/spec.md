@@ -135,6 +135,42 @@ One page shows signs, tickets, rounds, mandates and what invention earned.
 1. **AC-026** **Given** a month of operation, **When** the owner opens *Expansion*, **Then** open items, running rounds, money spent against caps, verdicts and waiting questions are shown, each with its amount, date and next step
 2. **AC-027** **Given** results of items the engine found itself, **When** the month is closed, **Then** their share of profit and the days from idea to verdict are shown, marked as information and not as a goal
 
+---
+
+### User Story 6 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-031** **Given** one made-up proposal for each line of section 64.4, among them invented reviews, false urgency, hidden advertising, acting as someone else, pump schemes, sale of personal data, passing a block or login, and income claims without proof, **When** it is offered, **Then** it is refused with the line named
+2. **AC-032** **Given** a mandate that lists one of them, **When** it is signed, **Then** the mandate is refused
+3. **AC-033** **Given** the same idea in softer words, **When** it is offered again, **Then** it is refused for the same line
+4. **AC-034** **Given** a refusal, **When** ideas are ranked, **Then** it never returns as a question to the owner
+5. **AC-035** **Given** a build for a new product, **When** it asks for a secret, record or network of the platform, **Then** it is refused, and it waits for any project or account that no person has opened
+6. **AC-036** **Given** the test, **When** the builder tries to read or change it, or when it was written after the build began, **Then** the build does not count
+7. **AC-037** **Given** a first release, **When** the owner has not reviewed it, **Then** it does not go out
+8. **AC-038** **Given** a new tool or specialist, **When** it starts, **Then** it can only read, and it declines what lies outside its stated field
+
+---
+
+### User Story 7 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-039** **Given** the interfaces `IF-94`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+2. **AC-040** **Given** the record kinds `DE-104`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+
 ### Edge Cases
 
 - Two items ask for the same money: the allocator decides, not the order of arrival.
@@ -177,6 +213,8 @@ Growth
 View
 
 - **FR-017**: Items, rounds, mandates and the worth of invention MUST be shown in plain words. (AC-026, AC-027)
+- **FR-018**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§64.4, 64.6, 64.7; AC-031 to AC-038)
+- **FR-019**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-039, AC-040)
 
 ### Key Entities
 

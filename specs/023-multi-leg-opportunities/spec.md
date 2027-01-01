@@ -135,6 +135,63 @@ Small rules that older designs had worked out are built here and tested one by o
 1. **AC-019** **Given** the rules `RR-M50` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 2. **AC-020** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
+---
+
+### User Story 7 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-021** **Given** settled and unsettled dollars, or one coin at an exchange, in custody and unconfirmed, **When** the graph is built, **Then** they are separate nodes, and only a real step with its time and cost joins them
+2. **AC-022** **Given** a search that reaches its deadline, **When** it ends, **Then** it returns the best plan that is fully feasible, or none
+3. **AC-023** **Given** prices by size, fees, lots and limits, **When** sizes are solved, **Then** they match a full listing on small cases and never use the top price for the whole size
+4. **AC-024** **Given** a planted wrong price that shows a large gain, **When** a plan uses it, **Then** it is held as a suspected error until a second source agrees
+5. **AC-025** **Given** an edge above the set size with one source, **When** it is offered, **Then** it is refused
+6. **AC-026** **Given** 200 recorded edges of one kind, **When** their life shortens, **Then** the measured life is shown and the proposed money for that kind falls
+7. **AC-027** **Given** a statistical pair, **When** it is listed, **Then** it is labelled a risky trade and never arbitrage
+8. **AC-028** **Given** the plan of section 59.4, **When** it is valued, **Then** all costs are 16.0 basis points, full success $75.00, expected value $34.95, break-even at 71.7% and the reserve $475
+9. **AC-029** **Given** the five courses of section 59.7, **When** they are played, **Then** the results are $75.00, minus $31.00, minus $45.00, $0.00 and $45.00
+10. **AC-030** **Given** a plan, **When** its legs are ordered, **Then** the riskiest or least liquid comes first and the easiest hedge last
+11. **AC-031** **Given** a result that suggests another order, **When** it is recorded, **Then** the new order is only a candidate to test
+12. **AC-032** **Given** the figures of `WE-35` with two made-up regions 26 ms apart, **When** the plan runs, **Then** ready is back at 55 ms, the second region acts at about 81 ms, both stay inside the 250 ms limit, and the two regions together reserve $475 once
+
+---
+
+### User Story 8 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-033** **Given** the contract of `BN-11` and made-up inputs of each kind ("Opportunity graph"), **When** it is asked, **Then** it gives its outputs ("Ranked plans with partial-fill rules"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+2. **AC-034** **Given** a three-step price difference that vanishes after costs, **When** it is searched for, **Then** it is refused with the cost that removed it, and a true one of the same form is kept
+3. **AC-035** **Given** the Arbitrage brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Plans expire; no new plans"
+4. **AC-036** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+
+---
+
+### User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-037** **Given** the interfaces `IF-72`, `IF-83`, `IF-93`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+2. **AC-038** **Given** the record kinds `DE-89`, `DE-90`, `DE-95`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+
 ### Edge Cases
 
 - A market closes early: legs there are treated as not filled.
@@ -172,6 +229,9 @@ Learning
 - **FR-010**: Plans up to the highest number of legs MUST be tested with realistic failures. (AC-017)
 - **FR-011**: New venues MUST be proposed and never joined alone. (§64.9; AC-018)
 - **FR-012**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-019, AC-020)
+- **FR-013**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§59.1, 59.2, 59.4, 59.5, 59.7, 59.8; AC-021 to AC-032)
+- **FR-014**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-033 to AC-036)
+- **FR-015**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-037, AC-038)
 
 ### Key Entities
 

@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `c86c8d391e3289ca` |
+| `spec.md` | `9d94dc91fbb56147` |
 | `plan.md` | `94fa47d1b23a2d41` |
-| `tasks.md` | `3f4ceafd73dc2154` |
+| `tasks.md` | `565a05af46e7c975` |
 | `data-model.md` | `47092f5e6c0b6f84` |
 
-**Result**: 13 of 13 requirements and 24 of 24 criteria have tasks. 10 tasks, none unmapped. No constitution conflict.
+**Result**: 15 of 15 requirements and 29 of 29 criteria have tasks. 13 tasks, none unmapped. No constitution conflict.
 
 Corrected in this revision: the absence probe needs the program that runs it daily, so it now follows T003 (was after T001); a clarification pointed at the wrong requirement.
 

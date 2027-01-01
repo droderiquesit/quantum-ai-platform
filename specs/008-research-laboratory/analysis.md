@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `77e4cea6b67692aa` |
+| `spec.md` | `d6924f78d38a0578` |
 | `plan.md` | `5537c7a48bd639b1` |
-| `tasks.md` | `66017130f9565873` |
+| `tasks.md` | `f51225d9d097f825` |
 | `data-model.md` | `50166d1034e9a45e` |
 
-**Result**: 12 of 12 requirements and 25 of 25 criteria have tasks. 7 tasks, none unmapped. No constitution conflict.
+**Result**: 15 of 15 requirements and 77 of 77 criteria have tasks. 25 tasks, none unmapped. No constitution conflict.
 
 Checked with care: T003 removes a veto that works today. Constitution III forbids a weaker default. The plan therefore lets a decision of class D2 or above proceed only when each objection has a recorded answer, and keeps the veto until that is enforced. The reviewer must confirm it.
 

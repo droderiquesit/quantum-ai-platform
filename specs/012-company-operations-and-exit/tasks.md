@@ -147,11 +147,89 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-money-engine working_rules_2`; rules `RR-O08`, `RR-O09`, `RR-O10`, `RR-O11`, `RR-O12`, `RR-O13`, `RR-O14`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
+## Phase 12: User Story 8 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T010 [US8] Measure owned companies with fourteen measures, each with source, baseline and proof time, in `backend/crates/services/qip-companies/src/fourteen_measures.rs` (new)
+  - Key: ALG-OPERATE-FOURTEEN-01
+  - Covers: AC-038 to AC-041
+  - Needs: ALG-OPERATE-IMPROVE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-companies fourteen_measures`; each condition with its made-up case, once kept and once broken
+  - Break: count saved hours that are still paid
+- [ ] T011 [US8] Check that each legal entity acts as a separate one, in `backend/crates/services/qip-money-engine/src/separate_entities.rs` (new)
+  - Key: ALG-OPERATE-SEPARATE-01
+  - Covers: AC-042 to AC-045
+  - Needs: ALG-LEDGER-ENTITIES-01, ALG-OPERATE-WALL-01
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine separate_entities`; each condition with its made-up case, once kept and once broken
+  - Break: accept a contract in the name of another entity
+- [ ] T012 [US8] Close a company in the right order and follow every duty after a sale, in `backend/crates/services/qip-money-engine/src/closing_order.rs` (new)
+  - Key: ALG-OPERATE-CLOSING-01
+  - Covers: AC-046 to AC-049
+  - Needs: ALG-OPERATE-KEEP-01
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine closing_order`; each condition with its made-up case, once kept and once broken
+  - Break: dissolve before the last tax filing
+
+## Phase 13: User Story 9 - Bring its brains to life (Priority: P2)
+
+**Goal**: each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+- [ ] T013 [US9] Build the Business Operations brain, whose purpose is written as "Improve owned companies and run their routines", with the inputs "Each company's own systems", the outputs "Plans, alarms, verified savings" and a memory of its own: "Playbooks without company data", in `backend/crates/services/qip-mesh/src/brains/business_operations.rs` (new)
+  - Key: ALG-OPERATE-BRAIN-26
+  - Covers: AC-050 to AC-053
+  - Needs: ALG-REGION-BRAINS-01, ALG-OPERATE-IMPROVE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-mesh brains::business_operations`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: verified results, customer and staff measures; fastest path `EP-4`; first methods to try: Process mining, forecasts, pricing models
+  - Break: book the saving from one month
+- [ ] T014 [US9] Build the Digital Twin brain, whose purpose is written as "Keep living models of companies, portfolios, markets and the platform", with the inputs "State of the real object", the outputs "Twin state, what-if results" and a memory of its own: "Divergence between twin and reality", in `backend/crates/services/qip-mesh/src/brains/digital_twin.rs` (new)
+  - Key: ALG-OPERATE-BRAIN-37
+  - Covers: AC-053 to AC-056
+  - Needs: ALG-REGION-BRAINS-01, ALG-OPERATE-IMPROVE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh brains::digital_twin`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: twin error over time; fastest path `EP-5`; first methods to try: State estimation, system dynamics
+  - Break: answer from the old state
+
+## Phase 14: User Story 10 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T015 [US10] Plant the failures `FM-130` to `FM-141` (acquisitions and owned companies) one at a time and check signal, first response, warning and recovery, in `backend/crates/tests/qip-acceptance/tests/drills_operate_01.rs` (new)
+  - Key: ALG-OPERATE-DRILL-01
+  - Covers: AC-057, AC-058
+  - Needs: ALG-OPERATE-COVENANTS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test drills_operate_01`; each entry of §47.12 once, on a test copy with made-up data; a silent failure
+  - Break: let one failure pass without its signal and still report the drill as good
+- [ ] T016 [US10] Test the interfaces `IF-36`, `IF-37` and the record kinds `DE-39`, `DE-40` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_operate.rs` (new)
+  - Key: ALG-OPERATE-FORMS-01
+  - Covers: AC-059, AC-060
+  - Needs: T003, T004, T005, T006, T007
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test forms_operate`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+- [ ] T017 [US10] Run the figures of `WE-19`, `WE-20`, `WE-21`, `WE-22` through the finished parts, in `backend/crates/tests/qip-acceptance/tests/examples_operate.rs` (new)
+  - Key: ALG-OPERATE-EXAMPLES-01
+  - Covers: AC-061
+  - Needs: ALG-OPERATE-GROWTH-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test examples_operate`; every figure, every refusal and every waiting time of the example, on made-up data
+  - Break: round a difference away
+
 ## Dependencies & Execution Order
 
 - T001 comes first, then T002. T003 needs T002; T004 needs T001.
 - T005 needs only the structures of `ALG-ACQUIRE`. T006 needs T002 as well.
 - The rule tasks come last and need T001.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 

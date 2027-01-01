@@ -27,6 +27,8 @@ The corrections of round 2 were checked by the author and by the structure scrip
 
 **The global wallet** (§27.13, `specs/003` US7), **sports betting** (§60.4, `specs/024` US2), **the recovered rules** (chapter 66) and **one company** (chapter 65, `specs/010` US6, `specs/013` US6) were added after these readings. A fresh reader in the review role read them and named 14 points that had to change and 11 that could. Examples: a sentence that opened real bets without the five keys, unused tax money flowing back to the pool, two rules that sold by themselves, and a false statement about quantum sizes. The author corrected all 25; nobody else has read the corrections.
 
+**The whole blueprint against the backlog.** Later still, four readers went through chapters 1 to 66 and proposed what no task covered. Together with the blueprint's own lists this gave 431 tasks; [COVERAGE.md](COVERAGE.md) shows where each chapter went. Two other readers in the review role then read the new tasks and named 11 points that had to change and 43 that should. Most were applied; for example, three tasks could have been read as allowing real money or real orders, one example had no task, and a table of tail losses in §19.4 was wrong in its second digit. These corrections were made by the author and checked by the structure script, not read again. The readers did not read every sentence of the appendices against the tasks that cite them.
+
 ## The findings that mattered most
 
 | Finding | Correction |
@@ -73,9 +75,9 @@ The corrections of round 2 were checked by the author and by the structure scrip
 | Security | Designed | An outside security review |
 | Reliability | Designed | No recovery drill has run |
 | Cost | Limits designed | Prices of regions, data and venues |
-| Requirements | 506, each with a criterion and a task | Draft constitution (`OD-CONSTITUTION`) |
+| Requirements | 601, each with a criterion and a task | Draft constitution (`OD-CONSTITUTION`) |
 | Specifications | 27 packages, structure checked | Checklists wait for a reviewer |
-| Engineering backlog | 266 tasks, no cycle | All on hold |
+| Engineering backlog | 697 tasks, no cycle | All on hold |
 
 ## Is the product ready for continuous development?
 
@@ -84,7 +86,7 @@ The corrections of round 2 were checked by the author and by the structure scrip
 | Condition | State |
 |---|---|
 | A first task that nothing blocks | Yes: [`ALG-AUTH-TYPES-01`](DELIVERY-PLAN.md#the-first-two-tasks), with `ALG-MEMORY-HISTORY-01` |
-| Every task has files, criteria, a proof and a way to fail | Yes, 266 of 266 |
+| Every task has files, criteria, a proof and a way to fail | Yes, 697 of 697 |
 | Every task has an issue on hold | See the links in the [delivery plan](DELIVERY-PLAN.md) |
 | The engine | Installed and paused. It starts only by the owner's command |
 | Automatic merging, deployment, real money | Off. Nothing here changes that |

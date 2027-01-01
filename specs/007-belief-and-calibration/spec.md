@@ -163,6 +163,66 @@ Small rules that older designs had worked out are built here and tested one by o
 2. **AC-033** **Given** the rules `RR-L44`, `RR-L45`, `RR-L46`, `RR-L60`, `RR-L61`, `RR-L62`, `RR-L72` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 3. **AC-034** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
+---
+
+### User Story 8 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-035** **Given** a quarter of scored decisions, **When** the report is made, **Then** it shows the measures of section 9.6, each with its number of cases
+2. **AC-036** **Given** too few cases, **When** a measure is asked for, **Then** it says not enough to say
+3. **AC-037** **Given** a planted worse method, **When** the report is made, **Then** at least one measure falls
+4. **AC-038** **Given** each of the twelve signs of section 10.10 planted once, **When** the conclusion is checked, **Then** it carries the mark with its reason
+5. **AC-039** **Given** a marked conclusion, **When** an automatic action asks for it, **Then** it is refused, and confidence is at most 60%
+6. **AC-040** **Given** a marked conclusion, **When** a person opens it, **Then** the reason comes first
+7. **AC-041** **Given** a sample of briefs with changed wording or order of evidence, **When** the answer changes, **Then** the mark is set
+
+---
+
+### User Story 9 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-042** **Given** the contract of `BN-22` and made-up inputs of each kind ("Graph, experiments, natural tests"), **When** it is asked, **Then** it gives its outputs ("Effect estimates, intervention plans"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+2. **AC-043** **Given** two series that move together because of a third one, **When** an effect is asked for, **Then** it answers that no effect is shown, names the hidden cause and proposes a test that could tell
+3. **AC-044** **Given** the Causal brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Correlations are labelled as such"
+4. **AC-045** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+5. **AC-046** **Given** the contract of `BN-23` and made-up inputs of each kind ("Flows, surveys, aggregate behavior, own decisions"), **When** it is asked, **Then** it gives its outputs ("Crowding, sentiment, own biases"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+6. **AC-047** **Given** a year of the owner's own decisions with one habit planted in them, **When** habits are looked for, **Then** the habit is found in the whole and never tied to a private person outside
+7. **AC-048** **Given** the Behavioral brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Signals dropped; no individual is profiled"
+8. **AC-049** **Given** the contract of `BN-24` and made-up inputs of each kind ("News, official acts, expert sources"), **When** it is asked, **Then** it gives its outputs ("Event probabilities, exposure by country"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+9. **AC-050** **Given** a new trade restriction that two sources report and one denies, **When** exposure is asked for, **Then** each affected country and holding is listed, the event has a probability, and the denial is shown
+10. **AC-051** **Given** the Geopolitical brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Affected countries are treated as restricted"
+
+---
+
+### User Story 10 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-052** **Given** each failure `FM-041` to `FM-050` of §47.5 planted alone, **When** it starts, **Then** the signal named there reports it, the automatic response named there happens (or a person is told where it says none), and unrelated work goes on
+2. **AC-053** **Given** a planted failure that no signal reports, **When** the drill ends, **Then** it counts as unprotected, its steward is named, and what it touches stays closed
+3. **AC-054** **Given** the interfaces `IF-19`, `IF-22`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+4. **AC-055** **Given** the record kinds `DE-16`, `DE-19`, `DE-20`, `DE-24`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+
 ### Edge Cases
 
 - An outcome is corrected after scoring: a new score is added and the first remains.
@@ -212,6 +272,9 @@ Added after the coverage review
 - **FR-016**: The owner's own judgment MUST be measured, privately. (AC-029)
 - **FR-017**: Short practice questions MUST be scored apart, and a failed assumption MUST be reported the same day. (§64.8; AC-030, AC-031)
 - **FR-018**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-032, AC-033, AC-034)
+- **FR-019**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§9.6, 10.10; AC-035 to AC-041)
+- **FR-020**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-042 to AC-051)
+- **FR-021**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-052 to AC-055)
 
 ### Key Entities
 

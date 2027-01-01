@@ -170,6 +170,84 @@ Small rules that older designs had worked out are built here and tested one by o
 1. **AC-051** **Given** the rules `RR-R01`, `RR-R02`, `RR-R12`, `RR-R29`, `RR-A31`, `RR-R47`, `RR-W38`, `RR-R56`, `RR-A35` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 2. **AC-052** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
+---
+
+### User Story 7 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-053** **Given** the role of one part, **When** it writes to another part's tables, **Then** the database refuses
+2. **AC-054** **Given** any program role, **When** it tries to change or delete a ledger entry or a consumed warrant, **Then** the database refuses
+3. **AC-055** **Given** the list of roles, **When** only the ledger role may insert journal lines and only the warrant role may consume a warrant, **Then** the check passes, and a planted extra right makes it fail
+4. **AC-056** **Given** each provider that can cause an effect, **When** the list is made, **Then** it says where to freeze it, who may, and what to check after
+5. **AC-057** **Given** a new provider without such an entry, **When** it is registered, **Then** it stays closed
+6. **AC-058** **Given** the platform switched off, **When** the list is followed on stand-ins, **Then** every effect stops and the time is recorded
+7. **AC-059** **Given** a made-up proposal for each forbidden activity of section 7.10, **When** it is judged, **Then** it is refused with the rule named, however large its gain
+8. **AC-060** **Given** a trade idea on a company whose private papers we hold, **When** it is proposed on paper, **Then** it is refused as inside information
+9. **AC-061** **Given** a product plan built on compulsion or on a hidden term, **When** it is proposed, **Then** it is refused
+10. **AC-062** **Given** an activity without the license it needs, **When** it is proposed, **Then** it is refused
+11. **AC-063** **Given** four equal holdings at correlation 0.5 and ten at 0.3, **When** the number is computed, **Then** it is 1.6 and 2.7
+12. **AC-064** **Given** exposures 0.5, 0.3 and 0.2 at 0.6, **When** computed, **Then** it is 1.33
+13. **AC-065** **Given** two holdings that share industry, region, customer, lender or key person, **When** correlation is missing, **Then** a stressed value from the shared driver is used
+14. **AC-066** **Given** the 210-customer example, **When** concentration is shown, **Then** it is about 16 effective customers
+15. **AC-067** **Given** the ten scenarios of 35.6, **When** they run, **Then** every holding and company is hit at once and the first thing that breaks is named with its date
+16. **AC-068** **Given** a scenario set past its quarterly review, **When** a limit uses it, **Then** RL-13 and RL-14 count as breached
+17. **AC-069** **Given** the whole state, **When** the reverse search runs each quarter, **Then** the smallest mix of shocks that breaks the liquidity floor is reported
+18. **AC-070** **Given** a proposal to loosen a limit, **When** the owner sees it, **Then** past decisions and losses under the new value are shown
+19. **AC-071** **Given** no such simulation, **When** the change is confirmed, **Then** it is refused
+20. **AC-072** **Given** a new limit, **When** it is added, **Then** a passing, a failing and a missing-data test must exist; a limit that can never be reached is refused
+21. **AC-073** **Given** a planted conflict by name, owner or related company, **When** the proposal is prepared, **Then** it is stopped before the approval screen and the conflict is named
+22. **AC-074** **Given** declared conflicts that are not set, **When** a proposal with a counterparty arrives, **Then** it is denied and the parameter is named
+23. **AC-075** **Given** a changed list of conflicts, **When** it is saved, **Then** waiting proposals are checked again
+24. **AC-076** **Given** one proposal for each activity in the table of 36.4, **When** its extra condition is missing, **Then** it is refused and the condition is named
+25. **AC-077** **Given** a guarantee of any size, **When** it is classed, **Then** it is D4
+26. **AC-078** **Given** a financing application, **When** it is approved, **Then** only a person can submit it
+27. **AC-079** **Given** production execution, **When** it is asked, **Then** it is refused, because none is active
+28. **AC-080** **Given** an absence declared beforehand, **When** its days pass, **Then** the waiting times are longer only inside the declared dates and the normal 3, 7 and 30 days apply after
+29. **AC-081** **Given** H4, **When** a month passes on a test clock, **Then** the duty calendar is still exported, ledger and copies are kept, and the cost is compared with the blueprint's dormant budget
+30. **AC-082** **Given** no successor and an operating bucket that would run out while dormant, **When** each month passes before that, **Then** the channels the owner registered are told
+31. **AC-083** **Given** a successor in charge, **When** they try to change objectives, raise a limit or open exposure, **Then** it is refused; they can see the state, receive the duty calendar and release H4 to H2
+32. **AC-084** **Given** the 30-day mark and a successor, **When** the successor signs in with their own registered key, **Then** 72 hours pass before the access opens, the owner is told on every channel, and an owner who returns can cancel it
+
+---
+
+### User Story 8 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-085** **Given** the contract of `BN-18` and made-up inputs of each kind ("Exposures from the records, not from strategies"), **When** it is asked, **Then** it gives its outputs ("Limits proposals, stress losses, vetoes"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+2. **AC-086** **Given** a strategy that reports less risk than the books show, **When** its request is checked, **Then** the figure from the books counts, the request is refused, and the difference is reported
+3. **AC-087** **Given** the Risk brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Limits stay at their tightest known values"
+4. **AC-088** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+
+---
+
+### User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-089** **Given** the interfaces `IF-03`, `IF-39`, `IF-40`, `IF-41`, `IF-42`, `IF-43`, `IF-44`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+2. **AC-090** **Given** the record kinds `DE-46`, `DE-48`, `DE-49`, `DE-50`, `DE-51`, `DE-52`, `DE-53`, `DE-54`, `DE-101`, `DE-105`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+3. **AC-091** **Given** the figures of `WE-11`, `WE-29`, `WE-31`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
+
 ### Edge Cases
 
 - Conflicting rules, an amount that cannot be computed or a payee that cannot be verified: *needs a person*, and nothing happens meanwhile.
@@ -243,6 +321,9 @@ Added after the coverage review
 - **FR-032**: Limits MUST use the ledger's confirmed balances and nothing else. (AC-048)
 - **FR-033**: Any reader MAY ask what the answer would be, with nothing reserved. The risk steward, and the belief service after a retraction, MAY revoke a warrant and do nothing else to it. A program that does not state what each halt level stops MUST NOT start. (AC-018, AC-050)
 - **FR-034**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-051, AC-052)
+- **FR-035**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§4.8, 4.11, 5.4, 7.10, 19.4, 28.6, 35.4, 35.5, 35.6, 35.8, 36.4, 36.6, 39.8, 40.4; AC-053 to AC-084)
+- **FR-036**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-085 to AC-088)
+- **FR-037**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-089 to AC-091)
 
 ### Key Entities
 

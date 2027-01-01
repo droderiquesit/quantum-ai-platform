@@ -128,10 +128,74 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-learning-engine working_rules_2`; rules `RR-L50`, `RR-L51`, `RR-L52`, `RR-L56`, `RR-L59`, `RR-L66`, `RR-L67`, `RR-L71`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
+## Phase 10: User Story 7 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T009 [US7] Set review dates when a decision is made, and follow a fixed share of what was passed up, in `backend/crates/services/qip-learning-engine/src/review_dates.rs` (new)
+  - Key: ALG-LEARN-REVIEWS-01
+  - Covers: AC-026 to AC-029
+  - Needs: ALG-LEARN-OUTCOMES-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-learning-engine review_dates`; each condition with its made-up case, once kept and once broken
+  - Break: let a person choose the cases to follow
+- [ ] T010 [US7] Keep each kind of learning to its own pace, and compare like with like, in `backend/crates/services/qip-learning-engine/src/learning_pace.rs` (new)
+  - Key: ALG-LEARN-PACE-01
+  - Covers: AC-030 to AC-033
+  - Needs: ALG-LEARN-CAUSES-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-learning-engine learning_pace`; each condition with its made-up case, once kept and once broken
+  - Break: compare raw scores of easy and hard tasks
+- [ ] T011 [US7] Use a team of agents only where it beats one agent, and hold all agents to one writer and no borrowed rights, in `backend/crates/libs/qip-agents/src/team_or_one.rs` (new)
+  - Key: ALG-LEARN-TEAMS-01
+  - Covers: AC-034 to AC-037
+  - Needs: ALG-LEARN-CONTRACTS-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-agents team_or_one`; each condition with its made-up case, once kept and once broken
+  - Break: give the team a larger budget than the single agent
+
+## Phase 11: User Story 8 - Bring its brains to life (Priority: P2)
+
+**Goal**: each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+- [ ] T012 [US8] Build the Continuous Learning brain, whose purpose is written as "Turn outcomes into verified lessons", with the inputs "Outcomes, decisions, misses, costs", the outputs "Lesson candidates, training sets" and a memory of its own: "Lessons and their tests", in `backend/crates/services/qip-mesh/src/brains/continuous_learning.rs` (new)
+  - Key: ALG-LEARN-BRAIN-38
+  - Covers: AC-038 to AC-041
+  - Needs: ALG-REGION-BRAINS-01, ALG-LEARN-CAUSES-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh brains::continuous_learning`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: lessons that hold on new data; fastest path `EP-5`; first methods to try: Attribution, counterfactual estimation
+  - Break: learn from the ten wins
+
+## Phase 12: User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T013 [US9] Test the interfaces `IF-88` and the record kinds `DE-102` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_learn.rs` (new)
+  - Key: ALG-LEARN-FORMS-01
+  - Covers: AC-042, AC-043
+  - Needs: T006
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test forms_learn`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+- [ ] T014 [US9] Run the figures of `WE-46` through the finished parts, in `backend/crates/tests/qip-acceptance/tests/examples_learn.rs` (new)
+  - Key: ALG-LEARN-EXAMPLES-01
+  - Covers: AC-044
+  - Needs: ALG-LEARN-LESSONS-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test examples_learn`; every figure, every refusal and every waiting time of the example, on made-up data
+  - Break: round a difference away
+
 ## Dependencies & Execution Order
 
 - T001, T002 and T003 follow each other. T004 is free, then T005. T006 closes.
 - The rule tasks come last and need T001.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 
