@@ -1,6 +1,6 @@
 # Links between blueprint, requirements, code, findings and work. Generated.
 generated: From specs/, docs/product/ and the audit records. Regenerate instead of editing by hand.
-baseline: {product: 95a323da, blueprint: docs/blueprint-v4.md, blueprint_commit: 6592c78a, blueprint_sha256: 8d17fc619f61f9bc0e80698ef3212cb0a424d5d4fc0ef56d45f03e43c61d394a, constitution: '0.2.0, not ratified'}
+baseline: {product: 95a323da, blueprint: docs/blueprint-v4.md, blueprint_commit: b0275e8b, blueprint_sha256: 8d17fc619f61f9bc0e80698ef3212cb0a424d5d4fc0ef56d45f03e43c61d394a, constitution: '0.2.0, not ratified'}
 authority: blueprint = target design; .claude/rules = in force; PRD = draft until the owner approves it
 features:
 - feature: ALG-AUTH
