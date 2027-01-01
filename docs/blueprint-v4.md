@@ -223,7 +223,7 @@ Each chapter and appendix links to its own anchor, and the cross-references thro
 - [24. The economic opportunity engine](#c24): 24.1 Comparing unlike things fairly · 24.2 Forty classes · 24.3 Where opportunities come from · 24.4 Sixteen criteria · 24.5 One comparison, six unlike opportunities · 24.6 The funnel · 24.7 How the engine avoids fooling itself · 24.8 Records and interfaces · 24.9 Failure and acceptance
 - [25. Business creation and monetization](#c25): 25.1 Start from a problem someone pays to remove · 25.2 Seventeen product types · 25.3 The venture path · 25.4 Finding needs, gaps and competitors · 25.5 Testing demand honestly · 25.6 Unit economics, defined · 25.7 Worked venture V-07 (synthetic) · 25.8 Build, buy, partner, invest, license or reject · 25.9 Running products safely · 25.10 Failure and acceptance
 - [26. Investment research and testing](#c26): 26.1 What this function is for · 26.2 Asset classes and horizons · 26.3 Eighteen strategy families · 26.4 How a strategy is tested · 26.5 What costs and biases do to results · 26.6 The wall between research and money · 26.7 What the function costs and what it is worth · 26.8 Failure and acceptance
-- [27. Financial management](#c27): 27.1 Determinism is the whole point · 27.2 Twenty-one functions · 27.3 Nine kinds of cash · 27.4 Money in, money out · 27.5 The ledger · 27.6 Reconciliation · 27.7 Debt, liquidity and obligations · 27.8 Investments, acquisitions and companies · 27.9 Tax research · 27.10 Financial controls · 27.11 Auditability · 27.12 Failure and acceptance
+- [27. Financial management](#c27): 27.1 Determinism is the whole point · 27.2 Twenty-one functions · 27.3 Nine kinds of cash · 27.4 Money in, money out · 27.5 The ledger · 27.6 Reconciliation · 27.7 Debt, liquidity and obligations · 27.8 Investments, acquisitions and companies · 27.9 Tax research · 27.10 Financial controls · 27.11 Auditability · 27.12 Failure and acceptance · 27.13 One global wallet
 - [28. Unified capital allocation](#c28): 28.1 One allocator for every use of money, time and risk · 28.2 Ten dimensions, each with a place · 28.3 The formulation · 28.4 What only the owner can set · 28.5 Worked allocation (synthetic) · 28.6 Correlation and concentration · 28.7 Time, stages and options · 28.8 How often and on what trigger · 28.9 Internal uses compete on the same terms · 28.10 Failure and acceptance
 - [29. Business acquisition engine](#c29): 29.1 Ownership as a primary capability · 29.2 Eighteen kinds of deal · 29.3 Where companies are found · 29.4 Priority industries · 29.5 Search profiles · 29.6 Confirmed listings and speculative candidates · 29.7 Earnings the enterprise will underwrite · 29.8 Twelve ways to value a company · 29.9 The most that can be paid · 29.10 Due diligence · 29.11 Financing · 29.12 Investor and lender intelligence · 29.13 Structuring and negotiation · 29.14 Failure and acceptance
 - [30. Transformation and the portfolio operating system](#c30): 30.1 After closing · 30.2 Fourteen measures · 30.3 Fifteen levers · 30.4 Verified savings and speculative synergies · 30.5 Shared services · 30.6 Walls between companies · 30.7 Growing a platform · 30.8 Buying growth or building it · 30.9 Failure and acceptance
@@ -6862,6 +6862,61 @@ Any figure in any report can be traced to its entries. Each entry leads to its s
 
 **Acceptance.** Debits equal credits in every currency under concurrent load. An attempt to update or delete an entry fails for every role. A seeded mismatch of one cent is found by reconciliation the same day. The worked cash position above is reproduced from its entries. A full month can be closed, audited from its package alone, and regenerated to the cent.
 
+## 27.13 One global wallet
+
+The owner adds money in **one** place. Every exchange, broker, bank, company tool and experiment is supplied from there and returns what it does not need. Nobody tops up a second system by hand.
+
+| Layer | Question it answers | Part |
+|---|---|---|
+| **Books** | What is true? One entry for every movement, in every currency | `EC-01`, `EC-25` |
+| **Wallet** | How much do we have in the world, where, and what is free? | `EC-02` |
+| **Supply** | Where will money be needed, and what should move? | `EC-26` |
+| **Movement** | Carry out one allowed transfer, once | `EF-08` |
+
+The wallet reads through connections that can only read. Moving money uses a separate path with separate keys, so a break-in on the reading side can see balances and move nothing.
+
+**How money flows.** The *home account* of each legal entity receives all new money. The wallet gives every place a **range**: a floor, a target and a ceiling. Below the floor it is filled to the target. Above the ceiling the surplus goes home. Between them nothing moves, because each transfer costs fees and time.
+
+**What one wallet cannot do.**
+
+- Most exchanges want money in an account there before they trade. So the wallet keeps small amounts in many places. A person opens each account, in the name of the person or company that owns it.
+- Money at one exchange cannot back a position at another, unless a broker offers that.
+- Money on its way counts as ours, and it cannot be spent until it has arrived.
+- Companies keep their own accounts and books ([Section 32.3](#c32)). The wallet *shows* everything together and never mixes it.
+
+**Worked movement (synthetic).** One entity holds $100,000.
+
+| Place | Has | Floor · target · ceiling | Decision | After arrival |
+|---|---:|---|---|---:|
+| Home account | $70,000 | — | Sends $6,000, receives $7,000 | $71,000 |
+| Exchange A | $4,000 | $5,000 · $10,000 · $15,000 | Below the floor: add $6,000 | $10,000 |
+| Broker B | $19,000 | $8,000 · $12,000 · $16,000 | Above the ceiling: return $7,000 | $12,000 |
+| Exchange C | $7,000 | $5,000 · $8,000 · $15,000 | In range: nothing | $7,000 |
+| **Total** | **$100,000** | | | **$100,000** |
+
+While both transfers travel, the wallet shows $64,000 + $4,000 + $12,000 + $7,000 = $87,000 in place and $13,000 on the way. Together that is still $100,000.
+
+**Safety.**
+
+- Money moves only between the home account and places a person registered at least 24 hours earlier, always in the name of the same entity. It never goes from one exchange to another, or to a stranger.
+- Each place has a most-we-could-lose amount. Target and money on the way together stay under it, because an exchange can fail.
+- If the wallet and a statement disagree, that place stops: nothing goes in, and no new risk is taken there. The wallet never corrects the books to make them fit.
+- Due bills and the protected reserve come first (`BR-18`).
+- A halt stops transfers. Money at a place that seems to be failing is not moved automatically; the owner is asked at once.
+
+**Hands off, and hands on.** The owner's direction of 1 January 2027: the system decides where money goes and what it is spent on, within its risk limits; large steps such as buying a company stay with a person.
+
+| Hands off, inside signed limits | Hands on |
+|---|---|
+| Filling and emptying registered places within their ranges | Adding owner money; opening or registering a place |
+| Spending from approved budgets and envelopes | Moving money between purposes ([Section 27.3](#c27)) |
+| Watching, matching, forecasting, stopping | Buying or selling a company, borrowing, a guarantee, signing |
+| Tightening a limit or closing a place to new money | Raising a range, a limit or a ceiling; switching on real money |
+
+Today [Section 36.4](#c36) asks for an approval of each transfer list, and a person pays it at the bank. `OD-WALLET` asks the owner to sign the ranges once instead. Until then the wallet calculates, prepares one list for the whole world, and moves nothing.
+
+**Accepted when** the worked movement is reproduced to the cent; no order of arrivals, repeats and losses ever makes the total change; and a transfer to an unregistered place, above a ceiling, between two exchanges or during a halt is refused.
+
 
 <a id="c28"></a>
 
@@ -8446,7 +8501,7 @@ The bands are design values **[P]**. The owner may lower them at once; raising t
 | Production financial execution | An activation per activity, venue and account, signed through [Section 36.8](#c36); then an execution envelope, from which `AU-08` cuts one permit per order ([Section 58.5](#c58)) | All five keys of [Section 58.3](#c58); none exists today |
 | Increased exposure | Approval of the proposal at its class | All 24 limits pass ([Chapter 35](#c35)) |
 | Financial accounts | Approval to open; a person opens the account ([Chapter 34](#c34)) | Tier A controls from day one |
-| Transfers | A payment list or transfer instruction approved by digest; the owner executes it at the bank ([Section 27.4](#c27)) | Moves between buckets are proposals (`BR-02`); payee bank details verified through a previously registered channel |
+| Transfers | A payment list or transfer instruction approved by digest; the owner executes it at the bank ([Section 27.4](#c27)). Supply of registered own places within signed ranges waits for `OD-WALLET` ([Section 27.13](#c27)) | Moves between buckets are proposals (`BR-02`); payee bank details verified through a previously registered channel |
 | Financing applications | Approval of a complete draft; the owner submits it personally | Adviser review for D3 and above; no application is ever submitted by software |
 | Solicitation | Approval of a campaign: recipients list, message text and sending window, each by digest | Contact history shown (`BR-16`); securities offering rules checked under `RL-23` |
 | Investor commitments | Approval of the subscription documents by digest | Reserve for unfunded commitments passes `RL-02` |
@@ -16821,7 +16876,7 @@ Know what is owned, where, and what is not settled. *Owner:* ST-ECO. *Runs in:* 
 
 Put cash, inventory and collateral where they will be needed. *Owner:* ST-ECO. *Runs in:* D1. *Load:* Daily and on events.
 
-- **Does:** Forecast need by venue and currency; propose moves in advance; track margin. **Never:** move anything itself.
+- **Does:** Forecast need by venue and currency; keep the range of each place in the global wallet ([27.13](#c27)); propose moves in advance; track margin. **Never:** move anything itself.
 - **In:** Plans, calendars, margins. **Out:** Transfer proposals, ladders. **Interfaces:** `IF-93`. **Events:** `ec.liquidity.v1`.
 - **Owns:** `DE-95`. **Depends on:** `EC-02`, `EC-25`, `AU-10`. **Permissions:** Propose only.
 - **If it fails:** Plans are limited to what is in place. **Recovery:** Recompute.
@@ -18911,6 +18966,7 @@ The owner's second directive is traced here by its own section numbers. Sections
 | `DIR-115` | §25 Fifteen worked examples | [Chapter 63](#c63) | — | — | `WE-34` to `WE-48` | Met |
 | `DIR-116` | §26 One authoritative blueprint | This document; views in [Section I.15](#aI) | — | — | [Section I.15](#aI) | Met |
 | `DIR-117` | Owner, 1 January 2027: continuous gathering and learning; any legal way to earn; finds, tickets, builds, tests and scales by itself | [Chapter 64](#c64) | `EL-11` | `CTL-102` to `CTL-104` | `WE-49` | Met in design; off until a mandate (`OD-MANDATE`) |
+| `DIR-118` | Owner, 1 January 2027: one global wallet and ledger as the single source of capital for every exchange and system; hands off for money and spending, hands on for steps such as buying a company | [Section 27.13](#c27) | `EC-01`, `EC-02`, `EC-25`, `EC-26`, `EF-08` | `CTL-90` | Section 27.13 | Met in design; moves nothing until `OD-WALLET` |
 
 ## I.15 Architecture views
 

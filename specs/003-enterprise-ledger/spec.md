@@ -147,6 +147,29 @@ The system prepares a month; the owner signs it. Between the two, the month is s
 3. **AC-030** **Given** a closed month, **When** the report is made, **Then** it shows how many months the reserve would last, and warns below the owner's reserve of 12 months of the ceiling plus 10%.
 4. **AC-031** **Given** several purchases of one holding, **When** a sale is planned, **Then** the choice of tax lots and its effect on tax are shown as a question for the tax adviser; nothing is chosen alone
 
+---
+
+### User Story 7 - One wallet for the whole world (Priority: P1)
+
+Money is added once. The wallet shows all of it, supplies every place from one source and takes back what is not needed.
+
+**Why this priority**: topping up each exchange by hand leaves money idle in one place and missing in another.
+
+**Independent Test**: replay the worked movement of §27.13 on synthetic accounts.
+
+**Acceptance Scenarios**:
+
+1. **AC-032** **Given** accounts at banks, brokers and exchanges in three currencies, **When** the wallet is opened, **Then** it shows the total, each place, each currency, what is free, held and on its way, and the age of each figure
+2. **AC-033** **Given** new owner money, **When** it arrives in the home account, **Then** every place can be supplied from it, and no screen asks for a second deposit elsewhere
+3. **AC-034** **Given** a place below its floor, above its ceiling or between them, **When** supply is calculated, **Then** it is filled to the target, emptied to the target or left alone
+4. **AC-035** **Given** the worked movement of §27.13, **When** it is replayed, **Then** every amount and the total equal the blueprint before, during and after the transfers
+5. **AC-036** **Given** money on its way, **When** something wants to spend it, **Then** it is refused until arrival is confirmed, and the total never changes
+6. **AC-037** **Given** a place that is unregistered, newer than 24 hours or of another owner, or a move between two exchanges, **When** a transfer is proposed, **Then** it is refused and the reason is named
+7. **AC-038** **Given** a target plus money on its way above the most that may be lost at a place, **When** supply is calculated, **Then** the amount is refused, not reduced in silence
+8. **AC-039** **Given** a statement that differs from the books, a halt or unreserved due bills, **When** supply is calculated, **Then** that place, or everything, gets no money, and the books are not changed to fit
+9. **AC-040** **Given** two legal entities, **When** the wallet shows them together, **Then** no transfer between them is made by supply, and each total stays its own
+10. **AC-041** **Given** no signed ranges, **When** supply finishes, **Then** it ends as one list for the owner, and no program can send it
+
 ### Edge Cases
 
 - The ledger cannot be read: nothing is available and `H1` holds.
@@ -201,8 +224,18 @@ Added after the coverage review
 - **FR-020**: Every close MUST say how long the money lasts. (AC-030)
 - **FR-021**: The choice of tax lots MUST be shown with its effect and left to the tax adviser. (§27.9; AC-031)
 
+The global wallet
+
+- **FR-022**: All money MUST be visible in one wallet, by place, currency, state and age. (§27.13; AC-032)
+- **FR-023**: Every place MUST be supplied from the home account of its entity, and from nowhere else. (AC-033, AC-037, AC-040)
+- **FR-024**: Supply MUST follow the floor, target, ceiling and largest loss of each place. (AC-034, AC-035, AC-038)
+- **FR-025**: Money on its way MUST be counted and MUST NOT be spendable. (AC-036)
+- **FR-026**: A difference, a halt or unreserved bills MUST stop supply. (`BR-18`; AC-039)
+- **FR-027**: Supply MUST end as a list until the owner signs ranges. (`OD-WALLET`; AC-041)
+
 ### Key Entities
 
+- **Place and range**: an account of one entity at a bank, broker or exchange, with floor, target, ceiling and largest loss.
 - **Entry**: entity, date, lines with account, side, amount and currency, source event, rule version.
 - **Account**: its meaning, type and active period for one entity.
 - **Bucket and reservation**: purpose, held amounts, what they are for, when they lapse.
@@ -253,4 +286,5 @@ Targets come from the blueprint's design values. None has been measured.
 ## Open owner decisions
 
 - **OD-STORE**: which database holds the deployed books. Blocks deployment, not development.
+- **OD-WALLET**: whether the wallet may fill and empty registered accounts by itself inside signed ranges. Until then it ends at a list. Affects FR-027.
 - **OD-PARAMS**: the amount in each bucket and the liquidity floor are the owner's. Until set, nothing is available for new commitments.

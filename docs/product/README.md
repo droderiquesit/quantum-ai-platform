@@ -16,7 +16,7 @@ Algorik is meant to become a worldwide enterprise that researches, invests, trad
 | [traceability.yaml](traceability.yaml) | Every link between blueprint, code, finding, requirement and task, for programs |
 | [Constitution](../../.specify/memory/constitution.md) | Engineering rules, not ratified yet |
 
-**In numbers**: 28 features, 463 requirements, 791 acceptance criteria, 218 tasks. Product code was read at commit `95a323da`. The target is `docs/blueprint-v4.md`.
+**In numbers**: 28 features, 469 requirements, 801 acceptance criteria, 220 tasks. Product code was read at commit `95a323da`. The target is `docs/blueprint-v4.md`.
 
 **Start here**: [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/405), with [`ALG-MEMORY-HISTORY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/449) beside it.
 
@@ -28,7 +28,7 @@ Algorik is meant to become a worldwide enterprise that researches, invests, trad
 |---|---|---|---|---|---|
 | [`ALG-AUTH`](../../specs/001-authority-and-halt/spec.md) | A person decides what may happen, and can stop it | 7, 1 | 50 | [18](../../specs/001-authority-and-halt/tasks.md) | [#388](https://github.com/droderiquesit/quantum-ai-platform/issues/388) |
 | [`ALG-EFFECT`](../../specs/002-effect-gateway/spec.md) | Exactly what was authorized happens, once, with a receipt | 3, 2 | 22 | [9](../../specs/002-effect-gateway/tasks.md) | [#389](https://github.com/droderiquesit/quantum-ai-platform/issues/389) |
-| [`ALG-LEDGER`](../../specs/003-enterprise-ledger/spec.md) | The owner knows what is held, owed and promised | 4, 1 | 31 | [8](../../specs/003-enterprise-ledger/tasks.md) | [#390](https://github.com/droderiquesit/quantum-ai-platform/issues/390) |
+| [`ALG-LEDGER`](../../specs/003-enterprise-ledger/spec.md) | The owner knows what is held, owed and promised | 4, 1 | 41 | [10](../../specs/003-enterprise-ledger/tasks.md) | [#390](https://github.com/droderiquesit/quantum-ai-platform/issues/390) |
 
 ### Evidence and knowledge
 
@@ -95,7 +95,7 @@ Each feature folder also holds its plan, research, data model, contracts, a quic
 | Blueprint identifiers with an owner | 1,198 of 1,198 |
 | Components of the blueprint judged against the code | 121 of 121 |
 | First-party crates judged | 79 of 79. Files: 6,231 assigned to a group, none left over |
-| Requirements with a criterion and a task | 463 of 463 |
+| Requirements with a criterion and a task | 469 of 469 |
 | Components **proven complete** in the code | **0 of 121** |
 | Findings with work | 121 of 121 |
 | Checklist questions, first 17 features | 204. An independent reader found 97 well answered. The other 107 were then answered; a second reader passed 92 and gave exact corrections for 15, which are applied |

@@ -14,8 +14,10 @@ Common fields are in `SD-05`. Retention: entries, obligations and the register f
 | **Obligation** (`DE-45`) | `obligation_id`, `kind`, `counterparty`, `due_on`, `buffer_days`, `minor`, `document_digest`, `state`, `payee_confirmed` | No obligation without a document |
 | **Interest** | `holder`, `entity`, `economic_share`, `voting_share`, `from`, `to`, `document_digest` | Shares as exact fractions; never above one in total |
 | **Cash projection** | `as_of`, `case`, `weeks[]`, `months[]`, `shortfalls[]` | `case` is normal or stressed; built from confirmed balances only |
+| **Place** (`DE-95`) | `place_id`, `entity_id`, `currency`, `registered_at`, `floor`, `target`, `ceiling`, `largest_loss` | floor ≤ target ≤ ceiling ≤ largest loss; usable 24 hours after registration |
+| **Supply move** | `from`, `to`, `minor`, `state`, `arrives_by` | One side is the home account; proposed → on its way → arrived or failed |
 
-Constrained fields, each cited by the task that enforces it: `Account.active_to`, `Break.class`, `Break.opened_on`, `Break.resolution`, `Bucket.available`, `Entry.lines`, `Entry.previous_digest`, `Entry.reverses`, `Entry.source_event`, `Interest.document_digest`, `Interest.economic_share`, `Interest.voting_share`, `Obligation.buffer_days`, `Obligation.document_digest`, `Obligation.payee_confirmed`, `Obligation.state`, `Period.signed_by`, `Period.state`, `Reservation.expires_at`, `Reservation.state`, `Statement line.file_digest`, `Statement line.matched_to`, `Cash projection.case`, `Cash projection.shortfalls`.
+Constrained fields, each cited by the task that enforces it: `Account.active_to`, `Break.class`, `Break.opened_on`, `Break.resolution`, `Bucket.available`, `Entry.lines`, `Entry.previous_digest`, `Entry.reverses`, `Entry.source_event`, `Interest.document_digest`, `Interest.economic_share`, `Interest.voting_share`, `Obligation.buffer_days`, `Obligation.document_digest`, `Obligation.payee_confirmed`, `Obligation.state`, `Period.signed_by`, `Period.state`, `Reservation.expires_at`, `Reservation.state`, `Statement line.file_digest`, `Statement line.matched_to`, `Cash projection.case`, `Cash projection.shortfalls`, `Place.registered_at`, `Place.floor`, `Place.target`, `Place.ceiling`, `Place.largest_loss`, `Supply move.from`, `Supply move.to`, `Supply move.state`.
 
 ## State changes
 

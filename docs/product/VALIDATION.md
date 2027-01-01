@@ -25,6 +25,8 @@ The corrections of round 2 were checked by the author and by the structure scrip
 | Any web page could have raised a severity-1 alarm | Only an attempt by one of our own identities does |
 | The promised freedom is smaller than it sounds: messages and customer terms still need the owner | Said openly, and part of `OD-MANDATE` |
 
+**The global wallet** (§27.13, `specs/003` US7) was added after these readings. Only its structure and sums were checked; no second reader has seen it.
+
 ## The findings that mattered most
 
 | Finding | Correction |
@@ -44,7 +46,7 @@ The corrections of round 2 were checked by the author and by the structure scrip
 
 | Area | Design | Open |
 |---|---|---|
-| Original vision | Complete for 128 capabilities | Small ideas in archived notes, see [limits](RECONCILIATION.md#what-this-comparison-could-not-do) |
+| Original vision | Complete for 129 capabilities | Small ideas in archived notes, see [limits](RECONCILIATION.md#what-this-comparison-could-not-do) |
 | Historical blueprints | Reconciled; 15 contradictions settled | `OD-LIVE`, `OD-MOBILE`, `OD-LANGS` |
 | Economics | Designed | Real costs of regions and venues (`UNK-40`) |
 | Finance | Designed, one life cycle for each class | `OD-ACTIVITIES` |
@@ -71,9 +73,9 @@ The corrections of round 2 were checked by the author and by the structure scrip
 | Security | Designed | An outside security review |
 | Reliability | Designed | No recovery drill has run |
 | Cost | Limits designed | Prices of regions, data and venues |
-| Requirements | 463, each with a criterion and a task | Draft constitution (`OD-CONSTITUTION`) |
+| Requirements | 469, each with a criterion and a task | Draft constitution (`OD-CONSTITUTION`) |
 | Specifications | 27 packages, structure checked | Checklists wait for a reviewer |
-| Engineering backlog | 218 tasks, no cycle | All on hold |
+| Engineering backlog | 220 tasks, no cycle | All on hold |
 
 ## Is the product ready for continuous development?
 
@@ -82,7 +84,7 @@ The corrections of round 2 were checked by the author and by the structure scrip
 | Condition | State |
 |---|---|
 | A first task that nothing blocks | Yes: [`ALG-AUTH-TYPES-01`](DELIVERY-PLAN.md#the-first-two-tasks), with `ALG-MEMORY-HISTORY-01` |
-| Every task has files, criteria, a proof and a way to fail | Yes, 218 of 218 |
+| Every task has files, criteria, a proof and a way to fail | Yes, 220 of 220 |
 | Every task has an issue on hold | See the links in the [delivery plan](DELIVERY-PLAN.md) |
 | The engine | Installed and paused. It starts only by the owner's command |
 | Automatic merging, deployment, real money | Off. Nothing here changes that |

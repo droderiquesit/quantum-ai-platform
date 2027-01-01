@@ -2,7 +2,7 @@
 
 Written 2027-01-01 for the blueprint with Part X. Generated from the specifications, the audit records and a hand-written list of capabilities. Regenerate it instead of editing the tables.
 
-**In short.** 128 capabilities were compared. Version 4 had lost 53 of them and reduced 38. 34 were covered, and 3 were new in version 4. Every one now has a place in the blueprint, a specification, a task and acceptance criteria. A place in the design is not working software: **none of the 121 components is complete in the code.**
+**In short.** 129 capabilities were compared. Version 4 had lost 53 of them and reduced 39. 34 were covered, and 3 were new in version 4. Every one now has a place in the blueprint, a specification, a task and acceptance criteria. A place in the design is not working software: **none of the 121 components is complete in the code.**
 
 | Question | File |
 |---|---|
@@ -243,6 +243,7 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 | `CAP-126` | Specialists for one event | v12 | Lost | Restored | §64.3 | [`ALG-TOURNEY-WORTH-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/583) |
 | `CAP-127` | Household, seller's absence and day one in a purchase | v14, v15 | Lost | Restored | §64.9 | [`ALG-ACQUIRE-STRESS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/489) [`ALG-ACQUIRE-ROOM-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/491) [`ALG-ACQUIRE-BRIEF-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/493) |
 | `CAP-128` | Comparison with a simpler life | v14 | Lost | Restored | §64.9 | [`ALG-ALLOC-WORTH-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/486) |
+| `CAP-129` | One global wallet that supplies every exchange from one source | code, directive | Reduced | Restored | §27.13 | `ALG-LEDGER-WALLET-01` `ALG-LEDGER-SUPPLY-01` |
 
 34 tasks and 17 components are not named above. They support several capabilities at once, for example record formats and stores. Each is tied to a feature in [`traceability.yaml`](traceability.yaml).
 

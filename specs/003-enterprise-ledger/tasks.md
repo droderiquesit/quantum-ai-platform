@@ -135,10 +135,34 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-treasury projection`; a shortfall in week 9, a loan that ends in 17 and in 19 months, an unconfirmed balance
   - Break: count an unconfirmed balance as cash
 
+## Phase 11: User Story 7 - One wallet for the whole world (Priority: P1)
+
+**Goal**: one source of capital for every place, on synthetic accounts.
+
+**Independent Test**: replay the worked movement of §27.13 on synthetic accounts.
+
+- [ ] T009 [US7] Show all money by place, currency, state and age in one wallet, from books and read-only statements, in `backend/crates/services/qip-capital-fabric/src/global_wallet.rs` (new)
+  - Key: ALG-LEDGER-WALLET-01
+  - Covers: AC-032, AC-036, AC-040
+  - Fields: data-model.md `Supply move.state`
+  - Needs: T003, T004
+  - Risk: High
+  - Proof: `cargo test -p qip-capital-fabric global_wallet`; three currencies, two entities, an old figure, money on its way, 1,000 random orders of arrivals, repeats and losses with an equal total
+  - Break: count money on its way as free
+- [ ] T010 [US7] Supply every place from the home account by its range and end as one list for the owner, in `backend/crates/services/qip-capital-fabric/src/supply.rs` (new)
+  - Key: ALG-LEDGER-SUPPLY-01
+  - Covers: AC-033, AC-034, AC-035, AC-037, AC-038, AC-039, AC-041
+  - Fields: data-model.md `Place.registered_at`, `Place.floor`, `Place.target`, `Place.ceiling`, `Place.largest_loss`, `Supply move.from`, `Supply move.to`
+  - Needs: T009, T005, ALG-AUTH-LIMITS-01
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-capital-fabric supply`; the worked movement to the cent, each refusal once, a halt, a difference, due bills; a scan that finds no code able to send a transfer
+  - Break: allow a move between two exchanges
+
 ## Dependencies & Execution Order
 
 - T001 comes first. T006 needs nothing and can start at once.
 - T001 → T002 and T003. T003 → T004 and T005. T002, T004 and the approval console → T007.
+- T003 and T004 → T009. T005 and T009 → T010.
 - `ALG-AUTH-LIMITS-01` does not wait for this feature. Without a verified balance it refuses.
 
 ## Parallel Example
