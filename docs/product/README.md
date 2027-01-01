@@ -16,7 +16,7 @@ Algorik is meant to become an enterprise that researches, decides and learns, wi
 
 **In numbers**: 17 features, 294 requirements, 500 acceptance criteria, 141 tasks. Product code was read at commit `95a323da`. The target is `docs/blueprint-v4.md`.
 
-**Start here**: `ALG-AUTH-TYPES-01`, with `ALG-MEMORY-HISTORY-01` beside it.
+**Start here**: [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/405), with [`ALG-MEMORY-HISTORY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/449) beside it.
 
 ## Features
 
@@ -24,38 +24,38 @@ Algorik is meant to become an enterprise that researches, decides and learns, wi
 
 | Feature | Outcome | Components: part, missing | Criteria | Tasks | Issue |
 |---|---|---|---|---|---|
-| [`ALG-AUTH`](../../specs/001-authority-and-halt/spec.md) | A person decides what may happen, and can stop it | 7, 1 | 50 | [18](../../specs/001-authority-and-halt/tasks.md) | not published |
-| [`ALG-EFFECT`](../../specs/002-effect-gateway/spec.md) | Exactly what was authorized happens, once, with a receipt | 4, 2 | 22 | [9](../../specs/002-effect-gateway/tasks.md) | not published |
-| [`ALG-LEDGER`](../../specs/003-enterprise-ledger/spec.md) | The owner knows what is held, owed and promised | 4, 1 | 30 | [8](../../specs/003-enterprise-ledger/tasks.md) | not published |
+| [`ALG-AUTH`](../../specs/001-authority-and-halt/spec.md) | A person decides what may happen, and can stop it | 7, 1 | 50 | [18](../../specs/001-authority-and-halt/tasks.md) | [#388](https://github.com/droderiquesit/quantum-ai-platform/issues/388) |
+| [`ALG-EFFECT`](../../specs/002-effect-gateway/spec.md) | Exactly what was authorized happens, once, with a receipt | 4, 2 | 22 | [9](../../specs/002-effect-gateway/tasks.md) | [#389](https://github.com/droderiquesit/quantum-ai-platform/issues/389) |
+| [`ALG-LEDGER`](../../specs/003-enterprise-ledger/spec.md) | The owner knows what is held, owed and promised | 4, 1 | 30 | [8](../../specs/003-enterprise-ledger/tasks.md) | [#390](https://github.com/droderiquesit/quantum-ai-platform/issues/390) |
 
 ### Evidence and knowledge
 
 | Feature | Outcome | Components: part, missing | Criteria | Tasks | Issue |
 |---|---|---|---|---|---|
-| [`ALG-EVIDENCE`](../../specs/004-evidence-acquisition/spec.md) | Outside information arrives lawfully, checked and timed | 8, 0 | 30 | [9](../../specs/004-evidence-acquisition/tasks.md) | not published |
-| [`ALG-MEMORY`](../../specs/005-institutional-memory/spec.md) | What was known, and when, can be recalled with its source | 6, 0 | 31 | [8](../../specs/005-institutional-memory/tasks.md) | not published |
-| [`ALG-INQUIRY`](../../specs/006-inquiry/spec.md) | Questions worth answering get answered within a budget | 5, 0 | 25 | [7](../../specs/006-inquiry/tasks.md) | not published |
-| [`ALG-BELIEF`](../../specs/007-belief-and-calibration/spec.md) | Claims and forecasts are scored and corrected | 3, 0 | 29 | [6](../../specs/007-belief-and-calibration/tasks.md) | not published |
-| [`ALG-LAB`](../../specs/008-research-laboratory/spec.md) | Hypotheses survive an honest attempt to kill them | 5, 0 | 23 | [6](../../specs/008-research-laboratory/tasks.md) | not published |
+| [`ALG-EVIDENCE`](../../specs/004-evidence-acquisition/spec.md) | Outside information arrives lawfully, checked and timed | 8, 0 | 30 | [9](../../specs/004-evidence-acquisition/tasks.md) | [#391](https://github.com/droderiquesit/quantum-ai-platform/issues/391) |
+| [`ALG-MEMORY`](../../specs/005-institutional-memory/spec.md) | What was known, and when, can be recalled with its source | 6, 0 | 31 | [8](../../specs/005-institutional-memory/tasks.md) | [#392](https://github.com/droderiquesit/quantum-ai-platform/issues/392) |
+| [`ALG-INQUIRY`](../../specs/006-inquiry/spec.md) | Questions worth answering get answered within a budget | 5, 0 | 25 | [7](../../specs/006-inquiry/tasks.md) | [#393](https://github.com/droderiquesit/quantum-ai-platform/issues/393) |
+| [`ALG-BELIEF`](../../specs/007-belief-and-calibration/spec.md) | Claims and forecasts are scored and corrected | 3, 0 | 29 | [6](../../specs/007-belief-and-calibration/tasks.md) | [#394](https://github.com/droderiquesit/quantum-ai-platform/issues/394) |
+| [`ALG-LAB`](../../specs/008-research-laboratory/spec.md) | Hypotheses survive an honest attempt to kill them | 5, 0 | 23 | [6](../../specs/008-research-laboratory/tasks.md) | [#395](https://github.com/droderiquesit/quantum-ai-platform/issues/395) |
 
 ### Investment and companies
 
 | Feature | Outcome | Components: part, missing | Criteria | Tasks | Issue |
 |---|---|---|---|---|---|
-| [`ALG-INVEST`](../../specs/009-investment-research/spec.md) | An edge is proven on paper before anyone believes it | 3, 0 | 27 | [6](../../specs/009-investment-research/tasks.md) | not published |
-| [`ALG-ALLOC`](../../specs/010-opportunity-and-allocation/spec.md) | Every use of money and attention is compared with doing nothing | 3, 0 | 26 | [5](../../specs/010-opportunity-and-allocation/tasks.md) | not published |
-| [`ALG-ACQUIRE`](../../specs/011-company-acquisition/spec.md) | The owner knows the most a business is worth, and why | 2, 3 | 34 | [7](../../specs/011-company-acquisition/tasks.md) | not published |
-| [`ALG-OPERATE`](../../specs/012-company-operations-and-exit/spec.md) | Owned companies improve without being mixed | 0, 2 | 30 | [7](../../specs/012-company-operations-and-exit/tasks.md) | not published |
-| [`ALG-VENTURE`](../../specs/013-venture-studio/spec.md) | Products are tested with customers and stopped early | 0, 1 | 21 | [5](../../specs/013-venture-studio/tasks.md) | not published |
+| [`ALG-INVEST`](../../specs/009-investment-research/spec.md) | An edge is proven on paper before anyone believes it | 3, 0 | 27 | [6](../../specs/009-investment-research/tasks.md) | [#396](https://github.com/droderiquesit/quantum-ai-platform/issues/396) |
+| [`ALG-ALLOC`](../../specs/010-opportunity-and-allocation/spec.md) | Every use of money and attention is compared with doing nothing | 3, 0 | 26 | [5](../../specs/010-opportunity-and-allocation/tasks.md) | [#397](https://github.com/droderiquesit/quantum-ai-platform/issues/397) |
+| [`ALG-ACQUIRE`](../../specs/011-company-acquisition/spec.md) | The owner knows the most a business is worth, and why | 2, 3 | 34 | [7](../../specs/011-company-acquisition/tasks.md) | [#398](https://github.com/droderiquesit/quantum-ai-platform/issues/398) |
+| [`ALG-OPERATE`](../../specs/012-company-operations-and-exit/spec.md) | Owned companies improve without being mixed | 0, 2 | 30 | [7](../../specs/012-company-operations-and-exit/tasks.md) | [#399](https://github.com/droderiquesit/quantum-ai-platform/issues/399) |
+| [`ALG-VENTURE`](../../specs/013-venture-studio/spec.md) | Products are tested with customers and stopped early | 0, 1 | 21 | [5](../../specs/013-venture-studio/tasks.md) | [#400](https://github.com/droderiquesit/quantum-ai-platform/issues/400) |
 
 ### Improvement, assurance and operation
 
 | Feature | Outcome | Components: part, missing | Criteria | Tasks | Issue |
 |---|---|---|---|---|---|
-| [`ALG-EVOLVE`](../../specs/014-capability-evolution/spec.md) | The enterprise improves itself without promoting its own work | 9, 0 | 32 | [10](../../specs/014-capability-evolution/tasks.md) | not published |
-| [`ALG-ASSURE`](../../specs/015-independent-assurance/spec.md) | Something separate proves the controls work | 5, 2 | 32 | [9](../../specs/015-independent-assurance/tasks.md) | not published |
-| [`ALG-COMMAND`](../../specs/016-command-center/spec.md) | One person sees, asks and steers from a phone | 2, 2 | 23 | [9](../../specs/016-command-center/tasks.md) | not published |
-| [`ALG-PLATFORM`](../../specs/017-platform-foundation/spec.md) | Everything runs privately, observably and recoverably | 10, 1 | 35 | [12](../../specs/017-platform-foundation/tasks.md) | not published |
+| [`ALG-EVOLVE`](../../specs/014-capability-evolution/spec.md) | The enterprise improves itself without promoting its own work | 9, 0 | 32 | [10](../../specs/014-capability-evolution/tasks.md) | [#401](https://github.com/droderiquesit/quantum-ai-platform/issues/401) |
+| [`ALG-ASSURE`](../../specs/015-independent-assurance/spec.md) | Something separate proves the controls work | 5, 2 | 32 | [9](../../specs/015-independent-assurance/tasks.md) | [#402](https://github.com/droderiquesit/quantum-ai-platform/issues/402) |
+| [`ALG-COMMAND`](../../specs/016-command-center/spec.md) | One person sees, asks and steers from a phone | 2, 2 | 23 | [9](../../specs/016-command-center/tasks.md) | [#403](https://github.com/droderiquesit/quantum-ai-platform/issues/403) |
+| [`ALG-PLATFORM`](../../specs/017-platform-foundation/spec.md) | Everything runs privately, observably and recoverably | 10, 1 | 35 | [12](../../specs/017-platform-foundation/tasks.md) | [#404](https://github.com/droderiquesit/quantum-ai-platform/issues/404) |
 
 Each feature folder also holds its plan, research, data model, contracts, a quick check, a review checklist and the record of its analysis.
 

@@ -8,15 +8,15 @@ The order of the work, and why. Live status is on the [board](https://github.com
 
 9 steps. Nothing shortens delivery more than keeping this chain moving.
 
-1. `ALG-AUTH-TYPES-01`
-2. `ALG-AUTH-POLICY-01`
-3. `ALG-AUTH-WARRANT-01`
-4. `ALG-AUTH-CHANGE-01`
-5. `ALG-EVOLVE-PROMOTE-01`
-6. `ALG-ASSURE-JUDGE-01`
-7. `ALG-ASSURE-ATTEST-01`
-8. `ALG-EFFECT-DEPLOY-01`
-9. `ALG-EVOLVE-RETURN-01`
+1. [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/405)
+2. [`ALG-AUTH-POLICY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/406)
+3. [`ALG-AUTH-WARRANT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/412)
+4. [`ALG-AUTH-CHANGE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/417)
+5. [`ALG-EVOLVE-PROMOTE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/506)
+6. [`ALG-ASSURE-JUDGE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/518)
+7. [`ALG-ASSURE-ATTEST-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/519)
+8. [`ALG-EFFECT-DEPLOY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/429)
+9. [`ALG-EVOLVE-RETURN-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/508)
 
 Work that most other tasks wait for: `ALG-AUTH-TYPES-01` (71), `ALG-AUTH-LIMITS-01` (58), `ALG-AUTH-POLICY-01` (56), `ALG-AUTH-HALT-01` (55), `ALG-AUTH-WARRANT-01` (52), `ALG-AUTH-SERVICE-01` (39), `ALG-LEDGER-BOOKS-01` (23), `ALG-AUTH-APPROVE-01` (22).
 
@@ -27,13 +27,13 @@ A person asks whether an action is allowed and gets a reasoned answer, and nothi
 - **Works**: a proposal within every rule gets "yes", with the rules and limits that were applied.
 - **Fails safely**: an action with a parameter nobody has set gets "no", naming the parameter. Two proposals of $400,000 that belong together are judged as one.
 
-It needs `ALG-AUTH-TYPES-01`, `ALG-AUTH-POLICY-01`, `ALG-AUTH-LIMITS-01` and `ALG-AUTH-SERVICE-01`. It runs beside today's controls and changes none of them.
+It needs [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/405), [`ALG-AUTH-POLICY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/406), [`ALG-AUTH-LIMITS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/407) and [`ALG-AUTH-SERVICE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/408). It runs beside today's controls and changes none of them.
 
 ## The first two tasks
 
 | | First | Companion |
 |---|---|---|
-| Work | `ALG-AUTH-TYPES-01` | `ALG-MEMORY-HISTORY-01` |
+| Work | [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/405) | [`ALG-MEMORY-HISTORY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/449) |
 | Why | 71 tasks wait for it | It repairs a proven fault, `F-EV-08`, and shares no file with the first |
 | Package | `specs/001-authority-and-halt`, T001 | `specs/005-institutional-memory`, T001 |
 | Proves | AC-003, AC-016, AC-018 | AC-001 to AC-005 |
@@ -88,17 +88,17 @@ Who owns a contract that several features use is listed in [SHARED-DESIGN.md](SH
 
 | Decision | Holds up |
 |---|---|
-| `OD-LIVE`: Is live financial execution ever wanted? Paper trading is settled by ADR 0003; a yes needs a new decision record first. | Nothing at the start. Stays impossible, as the blueprint says |
-| `OD-PARAMS`: Which values does the owner set for the 14 families of parameters in blueprint §7.3, such as capital, largest loss and monthly ceiling? | Nothing at the start. Actions that need them are denied |
-| `OD-DIRECTION`: Is the blueprint's wider enterprise the product, with the existing trading platform folded in as `ALG-INVEST`? | Nothing at the start. Planning follows the blueprint; nothing existing is removed |
-| `OD-CONSTITUTION`: Ratify the engineering constitution, and which blueprint invariants join it | Nothing at the start. Repository rules bind; invariants are marked as proposals |
-| `OD-ADR`: Where do new decision records go, now that the register is archived? | Nothing at the start. Decisions are recorded in the plan's research file |
-| `OD-STORE`: Which database holds the deployed records: a new PostgreSQL client, or the Spanner adapter that already exists? | `ALG-AUTH-STORE-01` |
-| `OD-OUTREACH`: May approved messages be sent to people outside? ADR 0114 refuses it | Nothing at the start. The product writes drafts only |
-| `OD-AUTOSOURCE`: May free sources with clear terms start without a person? Today's code does this once a person has approved the category; the blueprint does not allow it | Nothing at the start. Software proposes, a person decides |
-| `OD-ERASE`: How is content erased from the sealed event record when the law requires it? | Nothing at the start. Plans assume a key for each subject that can be destroyed |
-| `OD-MODELS`: Which outside model providers may receive which kinds of data, and who is the second provider for challenges? | Nothing at the start. Only public data may leave; a person does the challenging |
-| `OD-QUANTUM`: May a quantum-style optimizer stay inside the running decision cycle? It runs there today beside a classical one; the blueprint keeps it in the laboratory | Nothing at the start. The switch is built, and today's behavior continues until the owner decides |
+| [`OD-LIVE`](https://github.com/droderiquesit/quantum-ai-platform/issues/546): Is live financial execution ever wanted? Paper trading is settled by ADR 0003; a yes needs a new decision record first. | Nothing at the start. Stays impossible, as the blueprint says |
+| [`OD-PARAMS`](https://github.com/droderiquesit/quantum-ai-platform/issues/547): Which values does the owner set for the 14 families of parameters in blueprint §7.3, such as capital, largest loss and monthly ceiling? | Nothing at the start. Actions that need them are denied |
+| [`OD-DIRECTION`](https://github.com/droderiquesit/quantum-ai-platform/issues/548): Is the blueprint's wider enterprise the product, with the existing trading platform folded in as `ALG-INVEST`? | Nothing at the start. Planning follows the blueprint; nothing existing is removed |
+| [`OD-CONSTITUTION`](https://github.com/droderiquesit/quantum-ai-platform/issues/549): Ratify the engineering constitution, and which blueprint invariants join it | Nothing at the start. Repository rules bind; invariants are marked as proposals |
+| [`OD-ADR`](https://github.com/droderiquesit/quantum-ai-platform/issues/550): Where do new decision records go, now that the register is archived? | Nothing at the start. Decisions are recorded in the plan's research file |
+| [`OD-STORE`](https://github.com/droderiquesit/quantum-ai-platform/issues/551): Which database holds the deployed records: a new PostgreSQL client, or the Spanner adapter that already exists? | `ALG-AUTH-STORE-01` |
+| [`OD-OUTREACH`](https://github.com/droderiquesit/quantum-ai-platform/issues/552): May approved messages be sent to people outside? ADR 0114 refuses it | Nothing at the start. The product writes drafts only |
+| [`OD-AUTOSOURCE`](https://github.com/droderiquesit/quantum-ai-platform/issues/553): May free sources with clear terms start without a person? Today's code does this once a person has approved the category; the blueprint does not allow it | Nothing at the start. Software proposes, a person decides |
+| [`OD-ERASE`](https://github.com/droderiquesit/quantum-ai-platform/issues/554): How is content erased from the sealed event record when the law requires it? | Nothing at the start. Plans assume a key for each subject that can be destroyed |
+| [`OD-MODELS`](https://github.com/droderiquesit/quantum-ai-platform/issues/555): Which outside model providers may receive which kinds of data, and who is the second provider for challenges? | Nothing at the start. Only public data may leave; a person does the challenging |
+| [`OD-QUANTUM`](https://github.com/droderiquesit/quantum-ai-platform/issues/556): May a quantum-style optimizer stay inside the running decision cycle? It runs there today beside a classical one; the blueprint keeps it in the laboratory | Nothing at the start. The switch is built, and today's behavior continues until the owner decides |
 
 ## When something goes wrong
 
