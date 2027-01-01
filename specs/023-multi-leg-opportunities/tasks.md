@@ -67,11 +67,11 @@ None.
 
 - [ ] T004 [US3] Store an action and bound for each partial state, reserve the worst and act at deadlines, in `backend/crates/services/qip-execution-engine/src/multileg.rs`
   - Key: ALG-PLANS-EXITS-01
-  - Covers: AC-008 to AC-011
+  - Covers: AC-008 to AC-011, AC-017
   - Fields: data-model.md `Plan.actions`, `Plan.reserved_loss`, `Leg.deadline`
   - Needs: T002, T003, ALG-EXECUTE-ORDERS-01
   - Risk: High
-  - Proof: `cargo test -p qip-execution-engine`; all 255 states of eight legs, one missing action, a million random courses, a market gap named as such
+  - Proof: `cargo test -p qip-execution-engine`; all 255 states of eight legs, one missing action, a million random courses, a market gap named as such; random partial amounts and unknown legs, twenty-leg plans with failures
   - Break: reserve the expected loss
 
 ## Phase 6: User Story 4 - Work across regions (Priority: P2)
@@ -86,7 +86,7 @@ None.
   - Fields: data-model.md `Plan.round`, `Plan.leader`
   - Needs: T004, ALG-REGION-EXCHANGE-01
   - Risk: High
-  - Proof: `cargo test -p qip-peer-link`; a cut at every step, an old round, two leaders
+  - Proof: `cargo test -p qip-peer-link`; a cut at every step, an old round, two leaders; `cargo test -p qip-acceptance --test mesh_lane` unchanged, so no fast path waits for the plan
   - Break: start when half have answered
 
 ## Phase 7: User Story 5 - Learn from each plan (Priority: P2)

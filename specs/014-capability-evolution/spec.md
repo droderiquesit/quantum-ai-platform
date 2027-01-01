@@ -134,6 +134,7 @@ Each model in use is registered, and training begins only when six cheaper steps
 5. **AC-026** **Given** a data set with a model's conclusion that nobody verified, **When** it is built, or a job starts, **Then** it is refused, and the record is named.
 6. **AC-027** **Given** labels taken from the owner's approvals, **When** a training job is offered, **Then** it is refused; only outcomes may say what was good.
 7. **AC-028** **Given** a model in use, **When** its weekly hidden test falls below the result that admitted it, **Then** its route is closed and the fallback serves.
+8. **AC-033** **Given** a model from any family of §56.3, **When** it is registered, **Then** the record names its family, the simpler method tried first, both results and the reason for tuning, training, combining or compressing it; a policy learned by trial was trained in simulation only, and learning across companies moved no raw data
 
 ### Edge Cases
 
@@ -186,6 +187,7 @@ Added after the coverage review
 - **FR-020**: A spent error budget MUST stop new features. (AC-030)
 - **FR-021**: Coding sessions MUST have no way into the enterprise. (AC-031)
 - **FR-022**: Written rules MUST point to things that exist. (AC-032)
+- **FR-023**: The choice of a model's family MUST be recorded against a simpler method. (AC-033)
 
 ### Key Entities
 

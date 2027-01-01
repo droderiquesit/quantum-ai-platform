@@ -25,7 +25,7 @@ Quantum methods are worth research and easy to oversell. This feature puts them 
 
 **Out of scope**: running on real quantum hardware until access exists, live decisions, training from real results (`ALG-LEARN`), and compiling for fast use (`ALG-REFLEX`).
 
-**Terms**: The four labels are *classical*, *quantum-inspired*, *simulated quantum* and *physical quantum*. A *virtual machine* imitates a Google processor with its noise. *Advantage* means better at equal total cost, repeated by someone else.
+**Terms**: The four labels are *classical*, *quantum-inspired*, *quantum simulation* and *quantum hardware*. A *virtual machine* imitates a Google processor with its noise. *Advantage* means better at equal total cost, repeated by someone else.
 
 ## Clarifications
 
@@ -101,6 +101,8 @@ Results teach which method suits which kind of problem, also for AI models witho
 1. **AC-011** **Given** a new problem like earlier ones, **When** methods are proposed, **Then** the proposal cites those results, including failures
 2. **AC-012** **Given** a model that uses quantum parts, **When** it is a candidate for use, **Then** it goes through the same gates as every other model, and a classical copy must be able to replace it
 3. **AC-013** **Given** a method that lost in a whole class, **When** it is proposed again, **Then** the earlier loss is shown, and a reason is needed
+4. **AC-016** **Given** each family of quantum learning in §56.4, **When** it is compared, **Then** its registered plan names the classical method of equal size it must beat, and the result is kept even when the quantum part loses
+5. **AC-017** **Given** one hybrid training run in simulation, **When** it ends, **Then** its data, circuit, model, seed, trial count and cost are in one record, an equal classical model was trained beside it, and only a classical copy can leave the laboratory
 
 ---
 
@@ -116,6 +118,7 @@ Taking the quantum parts away changes nothing in operation.
 
 1. **AC-014** **Given** all quantum parts removed, **When** the platform runs its tests, **Then** every result outside the laboratory is the same
 2. **AC-015** **Given** agents working on quantum research, **When** they need a tool or data, **Then** they have only laboratory rights and no venue, customer or secret data
+3. **AC-018** **Given** the eleven agents of §56.7, **When** they are registered, **Then** each has its contract, its limits and its measure, and the validating agent shares no team or code with the work it checks
 
 ### Edge Cases
 
@@ -151,6 +154,8 @@ Separation
 
 - **FR-008**: Nothing outside the laboratory MUST depend on a quantum part. (`INV-19`; AC-014)
 - **FR-009**: Agents here MUST have laboratory rights only. (AC-015)
+- **FR-010**: Each family of quantum learning MUST be judged by a registered comparison, including one complete hybrid training run. (AC-016, AC-017)
+- **FR-011**: The eleven laboratory agents MUST have registered contracts, and validation MUST be independent. (AC-018)
 
 ### Key Entities
 

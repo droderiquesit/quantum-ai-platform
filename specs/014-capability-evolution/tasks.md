@@ -119,11 +119,11 @@ None.
 
 - [ ] T009 [P] [US5] Register bought and trained models with terms, retirement date and successor, and give the gateway only the serving ones, in `backend/crates/libs/qip-ai/src/registry.rs`
   - Key: ALG-EVOLVE-MODELS-01
-  - Covers: AC-021, AC-028
+  - Covers: AC-021, AC-028, AC-033
   - Fields: data-model.md `Model version.terms_ref`, `Model version.retires_on`, `Model version.successor`, `Model version.state`
   - Needs: T001, ALG-INQUIRY-GATEWAY-01
   - Risk: High
-  - Proof: `cargo test -p qip-ai registry`; each field missing, a past retirement date, a successor without a judgment; a model that changes silently
+  - Proof: `cargo test -p qip-ai registry`; each field missing, a past retirement date, a successor without a judgment; a model that changes silently; a model registered without the simpler method
   - Break: let a bought model serve without terms
 - [ ] T010 [US5] Admit training only after six recorded failures, with rights and overlap checked at build and start, a reservation and resumable checkpoints, in `backend/crates/services/qip-training/src/job.rs`, `backend/crates/services/qip-training/src/campaign.rs` and `backend/crates/services/qip-training/src/dataset.rs`
   - Key: ALG-EVOLVE-TRAIN-01

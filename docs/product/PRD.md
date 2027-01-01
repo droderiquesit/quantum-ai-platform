@@ -32,7 +32,7 @@ In the smallest setup one person holds every role. Delays, a second device and o
 **Not in scope**
 
 - Switching on real execution. The blueprint designs it (chapter 58) and keeps it off (`INV-17`). The rule in force, ADR 0003, refuses it in code. `ALG-EXECUTE` builds and proves the controls on simulated venues; a real connection needs `OD-LIVE` and a specification of its own.
-- A foundation model of our own, a quantum computer of our own, a blockchain of our own, and a general multi-cloud layer (§3.12). Renting quantum time is an experiment behind `OD-QACCESS`.
+- A foundation model of our own, until the conditions of §16.7 hold. A quantum computer of our own, a blockchain of our own, and a general multi-cloud layer (§3.12). Renting quantum time is an experiment behind `OD-QACCESS`.
 - Software that signs, applies for credit, opens accounts or moves money at a bank. People do those.
 - Regulated advice to others, and anything listed in §7.10.
 
@@ -106,7 +106,7 @@ Each outcome has one specification. Atomic requirements (`FR-…`) and acceptanc
 9. **Honest display.** Paper, simulated, stale, partial and uncertain results are marked as such.
 10. **Money kinds never mix**: operating cost, advisory cost, investment capital, acquisition capital, protected reserve.
 11. **Fast never waits for slow.** A fast path holds everything it needs, or it does nothing.
-12. **Say what computed it.** Ordinary computer, quantum-inspired, simulated quantum or quantum hardware: the label travels with the result.
+12. **Say what computed it.** Ordinary computer, quantum-inspired, quantum simulation or quantum hardware: the label travels with the result.
 13. **Nobody grades their own rival.** Models answer before they see each other, and lessons pass the same gate as any change.
 
 ## 7. How success is measured

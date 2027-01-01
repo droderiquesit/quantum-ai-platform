@@ -53,14 +53,14 @@ None.
   - Key: ALG-REFLEX-PACK-01
   - Covers: AC-006, AC-007, AC-008
   - Fields: data-model.md `Pack.input_range`, `Pack.longest_time`, `Pack.parents`, `Pack.ends_at`, `Pack.signature`
-  - Needs: none
+  - Needs: T007
   - Risk: High
   - Proof: `cargo test -p qip-strategy`; each part missing, one changed byte, an input outside the range, an expired pack, a self-signed one
   - Break: use the nearest value inside the range
 - [ ] T004 [US2] Judge the student against the teacher on data neither has seen in `backend/crates/services/qip-training/src/distill.rs`
   - Key: ALG-REFLEX-DISTILL-01
   - Covers: AC-005
-  - Needs: T003, ALG-ASSURE-VAULT-01
+  - Needs: T003, ALG-ASSURE-VAULT-01, T007
   - Risk: Standard
   - Proof: `cargo test -p qip-training`; a student that keeps too little, a test row seen in training
   - Break: judge on the training data
@@ -115,8 +115,8 @@ None. Each task documents its own behavior.
 
 ## Dependencies & Execution Order
 
-- T001, T002 and T003 start alone. T004, T005 and T006 need T003.
-- T007 needs nothing, and is used by T004 once it exists.
+- T001, T002 and T007 start alone. T003 needs T007. T004, T005 and T006 need T003.
+- T007 comes before T003 and T004, because both refuse a slower release by its record.
 
 ## Parallel Example
 

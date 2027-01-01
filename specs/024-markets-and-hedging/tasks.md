@@ -104,10 +104,10 @@ None.
 
 - [ ] T007 [US5] Check new contracts for result rules, hostile traders and licences, and refuse an offer, with journeys in `backend/crates/tests/qip-acceptance/tests/market_journeys.rs` (new) and the code in `backend/crates/services/qip-execution-engine/src/market_creation.rs`
   - Key: ALG-MARKETS-DESIGN-01
-  - Covers: AC-017, AC-018
+  - Covers: AC-017, AC-018, AC-019
   - Needs: T002, T005, T006
   - Risk: High
-  - Proof: `cargo test -p qip-acceptance --test market_journeys`; a design that can be cornered, one without a legal answer; simulated venue only
+  - Proof: `cargo test -p qip-acceptance --test market_journeys`; a design that can be cornered, one without a legal answer; simulated venue only; one life cycle for each class, one class without a tax treatment
   - Break: allow an offer after a good simulation
 
 ## Phase 8: Polish & Cross-Cutting Concerns

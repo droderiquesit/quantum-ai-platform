@@ -34,7 +34,7 @@ Sixty dashboards are sixty places to lose the thread. This feature is one persis
 Answers come from the governing source, not from the owner.
 
 - Q: Is this a set of dashboards? → A: No. Applications share objects, selection and commands in one shell (§61.1, §61.2). FR-002, FR-006.
-- Q: Can an order be entered by hand? → A: No. There is no such control on any device (§61.8). FR-005.
+- Q: Can an order be entered by hand? → A: No. There is no such control on any device (§61.8). FR-013.
 - Q: May outside parties add applications? → A: Later, and only as limited views without rights of their own (`DEC-66`). FR-004.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -53,7 +53,9 @@ A persistent shell holds windows, workspaces and the brake.
 2. **AC-002** **Given** windows in one link group, **When** the object in one changes, **Then** the others follow, and a locked window does not
 3. **AC-003** **Given** an application that fails, **When** it is open in a workspace, **Then** it closes alone, and the shell, other windows and brake stay
 4. **AC-004** **Given** any screen at any size, **When** the brake is needed, **Then** it is in the same place and needs no search
+5. **AC-020** **Given** every window, also detached, saved, shared or exported, **When** it is drawn, **Then** it shows `PAPER TRADING` or its other environment, and a window without a label is not drawn
 5. **AC-005** **Given** a workspace that is shared, **When** someone else opens it, **Then** each window is checked against that person's rights
+6. **AC-022** **Given** a delegate, successor, analyst, operator, company manager or assurance reader, **When** each opens every view and action of §61.12, **Then** the server allows exactly their row, and a class that was not granted cannot be approved
 
 ---
 
@@ -69,6 +71,7 @@ Search finds objects first, and commands never skip a safeguard.
 
 1. **AC-006** **Given** a name of any object, **When** it is typed, **Then** the object comes first, with its age, then records, applications and actions
 2. **AC-007** **Given** a command that would change something protected, **When** it is chosen, **Then** a draft opens; nothing happens
+3. **AC-021** **Given** every view, menu, command and answer on any device, **When** they are scanned, **Then** no control exists that submits, changes or cancels an order
 3. **AC-008** **Given** an object mentioned anywhere, **When** it is selected, **Then** the same preview and menu appear: open, open beside, link, ask, watch, evidence
 
 ---
@@ -158,6 +161,9 @@ Assistant
 Pictures
 
 - **FR-012**: Pictures MUST come from the same records as tables, lead to evidence, state their freshness and have an equal in words. (AC-017 to AC-019)
+- **FR-013**: No control that submits, changes or cancels an order MUST exist. (AC-021)
+- **FR-014**: The environment MUST be named in every window, and posture MUST read `PAPER TRADING`. (AC-020)
+- **FR-015**: Each role MUST have exactly the rights of §61.12. (AC-022)
 
 ### Key Entities
 

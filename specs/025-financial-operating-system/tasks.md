@@ -29,19 +29,19 @@ None.
 
 - [ ] T001 [US1] Hold windows, link groups, the context and the brake in `frontend/portal/src/shell/` (new) and keep the shell when an application fails
   - Key: ALG-SHELL-FRAME-01
-  - Covers: AC-001, AC-002, AC-003, AC-004
+  - Covers: AC-001, AC-002, AC-003, AC-004, AC-020
   - Fields: data-model.md `Workspace.windows`, `Workspace.links`, `Workspace.context`
   - Needs: none
   - Risk: Standard
-  - Proof: `npx playwright test tests/shell.spec.ts`; restart, a failing application, a locked window, four widths, keyboard only
+  - Proof: `npx playwright test tests/shell.spec.ts`; restart, a failing application, a locked window, four widths, keyboard only; the label in a detached window, a window without one
   - Break: pass the selection as text
 - [ ] T002 [US1] Store workspaces by version and decide rights for each person and view in `backend/crates/apps/qip-api/src/workspaces.rs` (new)
   - Key: ALG-SHELL-SAVE-01
-  - Covers: AC-001, AC-005
+  - Covers: AC-001, AC-005, AC-022
   - Fields: data-model.md `Workspace.version`, `Workspace.owner`, `Application.rights`
   - Needs: T001, ALG-AUTH-POLICY-01
   - Risk: High
-  - Proof: `cargo test -p qip-api`; a shared workspace with fewer rights, two devices, a right taken away
+  - Proof: `cargo test -p qip-api`; a shared workspace with fewer rights, two devices, a right taken away; every role against every row
   - Break: trust the rights stored in the workspace
 
 ## Phase 4: User Story 2 - Find and do anything (Priority: P1)
@@ -75,11 +75,11 @@ None.
   - Break: make the environment optional
 - [ ] T005 [US3] Move the pages of Home, Money, Invest and Control into applications and lead old addresses to them, in `frontend/portal/src/apps/` (new)
   - Key: ALG-SHELL-MONEY-01
-  - Covers: AC-009, AC-010
+  - Covers: AC-009, AC-010, AC-021
   - Fields: data-model.md `Page end.decision`, `Page end.new`, `Application.views`
   - Needs: T003, T004, ALG-LEDGER-STATEMENT-01
   - Risk: Standard
-  - Proof: `npx playwright test tests/page-ends.spec.ts`; each page in the list, each old address; no order control exists
+  - Proof: `npx playwright test tests/page-ends.spec.ts`; each page in the list, each old address; no order control exists; a scan of every control and route for an order
   - Break: delete an old page before its view exists
 - [ ] T006 [US3] Move the pages of Trade, Discover, Companies, Intelligence, Knowledge and Technology, and build the views whose records exist, in `frontend/portal/src/apps/`
   - Key: ALG-SHELL-SUITES-01

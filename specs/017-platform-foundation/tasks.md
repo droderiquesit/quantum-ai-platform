@@ -177,7 +177,7 @@ None. Each task documents its own behavior.
   - Covers: AC-036 to AC-040
   - Fields: data-model.md `Resource forecast.limit`, `Resource forecast.owner`, `Listed repair.undo`, `Listed repair.check`, `Listed repair.attempts`
   - Needs: T004, T007, T010, ALG-AUTH-STANDING-01
-  - Risk: High
+  - Risk: Restricted
   - Proof: `cargo test -p qip-accounts upkeep`; a quota that fills in 20 days, a certificate inside its lead time, an unknown end, a repair that fails three times, a repair without an undo, a fault that is not listed
   - Break: run a repair that is not on the list
 

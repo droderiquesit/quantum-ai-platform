@@ -6,7 +6,7 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 |---|---|
 | `spec.md` | `d7be53db390cd209` |
 | `plan.md` | `30e0213a6f973e85` |
-| `tasks.md` | `25cc3b290b5108be` |
+| `tasks.md` | `178a59d730f075fb` |
 | `data-model.md` | `5cfbdf8525bbc714` |
 
 **Result**: 29 of 29 requirements and 40 of 40 criteria have tasks. 13 tasks, none unmapped. No constitution conflict.

@@ -13,6 +13,6 @@ Constrained fields, each cited by the task that enforces it: `Brain.ends`, `Brai
 
 ## State changes
 
-**Envelope**: issued → full → half (over 1 hour) → reduce only (over 4 hours) → expired. A new envelope starts again at full only after reconciliation.
+**Envelope**: issued → full → half (over 1 hour) → hedges and reductions only (over 4 hours) → exit plan only (over 24 hours, or expired). A new envelope starts again at full only after reconciliation.
 
 **Region**: connected ↔ alone → returning (comparing) → connected.

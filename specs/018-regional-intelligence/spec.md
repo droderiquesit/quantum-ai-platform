@@ -52,6 +52,7 @@ Every brain has a contract, a version, an owner and a record of results.
 1. **AC-001** **Given** a brain whose contract misses any of its twenty attributes, **When** it is registered, **Then** it is refused and the missing attribute is named
 2. **AC-002** **Given** an answer from an unregistered or expired brain, **When** a decision is prepared, **Then** the answer is not used, and this is recorded
 3. **AC-003** **Given** a decision made last month, **When** someone asks why a brain was trusted, **Then** its version, record and weight at that time are shown
+4. **AC-019** **Given** the register after its first load, **When** it is read, **Then** it holds the 46 contracts of §53.8 and the eleven coverage regions of §53.2, each marked *designed*, *simulated* or *running*, and none is *running* without a measured result
 
 ---
 
@@ -66,10 +67,12 @@ A region keeps working without the centre, with limits that narrow as its envelo
 **Acceptance Scenarios**:
 
 1. **AC-004** **Given** a region with a fresh envelope and no contact, **When** 60 minutes pass, **Then** it keeps its full limits
-2. **AC-005** **Given** the same region, **When** its envelope is older than an hour, **Then** no new kind of risk is allowed and limits fall to half; after 4 hours only reductions are allowed
+2. **AC-005** **Given** the same region, **When** its envelope is older than an hour, **Then** no new strategy or venue is allowed, and size and loss budget fall to half; after 4 hours only hedges and reductions are allowed; after 24 hours resting orders are cancelled and positions only shrink along the stored exit plan
 3. **AC-006** **Given** an envelope with a lower sequence number, a broken signature or a wrong region, **When** it arrives, **Then** it is refused
 4. **AC-007** **Given** contact that returns, **When** the region reconnects, **Then** positions are compared first, and full limits return only with a new envelope
 5. **AC-008** **Given** a clock that is changed, **When** the age of an envelope is measured, **Then** the age does not become smaller
+6. **AC-020** **Given** a local node whose feed is silent, crossed or late, or whose connection breaks, **When** it recovers, **Then** it reconnects, cancels, asks, compares and only then continues, inside its slice of the region's grant, and it holds no standing secret
+7. **AC-021** **Given** no loss limit recorded by the owner (`OD-PARAMS`), **When** an envelope is asked for a venue that is not simulated, **Then** every amount in it is zero
 
 ---
 
@@ -102,6 +105,7 @@ Regions exchange beliefs, surprises and lessons, never raw market data.
 1. **AC-012** **Given** a regional belief, **When** it is sent, **Then** it carries a distribution, evidence, age, end and author; without one of these it is refused
 2. **AC-013** **Given** a surprise in one region, **When** others receive it, **Then** each tests it on its own data before changing anything
 3. **AC-014** **Given** a busy link, **When** halts, envelopes and bulk data wait together, **Then** halts and envelopes go first, and no halt waits more than 5 seconds
+4. **AC-022** **Given** a record with a residency label, **When** it would leave its region by any message, **Then** it is refused and the refusal is recorded
 
 ---
 
@@ -117,6 +121,8 @@ Each timestamp carries its possible error.
 
 1. **AC-015** **Given** two events closer than their combined error, **When** they are ordered, **Then** the order is shown as unknown
 2. **AC-016** **Given** a clock whose error is above its bound, **When** a fast path runs, **Then** that path stops and says why
+3. **AC-023** **Given** each path between regions and to a venue, **When** it is in use, **Then** one-way delay, loss and jitter are measured every second and clock offset per node; a path without a measurement is shown as *not measured*
+4. **AC-024** **Given** a proposal to place a node nearer to a venue, **When** it is reviewed, **Then** it holds the measured gain in time, its value, its full cost and the legal answer, and without them it is refused
 
 ---
 
@@ -166,6 +172,11 @@ Time and recovery
 
 - **FR-010**: Every time MUST carry its error, and unknown order MUST be shown as unknown. (AC-015, AC-016)
 - **FR-011**: Only one copy of a region MUST act. (AC-018)
+- **FR-012**: The register MUST hold all 46 brains and eleven coverage regions with their true state. (AC-019)
+- **FR-013**: A local node MUST stay inside its slice and recover in the fixed order. (AC-020)
+- **FR-014**: Envelopes for anything real MUST carry zero until the owner's limit exists. (AC-021)
+- **FR-015**: Labelled records MUST NOT leave their region. (§62.5; AC-022)
+- **FR-016**: Network paths MUST be measured, and nearness to a venue MUST be justified by measurement, cost and law. (§62.2; AC-023, AC-024)
 
 ### Key Entities
 

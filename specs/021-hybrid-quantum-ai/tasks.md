@@ -82,11 +82,11 @@ None.
 
 - [ ] T005 [US4] Keep wins, ties and losses by kind of problem and suggest methods from them in `backend/crates/services/qip-quantum-profit/src/methods.rs` (new)
   - Key: ALG-QUANTUM-METHODS-01
-  - Covers: AC-011, AC-012, AC-013
+  - Covers: AC-011, AC-012, AC-013, AC-016, AC-017
   - Fields: data-model.md `Method record.losses`, `Method record.reasons`
   - Needs: T004, ALG-EVOLVE-MODELS-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-quantum-profit`; ten problems after fifty, a method that lost before, a hybrid model without a classical copy
+  - Proof: `cargo test -p qip-quantum-profit`; ten problems after fifty, a method that lost before, a hybrid model without a classical copy; one small registered comparison for each family, one hybrid training run stopped and resumed
   - Break: forget the losses
 
 ## Phase 7: User Story 5 - Keep it apart from decisions (Priority: P2)
@@ -97,10 +97,10 @@ None.
 
 - [ ] T006 [P] [US5] Prove that nothing outside the laboratory needs a quantum part, and that its agents hold laboratory rights only, in `backend/crates/tests/qip-acceptance/tests/quantum_lab_journeys.rs` (new)
   - Key: ALG-QUANTUM-REMOVE-01
-  - Covers: AC-014, AC-015
+  - Covers: AC-014, AC-015, AC-018
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-acceptance --test quantum_lab_journeys`; all quantum parts removed, an agent asking for customer data; today's path behind the `OD-QUANTUM` switch is reported, not hidden
+  - Proof: `cargo test -p qip-acceptance --test quantum_lab_journeys`; all quantum parts removed, an agent asking for customer data; today's path behind the `OD-QUANTUM` switch is reported, not hidden; eleven contracts, one without a limit, a validator from the same team
   - Break: treat an unavailable provider as a passed test
 
 ## Phase 8: Polish & Cross-Cutting Concerns

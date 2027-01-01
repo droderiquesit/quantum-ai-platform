@@ -29,11 +29,11 @@ None.
 
 - [ ] T001 [US1] Put one of seven environments on records, identities and signatures and refuse mixing, in `backend/crates/libs/qip-contracts/src/environment.rs` (new)
   - Key: ALG-EXECUTE-LABEL-01
-  - Covers: AC-001, AC-002, AC-003, AC-004
+  - Covers: AC-001, AC-002, AC-003, AC-004, AC-028
   - Fields: data-model.md `Environment.kind`, `Environment.label`
   - Needs: none
   - Risk: High
-  - Proof: `cargo test -p qip-contracts`; each pair of environments, a record without one, a build without the test crates; `paper_boundary` passes unchanged
+  - Proof: `cargo test -p qip-contracts`; each pair of environments, a record without one, a build without the test crates; `paper_boundary` passes unchanged; a compile-fail test and a source scan in `paper_boundary` for a production value outside tests
   - Break: treat a missing label as paper
 
 ## Phase 4: User Story 2 - Hold the five keys (Priority: P1)
@@ -44,10 +44,10 @@ None.
 
 - [ ] T002 [US2] Decide from five separate answers in `backend/crates/services/qip-risk-engine/src/keys.rs` (new), with no way to record an activation
   - Key: ALG-EXECUTE-KEYS-01
-  - Covers: AC-005, AC-006, AC-007
+  - Covers: AC-005, AC-006, AC-007, AC-022, AC-027
   - Needs: T001, ALG-AUTH-TYPES-01
   - Risk: Restricted
-  - Proof: `cargo test -p qip-risk-engine`; all 31 incomplete combinations, a forged key, each setting of the platform; the three layers that refuse live trading unchanged and their tests green
+  - Proof: `cargo test -p qip-risk-engine`; all 31 incomplete combinations, a forged key, each setting of the platform; the three layers that refuse live trading unchanged and their tests green; the complete synthetic set admitted for the simulated venue, and a compile-fail test for production; one identity with two keys
   - Break: answer yes when four keys are present
 
 ## Phase 5: User Story 3 - Check risk from outside (Priority: P1)
@@ -73,13 +73,13 @@ None.
 
 - [ ] T004 [US4] Keep one number for life, the state *unknown* and replay after a break, in `backend/crates/services/qip-execution-engine/src/oms.rs`
   - Key: ALG-EXECUTE-ORDERS-01
-  - Covers: AC-012, AC-013, AC-014
+  - Covers: AC-012, AC-013, AC-014, AC-023
   - Fields: data-model.md `Order record.number`, `Order record.state`, `Order record.fills`
   - Needs: T003
   - Risk: High
-  - Proof: `cargo test -p qip-execution-engine`; the connection cut at every step against the simulated venue, repeated and late fills; existing order tests pass unchanged
+  - Proof: `cargo test -p qip-execution-engine`; the connection cut at every step against the simulated venue, repeated and late fills; existing order tests pass unchanged; a journal that fails
   - Break: send again after a pause
-- [ ] T005 [P] [US4] Hold every simulated adapter to one suite with all kinds of error in `backend/crates/services/qip-brokers/tests/conformance.rs` (new)
+- [ ] T005 [P] [US4] Hold every simulated adapter to one suite with all kinds of error in the existing `backend/crates/services/qip-brokers/tests/conformance.rs`, whose present tests stay unchanged
   - Key: ALG-EXECUTE-SUITE-01
   - Covers: AC-015
   - Needs: T001
@@ -95,11 +95,11 @@ None.
 
 - [ ] T006 [US5] Keep four views apart, stop an account on a difference and hold unsettled money, in `backend/crates/services/qip-capital/src/ledger/views.rs` (new)
   - Key: ALG-EXECUTE-VIEWS-01
-  - Covers: AC-016, AC-017, AC-018
+  - Covers: AC-016, AC-017, AC-018, AC-024, AC-025, AC-026
   - Fields: data-model.md `Position view.source`, `Position view.quantity`, `Position view.settles_at`
   - Needs: T004, ALG-LEDGER-BOOKS-01
   - Risk: High
-  - Proof: `cargo test -p qip-capital`; one lost and one repeated report, a trade before settlement, a closed day in two currencies
+  - Proof: `cargo test -p qip-capital`; one lost and one repeated report, a trade before settlement, a closed day in two currencies; each brake just before and after its limit, a destination of 23 and 25 hours, the printed list against the books
   - Break: take the newer of two views
 
 ## Phase 8: User Story 6 - Let the law answer first (Priority: P2)
@@ -111,10 +111,10 @@ None.
 - [ ] T007 [P] [US6] Answer no without a dated record from a named adviser for the activity, person, entity and place, in `backend/crates/libs/qip-compliance/src/eligibility.rs`
   - Key: ALG-EXECUTE-LAW-01
   - Covers: AC-019, AC-020, AC-021
-  - Fields: data-model.md `Eligibility answer.answer`, `Eligibility answer.adviser`, `Eligibility answer.ends_at`, `Eligibility answer.place`
+  - Fields: data-model.md `Eligibility answer.answer`, `Eligibility answer.adviser`, `Eligibility answer.ends_at`, `Eligibility answer.signer`, `Eligibility answer.signature`, `Eligibility answer.place`
   - Needs: none
   - Risk: High
-  - Proof: `cargo test -p qip-compliance`; no record, an ended one, two that disagree, an unknown place; existing eligibility tests pass unchanged
+  - Proof: `cargo test -p qip-compliance`; no record, an ended one, two that disagree, an unknown place; existing eligibility tests pass unchanged; a valid name without a signature, a signature of the owner
   - Break: keep an ended answer for a day
 
 ## Phase 9: Polish & Cross-Cutting Concerns

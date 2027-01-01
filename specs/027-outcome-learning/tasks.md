@@ -1,4 +1,4 @@
-# Tasks: Learning from Real Outcomes
+# Tasks: Learning from Outcomes
 
 **Input**: Design documents from `specs/027-outcome-learning/`
 
@@ -29,11 +29,11 @@ None.
 
 - [ ] T001 [US1] Join decisions with outcomes as known then, mark estimates and count the open ones, in `backend/crates/services/qip-learning-engine/src/outcomes.rs` (new)
   - Key: ALG-LEARN-OUTCOMES-01
-  - Covers: AC-001 to AC-004
-  - Fields: data-model.md `Outcome record.believed`, `Outcome record.versions`, `Outcome record.state`
+  - Covers: AC-001 to AC-004, AC-019
+  - Fields: data-model.md `Outcome record.environment`, `Lesson.environment`, `Outcome record.believed`, `Outcome record.versions`, `Outcome record.state`
   - Needs: ALG-MEMORY-ASOF-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-learning-engine`; 300 past decisions, a fact that came later, a refused opportunity, open ones
+  - Proof: `cargo test -p qip-learning-engine`; 300 past decisions, a fact that came later, a refused opportunity, open ones; a paper result offered as proof of a real cost
   - Break: use today's knowledge for an old decision
 
 ## Phase 4: User Story 2 - Separate skill from luck (Priority: P1)
@@ -76,7 +76,7 @@ None.
   - Key: ALG-LEARN-CONTRACTS-01
   - Covers: AC-013, AC-014, AC-016
   - Fields: data-model.md `Agent contract.judge`, `Agent contract.budget`, `Agent contract.ends_at`, `Agent run.starter`
-  - Needs: ALG-AUTH-BUDGET-01
+  - Needs: ALG-AUTH-BUDGET-01, ALG-INQUIRY-RUN-01
   - Risk: High
   - Proof: `cargo test -p qip-agents`; an agent that writes its own contract, a helper with more rights, a false claim of success
   - Break: give a helper its own new budget

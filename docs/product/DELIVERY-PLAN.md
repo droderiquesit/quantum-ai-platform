@@ -2,28 +2,29 @@
 
 The order of the work, and why. Live status is on the [board](https://github.com/users/droderiquesit/projects/1) and in the issues, not here. Nothing starts from this page: the engine stays paused until the owner starts it.
 
-**Size**: 210 tasks in 27 features. 24 are restricted and need the owner's review before merging.
+**Size**: 210 tasks in 27 features. 25 are restricted and need the owner's review before merging.
 
 ## The longest chain
 
-10 steps. Nothing shortens delivery more than keeping this chain moving.
+11 steps. Nothing shortens delivery more than keeping this chain moving.
 
 1. [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/405)
 2. [`ALG-AUTH-POLICY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/406)
-3. [`ALG-AUTH-SERVICE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/408)
-4. [`ALG-AUTH-HALTREAD-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/410)
-5. [`ALG-EFFECT-GATE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/424)
-6. [`ALG-EFFECT-RECON-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/426)
-7. [`ALG-EFFECT-NOTICE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/428)
-8. [`ALG-COMMAND-NOTICES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/530)
-9. `ALG-MOBILE-NOTICES-01`
-10. `ALG-MOBILE-NATIVE-01`
+3. [`ALG-AUTH-WARRANT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/412)
+4. [`ALG-AUTH-APPROVE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/413)
+5. [`ALG-AUTH-BUDGET-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/415)
+6. [`ALG-INQUIRY-GATEWAY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/459)
+7. [`ALG-COMMAND-ASK-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/527)
+8. [`ALG-COMMAND-SPLIT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/533)
+9. `ALG-MOBILE-LOST-01`
+10. `ALG-MOBILE-NOTICES-01`
+11. `ALG-MOBILE-NATIVE-01`
 
-Work that most other tasks wait for: `ALG-AUTH-TYPES-01` (99), `ALG-AUTH-LIMITS-01` (81), `ALG-AUTH-POLICY-01` (68), `ALG-AUTH-HALT-01` (66), `ALG-AUTH-WARRANT-01` (62), `ALG-AUTH-SERVICE-01` (49), `ALG-LEDGER-BOOKS-01` (32), `ALG-AUTH-APPROVE-01` (30).
+Work that most other tasks wait for: `ALG-AUTH-TYPES-01` (101), `ALG-AUTH-LIMITS-01` (83), `ALG-AUTH-POLICY-01` (70), `ALG-AUTH-HALT-01` (68), `ALG-AUTH-WARRANT-01` (65), `ALG-AUTH-SERVICE-01` (51), `ALG-INQUIRY-CALC-01` (36), `ALG-AUTH-APPROVE-01` (33).
 
 ## How Part X joins
 
-The features from `ALG-REGION` to `ALG-LEARN` were added with Part X of the blueprint. They did not change the first two tasks or the smallest useful result. Sixteen of their tasks could start at once. Most of them extend code that already runs on simulated venues. That does not make them urgent: the repairs in the [audit](AUDIT.md#repairs-in-order) and the chain above come first. `ALG-MOBILE-NATIVE-01` and `ALG-QUANTUM-IMAGE-01` wait for the owner as well.
+The features from `ALG-REGION` to `ALG-LEARN` were added with Part X of the blueprint. They did not change the first two tasks or the smallest useful result. Some of their tasks could start at once. Most of them extend code that already runs on simulated venues. That does not make them urgent: the repairs in the [audit](AUDIT.md#repairs-in-order) and the chain above come first. `ALG-MOBILE-NATIVE-01` and `ALG-QUANTUM-IMAGE-01` wait for the owner as well.
 
 ## The smallest useful result
 
@@ -39,14 +40,14 @@ It needs [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platf
 | | First | Companion |
 |---|---|---|
 | Work | [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/405) | [`ALG-MEMORY-HISTORY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/449) |
-| Why | 99 tasks wait for it | It repairs a proven fault, `F-EV-08`, and shares no file with the first |
+| Why | 101 tasks wait for it | It repairs a proven fault, `F-EV-08`, and shares no file with the first |
 | Package | `specs/001-authority-and-halt`, T001 | `specs/005-institutional-memory`, T001 |
 | Proves | AC-003, AC-016, AC-018 | AC-001 to AC-005 |
 | Files | `backend/crates/libs/qip-warrant/` (new), `backend/Cargo.toml` and lockfile | `backend/crates/services/qip-world-model/src/features.rs` and its tests |
 | Must not change | The three layers that refuse live trading; `qip-compliance` approvals; the signing key classes | Point-in-time reads; the hash-chained log |
 | Role | `backend-engineer`; review by `security-engineer` | `data-ai-engineer`; review by `code-reviewer` |
 | Skills | `implement-slice`, `test-change`, `security-review` | `implement-slice`, `test-change` |
-| Model class | Strongest available, high effort: a mistake here is copied by 99 tasks | Standard, high effort |
+| Model class | Strongest available, high effort: a mistake here is copied by 101 tasks | Standard, high effort |
 | Blocked by | Nothing | Nothing |
 | Proof | `cargo test -p qip-warrant`; published canonical-form vectors, every altered field, forged signature, expired and not-yet-valid warrant; no value names a live financial effect | `cargo test -p qip-world-model`; the three questions before and after each correction, the same answer a year later, a question older than the window |
 | Must fail when | leave one field out of the digest | keep only the latest version for an instant |
@@ -63,16 +64,17 @@ A step can start when every task it needs is merged. Tasks in one step do not ne
 
 | Step | Tasks |
 |---|---|
-| 1 | **AUTH** TYPES; **LEDGER** BOOKS, ENTITIES; **EVIDENCE** REGISTER; **MEMORY** HISTORY; **INQUIRY** CALC, QUESTIONS, TOOLS; **BELIEF** CLAIMS, CAUSE; **LAB** REGISTER, QUANTUM; **INVEST** PAPER; **ALLOC** RECORD, COST; **EVOLVE** RULES, GATES; **ASSURE** CONTROLS; **PLATFORM** WORKFLOW, OUTBOX, LAYOUT; **REGION** BRAINS, AGING, TIME; **TOURNEY** SEAL; **REFLEX** BOOKS, TERMS, PACK, SPEED; **QUANTUM** PROBLEM; **EXECUTE** LABEL, LAW; **PLANS** MONEY; **MARKETS** EXPOSE; **SHELL** FRAME, FIGURE; **MOBILE** CORE |
-| 2 | **AUTH** POLICY, LIMITS, HALT; **EFFECT** CORE; **LEDGER** STREAM, BUCKETS; **EVIDENCE** USES, RAW, PACE, PROPOSE; **MEMORY** ASOF, RELATIONS; **INQUIRY** SHOWN; **BELIEF** CONFIDENCE, FORECAST, CONFLICT; **LAB** ISOLATE, DISCOVER; **INVEST** COUNT; **ALLOC** RESCORE, ALLOCATE, WORTH; **ACQUIRE** EARNINGS, DEAL; **OPERATE** WALL; **VENTURE** STOP; **ASSURE** VAULT, PROBES, SEAL; **PLATFORM** DEADLETTER, DOOR, COPIES; **REGION** EXCHANGE; **REFLEX** NOWAIT, QUOTE; **QUANTUM** LABEL, REMOVE; **EXECUTE** KEYS, SUITE; **PLANS** EDGES; **MARKETS** RECORDS; **MOBILE** PHONE, OFFLINE |
-| 3 | **AUTH** SERVICE, WARRANT; **LEDGER** STATEMENT, DUTIES; **EVIDENCE** CHECKS; **MEMORY** STUDY, LINEAGE; **INVEST** HONEST; **ACQUIRE** STRUCTURE, PARTIES; **OPERATE** SERVICES; **VENTURE** DEMAND, ECONOMICS; **ASSURE** WATCH, SECOND; **COMMAND** HOMEDATA; **REGION** TOTAL; **TOURNEY** SCORE; **REFLEX** DISTILL; **QUANTUM** IMAGE, JUDGE; **EXECUTE** CHECK; **PLANS** VALUE; **MARKETS** EVENTS, HEDGE, LOTS; **SHELL** SAVE; **MOBILE** ROOMS; **LEARN** OUTCOMES |
-| 4 | **AUTH** HALTREAD, APPROVE, ENVELOPE, CHANGE, OBJECTIVES, MODEL, STANDING, BALANCES; **LEDGER** CASH; **EVIDENCE** CONVERT; **MEMORY** IDENTITY, MEMORY, SEARCH; **INVEST** RETIRE, FUNDS; **OPERATE** GROWTH; **VENTURE** ROUTES; **ASSURE** RESTORE; **COMMAND** HOME; **PLATFORM** ACCOUNTS; **REGION** RETURN; **TOURNEY** WEIGHT; **EXECUTE** ORDERS; **MARKETS** PERSONAL, DESIGN; **MOBILE** INVESTOR; **LEARN** CAUSES |
-| 5 | **AUTH** HALTJOIN, CONSOLE, BUDGET; **EFFECT** GATE; **LEDGER** CLOSE; **EVIDENCE** STREAMS, DELETE; **VENTURE** TRANCHE; **EVOLVE** PROMOTE; **COMMAND** SEARCH; **PLATFORM** SECRETS, DRIFT; **TOURNEY** SPREAD; **EXECUTE** VIEWS; **PLANS** EXITS; **MOBILE** STOP |
-| 6 | **AUTH** STORE; **EFFECT** SERVICE, RECON; **INQUIRY** GATEWAY; **BELIEF** CORRECT; **LAB** SIMULATE; **ACQUIRE** ROOM; **OPERATE** GROUP; **EVOLVE** CLASSIFY, CAPS, ITEMS, BUILD; **ASSURE** JUDGE; **COMMAND** BRAKE; **TOURNEY** WORTH; **EXECUTE** JOURNEY; **PLANS** TWO; **SHELL** OBJECTS; **LEARN** LESSONS, CONTRACTS |
-| 7 | **EFFECT** MESSAGE, NOTICE, BUY, ABSENCE; **INQUIRY** ONEDOOR, RUN; **LAB** CHALLENGE; **ACQUIRE** STRESS, BRIEF; **OPERATE** IMPROVE, KEEP, COVENANTS; **EVOLVE** MODELS; **ASSURE** ATTEST; **COMMAND** ASK, SUMMARY; **PLATFORM** TRACE; **PLANS** COMPARE; **SHELL** MONEY; **MOBILE** LOST; **LEARN** FAMILIES |
-| 8 | **EFFECT** DEPLOY; **INVEST** WALL; **EVOLVE** TRAIN; **COMMAND** NOTICES, SPLIT; **PLATFORM** SILENCE, BREAKGLASS; **QUANTUM** METHODS; **SHELL** SUITES, PANEL |
-| 9 | **EVOLVE** RETURN; **COMMAND** LABEL; **PLATFORM** UPKEEP; **SHELL** PICTURES; **MOBILE** NOTICES; **LEARN** MONTH |
-| 10 | **MOBILE** NATIVE |
+| 1 | **AUTH** TYPES; **LEDGER** BOOKS, ENTITIES; **EVIDENCE** REGISTER; **MEMORY** HISTORY; **INQUIRY** CALC, QUESTIONS, TOOLS; **BELIEF** CLAIMS, CAUSE; **LAB** REGISTER, QUANTUM; **INVEST** PAPER; **ALLOC** RECORD, COST; **EVOLVE** RULES, GATES; **ASSURE** CONTROLS; **PLATFORM** WORKFLOW, OUTBOX, LAYOUT; **REGION** BRAINS, AGING, TIME; **TOURNEY** SEAL; **REFLEX** BOOKS, TERMS, SPEED; **QUANTUM** PROBLEM; **EXECUTE** LABEL, LAW; **PLANS** MONEY; **MARKETS** EXPOSE; **SHELL** FRAME, FIGURE; **MOBILE** CORE |
+| 2 | **AUTH** POLICY, LIMITS, HALT; **EFFECT** CORE; **LEDGER** STREAM, BUCKETS; **EVIDENCE** USES, RAW, PACE, PROPOSE; **MEMORY** ASOF, RELATIONS; **INQUIRY** SHOWN; **BELIEF** CONFIDENCE, FORECAST, CONFLICT; **LAB** ISOLATE, DISCOVER; **INVEST** COUNT; **ALLOC** RESCORE, ALLOCATE, WORTH; **ACQUIRE** EARNINGS, DEAL; **OPERATE** WALL; **VENTURE** STOP; **ASSURE** VAULT, PROBES, SEAL; **PLATFORM** DEADLETTER, DOOR, COPIES; **REGION** EXCHANGE; **REFLEX** PACK; **QUANTUM** LABEL, REMOVE; **EXECUTE** KEYS, SUITE; **PLANS** EDGES; **MARKETS** RECORDS; **MOBILE** PHONE |
+| 3 | **AUTH** SERVICE, WARRANT; **LEDGER** STATEMENT, DUTIES; **EVIDENCE** CHECKS; **MEMORY** STUDY, LINEAGE; **INVEST** HONEST; **ACQUIRE** STRUCTURE, PARTIES; **OPERATE** SERVICES; **VENTURE** DEMAND, ECONOMICS; **ASSURE** WATCH, SECOND; **COMMAND** HOMEDATA; **REGION** TOTAL; **TOURNEY** SCORE; **REFLEX** DISTILL, NOWAIT, QUOTE; **QUANTUM** IMAGE, JUDGE; **EXECUTE** CHECK; **PLANS** VALUE; **MARKETS** EVENTS, HEDGE, LOTS; **SHELL** SAVE; **LEARN** OUTCOMES |
+| 4 | **AUTH** HALTREAD, APPROVE, ENVELOPE, CHANGE, OBJECTIVES, MODEL, STANDING, BALANCES; **LEDGER** CASH; **EVIDENCE** CONVERT; **MEMORY** IDENTITY, MEMORY, SEARCH; **INVEST** RETIRE, FUNDS; **OPERATE** GROWTH; **VENTURE** ROUTES; **ASSURE** RESTORE; **COMMAND** HOME; **PLATFORM** ACCOUNTS; **REGION** RETURN; **TOURNEY** WEIGHT; **EXECUTE** ORDERS; **MARKETS** PERSONAL, DESIGN; **LEARN** CAUSES |
+| 5 | **AUTH** HALTJOIN, CONSOLE, BUDGET; **EFFECT** GATE; **LEDGER** CLOSE; **EVIDENCE** STREAMS, DELETE; **VENTURE** TRANCHE; **EVOLVE** PROMOTE; **COMMAND** SEARCH; **PLATFORM** SECRETS, DRIFT; **TOURNEY** SPREAD; **EXECUTE** VIEWS; **PLANS** EXITS; **MOBILE** OFFLINE |
+| 6 | **AUTH** STORE; **EFFECT** SERVICE, RECON; **INQUIRY** GATEWAY; **BELIEF** CORRECT; **LAB** SIMULATE; **ACQUIRE** ROOM; **OPERATE** GROUP; **EVOLVE** CLASSIFY, CAPS, ITEMS, BUILD; **ASSURE** JUDGE; **COMMAND** BRAKE; **TOURNEY** WORTH; **EXECUTE** JOURNEY; **PLANS** TWO; **SHELL** OBJECTS; **LEARN** LESSONS |
+| 7 | **EFFECT** MESSAGE, NOTICE, BUY, ABSENCE; **INQUIRY** ONEDOOR, RUN; **LAB** CHALLENGE; **ACQUIRE** STRESS, BRIEF; **OPERATE** IMPROVE, KEEP, COVENANTS; **EVOLVE** MODELS; **ASSURE** ATTEST; **COMMAND** ASK, SUMMARY; **PLATFORM** TRACE; **PLANS** COMPARE; **SHELL** MONEY; **MOBILE** STOP |
+| 8 | **EFFECT** DEPLOY; **INVEST** WALL; **EVOLVE** TRAIN; **COMMAND** NOTICES, SPLIT; **PLATFORM** SILENCE, BREAKGLASS; **QUANTUM** METHODS; **SHELL** SUITES, PANEL; **LEARN** CONTRACTS |
+| 9 | **EVOLVE** RETURN; **COMMAND** LABEL; **PLATFORM** UPKEEP; **SHELL** PICTURES; **MOBILE** LOST, ROOMS; **LEARN** FAMILIES |
+| 10 | **MOBILE** NOTICES, INVESTOR; **LEARN** MONTH |
+| 11 | **MOBILE** NATIVE |
 
 Names are short: **AUTH** TYPES is `ALG-AUTH-TYPES-01`. What each task needs is in its `tasks.md` and in `traceability.yaml`.
 
@@ -84,10 +86,7 @@ These tasks touch the same file without needing each other. The second one start
 |---|---|
 | `backend/crates/apps/qip-api/src/routes.rs` | `ALG-AUTH-HALTJOIN-01`, `ALG-COMMAND-HOMEDATA-01`, `ALG-COMMAND-BRAKE-01`, `ALG-COMMAND-SPLIT-01` |
 | `backend/crates/apps/qip-authorityd` | `ALG-AUTH-SERVICE-01`, `ALG-AUTH-HALTREAD-01`, `ALG-AUTH-APPROVE-01`, `ALG-AUTH-BUDGET-01` |
-| `backend/crates/libs/qip-agents/src/budget.rs` | `ALG-INQUIRY-RUN-01`, `ALG-LEARN-CONTRACTS-01` |
 | `backend/crates/services/qip-execution-engine/src/broker.rs` | `ALG-INVEST-PAPER-01`, `ALG-INVEST-WALL-01` |
-| `frontend/portal/public/sw.js` | `ALG-COMMAND-HOME-01`, `ALG-MOBILE-OFFLINE-01` |
-| `frontend/portal/src/components/chrome/KillSwitch.tsx` | `ALG-COMMAND-BRAKE-01`, `ALG-MOBILE-STOP-01` |
 
 `backend/Cargo.toml` and the lockfile are shared by every task that adds a crate. Such tasks merge one after another, and each updates from `main` first.
 

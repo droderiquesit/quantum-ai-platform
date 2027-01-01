@@ -1,4 +1,4 @@
-# Honest learning Checklist: Learning from Real Outcomes
+# Honest learning Checklist: Learning from Outcomes
 
 **Purpose**: Test whether the requirements are complete, clear and consistent before delivery starts
 **Created**: 2027-01-01

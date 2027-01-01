@@ -1,4 +1,4 @@
-# Implementation Plan: Learning from Real Outcomes
+# Implementation Plan: Learning from Outcomes
 
 **Branch**: none (package `027-outcome-learning`) | **Date**: 2027-01-01 | **Spec**: [spec.md](./spec.md)
 

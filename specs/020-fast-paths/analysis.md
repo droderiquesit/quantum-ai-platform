@@ -6,7 +6,7 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 |---|---|
 | `spec.md` | `aa6b5962963d2f23` |
 | `plan.md` | `39969a6bc61cdb85` |
-| `tasks.md` | `fa9214921c76531d` |
+| `tasks.md` | `707524aac048c76d` |
 | `data-model.md` | `06074f3e497eb07c` |
 
 **Result**: 8 of 8 requirements and 17 of 17 criteria have tasks. 7 tasks, none unmapped. 13 constrained fields, each cited by the task that enforces it. No constitution conflict. The paper boundary is unchanged in all three layers.

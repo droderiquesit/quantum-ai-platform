@@ -1,4 +1,4 @@
-# Feature Specification: Learning from Real Outcomes
+# Feature Specification: Learning from Outcomes
 
 **Feature Key**: `ALG-LEARN` (product outcome `PO-27`)
 
@@ -53,6 +53,7 @@ Each decision is compared with its outcome, by what was known then.
 2. **AC-002** **Given** information that arrived after the decision, **When** the decision is judged, **Then** it is not used against it
 3. **AC-003** **Given** an opportunity that was refused or missed, **When** it is studied, **Then** the estimate carries an error range and is marked as not observed
 4. **AC-004** **Given** a decision without an outcome yet, **When** results are added up, **Then** it is counted as open, and the open share is shown
+5. **AC-019** **Given** an outcome or lesson from paper, shadow or simulation, **When** it is stored, shown or offered as evidence, **Then** it carries that environment, and it cannot be accepted as a lesson about real costs or fills
 
 ---
 
@@ -136,6 +137,7 @@ Outcomes
 - **FR-001**: Each decision MUST be joined with its outcome using only what was known then. (AC-001, AC-002)
 - **FR-002**: Estimates of what did not happen MUST be marked and carry an error range. (AC-003)
 - **FR-003**: Open decisions MUST be counted and shown. (AC-004)
+- **FR-014**: Outcomes and lessons MUST carry their environment, and simulated ones MUST NOT prove real costs or fills. (`CTL-87`; AC-019)
 
 Causes
 

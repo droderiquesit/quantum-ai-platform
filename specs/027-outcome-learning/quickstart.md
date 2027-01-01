@@ -1,4 +1,4 @@
-# Quickstart: proving Learning from Real Outcomes
+# Quickstart: proving Learning from Outcomes
 
 Commands for the finished feature. None has been run; the paths do not exist until the tasks are done.
 

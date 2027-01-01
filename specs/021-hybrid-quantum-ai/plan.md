@@ -71,7 +71,7 @@ backend/crates/tests/qip-acceptance/tests/quantum_lab_journeys.rs   # new
 |---|---|---|
 | `gateway.rs`, `registry.rs`, `solver.rs` | Running methods with a fallback | One problem digest; deadline returns the classical answer |
 | `benchmark.rs` in both crates | Honest comparison | Equal total cost, tuned baseline, repeat by another |
-| `statevector.rs`, `qaoa.rs` | Simulation in tree | The label *simulated quantum* |
+| `statevector.rs`, `qaoa.rs` | Simulation in tree | The label *quantum simulation* |
 | `foundry.rs`, `qml.rs` | Kinds of problem and experiments | Each has a baseline and a place for results |
 | `provider.rs` | Port to an outside quantum service | Google's service as a refused provider until access |
 

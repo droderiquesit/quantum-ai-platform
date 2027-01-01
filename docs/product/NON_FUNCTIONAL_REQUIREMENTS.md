@@ -41,7 +41,7 @@ Scope is the Solo profile in Google Cloud. Design loads come from blueprint §38
 | `NFR-33` | Portability | A full rebuild from version control, backups and offline keys in an empty organization | Succeeds | Annual rehearsal | `PLATFORM` | §5.9 |
 | `NFR-34` | Halt, regions | A halt reaches a connected region and new orders are refused, 99.9th percentile | 2 s | Monthly drill, simulated venues | `REGION`, `EXECUTE` | `SLO-19` |
 | `NFR-35` | Fast path | Wire in to wire out on recorded peak load, 99th percentile, where such a path runs | 50 µs | Replay on the target machine | `REFLEX` | `SLO-20` |
-| `NFR-36` | Regional plan | From event to plan, 99th percentile | 50 ms | Replay with real network delay | `PLANS`, `REGION` | `SLO-21` |
+| `NFR-36` | Regional plan | From event to a plan inside one region, 99th percentile; links between regions are measured apart | 50 ms | Replay with real network delay | `PLANS`, `REGION` | `SLO-21` |
 | `NFR-37` | Position agreement | Accounts with no unexplained difference, checked each hour | 100%; a miss stops the account | Four-view comparison | `EXECUTE` | `SLO-22` |
 | `NFR-38` | Unknown orders | Settled as filled, refused or cancelled within 60 s, and never sent again | 99.9% | Fault injection in the simulated venue | `EXECUTE` | `SLO-23` |
 | `NFR-39` | Region alone | Drills where a cut-off region behaves as written | 100% | Monthly drill | `REGION`, `ASSURE` | `SLO-24` |
@@ -50,6 +50,9 @@ Scope is the Solo profile in Google Cloud. Design loads come from blueprint §38
 | `NFR-42` | Helper evidence | Figures in sampled answers that open a valid source | 100% | Weekly sample | `SHELL` | `SLO-27` |
 | `NFR-43` | Honest computation | Results that carry the right label for the kind of computation | 100% | Comparison of label with the run record | `QUANTUM` | `CTL-97` |
 | `NFR-44` | Learning | Lessons in use whose promise was reviewed on its date | 100% | Review record | `LEARN` | `CTL-101` |
+| `NFR-45` | Network paths | Paths in use with delay, loss and jitter measured each second | 100%; a path without it is *not measured* | Path records; simulated links first | `REGION` | §62.2; `UNK-39` |
+
+The reference computer and phone for speed targets are not chosen yet. Until they are named here with model and year, those targets cannot be reported as met.
 
 These targets come from Part X of the blueprint and apply in the profile where the capability runs. None of them is needed for the smallest useful result.
 

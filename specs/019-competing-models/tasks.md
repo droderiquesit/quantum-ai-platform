@@ -44,11 +44,11 @@ None.
 
 - [ ] T002 [US2] Score all sealed answers by one rule and again after a correction, in `backend/crates/services/qip-learning-engine/src/evaluation.rs`
   - Key: ALG-TOURNEY-SCORE-01
-  - Covers: AC-005, AC-006, AC-007
+  - Covers: AC-005, AC-006, AC-007, AC-017
   - Fields: data-model.md `Score.outcome`, `Score.replaces`
   - Needs: T001, ALG-BELIEF-FORECAST-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-learning-engine`; 200 settled questions, an open horizon, a corrected outcome
+  - Proof: `cargo test -p qip-learning-engine`; 200 settled questions, an open horizon, a corrected outcome; four world models with different errors
   - Break: count an open question as wrong
 
 ## Phase 5: User Story 3 - Pay for what is added (Priority: P1)
@@ -59,11 +59,11 @@ None.
 
 - [ ] T003 [US3] Weigh by marginal contribution and likeness of errors, and propose retirements, in `backend/crates/services/qip-learning-engine/src/forecast_market.rs`
   - Key: ALG-TOURNEY-WEIGHT-01
-  - Covers: AC-008 to AC-011
+  - Covers: AC-008 to AC-011, AC-018
   - Fields: data-model.md `Weight.share`, `Weight.effective_opinions`, `Weight.basis`
   - Needs: T002
   - Risk: Standard
-  - Proof: `cargo test -p qip-learning-engine`; five copies, a weak corrector, a newcomer
+  - Proof: `cargo test -p qip-learning-engine`; five copies, a weak corrector, a newcomer; a market price with and without support for a difference
   - Break: give each copy a full weight
 
 ## Phase 6: User Story 4 - Keep disagreement visible (Priority: P2)
@@ -74,10 +74,10 @@ None.
 
 - [ ] T004 [US4] Send spread and strongest objection with each answer and open a question when evidence could settle a dispute, in `backend/crates/services/qip-world-model/src/federation.rs`
   - Key: ALG-TOURNEY-SPREAD-01
-  - Covers: AC-012, AC-013, AC-014
+  - Covers: AC-012, AC-013, AC-014, AC-019
   - Needs: T003, ALG-INQUIRY-QUESTIONS-01
   - Risk: Standard
-  - Proof: `cargo test -p qip-world-model`; a wide spread never enlarges a size, a minority that was right, an arithmetic error
+  - Proof: `cargo test -p qip-world-model`; a wide spread never enlarges a size, a minority that was right, an arithmetic error; a planted conflict between a daily and a monthly forecast
   - Break: send only the mean
 
 ## Phase 7: User Story 5 - Prove the group is worth it (Priority: P2)

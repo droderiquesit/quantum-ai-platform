@@ -37,10 +37,10 @@ None.
   - Break: store approvals as waiting actions
 - [ ] T002 [US1] Give the web page five places, each application in its promised form and open work that follows the person, in `frontend/portal/src/shell/phone/` (new)
   - Key: ALG-MOBILE-PHONE-01
-  - Covers: AC-001, AC-002, AC-003, AC-004
+  - Covers: AC-001, AC-002, AC-003, AC-004, AC-021
   - Needs: T001, ALG-SHELL-FRAME-01
   - Risk: Standard
-  - Proof: `npx playwright test tests/phone.spec.ts`; all 59 applications in three taps, a refused action with its reason, two sizes; speed on a real older phone
+  - Proof: `npx playwright test tests/phone.spec.ts`; all 59 applications in three taps, a refused action with its reason, two sizes; speed on a real older phone; each place and widget without its label
   - Break: hide what a phone may not do
 
 ## Phase 4: User Story 2 - Stop from anywhere (Priority: P1)
@@ -52,7 +52,7 @@ None.
 - [ ] T003 [US2] Try a second route and say *not confirmed* until the stop is, in `frontend/portal/src/components/chrome/KillSwitch.tsx`
   - Key: ALG-MOBILE-STOP-01
   - Covers: AC-005, AC-006
-  - Needs: T002, ALG-AUTH-HALTREAD-01
+  - Needs: T002, ALG-AUTH-HALTREAD-01, ALG-COMMAND-BRAKE-01
   - Risk: High
   - Proof: `npx playwright test tests/phone.spec.ts`; first route cut, both cut, a locked phone; no way to release
   - Break: show stopped after sending
@@ -82,7 +82,7 @@ None.
   - Key: ALG-MOBILE-OFFLINE-01
   - Covers: AC-010, AC-011, AC-012
   - Fields: data-model.md `Waiting action.made_at`, `Waiting action.result`
-  - Needs: T001
+  - Needs: T001, ALG-COMMAND-HOME-01
   - Risk: High
   - Proof: `npx playwright test tests/phone.spec.ts`; a day without connection, a question whose object has changed, an approval offline
   - Break: send an approval when the connection returns
@@ -95,11 +95,11 @@ None.
 
 - [ ] T006 [US5] Register devices by hardware key, end a lost one within a minute and let an unproven one only read, in `backend/crates/apps/qip-api/src/devices.rs` (new)
   - Key: ALG-MOBILE-LOST-01
-  - Covers: AC-013, AC-014
+  - Covers: AC-013, AC-014, AC-019, AC-020
   - Fields: data-model.md `Device.key`, `Device.proof`, `Device.state`
-  - Needs: ALG-AUTH-STORE-01
+  - Needs: ALG-AUTH-STORE-01, ALG-COMMAND-SPLIT-01
   - Risk: High
-  - Proof: `cargo test -p qip-api`; a loss in mid-session, a copied key, an unproven device
+  - Proof: `cargo test -p qip-api`; a loss in mid-session, a copied key, an unproven device; a new device with each part missing, a confirmation before the wait ends, a password reset
   - Break: let open sessions run out
 
 ## Phase 8: User Story 6 - Give outsiders their own door (Priority: P2)
@@ -112,7 +112,7 @@ None.
   - Key: ALG-MOBILE-ROOMS-01
   - Covers: AC-015, AC-016, AC-018
   - Fields: data-model.md `Room.matter`, `Room.extracts`, `Room.ends_at`
-  - Needs: ALG-PLATFORM-DOOR-01
+  - Needs: ALG-PLATFORM-DOOR-01, ALG-COMMAND-SPLIT-01
   - Risk: High
   - Proof: `npx playwright test` in `frontend/rooms`; another matter, an ended room, each address of the core; a planted figure on a public page
   - Break: read the core with a filter

@@ -54,6 +54,7 @@ Every record and program belongs to exactly one environment, and production need
 2. **AC-002** **Given** a record from one environment, **When** another reads it as its own, **Then** it is refused, and mixing is reported
 3. **AC-003** **Given** every test part removed, **When** the other programs are built and tested, **Then** they pass
 4. **AC-004** **Given** a screen or export, **When** it shows a figure, **Then** the environment is part of the figure
+5. **AC-028** **Given** the whole code base, **When** it is scanned and compiled, **Then** no code outside tests can build a production label, permit or activation, the regional cell cannot accept one, and nothing outside the risk path depends on the label's production value
 
 ---
 
@@ -69,7 +70,9 @@ No activity is allowed unless five separate holders agree, and today none is.
 
 1. **AC-005** **Given** all 31 combinations with at least one key missing, old or forged, **When** an order is asked for, **Then** it is refused and the missing key is named
 2. **AC-006** **Given** no activation by the owner, **When** any program starts, **Then** every activity is off, and no setting can turn one on
-3. **AC-007** **Given** one key that is withdrawn while orders rest, **When** the next check runs, **Then** no new risk is allowed, and resting simulated orders are cancelled
+3. **AC-007** **Given** a rehearsal with synthetic keys and resting simulated orders, **When** one key is withdrawn and the next check runs, **Then** no new risk is allowed, and resting simulated orders are cancelled
+4. **AC-022** **Given** the 32nd combination, all five synthetic keys valid in a rehearsal, **When** a simulated order is asked for, **Then** it is admitted for the simulated venue only, and the same answer cannot be expressed for production
+5. **AC-027** **Given** one signing identity, **When** it offers two of the five keys, **Then** the set is refused, and a failure of one release stream cannot produce more than one key
 
 ---
 
@@ -104,6 +107,7 @@ Each order has one number for life, and an unanswered one is counted as filled u
 2. **AC-013** **Given** a fill that arrives twice, late or after a cancel, **When** it is recorded, **Then** it counts once
 3. **AC-014** **Given** a connection that breaks, **When** it returns, **Then** messages are replayed, and state is compared before new orders
 4. **AC-015** **Given** a simulated venue with its own behavior, **When** its adapter is tested, **Then** one shared suite passes, including every kind of error, and a feature it lacks is refused and not imitated
+5. **AC-023** **Given** an order about to be sent, **When** the journal has not confirmed it, **Then** it is not sent
 
 ---
 
@@ -120,6 +124,9 @@ Own record, venue, custodian and bank are kept apart and compared.
 1. **AC-016** **Given** a difference between two views, **When** it is found, **Then** the account opens no new position, and the worse view counts until it is closed
 2. **AC-017** **Given** a trade that is done but not settled, **When** cash is computed, **Then** it is not spendable until it settles
 3. **AC-018** **Given** a closed day, **When** it is posted, **Then** the books balance, by currency and account
+4. **AC-024** **Given** a simulated strategy, **When** its day, its fall from the peak or its stage reaches a limit of §58.4, **Then** new risk stops, sizes halve or trading halts as written there, and only the owner loosens it
+5. **AC-025** **Given** a payment destination registered less than 24 hours ago, or asked for by a strategy, **When** a simulated transfer is asked for, **Then** it is refused
+6. **AC-026** **Given** all of this software off, **When** a person follows the printed list, **Then** it names every simulated position with its venue, telephone number field and closing instruction
 
 ---
 
@@ -135,7 +142,7 @@ Permission depends on activity, product, venue, person, entity and place, and th
 
 1. **AC-019** **Given** no record, an old record or two that disagree, **When** eligibility is asked, **Then** the answer is no, with the reason
 2. **AC-020** **Given** a place that cannot be established, **When** an activity depends on place, **Then** the answer is no
-3. **AC-021** **Given** a recorded answer, **When** it is used, **Then** it names the adviser, the scope and the date it ends
+3. **AC-021** **Given** a recorded answer, **When** it is used, **Then** it carries the adviser's own signature, the scope and the date it ends; a name without a valid signature, or a signature by the owner or by software, counts as no answer
 
 ### Edge Cases
 
@@ -155,7 +162,7 @@ Environments
 
 Keys
 
-- **FR-003**: An activity MUST be refused unless all five keys are valid, and there MUST be no activation today. (`INV-17`, `CTL-83`; AC-005 to AC-007)
+- **FR-003**: An activity MUST be refused unless all five keys are valid, and there MUST be no activation today. (`INV-17`, `CTL-83`; AC-005 to AC-007). Simulated orders use synthetic keys of a rehearsal, which no production type accepts
 - **FR-004**: No setting, model, agent or message MUST be able to activate anything. (AC-006)
 
 Risk check
@@ -176,7 +183,12 @@ Positions
 
 Law
 
-- **FR-012**: Eligibility MUST be no unless a dated answer from a qualified person says yes. (`CTL-95`; AC-019 to AC-021)
+- **FR-012**: Eligibility MUST be no unless a dated answer signed by a qualified person says yes. (`CTL-95`; AC-019 to AC-021)
+- **FR-013**: The five-key decision MUST be proven in both directions with synthetic keys, for simulated orders only. (AC-005, AC-022)
+- **FR-014**: An order MUST be in the journal before it is sent. (AC-023)
+- **FR-015**: Stages, loss brakes, waiting times for destinations and a way to close without software MUST be proven in simulation. (AC-024 to AC-026)
+- **FR-016**: One identity MUST NOT supply two keys. (AC-027)
+- **FR-017**: A production label, permit or activation MUST NOT be constructible outside tests while `OD-LIVE` is open. (AC-028)
 
 ### Key Entities
 

@@ -1,4 +1,4 @@
-# Research: Learning from Real Outcomes
+# Research: Learning from Outcomes
 
 Sources: blueprint sections 56.9, 56.10 and chapter 57, and the code named below.
 

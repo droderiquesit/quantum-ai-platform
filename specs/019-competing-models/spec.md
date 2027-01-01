@@ -69,6 +69,7 @@ A proper score rewards honest probability, per question and horizon.
 1. **AC-005** **Given** a settled question, **When** it is scored, **Then** every sealed answer is scored by the same rule, including answers of retired rivals
 2. **AC-006** **Given** a horizon that has not ended, **When** scores are shown, **Then** the question is open and is not counted as right or wrong
 3. **AC-007** **Given** a question settled wrongly and later corrected, **When** the correction arrives, **Then** scores are computed again and the old ones are kept
+4. **AC-017** **Given** the structural, statistical, agent-based and contrarian world models, **When** they answer one question, **Then** each is scored on its own, and the contrarian one also on rare large events
 
 ---
 
@@ -86,6 +87,7 @@ Weights follow marginal contribution and independence.
 2. **AC-009** **Given** a rival that is weak alone but corrects the group, **When** weights are set, **Then** it keeps a weight that matches what it adds
 3. **AC-010** **Given** a new rival, **When** it joins, **Then** it is scored from the start and gets weight only after enough settled questions
 4. **AC-011** **Given** a rival whose contribution is not above zero over the review period, **When** the review runs, **Then** it loses weight and its retirement is proposed to a person
+5. **AC-018** **Given** a liquid market price, **When** our view is used, **Then** the price takes part as a rival, and the weight of our difference from it is zero until scores support more
 
 ---
 
@@ -102,6 +104,7 @@ The spread and the strongest objection reach the decision.
 1. **AC-012** **Given** rivals that disagree widely, **When** the answer is used, **Then** the spread is part of the answer and a wider spread never makes a decision larger
 2. **AC-013** **Given** a dispute that new evidence could settle, **When** its value is above its cost, **Then** a question is opened to get that evidence
 3. **AC-014** **Given** an error in arithmetic or data, **When** it is found in an answer, **Then** it is corrected by calculation and not by a vote
+4. **AC-019** **Given** forecasts for neighboring horizons that cannot both be true, **When** they are compared, **Then** a question is opened, they are not averaged, and a short horizon does not reverse a long one
 
 ---
 
@@ -149,6 +152,8 @@ Use
 - **FR-007**: The spread and the strongest objection MUST travel with the answer, and wider spread MUST NOT enlarge a decision. (AC-012)
 - **FR-008**: Disputes MUST be settled by evidence or calculation, not by votes. (AC-013, AC-014)
 - **FR-009**: The combination MUST be compared with the best single rival at full cost. (AC-015, AC-016)
+- **FR-010**: World models MUST be scored separately, and the market price MUST be a rival whose view is the starting point. (AC-017, AC-018)
+- **FR-011**: Neighboring horizons MUST agree, or the conflict MUST become a question. (AC-019)
 
 ### Key Entities
 

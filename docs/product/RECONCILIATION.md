@@ -2,7 +2,7 @@
 
 Written 2027-01-01 for the blueprint with Part X. Generated from the specifications, the audit records and a hand-written list of capabilities. Regenerate it instead of editing the tables.
 
-**In short.** 109 capabilities were compared. Version 4 had lost 42 of them and reduced 30. 34 were covered, and 3 were new in version 4. Every one now has a place in the blueprint, a specification, a task and acceptance criteria. A place in the design is not working software: **none of the 120 components is complete in the code.**
+**In short.** 110 capabilities were compared. Version 4 had lost 42 of them and reduced 31. 34 were covered, and 3 were new in version 4. Every one now has a place in the blueprint, a specification, a task and acceptance criteria. A place in the design is not working software: **none of the 120 components is complete in the code.**
 
 | Question | File |
 |---|---|
@@ -55,7 +55,7 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 |---|---|---|---|---|---|---|
 | `CAP-014` | Three regional nodes that decide alone | v10.1, code | Lost | Restored | §53.1, §53.2 | `ALG-REGION-EXCHANGE-01` `ALG-REGION-RETURN-01` |
 | `CAP-015` | Eleven coverage regions, grouped in nodes by evidence | v10.1, ADR 0769 | Lost | Expanded | §53.2, §53.3 | `ALG-REGION-BRAINS-01` `ALG-REGION-EXCHANGE-01` |
-| `CAP-016` | Local nodes beside a venue | v10.1, v12 | Lost | Restored | §53.4, §62.1 | `ALG-REGION-AGING-01` `ALG-REFLEX-SPEED-01` |
+| `CAP-016` | Local nodes beside a venue | v10.1, v12 | Lost | Restored | §53.4, §62.1, §62.2 | `ALG-REGION-AGING-01` `ALG-REGION-TIME-01` `ALG-REFLEX-SPEED-01` |
 | `CAP-017` | Named brains with owners and scores | v12, code | Lost | Expanded | §53.8 | `ALG-REGION-BRAINS-01` |
 | `CAP-018` | Signed envelopes that age and narrow | v12, v15, code | Lost | Restored | §53.5 | `ALG-REGION-AGING-01` `ALG-REGION-TOTAL-01` |
 | `CAP-019` | Work through a cut, with fences and return | v10.1, v12, code | Lost | Restored | §53.6 | `ALG-REGION-RETURN-01` |
@@ -72,7 +72,7 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 | `CAP-025` | Honest limits of physics and nanoseconds | v10.1, v14 | Lost | Expanded | §55.3, §55.4 | `ALG-REFLEX-SPEED-01` |
 | `CAP-026` | Cognitive compiler: slow thought to fast reflex | v12, code | Lost | Restored | §55.5 | `ALG-REFLEX-PACK-01` `ALG-REFLEX-DISTILL-01` |
 | `CAP-027` | Order books, decoders and gap marks | v10.1, code | Lost | Restored | §55.2, §60.1 | `ALG-REFLEX-BOOKS-01` |
-| `CAP-028` | Forecasts for many horizons at once | v12 | Lost | Restored | §55.6 | `ALG-TOURNEY-SEAL-01` `ALG-TOURNEY-SCORE-01` |
+| `CAP-028` | Forecasts for many horizons at once | v12 | Lost | Restored | §55.6 | `ALG-TOURNEY-SEAL-01` `ALG-TOURNEY-SCORE-01` `ALG-TOURNEY-SPREAD-01` |
 | `CAP-029` | Strategy language with a reason in each rule | v14, code | Lost | Restored | §55.5, §60.3 | `ALG-REFLEX-PACK-01` |
 
 ### Intelligence
@@ -85,7 +85,7 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 | `CAP-033` | Many models only where they pay | v14, v4 | Reduced | Improved | §54.2, §54.6 | `ALG-TOURNEY-WEIGHT-01` `ALG-TOURNEY-WORTH-01` |
 | `CAP-034` | Questions by value of information | v12, v4, code | Covered | Kept | §8 | [`ALG-INQUIRY-QUESTIONS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/461) [`ALG-EVIDENCE-PACE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/446) |
 | `CAP-035` | Beliefs, confidence and contradictions | v12, v4, code | Covered | Kept | §10 | [`ALG-BELIEF-CLAIMS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/464) [`ALG-BELIEF-CONFIDENCE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/465) [`ALG-BELIEF-CONFLICT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/468) [`ALG-BELIEF-CAUSE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/469) |
-| `CAP-036` | Memory of four kinds and a self model | v12, v14, code | Reduced | Kept | §13, §14 | [`ALG-MEMORY-MEMORY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/455) [`ALG-MEMORY-SEARCH-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/456) |
+| `CAP-036` | Memory of four kinds and a self model | v12, v14, code | Reduced | Improved | §13, §14 | [`ALG-MEMORY-MEMORY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/455) [`ALG-MEMORY-SEARCH-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/456) |
 | `CAP-037` | Knowledge graph and identity | v12, v4, code | Covered | Kept | §12 | [`ALG-MEMORY-IDENTITY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/453) [`ALG-MEMORY-RELATIONS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/454) |
 | `CAP-038` | Simulation, digital twins and future trees | v12, v4, code | Reduced | Expanded | §21, §61.6 | [`ALG-LAB-SIMULATE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/473) `ALG-SHELL-PICTURES-01` |
 | `CAP-039` | Agents with contracts, budgets and an end | v12, v4, code | Reduced | Expanded | §57 | `ALG-LEARN-CONTRACTS-01` `ALG-LEARN-FAMILIES-01` [`ALG-INQUIRY-TOOLS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/462) |
@@ -124,101 +124,102 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 
 | ID | Capability | From | In version 4 | Now | Blueprint | Work |
 |---|---|---|---|---|---|---|
-| `CAP-055` | Equities, bonds, currencies, rates, futures, options | v10.1, v12, code | Reduced | Restored | §60.1, §60.2 | `ALG-MARKETS-RECORDS-01` [`ALG-INVEST-HONEST-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/477) |
-| `CAP-056` | Cryptocurrency and tokenized assets | v10.1, v12, code | Lost | Restored | §60.2, §58.7 | `ALG-MARKETS-RECORDS-01` `ALG-EXECUTE-SUITE-01` |
-| `CAP-057` | Prediction and event markets | v12, v13, code | Lost | Restored | §60.4 | `ALG-MARKETS-EVENTS-01` |
-| `CAP-058` | Sports wagering, closed by default | v12, directive | Lost | Changed | §60.4, §58.10 | `ALG-MARKETS-PERSONAL-01` `ALG-EXECUTE-LAW-01` |
-| `CAP-059` | Commodities, freight and physical goods | v10.1, v12, code | Lost | Restored | §60.6 | `ALG-MARKETS-LOTS-01` |
-| `CAP-060` | Making markets | v12, v13, v15, code | Lost | Restored | §60.3 | `ALG-REFLEX-QUOTE-01` |
-| `CAP-061` | Creating markets and contracts | v12, v13, code | Lost | Restored | §60.4, §60.7 | `ALG-MARKETS-DESIGN-01` |
+| `CAP-055` | Equities, bonds, currencies, rates, futures, options | v10.1, v12, code | Reduced | Restored | §60.1, §60.2 | `ALG-MARKETS-RECORDS-01` [`ALG-INVEST-HONEST-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/477) `ALG-MARKETS-DESIGN-01` |
+| `CAP-056` | Real estate, private lending, venture shares and funds | directive, v13 | Reduced | Expanded | §60.1, §60.2 | `ALG-MARKETS-RECORDS-01` `ALG-MARKETS-DESIGN-01` [`ALG-INVEST-HONEST-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/477) |
+| `CAP-057` | Cryptocurrency and tokenized assets | v10.1, v12, code | Lost | Restored | §60.2, §58.7 | `ALG-MARKETS-RECORDS-01` `ALG-EXECUTE-SUITE-01` |
+| `CAP-058` | Prediction and event markets | v12, v13, code | Lost | Restored | §60.4 | `ALG-MARKETS-EVENTS-01` |
+| `CAP-059` | Sports wagering, closed by default | v12, directive | Lost | Changed | §60.4, §58.10 | `ALG-MARKETS-PERSONAL-01` `ALG-EXECUTE-LAW-01` |
+| `CAP-060` | Commodities, freight and physical goods | v10.1, v12, code | Lost | Restored | §60.6 | `ALG-MARKETS-LOTS-01` |
+| `CAP-061` | Making markets | v12, v13, v15, code | Lost | Restored | §60.3 | `ALG-REFLEX-QUOTE-01` |
+| `CAP-062` | Creating markets and contracts | v12, v13, code | Lost | Restored | §60.4, §60.7 | `ALG-MARKETS-DESIGN-01` |
 
 ### Trading and execution
 
 | ID | Capability | From | In version 4 | Now | Blueprint | Work |
 |---|---|---|---|---|---|---|
-| `CAP-062` | Strategy research with every trial counted | v14, v4, code | Covered | Kept | §26 | [`ALG-INVEST-COUNT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/476) [`ALG-INVEST-HONEST-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/477) [`ALG-INVEST-RETIRE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/480) |
-| `CAP-063` | Paper trading as one environment of seven | v10.1–v15, v4, code | Reduced | Changed | §58.2 | `ALG-EXECUTE-LABEL-01` [`ALG-INVEST-PAPER-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/478) |
-| `CAP-064` | Real execution behind five keys, off | ADR 0768 and 0769, v14, v15 | Lost | Changed | §58.3, §58.5 | `ALG-EXECUTE-KEYS-01` `ALG-EXECUTE-JOURNEY-01` [`ALG-EFFECT-ABSENCE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/431) |
-| `CAP-065` | Proof ladder from idea to size | v14, code | Reduced | Restored | §58.4 | [`ALG-INVEST-RETIRE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/480) `ALG-EXECUTE-KEYS-01` |
-| `CAP-066` | Order life with the state unknown | v10.1, code | Lost | Restored | §58.5, §58.9 | `ALG-EXECUTE-ORDERS-01` |
-| `CAP-067` | One framework for venues, brokers and banks | v10.1, code | Lost | Restored | §58.7 | `ALG-EXECUTE-SUITE-01` |
-| `CAP-068` | Independent trade record and four views | v10.1, code | Lost | Restored | §58.8 | `ALG-EXECUTE-VIEWS-01` |
-| `CAP-069` | Legal answer for each activity and place | v10.1, v15, code | Reduced | Expanded | §58.10 | `ALG-EXECUTE-LAW-01` |
+| `CAP-063` | Strategy research with every trial counted | v14, v4, code | Covered | Kept | §26 | [`ALG-INVEST-COUNT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/476) [`ALG-INVEST-HONEST-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/477) [`ALG-INVEST-RETIRE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/480) |
+| `CAP-064` | Paper trading as one environment of seven | v10.1–v15, v4, code | Reduced | Changed | §58.2 | `ALG-EXECUTE-LABEL-01` [`ALG-INVEST-PAPER-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/478) |
+| `CAP-065` | Real execution behind five keys, off | ADR 0768 and 0769, v14, v15 | Lost | Changed | §58.3, §58.5 | `ALG-EXECUTE-KEYS-01` `ALG-EXECUTE-JOURNEY-01` [`ALG-EFFECT-ABSENCE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/431) |
+| `CAP-066` | Proof ladder from idea to size | v14, code | Reduced | Restored | §58.4 | [`ALG-INVEST-RETIRE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/480) `ALG-EXECUTE-KEYS-01` |
+| `CAP-067` | Order life with the state unknown | v10.1, code | Lost | Restored | §58.5, §58.9 | `ALG-EXECUTE-ORDERS-01` |
+| `CAP-068` | One framework for venues, brokers and banks | v10.1, code | Lost | Restored | §58.7 | `ALG-EXECUTE-SUITE-01` |
+| `CAP-069` | Independent trade record and four views | v10.1, code | Lost | Restored | §58.8 | `ALG-EXECUTE-VIEWS-01` |
+| `CAP-070` | Legal answer for each activity and place | v10.1, v15, code | Reduced | Expanded | §58.10 | `ALG-EXECUTE-LAW-01` |
 
 ### Multi-leg
 
 | ID | Capability | From | In version 4 | Now | Blueprint | Work |
 |---|---|---|---|---|---|---|
-| `CAP-070` | Graph of assets, venues, settlement, regions | v12, code | Lost | Restored | §59.1 | `ALG-PLANS-EDGES-01` |
-| `CAP-071` | Arbitrage and plans of 2 to 20 legs | v10.1, v12, code | Lost | Restored | §59.2, §59.4 | `ALG-PLANS-VALUE-01` `ALG-PLANS-EDGES-01` |
-| `CAP-072` | Value with every way to fail | v12 | Lost | Improved | §59.3, §59.4 | `ALG-PLANS-VALUE-01` |
-| `CAP-073` | Exit for each partial state | v10.1, v12, code | Lost | Restored | §59.5, §59.7 | `ALG-PLANS-EXITS-01` |
-| `CAP-074` | Expected against real result, leg by leg | v14 | Lost | Restored | §59.7 | `ALG-PLANS-COMPARE-01` |
+| `CAP-071` | Graph of assets, venues, settlement, regions | v12, code | Lost | Restored | §59.1 | `ALG-PLANS-EDGES-01` |
+| `CAP-072` | Arbitrage and plans of 2 to 20 legs | v10.1, v12, code | Lost | Restored | §59.2, §59.4 | `ALG-PLANS-VALUE-01` `ALG-PLANS-EDGES-01` |
+| `CAP-073` | Value with every way to fail | v12 | Lost | Improved | §59.3, §59.4 | `ALG-PLANS-VALUE-01` |
+| `CAP-074` | Exit for each partial state | v10.1, v12, code | Lost | Restored | §59.5, §59.7 | `ALG-PLANS-EXITS-01` |
+| `CAP-075` | Expected against real result, leg by leg | v14 | Lost | Restored | §59.7 | `ALG-PLANS-COMPARE-01` |
 
 ### Risk
 
 | ID | Capability | From | In version 4 | Now | Blueprint | Work |
 |---|---|---|---|---|---|---|
-| `CAP-075` | Limits before an order exists | v10.1, v4, code | Covered | Kept | §36 | [`ALG-AUTH-LIMITS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/407) |
-| `CAP-076` | Independent check in a separate program | v10.1, v15 | Reduced | Expanded | §58.6 | `ALG-EXECUTE-CHECK-01` [`ALG-ASSURE-SECOND-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/524) |
-| `CAP-077` | Survival of capital first | v12, v14 | Reduced | Restored | §53.5, §58.4 | `ALG-REGION-TOTAL-01` [`ALG-AUTH-LIMITS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/407) |
-| `CAP-078` | Hedging across the whole enterprise | v12, code | Reduced | Restored | §60.5 | `ALG-MARKETS-EXPOSE-01` `ALG-MARKETS-HEDGE-01` |
-| `CAP-079` | One stop for everything | v10.1, v4, code | Covered | Improved | §36 | [`ALG-AUTH-HALT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/409) [`ALG-AUTH-HALTREAD-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/410) [`ALG-AUTH-HALTJOIN-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/411) [`ALG-COMMAND-BRAKE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/529) |
-| `CAP-080` | Tail events and stress | v12, code | Reduced | Expanded | §60.5, §21 | `ALG-MARKETS-HEDGE-01` [`ALG-LAB-SIMULATE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/473) |
+| `CAP-076` | Limits before an order exists | v10.1, v4, code | Covered | Kept | §36 | [`ALG-AUTH-LIMITS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/407) |
+| `CAP-077` | Independent check in a separate program | v10.1, v15 | Reduced | Expanded | §58.6 | `ALG-EXECUTE-CHECK-01` [`ALG-ASSURE-SECOND-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/524) |
+| `CAP-078` | Survival of capital first | v12, v14 | Reduced | Restored | §53.5, §58.4 | `ALG-REGION-TOTAL-01` [`ALG-AUTH-LIMITS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/407) |
+| `CAP-079` | Hedging across the whole enterprise | v12, code | Reduced | Restored | §60.5 | `ALG-MARKETS-EXPOSE-01` `ALG-MARKETS-HEDGE-01` |
+| `CAP-080` | One stop for everything | v10.1, v4, code | Covered | Improved | §36 | [`ALG-AUTH-HALT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/409) [`ALG-AUTH-HALTREAD-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/410) [`ALG-AUTH-HALTJOIN-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/411) [`ALG-COMMAND-BRAKE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/529) |
+| `CAP-081` | Tail events and stress | v12, code | Reduced | Expanded | §60.5, §21 | `ALG-MARKETS-HEDGE-01` [`ALG-LAB-SIMULATE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/473) |
 
 ### Companies and creation
 
 | ID | Capability | From | In version 4 | Now | Blueprint | Work |
 |---|---|---|---|---|---|---|
-| `CAP-081` | Buying companies | v14, v4, code | Covered | Kept | §29, §30 | [`ALG-ACQUIRE-EARNINGS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/487) [`ALG-ACQUIRE-STRUCTURE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/488) [`ALG-ACQUIRE-STRESS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/489) [`ALG-ACQUIRE-DEAL-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/490) [`ALG-ACQUIRE-ROOM-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/491) [`ALG-ACQUIRE-PARTIES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/492) [`ALG-ACQUIRE-BRIEF-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/493) |
-| `CAP-082` | Running and selling companies | v4 | Covered | Kept | §30, §32 | [`ALG-OPERATE-WALL-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/494) [`ALG-OPERATE-GROUP-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/495) [`ALG-OPERATE-IMPROVE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/496) [`ALG-OPERATE-SERVICES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/497) [`ALG-OPERATE-GROWTH-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/498) [`ALG-OPERATE-KEEP-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/499) [`ALG-OPERATE-COVENANTS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/500) |
-| `CAP-083` | Starting businesses and products | v12, v4 | Covered | Kept | §25, §60.7 | [`ALG-VENTURE-STOP-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/501) [`ALG-VENTURE-DEMAND-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/502) [`ALG-VENTURE-ECONOMICS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/503) [`ALG-VENTURE-TRANCHE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/504) [`ALG-VENTURE-ROUTES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/505) |
-| `CAP-084` | Intellectual property and licensing | v12, v4 | Reduced | Expanded | §25, §60.7 | [`ALG-VENTURE-ROUTES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/505) [`ALG-LEDGER-ENTITIES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/437) |
-| `CAP-085` | Paid intelligence and mandates for others | v10.1, v13, v15 | Reduced | Changed | §61.9, §58.10 | `ALG-MOBILE-INVESTOR-01` `ALG-EXECUTE-LAW-01` |
+| `CAP-082` | Buying companies | v14, v4, code | Covered | Kept | §29, §30 | [`ALG-ACQUIRE-EARNINGS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/487) [`ALG-ACQUIRE-STRUCTURE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/488) [`ALG-ACQUIRE-STRESS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/489) [`ALG-ACQUIRE-DEAL-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/490) [`ALG-ACQUIRE-ROOM-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/491) [`ALG-ACQUIRE-PARTIES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/492) [`ALG-ACQUIRE-BRIEF-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/493) |
+| `CAP-083` | Running and selling companies | v4 | Covered | Kept | §30, §32 | [`ALG-OPERATE-WALL-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/494) [`ALG-OPERATE-GROUP-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/495) [`ALG-OPERATE-IMPROVE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/496) [`ALG-OPERATE-SERVICES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/497) [`ALG-OPERATE-GROWTH-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/498) [`ALG-OPERATE-KEEP-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/499) [`ALG-OPERATE-COVENANTS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/500) |
+| `CAP-084` | Starting businesses and products | v12, v4 | Covered | Kept | §25, §60.7 | [`ALG-VENTURE-STOP-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/501) [`ALG-VENTURE-DEMAND-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/502) [`ALG-VENTURE-ECONOMICS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/503) [`ALG-VENTURE-TRANCHE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/504) [`ALG-VENTURE-ROUTES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/505) |
+| `CAP-085` | Intellectual property and licensing | v12, v4 | Reduced | Expanded | §25, §60.7 | [`ALG-VENTURE-ROUTES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/505) [`ALG-LEDGER-ENTITIES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/437) |
+| `CAP-086` | Paid intelligence and mandates for others | v10.1, v13, v15 | Reduced | Changed | §61.9, §58.10 | `ALG-MOBILE-INVESTOR-01` `ALG-EXECUTE-LAW-01` |
 
 ### Science
 
 | ID | Capability | From | In version 4 | Now | Blueprint | Work |
 |---|---|---|---|---|---|---|
-| `CAP-086` | Registered experiments and negative results | v4, code | Covered | Kept | §20 | [`ALG-LAB-REGISTER-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/470) [`ALG-LAB-ISOLATE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/471) |
-| `CAP-087` | Cause told apart from coincidence | v12, v4, code | Covered | Kept | §10 | [`ALG-BELIEF-CAUSE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/469) |
-| `CAP-088` | Scientific discovery and research programs | v12, v4 | Covered | Expanded | §20, §56.10 | [`ALG-LAB-DISCOVER-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/475) |
+| `CAP-087` | Registered experiments and negative results | v4, code | Covered | Kept | §20 | [`ALG-LAB-REGISTER-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/470) [`ALG-LAB-ISOLATE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/471) |
+| `CAP-088` | Cause told apart from coincidence | v12, v4, code | Covered | Kept | §10 | [`ALG-BELIEF-CAUSE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/469) |
+| `CAP-089` | Scientific discovery and research programs | v12, v4 | Covered | Expanded | §20, §56.10 | [`ALG-LAB-DISCOVER-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/475) |
 
 ### Technology
 
 | ID | Capability | From | In version 4 | Now | Blueprint | Work |
 |---|---|---|---|---|---|---|
-| `CAP-089` | Self-improving engineering with independent review | v4, code, issues | Covered | Kept | §23, §62.7 | [`ALG-EVOLVE-CLASSIFY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/507) [`ALG-EVOLVE-BUILD-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/513) [`ALG-EVOLVE-RETURN-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/508) |
-| `CAP-090` | Technology that looks after itself | v12, directive | Reduced | Expanded | §62.7 | `ALG-PLATFORM-UPKEEP-01` |
-| `CAP-091` | Event and control fabric | v12, code | Covered | Kept | §6 | [`ALG-PLATFORM-OUTBOX-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/535) [`ALG-PLATFORM-WORKFLOW-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/534) [`ALG-PLATFORM-DEADLETTER-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/536) |
-| `CAP-092` | Languages by need | v10.1, v12, code | Reduced | Changed | §62.3 | `ALG-QUANTUM-IMAGE-01` [`ALG-EVOLVE-RULES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/511) |
+| `CAP-090` | Self-improving engineering with independent review | v4, code, issues | Covered | Kept | §23, §62.7 | [`ALG-EVOLVE-CLASSIFY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/507) [`ALG-EVOLVE-BUILD-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/513) [`ALG-EVOLVE-RETURN-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/508) |
+| `CAP-091` | Technology that looks after itself | v12, directive | Reduced | Expanded | §62.7 | `ALG-PLATFORM-UPKEEP-01` |
+| `CAP-092` | Event and control fabric | v12, code | Covered | Kept | §6 | [`ALG-PLATFORM-OUTBOX-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/535) [`ALG-PLATFORM-WORKFLOW-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/534) [`ALG-PLATFORM-DEADLETTER-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/536) |
+| `CAP-093` | Languages by need | v10.1, v12, code | Reduced | Changed | §62.3 | `ALG-QUANTUM-IMAGE-01` [`ALG-EVOLVE-RULES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/511) |
 
 ### Experience
 
 | ID | Capability | From | In version 4 | Now | Blueprint | Work |
 |---|---|---|---|---|---|---|
-| `CAP-093` | Owner's page with seven questions | v14, v15, v4 | Covered | Kept | §41, §61.4 | [`ALG-COMMAND-HOMEDATA-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/525) [`ALG-COMMAND-HOME-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/526) |
-| `CAP-094` | One operating environment with windows | directive, v10.1, v12 | Lost | Expanded | §61.2 | `ALG-SHELL-FRAME-01` `ALG-SHELL-SAVE-01` |
-| `CAP-095` | 59 applications on shared objects | directive, v10.1, code | Reduced | Expanded | §61.3, §61.4 | `ALG-SHELL-OBJECTS-01` `ALG-SHELL-MONEY-01` `ALG-SHELL-SUITES-01` |
-| `CAP-096` | Assistant beside every object | directive, v4 | Reduced | Expanded | §61.5 | `ALG-SHELL-PANEL-01` [`ALG-COMMAND-ASK-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/527) |
-| `CAP-097` | Pictures of world, brains, money and graph | directive, v12, code | Lost | Expanded | §61.6, §61.7 | `ALG-SHELL-FIGURE-01` `ALG-SHELL-PICTURES-01` |
-| `CAP-098` | Five places on the phone and a stop everywhere | v10.1, v4, code | Reduced | Restored | §61.8 | `ALG-MOBILE-PHONE-01` `ALG-MOBILE-STOP-01` `ALG-MOBILE-OFFLINE-01` |
-| `CAP-099` | Native apps for Android and iOS | directive, v10.1 | Lost | Changed | §61.8 | `ALG-MOBILE-CORE-01` `ALG-MOBILE-NATIVE-01` `ALG-MOBILE-LOST-01` |
-| `CAP-100` | Notices that arrive in seconds | v10.1, v4 | Reduced | Restored | §61.8 | [`ALG-COMMAND-NOTICES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/530) `ALG-MOBILE-NOTICES-01` |
-| `CAP-101` | Approval on a separate screen | v4, code | Covered | Kept | §36, §41 | [`ALG-AUTH-APPROVE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/413) [`ALG-AUTH-CONSOLE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/414) |
-| `CAP-102` | Public site, rooms and portals | v10.1, v15, code | Lost | Restored | §61.9 | `ALG-MOBILE-ROOMS-01` `ALG-MOBILE-INVESTOR-01` |
+| `CAP-094` | Owner's page with seven questions | v14, v15, v4 | Covered | Kept | §41, §61.4 | [`ALG-COMMAND-HOMEDATA-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/525) [`ALG-COMMAND-HOME-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/526) |
+| `CAP-095` | One operating environment with windows | directive, v10.1, v12 | Lost | Expanded | §61.2 | `ALG-SHELL-FRAME-01` `ALG-SHELL-SAVE-01` |
+| `CAP-096` | 59 applications on shared objects | directive, v10.1, code | Reduced | Expanded | §61.3, §61.4 | `ALG-SHELL-OBJECTS-01` `ALG-SHELL-MONEY-01` `ALG-SHELL-SUITES-01` |
+| `CAP-097` | Assistant beside every object | directive, v4 | Reduced | Expanded | §61.5 | `ALG-SHELL-PANEL-01` [`ALG-COMMAND-ASK-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/527) |
+| `CAP-098` | Pictures of world, brains, money and graph | directive, v12, code | Lost | Expanded | §61.6, §61.7 | `ALG-SHELL-FIGURE-01` `ALG-SHELL-PICTURES-01` |
+| `CAP-099` | Five places on the phone and a stop everywhere | v10.1, v4, code | Reduced | Restored | §61.8 | `ALG-MOBILE-PHONE-01` `ALG-MOBILE-STOP-01` `ALG-MOBILE-OFFLINE-01` |
+| `CAP-100` | Native apps for Android and iOS | directive, v10.1 | Lost | Changed | §61.8 | `ALG-MOBILE-CORE-01` `ALG-MOBILE-NATIVE-01` `ALG-MOBILE-LOST-01` |
+| `CAP-101` | Notices that arrive in seconds | v10.1, v4 | Reduced | Restored | §61.8 | [`ALG-COMMAND-NOTICES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/530) `ALG-MOBILE-NOTICES-01` |
+| `CAP-102` | Approval on a separate screen | v4, code | Covered | Kept | §36, §41 | [`ALG-AUTH-APPROVE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/413) [`ALG-AUTH-CONSOLE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/414) |
+| `CAP-103` | Public site, rooms and portals | v10.1, v15, code | Lost | Restored | §61.9 | `ALG-MOBILE-ROOMS-01` `ALG-MOBILE-INVESTOR-01` |
 
 ### Protection and operation
 
 | ID | Capability | From | In version 4 | Now | Blueprint | Work |
 |---|---|---|---|---|---|---|
-| `CAP-103` | Every effect authorized once, with a receipt | v4 | New in version 4 | Kept | §35, §36 | [`ALG-AUTH-WARRANT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/412) [`ALG-EFFECT-CORE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/423) [`ALG-EFFECT-GATE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/424) [`ALG-EFFECT-RECON-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/426) |
-| `CAP-104` | Assurance that is separate from what it checks | v4 | New in version 4 | Kept | §39 | [`ALG-ASSURE-CONTROLS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/516) [`ALG-ASSURE-VAULT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/517) [`ALG-ASSURE-PROBES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/520) [`ALG-ASSURE-SEAL-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/521) [`ALG-ASSURE-ATTEST-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/519) |
-| `CAP-105` | Zones, doors and secrets | v10.1, v4, code | Covered | Kept | §4, §33 | [`ALG-PLATFORM-LAYOUT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/541) [`ALG-PLATFORM-DOOR-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/542) [`ALG-PLATFORM-SECRETS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/538) [`ALG-PLATFORM-BREAKGLASS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/545) |
-| `CAP-106` | Recovery that is rehearsed | v10.1, v4, code | Covered | Kept | §39 | [`ALG-ASSURE-RESTORE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/522) [`ALG-PLATFORM-COPIES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/544) |
-| `CAP-107` | Succession and emergencies | v4 | New in version 4 | Kept | §39 | [`ALG-AUTH-BUDGET-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/415) [`ALG-ASSURE-RESTORE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/522) |
-| `CAP-108` | Cost seen and limited | v12, v4, code | Covered | Kept | §40 | [`ALG-ALLOC-COST-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/485) |
-| `CAP-109` | Observability | v10.1, v4, code | Covered | Kept | §38 | [`ALG-PLATFORM-TRACE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/539) [`ALG-PLATFORM-SILENCE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/540) |
+| `CAP-104` | Every effect authorized once, with a receipt | v4 | New in version 4 | Kept | §35, §36 | [`ALG-AUTH-WARRANT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/412) [`ALG-EFFECT-CORE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/423) [`ALG-EFFECT-GATE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/424) [`ALG-EFFECT-RECON-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/426) |
+| `CAP-105` | Assurance that is separate from what it checks | v4 | New in version 4 | Kept | §39 | [`ALG-ASSURE-CONTROLS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/516) [`ALG-ASSURE-VAULT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/517) [`ALG-ASSURE-PROBES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/520) [`ALG-ASSURE-SEAL-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/521) [`ALG-ASSURE-ATTEST-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/519) |
+| `CAP-106` | Zones, doors and secrets | v10.1, v4, code | Covered | Kept | §4, §33 | [`ALG-PLATFORM-LAYOUT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/541) [`ALG-PLATFORM-DOOR-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/542) [`ALG-PLATFORM-SECRETS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/538) [`ALG-PLATFORM-BREAKGLASS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/545) |
+| `CAP-107` | Recovery that is rehearsed | v10.1, v4, code | Covered | Kept | §39 | [`ALG-ASSURE-RESTORE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/522) [`ALG-PLATFORM-COPIES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/544) |
+| `CAP-108` | Succession and emergencies | v4 | New in version 4 | Kept | §39 | [`ALG-AUTH-BUDGET-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/415) [`ALG-ASSURE-RESTORE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/522) |
+| `CAP-109` | Cost seen and limited | v12, v4, code | Covered | Kept | §40 | [`ALG-ALLOC-COST-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/485) |
+| `CAP-110` | Observability | v10.1, v4, code | Covered | Kept | §38 | [`ALG-PLATFORM-TRACE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/539) [`ALG-PLATFORM-SILENCE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/540) |
 
 34 tasks and 17 components are not named above. They support several capabilities at once, for example record formats and stores. Each is tied to a feature in [`traceability.yaml`](traceability.yaml).
 
@@ -347,8 +348,8 @@ There is no active register of decision records (`OD-ADR`), so they are written 
 |---|---|
 | Information architecture, navigation | §61.3 |
 | Applications and screens: 59 and 232 | §61.4 |
-| Desktop wireframes and workspace layouts | §61.2 |
-| Mobile wireframes and navigation | §61.8 |
+| Desktop and tablet wireframe, five saved workspace layouts | §61.2 |
+| Phone wireframe with three screens, navigation | §61.8 |
 | User journeys | §61.10, §63.11 to §63.13 |
 | Interaction, components, type, color, charts, states, motion, performance | §61.11 |
 | Accessibility and responsive behavior | §61.11, `specs/025-financial-operating-system`, `specs/026-mobile-and-portals` |

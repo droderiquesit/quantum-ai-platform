@@ -92,7 +92,7 @@ Orders by state, *unknown* and their age, refusals by check, permits unused, dif
 
 - **Off → shadow**: labels are added and the separate check answers beside today's gate; differences are reported.
 - **Shadow → enforce**: simulated orders need its permit as well as today's gate. Nothing is replaced.
-- **Rollback**: the separate check returns to reporting. Today's gate never left.
+- **Rollback**: the separate check returns to reporting. Today's gate never left. This way back exists only while no activity is activated; afterwards a fault in the check means no orders.
 
 ## Complexity Tracking
 

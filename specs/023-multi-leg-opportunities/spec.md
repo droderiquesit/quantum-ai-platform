@@ -82,10 +82,11 @@ Each partial state has a stored action and a bound.
 
 **Acceptance Scenarios**:
 
-1. **AC-008** **Given** a plan with eight legs, **When** it is checked, **Then** each of the 255 possible partial fills has an action: complete, unwind, hedge or hold, with its worst cost
+1. **AC-008** **Given** a plan with eight legs, **When** it is checked, **Then** each of the 255 sets of filled legs, 254 of them partial, has an action: complete, resize, reroute, hedge, hold or unwind, with its worst cost; a partly filled or unknown leg counts at the amount that makes the loss largest
 2. **AC-009** **Given** one partial state without an action, **When** the plan is offered, **Then** it is refused
 3. **AC-010** **Given** a plan that is accepted, **When** the worst case is computed, **Then** that loss is reserved first, and the plan does not start without it
 4. **AC-011** **Given** a leg that does not fill by its time, **When** the deadline passes, **Then** the stored action runs without asking anyone
+5. **AC-017** **Given** plans of twenty legs, **When** they run in simulation with rejects, partial fills, silence and cuts, **Then** no loss passes the reserved amount except by a market gap, which is named as such
 
 ---
 
@@ -152,6 +153,7 @@ Regions
 Learning
 
 - **FR-009**: Results MUST be compared with expectation by part and correct the models. (AC-015, AC-016)
+- **FR-010**: Plans up to the highest number of legs MUST be tested with realistic failures. (AC-017)
 
 ### Key Entities
 

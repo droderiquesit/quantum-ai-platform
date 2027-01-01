@@ -16,7 +16,7 @@ The owner works mostly from a phone. This feature gives phone and tablet native 
 
 | Actor | May | May not |
 |---|---|---|
-| Owner | See everything; decline, ask, stop; approve in the separate console | Loosen a limit or open trading from a phone |
+| Owner | See everything; decline, ask, stop; approve by class in the separate console; confirm there what a desktop has already signed | Loosen a limit or open trading with a phone alone |
 | Delegate or successor | Use what was granted, until it ends | Use it after that |
 | Partner, adviser, company manager | Use one room for one matter | See other matters or the enterprise's view |
 | Investor | Nothing yet; the portal is closed | See strategies or other investors |
@@ -53,6 +53,7 @@ Five places hold everything, and each thing a phone may not do says where it can
 2. **AC-002** **Given** an action that a phone may not perform, **When** it is opened, **Then** the app says why and where it can be done
 3. **AC-003** **Given** a deal open on the phone, **When** the person continues at a desk, **Then** the same object and scenario open within 5 seconds
 4. **AC-004** **Given** an older phone with a slow network, **When** Home is opened, **Then** it is usable within 2 seconds from a cold start at the 75th percentile, measured
+5. **AC-021** **Given** the home screen, a widget or a notice that shows money or posture, **When** it is drawn, **Then** it carries `PAPER TRADING` or its other environment
 
 ---
 
@@ -67,7 +68,7 @@ The brake is on every screen and never claims more than it knows.
 **Acceptance Scenarios**:
 
 1. **AC-005** **Given** a hold on the brake, **When** the network is weak, **Then** another route is tried, and the app says *not confirmed* until the stop is confirmed
-2. **AC-006** **Given** a locked phone, a watch or a widget, **When** the brake is used, **Then** the phone must be unlocked first, and only a full stop is possible
+2. **AC-006** **Given** a locked phone, a watch or a widget, **When** the brake is used, **Then** the phone must be unlocked first, and only the full stop is offered: `H1` from a watch or widget, any halt level from the unlocked app
 
 ---
 
@@ -115,6 +116,8 @@ The key stays in the device, and a lost device is useless.
 
 1. **AC-013** **Given** a lost phone, **When** it is reported from another device, **Then** its sessions and key end within a minute, and waiting actions are refused
 2. **AC-014** **Given** a device that was changed by force or cannot prove itself, **When** it connects, **Then** it may read what is allowed and cannot confirm anything
+3. **AC-019** **Given** a new device, **When** it is added, **Then** an existing device, a security key and a waiting period of 24 hours are needed, every device is told, and the new one cannot confirm anything before the end
+4. **AC-020** **Given** all devices are lost, **When** access is asked for, **Then** only the successor or adviser path of §36 opens it, and a password reset gives reading rights at most
 
 ---
 
@@ -129,7 +132,7 @@ Each audience has its own address, identity and data, and no way in.
 **Acceptance Scenarios**:
 
 1. **AC-015** **Given** a partner's room, **When** it is open, **Then** it shows one matter, every view is recorded, and it closes on its date
-2. **AC-016** **Given** a portal that is taken over completely, **When** an attacker looks further, **Then** there are only published extracts, and no route or identity for the core
+2. **AC-016** **Given** a portal that is taken over completely, **When** every address, name and identity of the core is tried from inside it, **Then** none answers, and only published extracts can be read
 3. **AC-017** **Given** the investor portal, **When** anyone asks for it, **Then** it is closed, until a lawyer confirms that an offering is lawful
 4. **AC-018** **Given** the public site, **When** it is read, **Then** it has no live figure, no promise of return and no private fact
 
@@ -174,6 +177,8 @@ Portals
 - **FR-011**: Each audience MUST have its own address, identity, data and expiry, and no route to the core. (`CTL-99`; AC-015, AC-016)
 - **FR-012**: The investor portal MUST stay closed without a legal answer. (AC-017)
 - **FR-013**: Public pages MUST have no live figure or promise. (AC-018)
+- **FR-014**: Adding a device MUST need an existing device, a security key and a wait, and losing all MUST use the succession path. (AC-019, AC-020)
+- **FR-015**: The environment MUST be named on every phone screen, widget and notice. (AC-021)
 
 ### Key Entities
 
@@ -189,7 +194,7 @@ Portals
 Targets come from the blueprint's design values. None has been measured.
 
 - **SC-001**: The five journeys of §61.10 that start on a phone are completed on real devices within their targets.
-- **SC-002**: No test makes a phone approve, loosen or open trading.
+- **SC-002**: No test makes a phone approve from a notice, widget, watch or the shell, and none makes a phone alone loosen a limit or open trading, in any place.
 - **SC-003**: A lost phone is useless within one minute.
 - **SC-004**: From inside each portal no address of the core answers.
 

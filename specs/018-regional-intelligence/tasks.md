@@ -29,11 +29,11 @@ None.
 
 - [ ] T001 [P] [US1] Register brains with every attribute, refuse answers from unregistered ones and keep the version and trust used, in `backend/crates/services/qip-mesh/src/brains.rs` (new)
   - Key: ALG-REGION-BRAINS-01
-  - Covers: AC-001, AC-002, AC-003
+  - Covers: AC-001, AC-002, AC-003, AC-019
   - Fields: data-model.md `Brain.version`, `Brain.trust`, `Brain.ends`
   - Needs: none
   - Risk: Standard
-  - Proof: `cargo test -p qip-mesh`; a contract missing each attribute in turn, an expired brain, the trust of a month ago
+  - Proof: `cargo test -p qip-mesh`; a contract missing each attribute in turn, an expired brain, the trust of a month ago; all 46 contracts and eleven regions loaded, one of them removed
   - Break: accept a brain without an end
 
 ## Phase 4: User Story 2 - Act alone inside an envelope (Priority: P1)
@@ -44,11 +44,11 @@ None.
 
 - [ ] T002 [US2] Narrow every limit by the age of the envelope on a forward-only clock in `backend/crates/edge/qip-edge/src/envelope.rs`
   - Key: ALG-REGION-AGING-01
-  - Covers: AC-004 to AC-006, AC-008
+  - Covers: AC-004 to AC-006, AC-008, AC-020
   - Fields: data-model.md `Envelope.sequence`, `Envelope.issued_at`, `Envelope.signature`
   - Needs: none
   - Risk: High
-  - Proof: `cargo test -p qip-edge`; 59 and 61 minutes, 4 hours, an old sequence, another region's envelope, a clock set back; existing envelope tests pass unchanged
+  - Proof: `cargo test -p qip-edge`; 59 and 61 minutes, a minute before and after 4 and 24 hours, a hedge in each band, an old sequence, another region's envelope, a clock set back; existing envelope tests pass unchanged; a silent, crossed and late feed at a local node, a larger slice asked for; `cargo test -p qip-acceptance --test paper_boundary --test security --test compliance_proof` unchanged
   - Break: measure the age on the wall clock
 
 ## Phase 5: User Story 3 - Keep the total inside the limit (Priority: P1)
@@ -59,11 +59,11 @@ None.
 
 - [ ] T003 [US3] Reserve the whole loss budget before signing, count silence as full use and refuse a sum above the limit in `backend/crates/services/qip-capital/src/envelope.rs`
   - Key: ALG-REGION-TOTAL-01
-  - Covers: AC-009, AC-010, AC-011
+  - Covers: AC-009, AC-010, AC-011, AC-021
   - Fields: data-model.md `Envelope.loss_budget`
   - Needs: T002, ALG-AUTH-LIMITS-01
   - Risk: High
-  - Proof: `cargo test -p qip-capital`; parallel callers, random message orders, a silent region, a halt with messages down
+  - Proof: `cargo test -p qip-capital`; parallel callers, random message orders, a silent region, a halt with messages down; an envelope for a real venue without the owner's limit; the three boundary suites unchanged
   - Break: free the budget when a region stops answering
 
 ## Phase 6: User Story 4 - Share what was learned (Priority: P2)
@@ -74,11 +74,11 @@ None.
 
 - [ ] T004 [US4] Send typed beliefs, surprises and lessons with their end, halts and envelopes first, in `backend/crates/libs/qip-peer/src/beliefs.rs` (new)
   - Key: ALG-REGION-EXCHANGE-01
-  - Covers: AC-012, AC-013, AC-014
+  - Covers: AC-012, AC-013, AC-014, AC-022
   - Fields: data-model.md `Regional belief.distribution`, `Regional belief.ends_at`, `Regional belief.author`
   - Needs: T001
   - Risk: Standard
-  - Proof: `cargo test -p qip-peer`; a belief without each required part, a full link, a lesson that fails locally
+  - Proof: `cargo test -p qip-peer`; a belief without each required part, a full link, a lesson that fails locally; a planted labelled record in each kind of message
   - Break: send messages in arrival order
 
 ## Phase 7: User Story 5 - Tell time honestly (Priority: P2)
@@ -89,11 +89,11 @@ None.
 
 - [ ] T005 [P] [US5] Carry the error of each time, show unknown order and stop a path whose clock is outside its bound, in `backend/crates/edge/qip-sequencing/src/clock.rs`
   - Key: ALG-REGION-TIME-01
-  - Covers: AC-015, AC-016
+  - Covers: AC-015, AC-016, AC-023, AC-024
   - Fields: data-model.md `Time reading.error`
   - Needs: none
   - Risk: Standard
-  - Proof: `cargo test -p qip-sequencing`; events closer than the error, a drifting clock
+  - Proof: `cargo test -p qip-sequencing`; events closer than the error, a drifting clock; a path with added delay, loss and jitter on a simulated link, a placement proposal without its cost
   - Break: order by the value alone
 
 ## Phase 8: User Story 6 - Come back after a loss (Priority: P2)

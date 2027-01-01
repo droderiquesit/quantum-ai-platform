@@ -6,7 +6,7 @@ What exists at commit `95a323da`, measured against `docs/blueprint-v4.md`. Writt
 
 ## The most important findings
 
-1. **There is no single place that says yes or no.** Limits, approvals and stops exist as separate parts for a trading book. Nothing decides about every action of an enterprise. `ALG-AUTH` builds it, and 99 of 210 tasks wait for its first task.
+1. **There is no single place that says yes or no.** Limits, approvals and stops exist as separate parts for a trading book. Nothing decides about every action of an enterprise. `ALG-AUTH` builds it, and 101 of 210 tasks wait for its first task.
 2. **History can be overwritten.** When a figure is corrected, the store for calculated inputs keeps only the new value, and its own tests expect that. A study of the past can then use knowledge nobody had. `F-EV-08`, `ALG-MEMORY-HISTORY-01`.
 3. **Originals are not kept.** What a source sends is converted and then discarded, so a figure cannot be traced back to what was received. `F-EV-03`, `ALG-EVIDENCE-RAW-01`.
 4. **Companies, ventures and purchases have almost no code.** 7 of the 26 economy components are missing.
@@ -51,7 +51,7 @@ These parts are sound. The plans build on them and name them as things that must
 | 1 | Keep earlier values when a figure is corrected | Every study of the past rests on it | `ALG-MEMORY-HISTORY-01` |
 | 2 | Make written rules point to things that exist | People and agents follow them daily | `ALG-EVOLVE-RULES-01` |
 | 3 | Make gates prove something, or remove their claim | A weak test reads as protection | `ALG-EVOLVE-GATES-01` |
-| 4 | Send every model call through one door | Two paths go around the gateway, and their cost and labels are not seen | `ALG-INQUIRY-ONEDOOR-01` |
+| 4 | Send every model call through one door | The cost and labels of some calls are not recorded | `ALG-INQUIRY-ONEDOOR-01` |
 | 5 | Let software propose sources and not admit them | Use of data is a decision about rights | `ALG-EVIDENCE-PROPOSE-01` |
 | 6 | Take the outbound address list from the source register | Two lists of what may be reached will differ | `ALG-PLATFORM-DOOR-01` |
 | 7 | Split the one program that serves the screen, runs the cycle and grants permission | A fault in one part reaches the others | `ALG-COMMAND-SPLIT-01` |
