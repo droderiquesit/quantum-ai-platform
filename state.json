@@ -2,7 +2,104 @@
 "schema": 1,
 "tables": {
 "claims": [],
-"cleanup_log": [],
+"cleanup_log": [
+{
+"at": 1798787885.696439,
+"detail": "tip cbff30d21bd6c3d1ad5c3bd3625c422473f748ae; merged by pull request #384",
+"id": 1,
+"outcome": "REMOVED",
+"ref": "refs/heads/chore/autonomous-ai-engineering-environment",
+"step": "named"
+},
+{
+"at": 1798787888.110716,
+"detail": "tip bc71b46cc1606c01d6de1e11fbbce436ccd2ca62; every commit is on the default branch",
+"id": 2,
+"outcome": "REMOVED",
+"ref": "refs/heads/claude/blueprint-v15-1798614649879",
+"step": "named"
+},
+{
+"at": 1798787890.5024574,
+"detail": "tip ba99aabb7c9c0e0ffd09baac6cabe073b2a78304; merged by pull request #387",
+"id": 3,
+"outcome": "REMOVED",
+"ref": "refs/heads/claude/board-views-179876840416801",
+"step": "named"
+},
+{
+"at": 1798787893.0011678,
+"detail": "tip 0b099afffd3f70f848b402ff6a10e537f6e76039; merged by pull request #382",
+"id": 4,
+"outcome": "REMOVED",
+"ref": "refs/heads/claude/charming-babbage-c6x5bv",
+"step": "named"
+},
+{
+"at": 1798787895.4628646,
+"detail": "tip 534104249b05370c5a69197aaf5d4a344ad04899; merged by pull request #378",
+"id": 5,
+"outcome": "REMOVED",
+"ref": "refs/heads/claude/confident-einstein-qb6v4e",
+"step": "named"
+},
+{
+"at": 1798787897.9615242,
+"detail": "tip ebce61cf4e0d27593b889a431dc2a8f6d660e27d; every commit is on the default branch",
+"id": 6,
+"outcome": "REMOVED",
+"ref": "refs/heads/claude/determined-dijkstra-1r9opo",
+"step": "named"
+},
+{
+"at": 1798787901.0331688,
+"detail": "tip 02d54c533de68ec947e43a80af381ab19191f63b; merged by pull request #369",
+"id": 7,
+"outcome": "REMOVED",
+"ref": "refs/heads/claude/fervent-dijkstra-o7h80z",
+"step": "named"
+},
+{
+"at": 1798787903.7938836,
+"detail": "tip 25fdbdf1ffeb3b1db4557868897a9bd135808428; every commit is on the default branch",
+"id": 8,
+"outcome": "REMOVED",
+"ref": "refs/heads/claude/friendly-einstein-cuz49c",
+"step": "named"
+},
+{
+"at": 1798787906.3765228,
+"detail": "tip 8c811a033a5c6d3da25705cf91e201eac5e8b39f; merged by pull request #381",
+"id": 9,
+"outcome": "REMOVED",
+"ref": "refs/heads/claude/graphify-node-names-179872864931319",
+"step": "named"
+},
+{
+"at": 1798787908.9389613,
+"detail": "tip 88c85a4ba54a8e457ef13e41a326010603cec53d; merged by pull request #385",
+"id": 10,
+"outcome": "REMOVED",
+"ref": "refs/heads/claude/youthful-heisenberg-skni49",
+"step": "named"
+},
+{
+"at": 1798787911.4807315,
+"detail": "tip a1c1110027f00c175a47b9db1aec2f21fa44ca4c; every commit is on the default branch",
+"id": 11,
+"outcome": "REMOVED",
+"ref": "refs/heads/feat/r13-arch-11038-roadmap-phases",
+"step": "named"
+},
+{
+"at": 1798787913.9770663,
+"detail": "tip 597ec604db5b194cb0778eeaf76c17b088404204; the default branch already has every file as this branch leaves it",
+"id": 12,
+"outcome": "REMOVED",
+"ref": "refs/heads/reimagined-disco",
+"step": "named"
+}
+],
 "controls": [
 {
 "actor": "qualification",
