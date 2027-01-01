@@ -23,7 +23,7 @@ Most strategies that look profitable are not. This feature finds out cheaply and
 
 **In scope**: registration and testing of strategies, paper trading, and the record of private fund commitments, calls, distributions and values.
 
-**Out of scope**: real orders of any kind, connections to a broker or venue, sizing real positions (`ALG-ALLOC`), paying a capital call (`ALG-EFFECT`), and the market feeds already running.
+**Out of scope**: real orders of any kind, connections to a broker or venue, sizing real positions (`ALG-ALLOC`), paying a capital call (`ALG-EFFECT`), the market feeds already running, controls for real execution (`ALG-EXECUTE`), plans with several legs (`ALG-PLANS`) and hedging (`ALG-MARKETS`).
 
 **Terms**: *Paper* means simulated; no money moves. A *trial* is any variant ever run. The *deflated* score reduces a result for the number of trials. An *unfunded commitment* is money promised to a fund and not yet called.
 
@@ -106,7 +106,7 @@ No login, route, component or data path joins research to real money.
 
 1. **AC-016** **Given** research and laboratory places, **When** a daily test tries to reach a broker or venue that takes orders, **Then** every attempt fails
 2. **AC-017** **Given** a paper record, **When** something outside research reads it as a position, **Then** it is refused
-3. **AC-018** **Given** a request for live trading from anyone, **When** it is made, **Then** it is refused and recorded, and no setting changes that; only a new decision record in place of ADR 0003 could reopen the question
+3. **AC-018** **Given** a request for live trading from anyone, **When** it is made, **Then** it is refused and recorded, and no setting changes that; only the owner's new decision in place of ADR 0003 (`OD-LIVE`) could reopen the question
 4. **AC-026** **Given** a document from a deal room, or anything made from it, **When** investment research asks for it, **Then** it is refused and recorded, and research that already used it is set aside.
 
 ---
@@ -230,5 +230,5 @@ Targets come from the blueprint's design values. None has been measured.
 
 ## Open owner decisions
 
-- **OD-LIVE**: whether live trading is ever wanted. This feature makes it neither possible nor easier. Affects FR-009.
+- **OD-LIVE**: whether live trading is ever wanted. This feature makes it neither possible nor easier. The blueprint now designs real execution in chapter 58 and keeps it off; its controls are `ALG-EXECUTE`. Affects FR-009.
 - **OD-PARAMS**: a mandate for private funds and a limit for illiquid money. Until set, commitments are refused. Affects FR-012.

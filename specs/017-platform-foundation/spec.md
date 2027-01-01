@@ -21,7 +21,7 @@ Every other feature stands on this one. Work that takes months must survive a re
 | Agent | Use tools named for one run | Hold a secret, a standing identity or a way out |
 | Owner | Open accounts, accept terms, approve applying a change | Be imitated by software |
 
-**In scope**: long-running work, the register of accounts, secrets, messages between parts, telemetry and alarms, backups, the layout of accounts and networks, doors in and out, identities, and the daily comparison of settings with their reviewed form.
+**In scope**: long-running work, the register of accounts, secrets, messages between parts, telemetry and alarms, backups, the layout of accounts and networks, doors in and out, identities, the daily comparison of settings with their reviewed form, forecasts of limited resources, and a short list of safe repairs.
 
 **Out of scope**: applying any change, buying any service, proving a restore (`ALG-ASSURE`), the halt (`ALG-AUTH`), deployments (`ALG-EFFECT`), and building images (`ALG-EVOLVE`).
 
@@ -151,6 +151,24 @@ Copies live elsewhere, and the identity that makes them cannot delete them.
 4. **AC-031** **Given** a flaw found in a dependency, **When** the platform must be rebuilt, **Then** an image built before the flaw and kept for 90 days is used.
 5. **AC-035** **Given** the code repository, **When** each night, **Then** a complete copy is stored outside its host.
 
+---
+
+### User Story 7 - Technology that looks after itself (Priority: P3)
+
+The platform forecasts what will run out, opens work before something fails, and repairs only what is on a rehearsed list.
+
+**Why this priority**: one person cannot watch every quota, certificate and version.
+
+**Independent Test**: give it a synthetic history in which a quota fills, a certificate ends and a part fails.
+
+**Acceptance Scenarios**:
+
+1. **AC-036** **Given** the recorded use of each limited resource, **When** the weekly forecast runs, **Then** it states the expected use at 7, 30 and 90 days with its error, and a limit that would be passed opens work with an owner
+2. **AC-037** **Given** a certificate, quota, disk, queue, version or contract with an end, **When** its lead time begins, **Then** work is opened before the end, and an unknown end is listed as unknown
+3. **AC-038** **Given** a fault with a listed repair, **When** it is found, **Then** the repair runs inside its standing permission, is checked and can be undone, and after three attempts a person is asked. In this phase it runs against stand-ins only
+4. **AC-039** **Given** a fault without a listed repair, **When** it is found, **Then** nothing is changed, and the report names recent changes and dependencies and marks each cause *proved* or *suspected*
+5. **AC-040** **Given** a debt or a repeated fault, **When** it is reviewed, **Then** it becomes an item with its yearly cost in hours, incidents and risk, and no code is changed by this feature
+
 ### Edge Cases
 
 - The register of accounts is down: the printed calendar still shows renewals and recovery.
@@ -213,6 +231,12 @@ Added after the coverage review
 - **FR-025**: Grave alarms MUST also travel without the platform. (AC-034)
 - **FR-026**: The code MUST have a copy outside its host. (AC-035)
 
+Added with Part X of the blueprint
+
+- **FR-027**: Limited resources MUST be forecast, and work MUST open before a limit or an end is reached. (§62.7; AC-036, AC-037)
+- **FR-028**: A repair MUST be listed, reversible, rehearsed and permitted, and MUST stop after three attempts. (§62.7; AC-038)
+- **FR-029**: A fault without a listed repair MUST go to a person, with causes marked as proved or suspected. (§62.7; AC-039, AC-040)
+
 ### Key Entities
 
 - **Workflow definition**: version, trigger, owner, steps, limits, escalation, stop condition.
@@ -224,6 +248,8 @@ Added after the coverage review
 - **Objective**: indicator, target, owner, runbook.
 - **Copy**: store, time, place, checked at.
 - **Drift finding**: setting, reviewed value, live value, owner.
+- **Resource forecast**: resource, limit, expected use at three dates, error, owner.
+- **Listed repair**: fault, action, undo, check, permission, attempts.
 
 ### Terms and limits
 

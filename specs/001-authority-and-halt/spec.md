@@ -211,7 +211,7 @@ Rules
 Evidence and boundary
 
 - **FR-023**: Every proposal, decision, limit result, approval, warrant change and halt transition MUST leave a record that reproduces the decision, including refusals. (Constitution V; every AC)
-- **FR-024**: The system MUST NOT offer any rule, envelope, parameter or approval that permits live financial execution. (AC-049; `INV-17`; Constitution I)
+- **FR-024**: The system MUST NOT offer any rule, envelope, parameter or approval that permits live financial execution. (AC-049; Constitution I, the rule in force. The blueprint's `INV-17` designs an activation with five keys; it waits for `OD-LIVE` and is specified in `ALG-EXECUTE`)
 
 Added after the coverage review
 

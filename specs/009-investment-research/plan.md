@@ -39,9 +39,9 @@ This is the strongest part of the repository: trial counts that survive restarts
 | VII. Tests that can fail | Pass | Pass. Each task names the break that must make its test fail |
 | VIII. Secrets, rights, privacy | Pass | Pass. Synthetic data only; no secret in a record or log |
 
-**Unratified proposals relied on**: `INV-04` and `INV-17`. Both restate the rule in force that no live order is submitted.
+**Unratified proposals relied on**: `INV-04` and `INV-17`. They keep research apart from any live venue. The rule in force goes further and refuses live orders everywhere.
 
-**Conflicts**: the phase 2 request asks not to impose past paper-only limits. The latest blueprint itself keeps investing on paper (§26.6, `INV-17`), so the specification follows the blueprint. Any change is `OD-LIVE` and its protected process.
+**Conflicts**: the phase 2 request asks not to impose past paper-only limits. The blueprint designs real execution in chapter 58 and keeps it off (`INV-17`); its separation of research from money stays (§26.6). This feature is the research side, so it stays on paper in the design too. The rule in force, ADR 0003, refuses live orders everywhere. Changing it is `OD-LIVE`.
 
 ## Project Structure
 

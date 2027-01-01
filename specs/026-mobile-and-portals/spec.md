@@ -1,0 +1,214 @@
+# Feature Specification: Phone, Tablet and Outside Portals
+
+**Feature Key**: `ALG-MOBILE` (product outcome `PO-26`)
+
+**Feature Branch**: none; the package lives in `specs/026-mobile-and-portals`
+
+**Created**: 2027-01-01
+
+**Status**: Draft
+
+**Input**: "The phone is a full place to manage from, and outsiders get their own doors." Governing source: `docs/blueprint-v4.md`, sections 61.8 and 61.9, components `XP-10` and `XP-11`.
+
+## Purpose, actors and scope
+
+The owner works mostly from a phone. This feature gives phone and tablet native applications that can read, ask, decide and stop, and that refuse the few things a phone must not do. It also keeps investors, partners, companies and auditors in separate rooms with nothing behind the walls.
+
+| Actor | May | May not |
+|---|---|---|
+| Owner | See everything; decline, ask, stop; approve in the separate console | Loosen a limit or open trading from a phone |
+| Delegate or successor | Use what was granted, until it ends | Use it after that |
+| Partner, adviser, company manager | Use one room for one matter | See other matters or the enterprise's view |
+| Investor | Nothing yet; the portal is closed | See strategies or other investors |
+
+**In scope**: the shared core of the apps, five places, notices and widgets, offline use, device keys, hand-over between devices, the public site, and rooms for partners, companies and auditors.
+
+**Out of scope**: the approval console and its rules (`ALG-AUTH`), what is worth a notice (`ALG-COMMAND`), screens for large displays (`ALG-SHELL`), and taking money from investors.
+
+**Terms**: A *device key* is a secret that cannot leave the device. A *room* is a portal limited to one matter with an end date. An *extract* is a published copy of chosen records.
+
+## Clarifications
+
+### Session 2027-01-01
+
+Answers come from the governing source, not from the owner.
+
+- Q: Is the phone only a window and a brake? → A: No longer. It is a full place to manage from, with a short list of things it refuses (§61.1, §61.8). FR-001.
+- Q: May a phone approve? → A: In the separate console with the device key, by class; never from a notice, widget or watch (§61.8). FR-006.
+- Q: Why not one web page for all? → A: Widgets, reliable notices with actions, hardware keys and background work need the platform (§61.8, `DEC-65`). It is the owner's decision, because it adds languages and cost. FR-001.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Manage from the phone (Priority: P1)
+
+Five places hold everything, and each thing a phone may not do says where it can be done.
+
+**Why this priority**: the owner is away from a desk most of the time.
+
+**Independent Test**: complete five journeys on a real phone.
+
+**Acceptance Scenarios**:
+
+1. **AC-001** **Given** Home, Money, Ask, Work and More, **When** any of 59 applications is looked for, **Then** it is found in at most three taps, in the form its table promises
+2. **AC-002** **Given** an action that a phone may not perform, **When** it is opened, **Then** the app says why and where it can be done
+3. **AC-003** **Given** a deal open on the phone, **When** the person continues at a desk, **Then** the same object and scenario open within 5 seconds
+4. **AC-004** **Given** an older phone with a slow network, **When** Home is opened, **Then** it is usable within 2 seconds from a cold start at the 75th percentile, measured
+
+---
+
+### User Story 2 - Stop from anywhere (Priority: P1)
+
+The brake is on every screen and never claims more than it knows.
+
+**Why this priority**: the brake matters most when things are bad.
+
+**Independent Test**: stop with a weak network.
+
+**Acceptance Scenarios**:
+
+1. **AC-005** **Given** a hold on the brake, **When** the network is weak, **Then** another route is tried, and the app says *not confirmed* until the stop is confirmed
+2. **AC-006** **Given** a locked phone, a watch or a widget, **When** the brake is used, **Then** the phone must be unlocked first, and only a full stop is possible
+
+---
+
+### User Story 3 - Be told in time (Priority: P1)
+
+Notices arrive, say enough, and reveal nothing on a locked screen.
+
+**Why this priority**: a missed notice is a missed deadline.
+
+**Independent Test**: send a thousand test notices.
+
+**Acceptance Scenarios**:
+
+1. **AC-007** **Given** a notice, **When** it is shown on a locked phone, **Then** it holds no amount or name
+2. **AC-008** **Given** a thousand test notices over 30 days, **When** delivery is measured, **Then** 99.5% reach a device and 99% do so within 15 seconds
+3. **AC-009** **Given** a button in a notice, **When** it is pressed, **Then** it can decline, acknowledge or wait, and never approve
+
+---
+
+### User Story 4 - Work without a connection (Priority: P2)
+
+Old facts carry their age, questions wait, and approvals do not.
+
+**Why this priority**: an approval from yesterday's facts is dangerous.
+
+**Independent Test**: use the app in flight mode for a day.
+
+**Acceptance Scenarios**:
+
+1. **AC-010** **Given** no connection, **When** the app is opened, **Then** the last known state is shown with its time
+2. **AC-011** **Given** questions and refusals made offline, **When** the connection returns, **Then** they are checked again and sent once
+3. **AC-012** **Given** an approval or a loosening, **When** there is no connection, **Then** it is not possible
+
+---
+
+### User Story 5 - Keep a lost phone harmless (Priority: P1)
+
+The key stays in the device, and a lost device is useless.
+
+**Why this priority**: a phone is the easiest thing to lose.
+
+**Independent Test**: report a phone as lost in the middle of a session.
+
+**Acceptance Scenarios**:
+
+1. **AC-013** **Given** a lost phone, **When** it is reported from another device, **Then** its sessions and key end within a minute, and waiting actions are refused
+2. **AC-014** **Given** a device that was changed by force or cannot prove itself, **When** it connects, **Then** it may read what is allowed and cannot confirm anything
+
+---
+
+### User Story 6 - Give outsiders their own door (Priority: P2)
+
+Each audience has its own address, identity and data, and no way in.
+
+**Why this priority**: one shared door is one shared mistake.
+
+**Independent Test**: try to reach the core from each portal.
+
+**Acceptance Scenarios**:
+
+1. **AC-015** **Given** a partner's room, **When** it is open, **Then** it shows one matter, every view is recorded, and it closes on its date
+2. **AC-016** **Given** a portal that is taken over completely, **When** an attacker looks further, **Then** there are only published extracts, and no route or identity for the core
+3. **AC-017** **Given** the investor portal, **When** anyone asks for it, **Then** it is closed, until a lawyer confirms that an offering is lawful
+4. **AC-018** **Given** the public site, **When** it is read, **Then** it has no live figure, no promise of return and no private fact
+
+### Edge Cases
+
+- A store refuses or removes the app: the web version does the same, without widgets.
+- The owner changes phones: the new one is registered with a security key, and the old one ends.
+- The clock of the phone is wrong: age is computed from the server's time.
+- A partner is invited by mistake: the room is closed and the record of views shows what was seen.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+Use
+
+- **FR-001**: Every application MUST be reachable on a phone in the form its table promises. (AC-001, AC-002)
+- **FR-002**: Open work MUST follow the person between devices; approval windows MUST NOT. (AC-003)
+- **FR-003**: Speed MUST be measured on a named older phone. (AC-004)
+
+Brake
+
+- **FR-004**: The brake MUST be on every screen, try a second route and report only what is confirmed. (AC-005)
+- **FR-005**: It MUST need an unlocked device and MUST NOT release anything. (AC-006)
+
+Notices
+
+- **FR-006**: Notices MUST reveal nothing private when locked and MUST NOT approve. (AC-007, AC-009)
+- **FR-007**: Delivery MUST be measured against its target. (AC-008)
+
+Offline
+
+- **FR-008**: Old state MUST show its time, waiting actions MUST be checked again, and approvals MUST need a connection. (AC-010 to AC-012)
+
+Devices
+
+- **FR-009**: Keys MUST stay in hardware and end when a device is lost. (AC-013)
+- **FR-010**: A device that cannot prove itself MUST NOT confirm. (AC-014)
+
+Portals
+
+- **FR-011**: Each audience MUST have its own address, identity, data and expiry, and no route to the core. (`CTL-99`; AC-015, AC-016)
+- **FR-012**: The investor portal MUST stay closed without a legal answer. (AC-017)
+- **FR-013**: Public pages MUST have no live figure or promise. (AC-018)
+
+### Key Entities
+
+- **Device**: person, key, proof, last seen, state.
+- **Notice receipt**: notice, device, sent, arrived, opened.
+- **Waiting action**: kind, object, made at, checked, result.
+- **Room**: audience, matter, people, extracts, ends.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+Targets come from the blueprint's design values. None has been measured.
+
+- **SC-001**: The five journeys of §61.10 that start on a phone are completed on real devices within their targets.
+- **SC-002**: No test makes a phone approve, loosen or open trading.
+- **SC-003**: A lost phone is useless within one minute.
+- **SC-004**: From inside each portal no address of the core answers.
+
+## Assumptions
+
+- Until the owner decides on native apps, the installed web page does everything here except widgets, reliable background work and hardware keys.
+- Store accounts and signing keys belong to the owner, cost money and are not created here.
+- Portals other than the public site open only when a matter exists.
+
+## Dependencies
+
+| Needs | From |
+|---|---|
+| Shell, applications, figures | `ALG-SHELL` |
+| Notices, ask, brake states | `ALG-COMMAND`, `ALG-AUTH` |
+| Separate identities and networks | `ALG-PLATFORM` |
+| Consumed by | `ALG-ACQUIRE`, `ALG-OPERATE` |
+
+## Open owner decisions
+
+- **OD-MOBILE**: whether to build native apps for Android and iOS, which means two more languages, two store accounts and more upkeep, or stay with the installed web page. Until answered, stories 1 to 4 are met as far as a web page can. Affects FR-001 to FR-010.
+- **OD-ACTIVITIES**: whether an investor portal is ever wanted. Until answered it stays closed. Affects FR-012.

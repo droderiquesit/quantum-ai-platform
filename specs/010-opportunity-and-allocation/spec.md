@@ -127,6 +127,7 @@ Each quarter the platform's cost is compared with verified value.
 
 1. **AC-022** **Given** a quarter in which verified value is below cost, **When** it closes, **Then** the next lower ceiling is proposed
 2. **AC-023** **Given** the same dollar of value claimed by a decision and by a model, **When** value is counted, **Then** it is counted once and shared
+3. **AC-027** **Given** a request for one more unit of data, compute, training, research or regional reach, **When** it is judged, **Then** the chance that it changes a decision times the value of that change, less cost and waiting, is compared with the best other use, and a resource that fails its stop rule for a quarter is proposed for removal
 
 ### Edge Cases
 
@@ -170,6 +171,7 @@ Added after the coverage review
 Added after the coverage review
 
 - **FR-016**: Research with a small expected return MUST have its own ceiling. (AC-026)
+- **FR-017**: One more unit of a resource MUST be bought only when its expected gain beats the best other use, and MUST have a stop rule. (§62.8; AC-027)
 
 ### Key Entities
 

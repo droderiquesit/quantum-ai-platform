@@ -21,7 +21,7 @@ Every change the enterprise makes outside itself goes through one place. That pl
 | Platform steward | Approve deployments and roll them back | Deploy an image without proof of its origin |
 | Model or agent | Draft a proposal | Reach the gateway without a warrant |
 
-**In scope**: checking a warrant at the point of effect, sending approved messages, starting and cancelling subscriptions, deployment of software, records of what a person did by hand, receipts and their reconciliation, proof that live execution is absent.
+**In scope**: checking a warrant at the point of effect, sending approved messages, starting and cancelling subscriptions, deployment of software, records of what a person did by hand, receipts and their reconciliation, proof that live execution is absent until the owner activates it.
 
 **Out of scope**: deciding what is allowed (`ALG-AUTH`), matching money to the bank (`ALG-LEDGER`), paper trading (`ALG-INVEST`), composing messages.
 
@@ -219,5 +219,5 @@ Targets come from the blueprint's design values. None has been measured.
 
 ## Open owner decisions
 
-- **OD-LIVE**: nothing in this feature provides live execution. If the owner ever wants it, section 26.6 of the blueprint lists what must happen first.
+- **OD-LIVE**: nothing in this feature provides live execution. If the owner wants it, chapter 58 of the blueprint describes the five keys and every control that must exist first. `ALG-EXECUTE` specifies those controls, on simulated venues only. `EF-03`, the gateway that would act, belongs to that feature; this one proves that it is not there.
 - **OD-OUTREACH**: an existing decision record (ADR 0114) refuses publishing and outreach. Sending approved messages would need the owner to change it. Affects AC-011 to AC-013; drafts work without it.

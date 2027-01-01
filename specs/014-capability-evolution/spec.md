@@ -23,7 +23,7 @@ A system that changes itself can also fool itself. This feature lists what the e
 
 **In scope**: the list of capabilities and their worth, improvement items, the technology radar, classes of change, the path from candidate to use, rollback, the model register, rules for training, the evidence a build must carry, and structural rules for the code.
 
-**Out of scope**: the hidden cases and their judge (`ALG-ASSURE`), the approval itself (`ALG-AUTH`), the act of deployment (`ALG-EFFECT`), experiments about the world (`ALG-LAB`), and any real training or deployment in this phase.
+**Out of scope**: the hidden cases and their judge (`ALG-ASSURE`), the approval itself (`ALG-AUTH`), the act of deployment (`ALG-EFFECT`), experiments about the world (`ALG-LAB`), rivals answering the same question (`ALG-TOURNEY`), lessons drawn from outcomes (`ALG-LEARN`), and any real training or deployment in this phase.
 
 **Terms**: A *capability* is something the enterprise can do for a named user. A *candidate* is a proposed replacement. A *canary* is a small share of real work given to a candidate. A *shadow* run does the work without using the result. *Lineage* is everything and everyone that contributed to a candidate. A *standard change* is a small, pre-approved kind of change.
 

@@ -23,7 +23,7 @@ Ideas are cheap and most are wrong. This feature makes it hard to believe one to
 
 **In scope**: the register of experiments, challenge, simulation, comparison of quantum with classical methods, and proposals for missing capabilities.
 
-**Out of scope**: experiments on customers or companies, which need a proposal (`ALG-ACQUIRE`, `ALG-OPERATE`, `ALG-VENTURE`); scoring of claims (`ALG-BELIEF`); sealed evaluation sets (`ALG-ASSURE`); strategy tests (`ALG-INVEST`).
+**Out of scope**: experiments on customers or companies, which need a proposal (`ALG-ACQUIRE`, `ALG-OPERATE`, `ALG-VENTURE`); scoring of claims (`ALG-BELIEF`); sealed evaluation sets (`ALG-ASSURE`); strategy tests (`ALG-INVEST`); the choice of a method for one problem, labels for kinds of computation and Google's quantum tools (`ALG-QUANTUM`); comparison of rival models on live questions (`ALG-TOURNEY`).
 
 **Terms**: To *register* is to lock a hypothesis, a design and an analysis before the outcome data is released. A *validity label*, V0 to V3, says what a model has shown. *Planted* means put there on purpose by assurance.
 

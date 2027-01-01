@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `0329617556f52ead` |
+| `spec.md` | `2fe56176409861e3` |
 | `plan.md` | `78bafef4aa5dae1e` |
-| `tasks.md` | `3a64d4c8b839ba14` |
+| `tasks.md` | `21ccd519ae8c3823` |
 | `data-model.md` | `0f852608f5d4511d` |
 
-**Result**: 16 of 16 requirements and 26 of 26 criteria have tasks. 5 tasks, none unmapped. No constitution conflict.
+**Result**: 17 of 17 requirements and 27 of 27 criteria have tasks. 5 tasks, none unmapped. No constitution conflict.
 
 Checked with care: real uses and paper strategies never share an allocation run; the forty classes of §24.2 are used where the component text says thirty.
 
@@ -18,3 +18,5 @@ Open, not blocking: `OD-PARAMS`. Until it is decided only the published example 
 Second run, after an independent reader compared all packages with the blueprint's examples, failure register, controls, questions and data catalog: the gaps found were added as new criteria and tasks. Identifiers of earlier criteria did not change.
 
 Third run, after two more independent readers answered the questions of the checklist: terms without a definition are now defined under "Terms and limits", and statements that disagreed with each other or with the cited section were corrected. The boxes of the checklist stay open; ticking them is the owner's decision.
+
+Run after the blueprint gained Part X: wording that the new part made outdated was corrected, and ownership against features 018 to 027 was stated. Identifiers did not change. One criterion and one requirement were added for §62.8.

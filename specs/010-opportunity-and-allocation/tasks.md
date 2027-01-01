@@ -88,11 +88,11 @@ None.
 
 - [ ] T005 [US5] Compare each quarter's cost with verified value, counted once and shared, and propose the next lower ceiling in `backend/crates/services/qip-money-engine/src/worth.rs` (new)
   - Key: ALG-ALLOC-WORTH-01
-  - Covers: AC-022, AC-023
+  - Covers: AC-022, AC-023, AC-027
   - Fields: data-model.md `Value record.shares`
   - Needs: T004
   - Risk: Standard
-  - Proof: `cargo test -p qip-money-engine worth`; a quarter below cost, the same dollar claimed twice, value without evidence
+  - Proof: `cargo test -p qip-money-engine worth`; a quarter below cost, the same dollar claimed twice, value without evidence; the published example at $3.1 million and at $200,000 under decision
   - Break: count a shared dollar for each claimant
 
 ## Phase 8: Polish & Cross-Cutting Concerns

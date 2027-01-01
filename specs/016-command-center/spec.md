@@ -23,7 +23,7 @@ The owner runs the enterprise from a phone, a few minutes at a time. The first s
 
 **In scope**: the home screen, the areas behind it, figures with age and source, questions and drafts in plain words, search, the brakes, notices, summaries, the owner's attention budget, and behavior offline.
 
-**Out of scope**: the approval screen (`ALG-AUTH`), delivery of messages (`ALG-EFFECT`), the content of each area, which belongs to its own feature, and any control that could place an order.
+**Out of scope**: the approval screen (`ALG-AUTH`), delivery of messages (`ALG-EFFECT`), the content of each area, which belongs to its own feature, windows, workspaces and the full set of applications (`ALG-SHELL`), native phone apps and rooms for outsiders (`ALG-MOBILE`), and any control that could place an order.
 
 **Terms**: *Posture* is the current halt state, H0 (normal) to H4 (everything stopped), together with the label for paper trading. A *draft* is a proposal nobody has approved. *Quiet hours* are times when only the highest severity may disturb the owner.
 
@@ -203,7 +203,7 @@ Targets come from the blueprint's design values. None has been measured.
 
 ## Assumptions
 
-- The current web app stays the base, installable on a phone. No store app is made in this phase.
+- The current web app stays the base, installable on a phone. No store app is made in this feature; `ALG-MOBILE` prepares one and waits for `OD-MOBILE`.
 - The data behind each area comes from its own feature. Until it exists, the area says so.
 - Real delivery of notices needs accounts that the owner opens. Tests use a local stand-in.
 

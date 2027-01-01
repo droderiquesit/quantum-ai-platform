@@ -1,0 +1,147 @@
+# Tasks: Environments and Independent Execution Control
+
+**Input**: Design documents from `specs/022-execution-control/`
+
+**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
+
+**Tests**: Required. Each task carries its own tests. *Break* names the fault that must make those tests fail before the task is done.
+
+**Organization**: One task is one reviewable change. Tasks are grouped by user story.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: may run at the same time as other open tasks, because files and contracts do not overlap
+- **Key**: durable work key, also used by the issue. **Needs**: tasks or work keys that must be finished first
+
+## Phase 1: Setup (Shared Infrastructure)
+
+No separate setup. New code starts in the first task that needs it.
+
+## Phase 2: Foundational (Blocking Prerequisites)
+
+None.
+
+## Phase 3: User Story 1 - Keep seven environments apart (Priority: P1) 🎯 MVP
+
+**Goal**: testing never touches anything real.
+
+**Independent Test**: send a record from each environment to each other.
+
+- [ ] T001 [US1] Put one of seven environments on records, identities and signatures and refuse mixing, in `backend/crates/libs/qip-contracts/src/environment.rs` (new)
+  - Key: ALG-EXECUTE-LABEL-01
+  - Covers: AC-001, AC-002, AC-003, AC-004
+  - Fields: data-model.md `Environment.kind`, `Environment.label`
+  - Needs: none
+  - Risk: High
+  - Proof: `cargo test -p qip-contracts`; each pair of environments, a record without one, a build without the test crates; `paper_boundary` passes unchanged
+  - Break: treat a missing label as paper
+
+## Phase 4: User Story 2 - Hold the five keys (Priority: P1)
+
+**Goal**: five separate holders must agree, and today none does.
+
+**Independent Test**: try every combination of missing keys.
+
+- [ ] T002 [US2] Decide from five separate answers in `backend/crates/services/qip-risk-engine/src/keys.rs` (new), with no way to record an activation
+  - Key: ALG-EXECUTE-KEYS-01
+  - Covers: AC-005, AC-006, AC-007
+  - Needs: T001, ALG-AUTH-TYPES-01
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-risk-engine`; all 31 incomplete combinations, a forged key, each setting of the platform; the three layers that refuse live trading unchanged and their tests green
+  - Break: answer yes when four keys are present
+
+## Phase 5: User Story 3 - Check risk from outside (Priority: P1)
+
+**Goal**: the judge of an order is not its author.
+
+**Independent Test**: send a million random orders.
+
+- [ ] T003 [US3] Run the fourteen checks in a separate program for simulated orders with its own prices and exposure, in `backend/crates/apps/qip-riskd/` (new)
+  - Key: ALG-EXECUTE-CHECK-01
+  - Covers: AC-008, AC-009, AC-010, AC-011
+  - Fields: data-model.md `Permit.order_digest`, `Permit.expires_at`, `Permit.state`, `Permit.environment`
+  - Needs: T002, ALG-AUTH-LIMITS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-riskd`; a million random orders, each input missing, a restart with open orders, a used permit; a permit for production cannot be made
+  - Break: read exposure from the strategy
+
+## Phase 6: User Story 4 - Never lose or double an order (Priority: P1)
+
+**Goal**: silence is treated as danger.
+
+**Independent Test**: cut the connection at every step against a simulated venue.
+
+- [ ] T004 [US4] Keep one number for life, the state *unknown* and replay after a break, in `backend/crates/services/qip-execution-engine/src/oms.rs`
+  - Key: ALG-EXECUTE-ORDERS-01
+  - Covers: AC-012, AC-013, AC-014
+  - Fields: data-model.md `Order record.number`, `Order record.state`, `Order record.fills`
+  - Needs: T003
+  - Risk: High
+  - Proof: `cargo test -p qip-execution-engine`; the connection cut at every step against the simulated venue, repeated and late fills; existing order tests pass unchanged
+  - Break: send again after a pause
+- [ ] T005 [P] [US4] Hold every simulated adapter to one suite with all kinds of error in `backend/crates/services/qip-brokers/tests/conformance.rs` (new)
+  - Key: ALG-EXECUTE-SUITE-01
+  - Covers: AC-015
+  - Needs: T001
+  - Risk: Standard
+  - Proof: `cargo test -p qip-brokers`; silence, repeats, wrong numbers, a missing feature; no address outside the machine
+  - Break: map silence to a refusal
+
+## Phase 7: User Story 5 - Know what is owned (Priority: P1)
+
+**Goal**: ownership is proven from four sides.
+
+**Independent Test**: plant one lost and one repeated report.
+
+- [ ] T006 [US5] Keep four views apart, stop an account on a difference and hold unsettled money, in `backend/crates/services/qip-capital/src/ledger/views.rs` (new)
+  - Key: ALG-EXECUTE-VIEWS-01
+  - Covers: AC-016, AC-017, AC-018
+  - Fields: data-model.md `Position view.source`, `Position view.quantity`, `Position view.settles_at`
+  - Needs: T004, ALG-LEDGER-BOOKS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-capital`; one lost and one repeated report, a trade before settlement, a closed day in two currencies
+  - Break: take the newer of two views
+
+## Phase 8: User Story 6 - Let the law answer first (Priority: P2)
+
+**Goal**: the law is asked before the market.
+
+**Independent Test**: ask for ten activities with and without records.
+
+- [ ] T007 [P] [US6] Answer no without a dated record from a named adviser for the activity, person, entity and place, in `backend/crates/libs/qip-compliance/src/eligibility.rs`
+  - Key: ALG-EXECUTE-LAW-01
+  - Covers: AC-019, AC-020, AC-021
+  - Fields: data-model.md `Eligibility answer.answer`, `Eligibility answer.adviser`, `Eligibility answer.ends_at`, `Eligibility answer.place`
+  - Needs: none
+  - Risk: High
+  - Proof: `cargo test -p qip-compliance`; no record, an ended one, two that disagree, an unknown place; existing eligibility tests pass unchanged
+  - Break: keep an ended answer for a day
+
+## Phase 9: Polish & Cross-Cutting Concerns
+
+- [ ] T008 Prove the whole control path on simulated venues in `backend/crates/tests/qip-acceptance/tests/execution_control_journeys.rs` (new)
+  - Key: ALG-EXECUTE-JOURNEY-01
+  - Covers: AC-003, AC-005, AC-012, AC-016
+  - Needs: T004, T006, T007
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test execution_control_journeys --test paper_boundary`; a halt with an open leg, a day's end, no real venue named anywhere
+  - Break: skip the comparison after a reconnect
+
+## Dependencies & Execution Order
+
+- T001 first. T002, T003 and T004 follow in that order. T006 needs T004.
+- T005 and T007 are free after T001 and from the start.
+- A connector to a real venue has no task. It would be specified after `OD-LIVE`.
+
+## Parallel Example
+
+```text
+At the start:  T001, T007
+Later:         T002 beside T005
+```
+
+## Implementation Strategy
+
+**First useful result**: T001 and T007, which make testing and permission explicit everywhere.
+**Then** T002, T003, T004 and T005, then T006 and T008.
+**Never here**: a real venue.

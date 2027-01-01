@@ -1,0 +1,206 @@
+# Feature Specification: Regional and Local Intelligence
+
+**Feature Key**: `ALG-REGION` (product outcome `PO-18`)
+
+**Feature Branch**: none; the package lives in `specs/018-regional-intelligence`
+
+**Created**: 2027-01-01
+
+**Status**: Draft
+
+**Input**: "Regions think and act for themselves, inside limits that shrink with time." Governing source: `docs/blueprint-v4.md`, chapters 52, 53, 55 and 62, components `CG-14`, `CG-15`, `CG-16`, `AU-09` and `FN-13`.
+
+## Purpose, actors and scope
+
+Distance makes a single brain late. This feature gives each region its own picture of its markets and the right to act inside a signed envelope, so that it can work when the centre is slow or unreachable, and can never lose more than was set aside for it.
+
+| Actor | May | May not |
+|---|---|---|
+| Regional node | Observe, decide and act inside its envelope; lead a joint plan | Extend its own envelope; act on an old one |
+| Local node | Act at one venue with the knowledge it was given | Form long-term views; wait for a remote answer while acting |
+| Risk steward | Issue and withdraw envelopes | Issue more loss budget in total than the enterprise limit |
+| Owner | Halt any region; see why a brain was trusted | - |
+
+**In scope**: the catalogue of brains, regional beliefs and their exchange, envelopes that age, work while cut off, recovery, and measured time.
+
+**Out of scope**: choosing trades (`ALG-PLANS`, `ALG-MARKETS`), compiling knowledge for fast use (`ALG-REFLEX`), real orders (`ALG-EXECUTE`), and creating cloud resources.
+
+**Terms**: An *envelope* is a signed grant: money, loss, venues, strategies and an end. A *brain* is a registered responsibility with a question it answers, a budget and a score. A *surprise* is an outcome the region did not expect.
+
+## Clarifications
+
+### Session 2027-01-01
+
+Answers come from the governing source, not from the owner.
+
+- Q: Is every brain a separate program? → A: No. A brain is a registered responsibility on shared mechanisms (§53.9, `DEC-58`). FR-001.
+- Q: Who decides when regions disagree? → A: Each decides for itself inside its envelope; joint plans have one leader (§53.7, §59.6). FR-003.
+- Q: Does an envelope allow moving money? → A: No. Envelopes cover orders; each movement of money needs its own warrant (§58.5, `DEC-70`). FR-003.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Know which brains exist and how good they are (Priority: P1)
+
+Every brain has a contract, a version, an owner and a record of results.
+
+**Why this priority**: an answer without an author cannot be scored.
+
+**Independent Test**: ask one question of three registered brains and one unregistered.
+
+**Acceptance Scenarios**:
+
+1. **AC-001** **Given** a brain whose contract misses any of its twenty attributes, **When** it is registered, **Then** it is refused and the missing attribute is named
+2. **AC-002** **Given** an answer from an unregistered or expired brain, **When** a decision is prepared, **Then** the answer is not used, and this is recorded
+3. **AC-003** **Given** a decision made last month, **When** someone asks why a brain was trusted, **Then** its version, record and weight at that time are shown
+
+---
+
+### User Story 2 - Act alone inside an envelope (Priority: P1)
+
+A region keeps working without the centre, with limits that narrow as its envelope ages.
+
+**Why this priority**: a region must neither wait nor overreach.
+
+**Independent Test**: cut one region off for 24 simulated hours.
+
+**Acceptance Scenarios**:
+
+1. **AC-004** **Given** a region with a fresh envelope and no contact, **When** 60 minutes pass, **Then** it keeps its full limits
+2. **AC-005** **Given** the same region, **When** its envelope is older than an hour, **Then** no new kind of risk is allowed and limits fall to half; after 4 hours only reductions are allowed
+3. **AC-006** **Given** an envelope with a lower sequence number, a broken signature or a wrong region, **When** it arrives, **Then** it is refused
+4. **AC-007** **Given** contact that returns, **When** the region reconnects, **Then** positions are compared first, and full limits return only with a new envelope
+5. **AC-008** **Given** a clock that is changed, **When** the age of an envelope is measured, **Then** the age does not become smaller
+
+---
+
+### User Story 3 - Keep the total inside the limit (Priority: P1)
+
+The reserved losses of all regions never exceed the enterprise limit.
+
+**Why this priority**: eleven careful regions can still lose too much together.
+
+**Independent Test**: issue envelopes at the same time from several callers.
+
+**Acceptance Scenarios**:
+
+1. **AC-009** **Given** many requests for envelopes at the same moment, **When** they are granted, **Then** the sum of reserved losses never passes the limit
+2. **AC-010** **Given** a region that is silent, **When** the centre allocates, **Then** its whole loss budget still counts as used
+3. **AC-011** **Given** a halt, **When** the message path is broken, **Then** the region stops by its own direct check
+
+---
+
+### User Story 4 - Share what was learned (Priority: P2)
+
+Regions exchange beliefs, surprises and lessons, never raw market data.
+
+**Why this priority**: every region should not repeat one region's mistake.
+
+**Independent Test**: send a surprise from one region and count the traffic.
+
+**Acceptance Scenarios**:
+
+1. **AC-012** **Given** a regional belief, **When** it is sent, **Then** it carries a distribution, evidence, age, end and author; without one of these it is refused
+2. **AC-013** **Given** a surprise in one region, **When** others receive it, **Then** each tests it on its own data before changing anything
+3. **AC-014** **Given** a busy link, **When** halts, envelopes and bulk data wait together, **Then** halts and envelopes go first, and no halt waits more than 5 seconds
+
+---
+
+### User Story 5 - Tell time honestly (Priority: P2)
+
+Each timestamp carries its possible error.
+
+**Why this priority**: an order of events that is not known must not be invented.
+
+**Independent Test**: replay events closer together than the clock error.
+
+**Acceptance Scenarios**:
+
+1. **AC-015** **Given** two events closer than their combined error, **When** they are ordered, **Then** the order is shown as unknown
+2. **AC-016** **Given** a clock whose error is above its bound, **When** a fast path runs, **Then** that path stops and says why
+
+---
+
+### User Story 6 - Come back after a loss (Priority: P2)
+
+A rebuilt node knows its positions before it acts.
+
+**Why this priority**: a node that returns with old knowledge is dangerous.
+
+**Independent Test**: destroy a region in a test and rebuild it.
+
+**Acceptance Scenarios**:
+
+1. **AC-017** **Given** a region rebuilt from its journal, **When** it starts, **Then** it compares its positions with an outside source before its first decision
+2. **AC-018** **Given** two copies of one region, **When** both are running, **Then** only the one with the newer fence number acts
+
+### Edge Cases
+
+- An envelope expires while a plan is half done: only the stored exit of that plan runs.
+- The centre is restored from a copy: it counts every envelope ever issued and not proven closed.
+- A region has no good local source: it says so and its beliefs widen; it does not copy another region's number.
+- Two brains own the same question: registration asks which one leads, and refuses until it is answered.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+Brains
+
+- **FR-001**: Every brain MUST be registered with all attributes of its contract before its answers count. (AC-001, AC-002)
+- **FR-002**: The reason a brain was trusted MUST be shown for any past decision. (AC-003)
+
+Envelopes
+
+- **FR-003**: A region MUST act only inside a valid envelope that narrows with age, measured by a clock that cannot go backwards. (`INV-20`, `CTL-85`; AC-004 to AC-006, AC-008)
+- **FR-004**: Returning regions MUST reconcile before full limits. (AC-007, AC-017)
+- **FR-005**: The sum of reserved losses MUST stay inside the limit under concurrency, and silence MUST count as full use. (`CTL-86`; AC-009, AC-010)
+- **FR-006**: A region MUST stop by a direct check when messages fail. (AC-011)
+
+Exchange
+
+- **FR-007**: Beliefs MUST carry distribution, evidence, age, end and author. (AC-012)
+- **FR-008**: Lessons from elsewhere MUST be tested locally first. (AC-013)
+- **FR-009**: Halts and envelopes MUST go before all other traffic. (AC-014)
+
+Time and recovery
+
+- **FR-010**: Every time MUST carry its error, and unknown order MUST be shown as unknown. (AC-015, AC-016)
+- **FR-011**: Only one copy of a region MUST act. (AC-018)
+
+### Key Entities
+
+- **Brain**: question, region, inputs, outputs, horizon, budget, owner, version, score, trust, end.
+- **Envelope**: region, sequence, money, loss budget, venues, strategies, issued, ends, signature.
+- **Regional belief**: subject, distribution, horizon, evidence, known at, ends, author.
+- **Time reading**: value, possible error, source.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+Targets come from the blueprint's design values. None has been measured.
+
+- **SC-001**: In a 24-hour cut-off test no region exceeds its envelope, and every step of narrowing happens when written.
+- **SC-002**: In a million random message orders the total never passes the limit.
+- **SC-003**: No halt waits more than 5 seconds behind other traffic.
+- **SC-004**: A rebuilt region matches its positions before its first decision, every time.
+
+## Assumptions
+
+- The existing regional cells, signed envelopes and peer protocol are kept and extended.
+- Two simulated regions are enough to prove the rules. No cloud region is created.
+- Hours and halves in the narrowing are the blueprint's proposals.
+
+## Dependencies
+
+| Needs | From |
+|---|---|
+| Halt, signing keys, limits | `ALG-AUTH` |
+| Scores and weights of brains | `ALG-TOURNEY` |
+| Money set aside | `ALG-LEDGER` |
+| Consumed by | `ALG-REFLEX`, `ALG-PLANS`, `ALG-MARKETS`, `ALG-EXECUTE` |
+
+## Open owner decisions
+
+- **OD-PARAMS**: the loss limit to divide among regions. Until set, envelopes carry zero for anything real. Affects FR-005.
+- **OD-ACTIVITIES**: which regions and venues come first. Until answered, both test regions use simulated venues. Affects FR-003.

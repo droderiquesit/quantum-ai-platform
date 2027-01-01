@@ -2,23 +2,28 @@
 
 The order of the work, and why. Live status is on the [board](https://github.com/users/droderiquesit/projects/1) and in the issues, not here. Nothing starts from this page: the engine stays paused until the owner starts it.
 
-**Size**: 141 tasks in 17 features. 23 are restricted and need the owner's review before merging.
+**Size**: 210 tasks in 27 features. 24 are restricted and need the owner's review before merging.
 
 ## The longest chain
 
-9 steps. Nothing shortens delivery more than keeping this chain moving.
+10 steps. Nothing shortens delivery more than keeping this chain moving.
 
 1. [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/405)
 2. [`ALG-AUTH-POLICY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/406)
-3. [`ALG-AUTH-WARRANT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/412)
-4. [`ALG-AUTH-CHANGE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/417)
-5. [`ALG-EVOLVE-PROMOTE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/506)
-6. [`ALG-ASSURE-JUDGE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/518)
-7. [`ALG-ASSURE-ATTEST-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/519)
-8. [`ALG-EFFECT-DEPLOY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/429)
-9. [`ALG-EVOLVE-RETURN-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/508)
+3. [`ALG-AUTH-SERVICE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/408)
+4. [`ALG-AUTH-HALTREAD-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/410)
+5. [`ALG-EFFECT-GATE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/424)
+6. [`ALG-EFFECT-RECON-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/426)
+7. [`ALG-EFFECT-NOTICE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/428)
+8. [`ALG-COMMAND-NOTICES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/530)
+9. `ALG-MOBILE-NOTICES-01`
+10. `ALG-MOBILE-NATIVE-01`
 
-Work that most other tasks wait for: `ALG-AUTH-TYPES-01` (71), `ALG-AUTH-LIMITS-01` (58), `ALG-AUTH-POLICY-01` (56), `ALG-AUTH-HALT-01` (55), `ALG-AUTH-WARRANT-01` (52), `ALG-AUTH-SERVICE-01` (39), `ALG-LEDGER-BOOKS-01` (23), `ALG-AUTH-APPROVE-01` (22).
+Work that most other tasks wait for: `ALG-AUTH-TYPES-01` (99), `ALG-AUTH-LIMITS-01` (81), `ALG-AUTH-POLICY-01` (68), `ALG-AUTH-HALT-01` (66), `ALG-AUTH-WARRANT-01` (62), `ALG-AUTH-SERVICE-01` (49), `ALG-LEDGER-BOOKS-01` (32), `ALG-AUTH-APPROVE-01` (30).
+
+## How Part X joins
+
+The features from `ALG-REGION` to `ALG-LEARN` were added with Part X of the blueprint. They did not change the first two tasks or the smallest useful result. Sixteen of their tasks could start at once. Most of them extend code that already runs on simulated venues. That does not make them urgent: the repairs in the [audit](AUDIT.md#repairs-in-order) and the chain above come first. `ALG-MOBILE-NATIVE-01` and `ALG-QUANTUM-IMAGE-01` wait for the owner as well.
 
 ## The smallest useful result
 
@@ -34,14 +39,14 @@ It needs [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platf
 | | First | Companion |
 |---|---|---|
 | Work | [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/405) | [`ALG-MEMORY-HISTORY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/449) |
-| Why | 71 tasks wait for it | It repairs a proven fault, `F-EV-08`, and shares no file with the first |
+| Why | 99 tasks wait for it | It repairs a proven fault, `F-EV-08`, and shares no file with the first |
 | Package | `specs/001-authority-and-halt`, T001 | `specs/005-institutional-memory`, T001 |
 | Proves | AC-003, AC-016, AC-018 | AC-001 to AC-005 |
 | Files | `backend/crates/libs/qip-warrant/` (new), `backend/Cargo.toml` and lockfile | `backend/crates/services/qip-world-model/src/features.rs` and its tests |
 | Must not change | The three layers that refuse live trading; `qip-compliance` approvals; the signing key classes | Point-in-time reads; the hash-chained log |
 | Role | `backend-engineer`; review by `security-engineer` | `data-ai-engineer`; review by `code-reviewer` |
 | Skills | `implement-slice`, `test-change`, `security-review` | `implement-slice`, `test-change` |
-| Model class | Strongest available, high effort: a mistake here is copied by 71 tasks | Standard, high effort |
+| Model class | Strongest available, high effort: a mistake here is copied by 99 tasks | Standard, high effort |
 | Blocked by | Nothing | Nothing |
 | Proof | `cargo test -p qip-warrant`; published canonical-form vectors, every altered field, forged signature, expired and not-yet-valid warrant; no value names a live financial effect | `cargo test -p qip-world-model`; the three questions before and after each correction, the same answer a year later, a question older than the window |
 | Must fail when | leave one field out of the digest | keep only the latest version for an instant |
@@ -58,15 +63,16 @@ A step can start when every task it needs is merged. Tasks in one step do not ne
 
 | Step | Tasks |
 |---|---|
-| 1 | **AUTH** TYPES; **LEDGER** BOOKS, ENTITIES; **EVIDENCE** REGISTER; **MEMORY** HISTORY; **INQUIRY** CALC, QUESTIONS, TOOLS; **BELIEF** CLAIMS, CAUSE; **LAB** REGISTER, QUANTUM; **INVEST** PAPER; **ALLOC** RECORD, COST; **EVOLVE** RULES, GATES; **ASSURE** CONTROLS; **PLATFORM** WORKFLOW, OUTBOX, LAYOUT |
-| 2 | **AUTH** POLICY, LIMITS, HALT; **EFFECT** CORE; **LEDGER** STREAM, BUCKETS; **EVIDENCE** USES, RAW, PACE, PROPOSE; **MEMORY** ASOF, RELATIONS; **INQUIRY** SHOWN; **BELIEF** CONFIDENCE, FORECAST, CONFLICT; **LAB** ISOLATE, DISCOVER; **INVEST** COUNT; **ALLOC** RESCORE, ALLOCATE, WORTH; **ACQUIRE** EARNINGS, DEAL; **OPERATE** WALL; **VENTURE** STOP; **ASSURE** VAULT, PROBES, SEAL; **PLATFORM** DEADLETTER, DOOR, COPIES |
-| 3 | **AUTH** SERVICE, WARRANT; **LEDGER** STATEMENT, DUTIES; **EVIDENCE** CHECKS; **MEMORY** STUDY, LINEAGE; **INVEST** HONEST; **ACQUIRE** STRUCTURE, PARTIES; **OPERATE** SERVICES; **VENTURE** DEMAND, ECONOMICS; **ASSURE** WATCH, SECOND; **COMMAND** HOMEDATA |
-| 4 | **AUTH** HALTREAD, APPROVE, ENVELOPE, CHANGE, OBJECTIVES, MODEL, STANDING, BALANCES; **LEDGER** CASH; **EVIDENCE** CONVERT; **MEMORY** IDENTITY, MEMORY, SEARCH; **INVEST** RETIRE, FUNDS; **OPERATE** GROWTH; **VENTURE** ROUTES; **ASSURE** RESTORE; **COMMAND** HOME; **PLATFORM** ACCOUNTS |
-| 5 | **AUTH** HALTJOIN, CONSOLE, BUDGET; **EFFECT** GATE; **LEDGER** CLOSE; **EVIDENCE** STREAMS, DELETE; **VENTURE** TRANCHE; **EVOLVE** PROMOTE; **COMMAND** SEARCH; **PLATFORM** SECRETS, DRIFT |
-| 6 | **AUTH** STORE; **EFFECT** SERVICE, RECON; **INQUIRY** GATEWAY; **BELIEF** CORRECT; **LAB** SIMULATE; **ACQUIRE** ROOM; **OPERATE** GROUP; **EVOLVE** CLASSIFY, CAPS, ITEMS, BUILD; **ASSURE** JUDGE; **COMMAND** BRAKE |
-| 7 | **EFFECT** MESSAGE, NOTICE, BUY, ABSENCE; **INQUIRY** ONEDOOR, RUN; **LAB** CHALLENGE; **ACQUIRE** STRESS, BRIEF; **OPERATE** IMPROVE, KEEP, COVENANTS; **EVOLVE** MODELS; **ASSURE** ATTEST; **COMMAND** ASK, SUMMARY; **PLATFORM** TRACE |
-| 8 | **EFFECT** DEPLOY; **INVEST** WALL; **EVOLVE** TRAIN; **COMMAND** NOTICES, SPLIT; **PLATFORM** SILENCE, BREAKGLASS |
-| 9 | **EVOLVE** RETURN; **COMMAND** LABEL |
+| 1 | **AUTH** TYPES; **LEDGER** BOOKS, ENTITIES; **EVIDENCE** REGISTER; **MEMORY** HISTORY; **INQUIRY** CALC, QUESTIONS, TOOLS; **BELIEF** CLAIMS, CAUSE; **LAB** REGISTER, QUANTUM; **INVEST** PAPER; **ALLOC** RECORD, COST; **EVOLVE** RULES, GATES; **ASSURE** CONTROLS; **PLATFORM** WORKFLOW, OUTBOX, LAYOUT; **REGION** BRAINS, AGING, TIME; **TOURNEY** SEAL; **REFLEX** BOOKS, TERMS, PACK, SPEED; **QUANTUM** PROBLEM; **EXECUTE** LABEL, LAW; **PLANS** MONEY; **MARKETS** EXPOSE; **SHELL** FRAME, FIGURE; **MOBILE** CORE |
+| 2 | **AUTH** POLICY, LIMITS, HALT; **EFFECT** CORE; **LEDGER** STREAM, BUCKETS; **EVIDENCE** USES, RAW, PACE, PROPOSE; **MEMORY** ASOF, RELATIONS; **INQUIRY** SHOWN; **BELIEF** CONFIDENCE, FORECAST, CONFLICT; **LAB** ISOLATE, DISCOVER; **INVEST** COUNT; **ALLOC** RESCORE, ALLOCATE, WORTH; **ACQUIRE** EARNINGS, DEAL; **OPERATE** WALL; **VENTURE** STOP; **ASSURE** VAULT, PROBES, SEAL; **PLATFORM** DEADLETTER, DOOR, COPIES; **REGION** EXCHANGE; **REFLEX** NOWAIT, QUOTE; **QUANTUM** LABEL, REMOVE; **EXECUTE** KEYS, SUITE; **PLANS** EDGES; **MARKETS** RECORDS; **MOBILE** PHONE, OFFLINE |
+| 3 | **AUTH** SERVICE, WARRANT; **LEDGER** STATEMENT, DUTIES; **EVIDENCE** CHECKS; **MEMORY** STUDY, LINEAGE; **INVEST** HONEST; **ACQUIRE** STRUCTURE, PARTIES; **OPERATE** SERVICES; **VENTURE** DEMAND, ECONOMICS; **ASSURE** WATCH, SECOND; **COMMAND** HOMEDATA; **REGION** TOTAL; **TOURNEY** SCORE; **REFLEX** DISTILL; **QUANTUM** IMAGE, JUDGE; **EXECUTE** CHECK; **PLANS** VALUE; **MARKETS** EVENTS, HEDGE, LOTS; **SHELL** SAVE; **MOBILE** ROOMS; **LEARN** OUTCOMES |
+| 4 | **AUTH** HALTREAD, APPROVE, ENVELOPE, CHANGE, OBJECTIVES, MODEL, STANDING, BALANCES; **LEDGER** CASH; **EVIDENCE** CONVERT; **MEMORY** IDENTITY, MEMORY, SEARCH; **INVEST** RETIRE, FUNDS; **OPERATE** GROWTH; **VENTURE** ROUTES; **ASSURE** RESTORE; **COMMAND** HOME; **PLATFORM** ACCOUNTS; **REGION** RETURN; **TOURNEY** WEIGHT; **EXECUTE** ORDERS; **MARKETS** PERSONAL, DESIGN; **MOBILE** INVESTOR; **LEARN** CAUSES |
+| 5 | **AUTH** HALTJOIN, CONSOLE, BUDGET; **EFFECT** GATE; **LEDGER** CLOSE; **EVIDENCE** STREAMS, DELETE; **VENTURE** TRANCHE; **EVOLVE** PROMOTE; **COMMAND** SEARCH; **PLATFORM** SECRETS, DRIFT; **TOURNEY** SPREAD; **EXECUTE** VIEWS; **PLANS** EXITS; **MOBILE** STOP |
+| 6 | **AUTH** STORE; **EFFECT** SERVICE, RECON; **INQUIRY** GATEWAY; **BELIEF** CORRECT; **LAB** SIMULATE; **ACQUIRE** ROOM; **OPERATE** GROUP; **EVOLVE** CLASSIFY, CAPS, ITEMS, BUILD; **ASSURE** JUDGE; **COMMAND** BRAKE; **TOURNEY** WORTH; **EXECUTE** JOURNEY; **PLANS** TWO; **SHELL** OBJECTS; **LEARN** LESSONS, CONTRACTS |
+| 7 | **EFFECT** MESSAGE, NOTICE, BUY, ABSENCE; **INQUIRY** ONEDOOR, RUN; **LAB** CHALLENGE; **ACQUIRE** STRESS, BRIEF; **OPERATE** IMPROVE, KEEP, COVENANTS; **EVOLVE** MODELS; **ASSURE** ATTEST; **COMMAND** ASK, SUMMARY; **PLATFORM** TRACE; **PLANS** COMPARE; **SHELL** MONEY; **MOBILE** LOST; **LEARN** FAMILIES |
+| 8 | **EFFECT** DEPLOY; **INVEST** WALL; **EVOLVE** TRAIN; **COMMAND** NOTICES, SPLIT; **PLATFORM** SILENCE, BREAKGLASS; **QUANTUM** METHODS; **SHELL** SUITES, PANEL |
+| 9 | **EVOLVE** RETURN; **COMMAND** LABEL; **PLATFORM** UPKEEP; **SHELL** PICTURES; **MOBILE** NOTICES; **LEARN** MONTH |
+| 10 | **MOBILE** NATIVE |
 
 Names are short: **AUTH** TYPES is `ALG-AUTH-TYPES-01`. What each task needs is in its `tasks.md` and in `traceability.yaml`.
 
@@ -78,7 +84,10 @@ These tasks touch the same file without needing each other. The second one start
 |---|---|
 | `backend/crates/apps/qip-api/src/routes.rs` | `ALG-AUTH-HALTJOIN-01`, `ALG-COMMAND-HOMEDATA-01`, `ALG-COMMAND-BRAKE-01`, `ALG-COMMAND-SPLIT-01` |
 | `backend/crates/apps/qip-authorityd` | `ALG-AUTH-SERVICE-01`, `ALG-AUTH-HALTREAD-01`, `ALG-AUTH-APPROVE-01`, `ALG-AUTH-BUDGET-01` |
+| `backend/crates/libs/qip-agents/src/budget.rs` | `ALG-INQUIRY-RUN-01`, `ALG-LEARN-CONTRACTS-01` |
 | `backend/crates/services/qip-execution-engine/src/broker.rs` | `ALG-INVEST-PAPER-01`, `ALG-INVEST-WALL-01` |
+| `frontend/portal/public/sw.js` | `ALG-COMMAND-HOME-01`, `ALG-MOBILE-OFFLINE-01` |
+| `frontend/portal/src/components/chrome/KillSwitch.tsx` | `ALG-COMMAND-BRAKE-01`, `ALG-MOBILE-STOP-01` |
 
 `backend/Cargo.toml` and the lockfile are shared by every task that adds a crate. Such tasks merge one after another, and each updates from `main` first.
 
@@ -88,9 +97,9 @@ Who owns a contract that several features use is listed in [SHARED-DESIGN.md](SH
 
 | Decision | Holds up |
 |---|---|
-| [`OD-LIVE`](https://github.com/droderiquesit/quantum-ai-platform/issues/546): Is live financial execution ever wanted? Paper trading is settled by ADR 0003; a yes needs a new decision record first. | Nothing at the start. Stays impossible, as the blueprint says |
+| [`OD-LIVE`](https://github.com/droderiquesit/quantum-ai-platform/issues/546): Is live financial execution ever wanted? Paper trading is settled by ADR 0003; a yes needs a new decision record first. The blueprint now designs it with five keys and keeps it off. | Nothing at the start. Stays impossible in code. Controls are built for simulated venues only |
 | [`OD-PARAMS`](https://github.com/droderiquesit/quantum-ai-platform/issues/547): Which values does the owner set for the 14 families of parameters in blueprint §7.3, such as capital, largest loss and monthly ceiling? | Nothing at the start. Actions that need them are denied |
-| [`OD-DIRECTION`](https://github.com/droderiquesit/quantum-ai-platform/issues/548): Is the blueprint's wider enterprise the product, with the existing trading platform folded in as `ALG-INVEST`? | Nothing at the start. Planning follows the blueprint; nothing existing is removed |
+| [`OD-DIRECTION`](https://github.com/droderiquesit/quantum-ai-platform/issues/548): Is the blueprint's wider enterprise the product, with the existing trading platform folded in as `ALG-INVEST` and the features from `ALG-REGION` to `ALG-LEARN`? | Nothing at the start. Planning follows the blueprint; nothing existing is removed |
 | [`OD-CONSTITUTION`](https://github.com/droderiquesit/quantum-ai-platform/issues/549): Ratify the engineering constitution, and which blueprint invariants join it | Nothing at the start. Repository rules bind; invariants are marked as proposals |
 | [`OD-ADR`](https://github.com/droderiquesit/quantum-ai-platform/issues/550): Where do new decision records go, now that the register is archived? | Nothing at the start. Decisions are recorded in the plan's research file |
 | [`OD-STORE`](https://github.com/droderiquesit/quantum-ai-platform/issues/551): Which database holds the deployed records: a new PostgreSQL client, or the Spanner adapter that already exists? | `ALG-AUTH-STORE-01` |
@@ -99,6 +108,10 @@ Who owns a contract that several features use is listed in [SHARED-DESIGN.md](SH
 | [`OD-ERASE`](https://github.com/droderiquesit/quantum-ai-platform/issues/554): How is content erased from the sealed event record when the law requires it? | Nothing at the start. Plans assume a key for each subject that can be destroyed |
 | [`OD-MODELS`](https://github.com/droderiquesit/quantum-ai-platform/issues/555): Which outside model providers may receive which kinds of data, and who is the second provider for challenges? | Nothing at the start. Only public data may leave; a person does the challenging |
 | [`OD-QUANTUM`](https://github.com/droderiquesit/quantum-ai-platform/issues/556): May a quantum-style optimizer stay inside the running decision cycle? It runs there today beside a classical one; the blueprint keeps it in the laboratory | Nothing at the start. The switch is built, and today's behavior continues until the owner decides |
+| `OD-ACTIVITIES`: Which activities, markets, venues and regions come first? Are sports and event contracts, and an investor portal, wanted at all? | Nothing at the start. Simulated venues and recorded data; sports and the investor portal stay closed |
+| `OD-QACCESS`: Should Google be asked for access to its quantum service? It needs a sponsor there | Nothing at the start. Simulation only; no hardware is used |
+| `OD-LANGS`: May Python be used in the laboratory image? Google's quantum tools need it, and today's rule is Rust everywhere but the browser | `ALG-QUANTUM-IMAGE-01` |
+| `OD-MOBILE`: Build native apps for Android and iOS, or stay with the installed web page? Native means two more languages and two store accounts | `ALG-MOBILE-NATIVE-01` |
 
 ## When something goes wrong
 

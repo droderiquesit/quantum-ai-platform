@@ -166,11 +166,26 @@ None. Each task documents its own behavior.
   - Proof: `cargo test -p qip-accounts elevation`, `terraform validate`; 60 minutes and one second, one way silent, a right without a review for a quarter
   - Break: let raised rights last until somebody ends them
 
+## Phase 11: User Story 7 - Technology that looks after itself (Priority: P3)
+
+**Goal**: trouble is met before it arrives.
+
+**Independent Test**: a synthetic history with a full quota, an ending certificate and a failing part.
+
+- [ ] T013 [US7] Forecast limited resources, open work before an end, and run only listed repairs against stand-ins with check, undo and a limit of attempts, in `backend/crates/services/qip-accounts/src/upkeep.rs` (new)
+  - Key: ALG-PLATFORM-UPKEEP-01
+  - Covers: AC-036 to AC-040
+  - Fields: data-model.md `Resource forecast.limit`, `Resource forecast.owner`, `Listed repair.undo`, `Listed repair.check`, `Listed repair.attempts`
+  - Needs: T004, T007, T010, ALG-AUTH-STANDING-01
+  - Risk: High
+  - Proof: `cargo test -p qip-accounts upkeep`; a quota that fills in 20 days, a certificate inside its lead time, an unknown end, a repair that fails three times, a repair without an undo, a fault that is not listed
+  - Break: run a repair that is not on the list
+
 ## Dependencies & Execution Order
 
 - T001 and T002 need nothing and can start at once. No task of another feature is blocked by them; purchases, monthly closing and ventures move onto them once they exist.
 - T003 and T006 need T002. T007 needs T006 and the halt of `ALG-AUTH`.
-- T008 needs nothing. T010 and T011 follow it. T009 needs the source register of `ALG-EVIDENCE`.
+- T008 needs nothing. T010 and T011 follow it. T009 needs the source register of `ALG-EVIDENCE`. T013 comes last.
 
 ## Parallel Example
 
@@ -183,4 +198,4 @@ After T002:    T003 beside T006 beside T004
 
 **First useful result**: T002 and T001. Long work in other features can then move onto them, one at a time.
 **Then** T004, T005, T006 and T007.
-**Last** T008, T009, T010 and T011, as files with tests. Applying them needs the owner's approval and a budget.
+**Last** T008, T009, T010, T011 and T013, as files with tests. Applying them needs the owner's approval and a budget.

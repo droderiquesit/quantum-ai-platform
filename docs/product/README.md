@@ -1,20 +1,21 @@
 # The product, on one page
 
-Algorik is meant to become an enterprise that researches, decides and learns, with a person in command of everything that costs money or cannot be undone. Today it is a paper-trading research platform. These pages say what is there, what is missing, and in which order to build it.
+Algorik is meant to become a worldwide enterprise that researches, invests, trades, buys and builds businesses, and learns, with a person in command of everything that costs money or cannot be undone. All of it is used through one working environment on a desk or a phone. Today it is a paper-trading research platform. These pages say what is there, what is missing, and in which order to build it.
 
-**Nothing is being built yet.** The engineering engine is paused. Live trading stays impossible.
+**Nothing is being built yet.** The engineering engine is paused. Live trading stays impossible in the code. The blueprint now designs it, switched off; using that design is the owner's decision `OD-LIVE`.
 
 | Read | To learn |
 |---|---|
 | [PRD.md](PRD.md) | What the product is for, and what the owner still has to decide |
 | [AUDIT.md](AUDIT.md) | What exists, what is missing, what to repair first |
+| [RECONCILIATION.md](RECONCILIATION.md) | What each earlier blueprint wanted, and where it lives now |
 | [DELIVERY-PLAN.md](DELIVERY-PLAN.md) | The order of work, and the first two tasks |
 | [NON_FUNCTIONAL_REQUIREMENTS.md](NON_FUNCTIONAL_REQUIREMENTS.md) | Speed, safety, recovery and cost targets |
 | [SHARED-DESIGN.md](SHARED-DESIGN.md) | Decisions that all features follow |
 | [traceability.yaml](traceability.yaml) | Every link between blueprint, code, finding, requirement and task, for programs |
 | [Constitution](../../.specify/memory/constitution.md) | Engineering rules, not ratified yet |
 
-**In numbers**: 17 features, 294 requirements, 500 acceptance criteria, 141 tasks. Product code was read at commit `95a323da`. The target is `docs/blueprint-v4.md`.
+**In numbers**: 27 features, 406 requirements, 682 acceptance criteria, 210 tasks. Product code was read at commit `95a323da`. The target is `docs/blueprint-v4.md`.
 
 **Start here**: [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/405), with [`ALG-MEMORY-HISTORY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/449) beside it.
 
@@ -25,7 +26,7 @@ Algorik is meant to become an enterprise that researches, decides and learns, wi
 | Feature | Outcome | Components: part, missing | Criteria | Tasks | Issue |
 |---|---|---|---|---|---|
 | [`ALG-AUTH`](../../specs/001-authority-and-halt/spec.md) | A person decides what may happen, and can stop it | 7, 1 | 50 | [18](../../specs/001-authority-and-halt/tasks.md) | [#388](https://github.com/droderiquesit/quantum-ai-platform/issues/388) |
-| [`ALG-EFFECT`](../../specs/002-effect-gateway/spec.md) | Exactly what was authorized happens, once, with a receipt | 4, 2 | 22 | [9](../../specs/002-effect-gateway/tasks.md) | [#389](https://github.com/droderiquesit/quantum-ai-platform/issues/389) |
+| [`ALG-EFFECT`](../../specs/002-effect-gateway/spec.md) | Exactly what was authorized happens, once, with a receipt | 3, 2 | 22 | [9](../../specs/002-effect-gateway/tasks.md) | [#389](https://github.com/droderiquesit/quantum-ai-platform/issues/389) |
 | [`ALG-LEDGER`](../../specs/003-enterprise-ledger/spec.md) | The owner knows what is held, owed and promised | 4, 1 | 30 | [8](../../specs/003-enterprise-ledger/tasks.md) | [#390](https://github.com/droderiquesit/quantum-ai-platform/issues/390) |
 
 ### Evidence and knowledge
@@ -43,10 +44,35 @@ Algorik is meant to become an enterprise that researches, decides and learns, wi
 | Feature | Outcome | Components: part, missing | Criteria | Tasks | Issue |
 |---|---|---|---|---|---|
 | [`ALG-INVEST`](../../specs/009-investment-research/spec.md) | An edge is proven on paper before anyone believes it | 3, 0 | 27 | [6](../../specs/009-investment-research/tasks.md) | [#396](https://github.com/droderiquesit/quantum-ai-platform/issues/396) |
-| [`ALG-ALLOC`](../../specs/010-opportunity-and-allocation/spec.md) | Every use of money and attention is compared with doing nothing | 3, 0 | 26 | [5](../../specs/010-opportunity-and-allocation/tasks.md) | [#397](https://github.com/droderiquesit/quantum-ai-platform/issues/397) |
+| [`ALG-ALLOC`](../../specs/010-opportunity-and-allocation/spec.md) | Every use of money and attention is compared with doing nothing | 3, 0 | 27 | [5](../../specs/010-opportunity-and-allocation/tasks.md) | [#397](https://github.com/droderiquesit/quantum-ai-platform/issues/397) |
 | [`ALG-ACQUIRE`](../../specs/011-company-acquisition/spec.md) | The owner knows the most a business is worth, and why | 2, 3 | 34 | [7](../../specs/011-company-acquisition/tasks.md) | [#398](https://github.com/droderiquesit/quantum-ai-platform/issues/398) |
 | [`ALG-OPERATE`](../../specs/012-company-operations-and-exit/spec.md) | Owned companies improve without being mixed | 0, 2 | 30 | [7](../../specs/012-company-operations-and-exit/tasks.md) | [#399](https://github.com/droderiquesit/quantum-ai-platform/issues/399) |
 | [`ALG-VENTURE`](../../specs/013-venture-studio/spec.md) | Products are tested with customers and stopped early | 0, 1 | 21 | [5](../../specs/013-venture-studio/tasks.md) | [#400](https://github.com/droderiquesit/quantum-ai-platform/issues/400) |
+
+### Regions, markets and execution
+
+| Feature | Outcome | Components: part, missing | Criteria | Tasks | Issue |
+|---|---|---|---|---|---|
+| [`ALG-REGION`](../../specs/018-regional-intelligence/spec.md) | Regions think and act on their own, inside limits that age | 5, 0 | 18 | [6](../../specs/018-regional-intelligence/tasks.md) | not published |
+| [`ALG-REFLEX`](../../specs/020-fast-paths/spec.md) | Fast decisions are compiled, bounded and never wait | 4, 0 | 17 | [7](../../specs/020-fast-paths/tasks.md) | not published |
+| [`ALG-EXECUTE`](../../specs/022-execution-control/spec.md) | Every control for real execution is proven on simulated venues | 6, 1 | 21 | [8](../../specs/022-execution-control/tasks.md) | not published |
+| [`ALG-PLANS`](../../specs/023-multi-leg-opportunities/spec.md) | Plans of 2 to 20 legs are valued with every way they can fail | 3, 0 | 16 | [6](../../specs/023-multi-leg-opportunities/tasks.md) | not published |
+| [`ALG-MARKETS`](../../specs/024-markets-and-hedging/spec.md) | All markets, hedges and goods use one set of records | 2, 0 | 18 | [7](../../specs/024-markets-and-hedging/tasks.md) | not published |
+
+### Rival models, quantum and learning
+
+| Feature | Outcome | Components: part, missing | Criteria | Tasks | Issue |
+|---|---|---|---|---|---|
+| [`ALG-TOURNEY`](../../specs/019-competing-models/spec.md) | Rival models answer blind, and the mix must beat the best of them | 1, 0 | 16 | [5](../../specs/019-competing-models/tasks.md) | not published |
+| [`ALG-QUANTUM`](../../specs/021-hybrid-quantum-ai/spec.md) | Quantum and classical methods compete on the same problem, honestly labelled | 1, 0 | 15 | [6](../../specs/021-hybrid-quantum-ai/tasks.md) | not published |
+| [`ALG-LEARN`](../../specs/027-outcome-learning/spec.md) | Results change the future only when they survive a test for luck | 1, 0 | 18 | [6](../../specs/027-outcome-learning/tasks.md) | not published |
+
+### The working environment
+
+| Feature | Outcome | Components: part, missing | Criteria | Tasks | Issue |
+|---|---|---|---|---|---|
+| [`ALG-SHELL`](../../specs/025-financial-operating-system/spec.md) | One working environment shows and steers the whole enterprise | 2, 2 | 19 | [8](../../specs/025-financial-operating-system/tasks.md) | not published |
+| [`ALG-MOBILE`](../../specs/026-mobile-and-portals/spec.md) | The phone is a full instrument, and outsiders have their own rooms | 2, 0 | 18 | [9](../../specs/026-mobile-and-portals/tasks.md) | not published |
 
 ### Improvement, assurance and operation
 
@@ -55,7 +81,7 @@ Algorik is meant to become an enterprise that researches, decides and learns, wi
 | [`ALG-EVOLVE`](../../specs/014-capability-evolution/spec.md) | The enterprise improves itself without promoting its own work | 9, 0 | 32 | [10](../../specs/014-capability-evolution/tasks.md) | [#401](https://github.com/droderiquesit/quantum-ai-platform/issues/401) |
 | [`ALG-ASSURE`](../../specs/015-independent-assurance/spec.md) | Something separate proves the controls work | 5, 2 | 32 | [9](../../specs/015-independent-assurance/tasks.md) | [#402](https://github.com/droderiquesit/quantum-ai-platform/issues/402) |
 | [`ALG-COMMAND`](../../specs/016-command-center/spec.md) | One person sees, asks and steers from a phone | 2, 2 | 23 | [9](../../specs/016-command-center/tasks.md) | [#403](https://github.com/droderiquesit/quantum-ai-platform/issues/403) |
-| [`ALG-PLATFORM`](../../specs/017-platform-foundation/spec.md) | Everything runs privately, observably and recoverably | 10, 1 | 35 | [12](../../specs/017-platform-foundation/tasks.md) | [#404](https://github.com/droderiquesit/quantum-ai-platform/issues/404) |
+| [`ALG-PLATFORM`](../../specs/017-platform-foundation/spec.md) | Everything runs privately, observably and recoverably | 10, 1 | 40 | [13](../../specs/017-platform-foundation/tasks.md) | [#404](https://github.com/droderiquesit/quantum-ai-platform/issues/404) |
 
 Each feature folder also holds its plan, research, data model, contracts, a quick check, a review checklist and the record of its analysis.
 
@@ -63,14 +89,14 @@ Each feature folder also holds its plan, research, data model, contracts, a quic
 
 | Question | Answer |
 |---|---|
-| Blueprint sections with a decision | 817 of 817: 703 used for requirements, 92 explanation, 17 duplicates, 5 about later profiles |
-| Blueprint identifiers with an owner | 926 of 926 |
-| Components of the blueprint judged against the code | 91 of 91 |
+| Blueprint sections with a decision | 981 of 981: 857 used for requirements, 100 explanation, 19 duplicates, 5 about later profiles |
+| Blueprint identifiers with an owner | 1,188 of 1,188 |
+| Components of the blueprint judged against the code | 120 of 120 |
 | First-party crates judged | 79 of 79. Files: 6,231 assigned to a group, none left over |
-| Requirements with a criterion and a task | 293 of 293 |
-| Components **proven complete** in the code | **0 of 91** |
-| Findings with work | 91 of 91 |
-| Checklist questions | 204. An independent reader found 97 well answered. The other 107 were then answered; a second reader passed 92 and gave exact corrections for 15, which are applied |
+| Requirements with a criterion and a task | 406 of 406 |
+| Components **proven complete** in the code | **0 of 120** |
+| Findings with work | 120 of 120 |
+| Checklist questions, first 17 features | 204. An independent reader found 97 well answered. The other 107 were then answered; a second reader passed 92 and gave exact corrections for 15, which are applied |
 
 Good documents are not a working product. The only row about the product itself is the one that says 0.
 
