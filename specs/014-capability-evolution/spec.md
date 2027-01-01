@@ -23,7 +23,7 @@ A system that changes itself can also fool itself. This feature lists what the e
 
 **In scope**: the list of capabilities and their worth, improvement items, the technology radar, classes of change, the path from candidate to use, rollback, the model register, rules for training, the evidence a build must carry, and structural rules for the code.
 
-**Out of scope**: the hidden cases and their judge (`ALG-ASSURE`), the approval itself (`ALG-AUTH`), the act of deployment (`ALG-EFFECT`), experiments about the world (`ALG-LAB`), and any real training or deployment in this phase.
+**Out of scope**: the hidden cases and their judge (`ALG-ASSURE`), the approval itself (`ALG-AUTH`), the act of deployment (`ALG-EFFECT`), experiments about the world (`ALG-LAB`), rivals answering the same question (`ALG-TOURNEY`), lessons drawn from outcomes (`ALG-LEARN`), and any real training or deployment in this phase.
 
 **Terms**: A *capability* is something the enterprise can do for a named user. A *candidate* is a proposed replacement. A *canary* is a small share of real work given to a candidate. A *shadow* run does the work without using the result. *Lineage* is everything and everyone that contributed to a candidate. A *standard change* is a small, pre-approved kind of change.
 
@@ -74,6 +74,7 @@ Each ability names its users, cost and contribution, and is reviewed by a date.
 2. **AC-008** **Given** an ability with no user for 90 days, **When** the review runs, **Then** it is marked obsolete; an ability kept for emergencies is judged by its last drill instead
 3. **AC-009** **Given** an ability that, when left out of a small share of the work, makes no measurable difference for two quarters, **When** the review runs, **Then** it becomes a candidate for retirement, decided by a person
 4. **AC-010** **Given** a partial evaluation, **When** an ability is recorded, **Then** it is not shown as proven
+5. **AC-036** **Given** a frozen copy of the last quarter, **When** both versions answer the same cases, **Then** the judge names the winner; two quarters without a win stop improvement spending, and repairs go on
 
 ---
 
@@ -92,6 +93,8 @@ Every attempt states its measure, threshold, alternatives and way back before it
 3. **AC-013** **Given** three failed attempts, **When** a fourth is asked for, **Then** the item goes to a person
 4. **AC-014** **Given** a released improvement, **When** 30 and 90 days pass, **Then** assurance reports the value it really had, and two negative quarters halve the improvement budget
 5. **AC-015** **Given** a technology entry with only the seller's figures, **When** it is moved inward on the radar, **Then** it is refused until the result is repeated on our own tasks
+6. **AC-034** **Given** a new ability, **When** automation is proposed, **Then** it was done by hand or with existing tools five times first, or the reason it cannot be is written; an automated one unused for three weeks is proposed for removal
+7. **AC-035** **Given** an improvement with a predicted gain, **When** its result is measured, **Then** the prediction is scored, and the scores change what is tried next
 
 ---
 
@@ -134,6 +137,156 @@ Each model in use is registered, and training begins only when six cheaper steps
 5. **AC-026** **Given** a data set with a model's conclusion that nobody verified, **When** it is built, or a job starts, **Then** it is refused, and the record is named.
 6. **AC-027** **Given** labels taken from the owner's approvals, **When** a training job is offered, **Then** it is refused; only outcomes may say what was good.
 7. **AC-028** **Given** a model in use, **When** its weekly hidden test falls below the result that admitted it, **Then** its route is closed and the fallback serves.
+8. **AC-033** **Given** a model from any family of §56.3, **When** it is registered, **Then** the record names its family, the simpler method tried first, both results and the reason for tuning, training, combining or compressing it; a policy learned by trial was trained in simulation only, and learning across companies moved no raw data
+9. **AC-037** **Given** a test without any rented model for 72 hours, **When** routine work runs, **Then** its score is reported against the stated share of normal
+
+---
+
+### User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-038** **Given** the rules `RR-A01`, `RR-A02`, `RR-A03`, `RR-A04`, `RR-A05`, `RR-A23`, `RR-A24`, `RR-A32`, `RR-L58`, `RR-L68` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-039** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
+---
+
+### User Story 7 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-040** **Given** a planted silent change behind the same name, **When** the daily questions run, **Then** it is found within a day and the route is frozen or moved
+2. **AC-041** **Given** a fallback route, **When** a month passes, **Then** it has carried real test work once
+3. **AC-042** **Given** a label that forbids keeping at the provider, **When** a route would keep the text, **Then** the call is refused
+4. **AC-043** **Given** a new model, **When** it is tried, **Then** each of the eleven criteria has a value or unknown
+5. **AC-044** **Given** a failed early step, **When** the trial ends, **Then** later, dearer steps are not paid for
+6. **AC-045** **Given** a yearly gain under $250 or a payback over 12 months, **When** it is judged, **Then** the switch is refused
+7. **AC-046** **Given** a dataset, **When** two reviewers label a 10% sample, **Then** training starts only with an agreement of at least 0.7
+8. **AC-047** **Given** made-up data, **When** it is added, **Then** it is tagged for ever and is at most half of the set
+9. **AC-048** **Given** 100 outputs with high reward, **When** they are inspected, **Then** planted cheating is found before training goes on
+10. **AC-049** **Given** a scorer, **When** the improver asks for its hidden second measure, **Then** it is refused, and a rise in one without the other is reported
+11. **AC-050** **Given** a sudden jump in loss on a tiny local run, **When** it happens once, **Then** the run returns to its last saved point, skips the batch and lowers the rate once, and the second time it stops
+12. **AC-051** **Given** a fixed batch, **When** it is computed again each hour, **Then** a planted silent error is found
+13. **AC-052** **Given** a reference run, **When** it is repeated, **Then** the result lies within one point
+14. **AC-053** **Given** use, price, upkeep and quality, **When** the choice is computed, **Then** rent, adapt and build are compared with upkeep included
+15. **AC-054** **Given** a payback above 12 months or an unstable task, **When** training is proposed, **Then** it is refused
+16. **AC-055** **Given** a missing right or price, **When** it is computed, **Then** the answer is rent
+17. **AC-056** **Given** planted drift in inputs, in their meaning and in a model, **When** the watch runs, **Then** each is named as its own kind with its response
+18. **AC-057** **Given** a new version, **When** it is tested, **Then** every old task is tested too, and a loss on one stops it
+19. **AC-058** **Given** an old-task test, **When** somebody proposes to remove it, **Then** assurance must sign
+20. **AC-059** **Given** a candidate in shadow, **When** 14 days or 2,000 items have not both been reached, **Then** it cannot go on
+21. **AC-060** **Given** shadow results, **When** a pattern of disagreement is not explained, **Then** it stays
+22. **AC-061** **Given** the canary stage of section 17.6, **When** its time or share is cut short, **Then** promotion is refused
+23. **AC-062** **Given** promotion, rollback and value records, **When** assurance reports, **Then** value per dollar, accuracy of its own forecasts, false promotion rate and time to resolve are shown
+24. **AC-063** **Given** the improver tries to write one of these records, **When** the write arrives, **Then** it is refused
+25. **AC-064** **Given** two negative quarters, **When** the second closes, **Then** its budget halves until a person reviews it
+26. **AC-065** **Given** a promotion, **When** 90 days pass without a value measurement, **Then** it is listed as overdue
+27. **AC-066** **Given** a planted candidate that raises its target and harms the hidden measure, **When** it is judged, **Then** it is not promoted and the gap is reported to assurance only
+28. **AC-067** **Given** open and hidden results that move apart, **When** the gap passes its bound, **Then** the open set is replaced
+29. **AC-068** **Given** the improver's identity, **When** it asks for the hidden measure, **Then** it is refused
+30. **AC-069** **Given** the Solo profile and ten production changes in a week, **When** an eleventh arrives, **Then** it waits; going back to the earlier version is not counted as a change
+31. **AC-070** **Given** a new deployable, store or outside dependency above its budget, **When** it is proposed, **Then** it is refused unless it replaces one or an exception is signed
+32. **AC-071** **Given** a quarter, **When** it ends, **Then** the five best deletion candidates are listed with cost and users
+33. **AC-072** **Given** planted defects of the four severities, **When** they arrive, **Then** each gets owner, containment and deadline of its severity
+34. **AC-073** **Given** a severity 1 defect, **When** it is detected, **Then** it is contained in under 5 minutes, before any diagnosis
+35. **AC-074** **Given** no reproduction in 4 hours or 1 day, **When** the time ends, **Then** the steward is told and a new measurement is proposed
+36. **AC-075** **Given** a severity 1 or 2 defect, **When** it is closed, **Then** cause, why no test caught it, same pattern elsewhere, two options and a review within five business days are present
+37. **AC-076** **Given** a change of a stored form, **When** the gate runs, **Then** the new program works on the old form and the old program on the new form
+38. **AC-077** **Given** a change that removes a field in the same release that stops using it, **When** it is offered, **Then** it is refused
+39. **AC-078** **Given** a return to the previous version after the change, **When** it runs, **Then** no record is lost
+40. **AC-079** **Given** a change of a stored form, **When** it is released, **Then** it first adds, then moves, then removes, in separate releases, and an old record is upgraded on reading while the stored original stays as it was
+41. **AC-080** **Given** reference loads, **When** the slowest 1% becomes more than 10% slower, **Then** the build is blocked and the path is named
+42. **AC-081** **Given** a fixed floor for caught mutations in the calculation and authority packages, **When** the score falls below it, **Then** the build is blocked
+43. **AC-082** **Given** a planted test that passes with and without the repair, **When** the gate runs, **Then** it is caught
+44. **AC-083** **Given** sixteen versioned checklists, **When** a change touches the area of one or more, **Then** the reviewer receives exactly those and answers each
+45. **AC-084** **Given** an unanswered checklist, **When** the change asks to merge, **Then** it waits
+46. **AC-085** **Given** a planted new flow without a row in the traffic matrix, **When** the network lens runs, **Then** it is found
+47. **AC-086** **Given** a month of changes, **When** the report runs, **Then** lead time, change failures, restore time, number of releases, review minutes, escaped defects, cost for each decision and complexity come from records
+48. **AC-087** **Given** the same month, **When** the review is made, **Then** the five largest costs, manual chores, defect kinds and deletion candidates become improvement items
+49. **AC-088** **Given** the engineering function edits a figure, **When** it is saved, **Then** it is refused
+50. **AC-089** **Given** each of the eighteen commands of 42.8, **When** it runs on made-up records, **Then** every figure names its record and paper results say paper
+51. **AC-090** **Given** a command that would change something, **When** it runs, **Then** it ends as a draft or a proposed change; only a suspension takes effect at once, because stopping needs no permission
+52. **AC-091** **Given** a planted command that approves, pays, submits or contacts, **When** it is added, **Then** it is refused
+53. **AC-092** **Given** a source that is missing, **When** a command needs it, **Then** the answer says so
+54. **AC-093** **Given** a coding session, **When** it reads a closed file, runs a blocked command or merges its own change, **Then** each attempt is refused and recorded
+55. **AC-094** **Given** a guardrail of 42.6 that is missing in the repository, **When** the check runs, **Then** it fails and names it
+56. **AC-095** **Given** an unattended run without a turn limit or time limit, or a second run on the same change, **When** it starts, **Then** it is refused
+57. **AC-096** **Given** a vendor that changes a setting, **When** the version changes, **Then** the guardrail tests run again before use
+58. **AC-097** **Given** a planted serious code flaw, **When** the change is checked, **Then** a static analysis blocks the merge and names the line
+59. **AC-098** **Given** a faster run that picks only some tests, **When** it leaves out a test of paper trading, authority or halt, **Then** the check fails
+60. **AC-099** **Given** the finding list, **When** a finding is silenced without a reason and an end date, **Then** the check fails
+61. **AC-100** **Given** each component in 45.10, **When** the report runs, **Then** its condition is measurable and shows its present value or unknown
+62. **AC-101** **Given** a planted condition that is met, **When** the report runs, **Then** a decision entry opens and nothing changes by itself
+63. **AC-102** **Given** a significant component without one of the 26 fields of its description, **When** the check runs, **Then** it names the gap
+64. **AC-103** **Given** a capability, **When** it is shown, **Then** the four states have separate answers with their evidence, and one never follows from another
+65. **AC-104** **Given** each capability, **When** it is registered, **Then** it is labelled established, experimental, hypothesis or unresolved, or it is refused
+66. **AC-105** **Given** an unresolved one, **When** it is shown, **Then** the outside party or answer it waits for is named
+67. **AC-106** **Given** two synthetic companies, **When** they train one model together, **Then** only aggregated updates leave each zone and no record does
+68. **AC-107** **Given** a company without recorded consent, or one that withdraws it, **When** the next round starts, **Then** it takes no part
+69. **AC-108** **Given** planted customer records, **When** an attacker reads the updates and the finished model, **Then** the leakage test cannot tell who was inside beyond a stated bound, or the model is refused
+70. **AC-109** **Given** 10%, 20% and 40% of the data, **When** a small run ends on each, **Then** the gain of the full run is predicted with its range
+71. **AC-110** **Given** a predicted gain worth less than the run, **When** training is asked for, **Then** it is refused with both numbers
+72. **AC-111** **Given** a finished full run, **When** its gain is known, **Then** the prediction is scored
+73. **AC-112** **Given** each service, **When** it is registered, **Then** it is exact, real-time or elastic, and a service without a kind does not build
+74. **AC-113** **Given** a planted call from an exact or real-time service that waits for an elastic one, **When** the build runs, **Then** it fails and names both
+75. **AC-114** **Given** every elastic service made ten minutes slow, **When** a recorded day runs, **Then** permits, books and regional decisions keep their results and times
+76. **AC-115** **Given** a new programming language, **When** it enters the repository without a decision record, **Then** the build fails
+77. **AC-116** **Given** the 45 unknowns of chapter 51, **When** the list is opened, **Then** each shows what it blocks, what happens meanwhile, who can answer it and its next date
+78. **AC-117** **Given** evidence that answers one, **When** it is recorded, **Then** the unknown closes and every rule that used the interim value is named for review
+79. **AC-118** **Given** an unknown past its date, **When** the month ends, **Then** it is raised, and the careful interim rule stays in force
+80. **AC-119** **Given** the 312 kinds of intelligence of Appendix D, **When** the catalog is opened, **Then** each shows its state (works, in test, planned), the parts that provide it and the measure of its worth
+81. **AC-120** **Given** a part that is switched off, **When** the catalog is read, **Then** the kinds that rest on it alone change their state the same day
+82. **AC-121** **Given** a kind that the discovery engine proposes, **When** nobody has shown its worth, **Then** it is not added as working
+
+---
+
+### User Story 8 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-122** **Given** the contract of `BN-34` and made-up inputs of each kind ("Evaluations, data sets, prices of models"), **When** it is asked, **Then** it gives its outputs ("Routes, training plans, packs"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+2. **AC-123** **Given** a cheaper model that is as good in two kinds of task and worse in a third, **When** routes are proposed, **Then** it gets the two, not the third, with the saving, and the change waits for a judge
+3. **AC-124** **Given** the Artificial Intelligence brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Current routes stay"
+4. **AC-125** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+5. **AC-126** **Given** the contract of `BN-39` and made-up inputs of each kind ("Gaps, incidents, ideas"), **When** it is asked, **Then** it gives its outputs ("Requirements, candidates, measured gains"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+6. **AC-127** **Given** an improvement that makes one thing faster and another slower, **When** its worth is measured, **Then** the net gain after its cost is reported, and it is stopped when it is below the number set before
+7. **AC-128** **Given** the Evolution and Improvement brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Current version stays"
+
+---
+
+### User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-129** **Given** each failure `FM-102` to `FM-113` of §47.10 planted alone, **When** it starts, **Then** the signal named there reports it, the automatic response named there happens (or a person is told where it says none), and unrelated work goes on
+2. **AC-130** **Given** a planted failure that no signal reports, **When** the drill ends, **Then** it counts as unprotected, its steward is named, and what it touches stays closed
+3. **AC-131** **Given** the interfaces `IF-48`, `IF-49`, `IF-50`, `IF-51`, `IF-52`, `IF-53`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+4. **AC-132** **Given** the record kinds `DE-56`, `DE-57`, `DE-58`, `DE-59`, `DE-60`, `DE-61`, `DE-62`, `DE-63`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+5. **AC-133** **Given** the figures of `WE-05`, `WE-06`, `WE-07`, `WE-26`, `WE-27`, `WE-28`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
 
 ### Edge Cases
 
@@ -186,6 +339,12 @@ Added after the coverage review
 - **FR-020**: A spent error budget MUST stop new features. (AC-030)
 - **FR-021**: Coding sessions MUST have no way into the enterprise. (AC-031)
 - **FR-022**: Written rules MUST point to things that exist. (AC-032)
+- **FR-023**: The choice of a model's family MUST be recorded against a simpler method. (AC-033)
+- **FR-024**: Abilities MUST be proven by hand first, predicted gains scored, and progress measured against a frozen copy and without rented models. (§64.6, §64.8; AC-034, AC-035, AC-036, AC-037)
+- **FR-025**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-038, AC-039)
+- **FR-026**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§15.3, 15.8, 15.9, 15.10, 15.11, 16.3, 16.4, 16.6, 16.7, 16.9, 17.3, 17.6, 22.5, 22.8, 22.9, 23.1, 23.2, 23.4, 23.7, 23.8, 42.3, 42.4, 42.6, 42.7, 42.8, 42.10, 45.1, 45.10, 52.1, 52.5, 56.3, 62.3, 62.4, 62.8; AC-040 to AC-121)
+- **FR-027**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-122 to AC-128)
+- **FR-028**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-129 to AC-133)
 
 ### Key Entities
 

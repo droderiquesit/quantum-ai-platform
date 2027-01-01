@@ -145,6 +145,132 @@ The system prepares a month; the owner signs it. Between the two, the month is s
 1. **AC-025** **Given** a month with an unexplained difference, or a transfer between entities that does not match, **When** close is requested, **Then** it is refused and the reason is named; a payment that is only in transit is listed and does not block
 2. **AC-026** **Given** a month that is ready, **When** the owner signs, **Then** the month locks, and the report carries the rates, rules and entries behind each figure
 3. **AC-030** **Given** a closed month, **When** the report is made, **Then** it shows how many months the reserve would last, and warns below the owner's reserve of 12 months of the ceiling plus 10%.
+4. **AC-031** **Given** several purchases of one holding, **When** a sale is planned, **Then** the choice of tax lots and its effect on tax are shown as a question for the tax adviser; nothing is chosen alone
+
+---
+
+### User Story 7 - One wallet for the whole world (Priority: P1)
+
+Money is added once. The wallet shows all of it, supplies every place from one source and takes back what is not needed.
+
+**Why this priority**: topping up each exchange by hand leaves money idle in one place and missing in another.
+
+**Independent Test**: replay the worked movement of §27.13 on synthetic accounts.
+
+**Acceptance Scenarios**:
+
+1. **AC-032** **Given** accounts at banks, brokers and exchanges in three currencies, **When** the wallet is opened, **Then** it shows the total, each place, each currency, what is free, held and on its way, and the age of each figure
+2. **AC-033** **Given** new owner money, **When** it arrives in the home account, **Then** every place can be supplied from it, and no screen asks for a second deposit elsewhere
+3. **AC-034** **Given** a place below its floor, above its ceiling or between them, **When** supply is calculated, **Then** it is filled to the target, emptied to the target or left alone
+4. **AC-035** **Given** the worked movement of §27.13, **When** it is replayed, **Then** every amount and the total equal the blueprint before, during and after the transfers
+5. **AC-036** **Given** money on its way, **When** something wants to spend it, **Then** it is refused until arrival is confirmed, and the total never changes
+6. **AC-037** **Given** a place that is unregistered, newer than 24 hours or of another owner, or a move between two exchanges, **When** a transfer is proposed, **Then** it is refused and the reason is named
+7. **AC-038** **Given** money at a place plus money on its way above the most that may be lost there, **When** supply is calculated, **Then** the amount is refused, not reduced in silence
+8. **AC-039** **Given** a statement that differs from the books, a halt or unreserved due bills, **When** supply is calculated, **Then** that place, or everything, gets no money, and the books are not changed to fit
+9. **AC-040** **Given** two legal entities, **When** the wallet shows them together, **Then** no transfer between them is made by supply, and each total stays its own
+10. **AC-041** **Given** no signed ranges, **When** supply finishes, **Then** it ends as one list for the owner, and no program can send it
+11. **AC-042** **Given** the Monday example of §27.13, **When** it is planned, **Then** the money leaves on Thursday before 17:00, and not on Friday
+12. **AC-043** **Given** several ways to send with fee, speed, latest hour and closed days at both ends, **When** a need is planned, **Then** the cheapest way that arrives in time is chosen, and a need that no way can meet is reported at once with its date
+13. **AC-044** **Given** an uncertain need, **When** it is weighed, **Then** money moves only if the expected cost of being without it is larger than the cost of moving it
+14. **AC-045** **Given** needs larger than the money, **When** they are ordered, **Then** duties come first, then protection of open positions, then the best use for its risk
+15. **AC-046** **Given** a month of forecasts, **When** it ends, **Then** each is scored by place and kind, and ranges change only inside signed limits
+
+---
+
+### User Story 8 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-047** **Given** the rules `RR-R11`, `RR-W10`, `RR-W11`, `RR-W12`, `RR-W13`, `RR-W14`, `RR-W15`, `RR-W16`, `RR-W17`, `RR-W18`, `RR-W19` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-048** **Given** the rules `RR-W20`, `RR-W22`, `RR-R31`, `RR-W27`, `RR-W31`, `RR-W32`, `RR-W33`, `RR-W34`, `RR-W35`, `RR-W36` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+3. **AC-049** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
+---
+
+### User Story 9 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-050** **Given** an invoice without an order or proof of delivery, or with another amount, **When** the list is made, **Then** the line is left out and the reason is named
+2. **AC-051** **Given** an approved list, **When** one payee, amount, account or date changes, **Then** the approval is void
+3. **AC-052** **Given** a bank payment that was on no approved list, **When** it is matched, **Then** it is an open difference the same day
+4. **AC-053** **Given** an early-payment discount, **When** the line is shown, **Then** its worth and last date are shown
+5. **AC-054** **Given** open invoices, **When** the day ends, **Then** amounts are shown by age and days to collect
+6. **AC-055** **Given** cash without a matching invoice, **When** it arrives, **Then** it stays in suspense and is no income
+7. **AC-056** **Given** a promise to pay by e-mail, **When** it is recorded, **Then** cash does not change
+8. **AC-057** **Given** an overdue invoice, **When** a reminder is due, **Then** a draft with the full contact history waits for a person
+9. **AC-058** **Given** a model's reading of loan terms, **When** no person has confirmed it against the text, **Then** it is not used
+10. **AC-059** **Given** a chance of breach above 10%, above 25% or within one quarter, **When** it is computed for four quarters, **Then** the owner is told, a talk with the lender is prepared, or optional spending of that company is frozen
+11. **AC-060** **Given** a lender statement, **When** it differs from the recomputed schedule, **Then** it is an open difference
+12. **AC-061** **Given** balances in two foreign currencies, **When** the month closes, **Then** they are remeasured with the dated official rate and the difference is one entry for exchange gain or loss
+13. **AC-062** **Given** an exchange of currency, **When** both bank lines arrive, **Then** rate, source and time are recorded
+14. **AC-063** **Given** the month, **When** the report is made, **Then** the exposure in each currency is shown
+15. **AC-064** **Given** a synthetic closing statement, **When** the schedule is made, **Then** sources, uses and funds flow agree to the cent and goodwill is what remains
+16. **AC-065** **Given** the schedule without the accountant's recorded approval, **When** posting is asked, **Then** it is refused
+17. **AC-066** **Given** an earn-out, seller note, holdback or rollover, **When** the deal closes, **Then** each is an obligation or an interest with its document
+18. **AC-067** **Given** a closed period, **When** the package is made, **Then** it holds journal, trial balance, reconciliations, approvals, rule versions and chain heads
+19. **AC-068** **Given** only the package, **When** a report is rebuilt, **Then** it equals the original to the cent
+20. **AC-069** **Given** one changed line in the package, **When** it is checked, **Then** the change is found
+21. **AC-070** **Given** the auditor, **When** live access is asked, **Then** it is refused
+22. **AC-071** **Given** one synthetic case of each action in the table of 27.10 except *Trade with real money*, **When** it runs from start to match, **Then** its entries and the record it is matched with are as the table says, and a request to trade with real money is refused, because nothing is activated
+23. **AC-072** **Given** an approval or a model output without a reconciled event, **When** posting is tried, **Then** nothing is posted
+24. **AC-073** **Given** a tax rule that the adviser has not confirmed, **When** a decision uses it, **Then** the comparison stays before tax and says so
+25. **AC-074** **Given** all stored contracts, **When** the quarter ends, **Then** each date or duty that is missing in the calendar is listed with its page
+26. **AC-075** **Given** a planted contract with a missing duty, **When** the comparison runs, **Then** it is found
+27. **AC-076** **Given** every guarantee and indemnity, **When** worst cases are computed, **Then** amount, holder, end and trigger are counted in them, and one without an amount blocks the result
+28. **AC-077** **Given** a closed month, **When** the report is made, **Then** the yield of each place stands beside the benchmark, after fees and inflation
+29. **AC-078** **Given** no benchmark, **When** the report is made, **Then** it says that none is set
+30. **AC-079** **Given** money reserved for duties, **When** idle cash is shown, **Then** it stands apart and is never offered for yield
+
+---
+
+### User Story 10 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-080** **Given** the contract of `BN-15` and made-up inputs of each kind ("Cash, forecasts, rates, limits"), **When** it is asked, **Then** it gives its outputs ("Ladders, currency and funding proposals"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+2. **AC-081** **Given** a wage payment that falls on a public holiday, **When** cash is planned, **Then** the money is ready on the working day before, and nothing is tied up past that day
+3. **AC-082** **Given** the Treasury brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Cash stays where it is"
+4. **AC-083** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+5. **AC-084** **Given** the contract of `BN-16` and made-up inputs of each kind ("Depth, volumes, lockups, settlement"), **When** it is asked, **Then** it gives its outputs ("Liquidity ladder, pre-positioning needs"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+6. **AC-085** **Given** four holdings, one of them locked for 90 days, **When** cash is needed in two days, **Then** the ladder says how much is ready in hours, days and months and at what cost, and the locked one counts as zero
+7. **AC-086** **Given** the Liquidity brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Assume the worst 5% of history"
+
+---
+
+### User Story 11 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-087** **Given** each failure `FM-001` to `FM-008` of §47.2 planted alone, **When** it starts, **Then** the signal named there reports it, the automatic response named there happens (or a person is told where it says none), and unrelated work goes on
+2. **AC-088** **Given** a planted failure that no signal reports, **When** the drill ends, **Then** it counts as unprotected, its steward is named, and what it touches stays closed
+3. **AC-089** **Given** each failure `FM-009` to `FM-016` of §47.2 planted alone, **When** it starts, **Then** the signal named there reports it, the automatic response named there happens (or a person is told where it says none), and unrelated work goes on
+4. **AC-090** **Given** the interfaces `IF-26`, `IF-27`, `IF-28`, `IF-38`, `IF-62`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+5. **AC-091** **Given** the record kinds `DE-26`, `DE-27`, `DE-28`, `DE-29`, `DE-44`, `DE-45`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
 
 ### Edge Cases
 
@@ -198,9 +324,27 @@ Added after the coverage review
 Added after the coverage review
 
 - **FR-020**: Every close MUST say how long the money lasts. (AC-030)
+- **FR-021**: The choice of tax lots MUST be shown with its effect and left to the tax adviser. (§27.9; AC-031)
+
+The global wallet
+
+- **FR-022**: All money MUST be visible in one wallet, by place, currency, state and age. (§27.13; AC-032)
+- **FR-023**: Every place MUST be supplied from the home account of its entity, and from nowhere else. (AC-033, AC-037, AC-040)
+- **FR-024**: Supply MUST follow the floor, target, ceiling and largest loss of each place. (AC-034, AC-035, AC-038)
+- **FR-025**: Money on its way MUST be counted and MUST NOT be spendable. (AC-036)
+- **FR-026**: A difference, a halt or unreserved bills MUST stop supply. (`BR-18`; AC-039)
+- **FR-027**: Supply MUST end as a list until the owner signs ranges. (`OD-WALLET`; AC-041)
+- **FR-028**: Supply MUST plan backwards from the time of each need, by way, fee, latest hour and closed days. (§27.13; AC-042, AC-043)
+- **FR-029**: Uncertain needs MUST be weighed by cost, and scarce money MUST follow a fixed order. (AC-044, AC-045)
+- **FR-030**: Forecasts of need MUST be scored and improve the ranges inside signed limits. (AC-046)
+- **FR-031**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-047, AC-048, AC-049)
+- **FR-032**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§27.4, 27.7, 27.8, 27.9, 27.10, 27.11, 30.2, 30.3, 50.3; AC-050 to AC-079)
+- **FR-033**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-080 to AC-086)
+- **FR-034**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-087 to AC-091)
 
 ### Key Entities
 
+- **Place and range**: an account of one entity at a bank, broker or exchange, with floor, target, ceiling and largest loss.
 - **Entry**: entity, date, lines with account, side, amount and currency, source event, rule version.
 - **Account**: its meaning, type and active period for one entity.
 - **Bucket and reservation**: purpose, held amounts, what they are for, when they lapse.
@@ -251,4 +395,5 @@ Targets come from the blueprint's design values. None has been measured.
 ## Open owner decisions
 
 - **OD-STORE**: which database holds the deployed books. Blocks deployment, not development.
+- **OD-WALLET**: whether the wallet may fill and empty registered accounts by itself inside signed ranges. Until then it ends at a list. Affects FR-027.
 - **OD-PARAMS**: the amount in each bucket and the liquidity floor are the owner's. Until set, nothing is available for new commitments.

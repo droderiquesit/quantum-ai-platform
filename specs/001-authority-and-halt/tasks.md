@@ -201,6 +201,125 @@ No separate setup. New crates are created by the first task that needs them.
   - Proof: `cargo test -p qip-authorityd balances`; a missing, an old and an unconfirmed balance, and a hold in both records that settles once
   - Break: use the last known balance when none arrives
 
+## Phase 10: User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T019 [US6] Enforce 9 working rules, each with its own made-up case, in `backend/crates/services/qip-authority/src/working_rules.rs` (new)
+  - Key: ALG-AUTH-KEPT-01
+  - Covers: AC-051, AC-052
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-authority working_rules`; rules `RR-R01`, `RR-R02`, `RR-R12`, `RR-R29`, `RR-A31`, `RR-R47`, `RR-W38`, `RR-R56`, `RR-A35`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
+## Phase 11: User Story 7 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T020 [US7] Give each authority part its own database role, and prove that nobody can rewrite history, in `backend/crates/services/qip-authority/src/database_roles.rs` (new)
+  - Key: ALG-AUTH-ROLES-01
+  - Covers: AC-053 to AC-055
+  - Needs: ALG-AUTH-STORE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-authority database_roles`; each condition with its made-up case, once kept and once broken
+  - Break: give the permit role the right to post
+- [ ] T021 [US7] Keep an offline list of how to freeze each provider by hand, and rehearse it on stand-ins, in `backend/crates/services/qip-authority/src/provider_freeze.rs` (new)
+  - Key: ALG-AUTH-FREEZE-01
+  - Covers: AC-056 to AC-058
+  - Needs: ALG-AUTH-HALT-01, ALG-PLATFORM-ACCOUNTS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-authority provider_freeze`; each condition with its made-up case, once kept and once broken
+  - Break: open a new provider before its entry exists
+- [ ] T022 [US7] Encode what is never done for money as refusals that no score can outweigh, in `backend/crates/services/qip-authority/src/never_for_money.rs` (new)
+  - Key: ALG-AUTH-NEVER-01
+  - Covers: AC-059 to AC-062
+  - Needs: ALG-AUTH-POLICY-01
+  - Risk: High
+  - Proof: `cargo test -p qip-authority never_for_money`; each condition with its made-up case, once kept and once broken
+  - Break: let a very large gain outweigh a refusal
+- [ ] T023 [US7] Count independent bets and customers by size and stressed correlation, not by number, in `backend/crates/services/qip-authority/src/independent_bets.rs` (new)
+  - Key: ALG-AUTH-BETS-01
+  - Covers: AC-063 to AC-066
+  - Needs: ALG-AUTH-LIMITS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-authority independent_bets`; each condition with its made-up case, once kept and once broken
+  - Break: count holdings by number
+- [ ] T024 [US7] Apply ten signed stress scenarios to everything held and search for the weakest point, in `backend/crates/services/qip-authority/src/ten_scenarios.rs` (new)
+  - Key: ALG-AUTH-TENSTRESS-01
+  - Covers: AC-067 to AC-069
+  - Needs: ALG-AUTH-LIMITS-01, ALG-AUTH-BALANCES-01
+  - Risk: High
+  - Proof: `cargo test -p qip-authority ten_scenarios`; each condition with its made-up case, once kept and once broken
+  - Break: apply each shock to one holding at a time
+- [ ] T025 [US7] Show what a looser limit would have allowed in the past before it is confirmed, in `backend/crates/services/qip-authority/src/limit_hindsight.rs` (new)
+  - Key: ALG-AUTH-HINDSIGHT-01
+  - Covers: AC-070 to AC-072
+  - Needs: ALG-AUTH-CHANGE-01
+  - Risk: High
+  - Proof: `cargo test -p qip-authority limit_hindsight`; each condition with its made-up case, once kept and once broken
+  - Break: show the gains allowed and not the losses
+- [ ] T026 [US7] Compare every counterparty with the owner's declared conflicts before approval, in `backend/crates/services/qip-authority/src/conflicts.rs` (new)
+  - Key: ALG-AUTH-CONFLICTS-01
+  - Covers: AC-073 to AC-075
+  - Needs: ALG-AUTH-POLICY-01
+  - Risk: High
+  - Proof: `cargo test -p qip-authority conflicts`; each condition with its made-up case, once kept and once broken
+  - Break: treat an empty list as no conflict
+- [ ] T027 [US7] Prove the form and extra condition of each of the seventeen protected activities, in `backend/crates/services/qip-authority/src/protected_activities.rs` (new)
+  - Key: ALG-AUTH-SEVENTEEN-01
+  - Covers: AC-076 to AC-079
+  - Needs: ALG-AUTH-POLICY-01
+  - Risk: High
+  - Proof: `cargo test -p qip-authority protected_activities`; each condition with its made-up case, once kept and once broken
+  - Break: refuse all of them for the same general reason
+- [ ] T028 [US7] Handle a planned absence and keep a dormant enterprise safe, in `backend/crates/services/qip-authority/src/planned_absence.rs` (new)
+  - Key: ALG-AUTH-ABSENCE-01
+  - Covers: AC-080 to AC-084
+  - Needs: ALG-AUTH-HALT-01, ALG-LEDGER-DUTIES-01
+  - Risk: High
+  - Proof: `cargo test -p qip-authority planned_absence`; each condition with its made-up case, once kept and once broken
+  - Break: keep the longer waiting times after the last declared day
+
+## Phase 12: User Story 8 - Bring its brains to life (Priority: P2)
+
+**Goal**: each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+- [ ] T029 [US8] Build the Risk brain, whose purpose is written as "Say what could go wrong, independently of who wants the trade", with the inputs "Exposures from the records, not from strategies", the outputs "Limits proposals, stress losses, vetoes" and a memory of its own: "Near misses and losses", in `backend/crates/services/qip-mesh/src/brains/risk.rs` (new)
+  - Key: ALG-AUTH-BRAIN-18
+  - Covers: AC-085 to AC-088
+  - Needs: ALG-REGION-BRAINS-01, ALG-AUTH-LIMITS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-mesh brains::risk`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: losses beyond forecast, missed concentrations; fastest path `EP-2`; first methods to try: Extreme-value models, stress libraries, graph contagion
+  - Break: use the figure that the strategy sent
+
+## Phase 13: User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T030 [US9] Test the interfaces `IF-03`, `IF-39`, `IF-40`, `IF-41`, `IF-42`, `IF-43`, `IF-44` and the record kinds `DE-46`, `DE-48`, `DE-49`, `DE-50`, `DE-51`, `DE-52`, `DE-53`, `DE-54`, `DE-101`, `DE-105` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_auth.rs` (new)
+  - Key: ALG-AUTH-FORMS-01
+  - Covers: AC-089, AC-090
+  - Needs: T007, T010, T013, T014, T015, T016, T017, T018
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test forms_auth`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+- [ ] T031 [US9] Run the figures of `WE-11`, `WE-29`, `WE-31` through the finished parts, in `backend/crates/tests/qip-acceptance/tests/examples_auth.rs` (new)
+  - Key: ALG-AUTH-EXAMPLES-01
+  - Covers: AC-091
+  - Needs: ALG-AUTH-WARRANT-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test examples_auth`; every figure, every refusal and every waiting time of the example, on made-up data
+  - Break: round a difference away
+
 ## Dependencies & Execution Order
 
 T001 comes first. Then T002, T003 and T005 touch different files and may run together, two at a time. T004 needs T002 and T003. T008 needs T002, T003 and T005; T009 follows; T006, T007 and T010 come after the service they use. T011 needs only T004. T012, T013 and T014 follow T008. T015 waits for the owner's choice of store.
@@ -212,6 +331,8 @@ T001 comes first. Then T002, T003 and T005 touch different files and may run tog
 ```text
 After T001:  T003 (limits.rs, store.rs)  with  T005 (halt.rs)
 ```
+- The rule tasks come last and need T001.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Implementation Strategy
 

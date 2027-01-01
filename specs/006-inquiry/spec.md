@@ -91,6 +91,8 @@ Candidates come from nine sources. Each says what its answer would change. Only 
 3. **AC-013** **Given** more candidates than the daily limit allows, **When** the day's list is made, **Then** the most valuable within budget are admitted, and no single origin takes all places
 4. **AC-014** **Given** the ranking is unavailable, **When** the day starts, **Then** mandated and calendar questions still run
 5. **AC-015** **Given** an admitted question whose decision has been made, **When** the list is reviewed, **Then** it is retired with a reason
+6. **AC-026** **Given** a belief and a market price that stay apart beyond the stated time, **When** the day ends, **Then** a question about the evidence is opened, and no trade is proposed from the gap alone
+7. **AC-027** **Given** ten chosen questions, **When** the choice is explained, **Then** one was drawn at random and is marked
 
 ---
 
@@ -127,6 +129,84 @@ Each question gets a plan, a method, a stopping rule and a limit. The method sta
 4. **AC-023** **Given** an answer, **When** it is delivered, **Then** it lists evidence for each claim, what remains unknown, its cost and the strongest view against it
 5. **AC-024** **Given** three steps that barely move the estimate, **When** the run continues, **Then** it stops by its own rule
 6. **AC-025** **Given** a run that starts other runs, **When** it reaches its limit for number or depth, **Then** the next start is refused, and the parent's budget covers all its children.
+
+---
+
+### User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-028** **Given** the rules `RR-L17`, `RR-L18`, `RR-L31`, `RR-L32`, `RR-L33`, `RR-L53`, `RR-L54`, `RR-L63`, `RR-L64` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-029** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
+---
+
+### User Story 7 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-030** **Given** a problem that exact calculation can solve, **When** a method is chosen, **Then** no model is asked
+2. **AC-031** **Given** any run, **When** it is recorded, **Then** the kind of problem, the chosen mechanism and the ones passed over are named
+3. **AC-032** **Given** 50 scored choices of one kind, **When** another mechanism did better for less, **Then** a change of the default is proposed
+4. **AC-033** **Given** a task with two routes, **When** costs are compared, **Then** retries, checks and refused answers count, not the price per token alone
+5. **AC-034** **Given** a price that doubles, **When** it is recorded, **Then** the route is judged again
+6. **AC-035** **Given** the same question, version and label, **When** it is asked again, **Then** the stored answer is used, and any difference in these forbids it
+7. **AC-036** **Given** a spent budget, **When** work goes on, **Then** it steps down in the order of section 15.9 and says so
+8. **AC-037** **Given** zero, negative, empty and very large inputs with known answers, **When** each function runs, **Then** each answer matches or the input is refused by name
+9. **AC-038** **Given** cash flows with several rates of return, **When** the rate is asked, **Then** all rates are returned
+10. **AC-039** **Given** an ill-conditioned problem or a large residual, **When** it is solved, **Then** the result is withheld and the check is named
+11. **AC-040** **Given** a library upgrade that changes one reference answer, **When** the build runs, **Then** the upgrade is blocked
+12. **AC-041** **Given** the worked example of chapter 10, **When** it is calculated, **Then** the imperfect test is worth $119,750 and perfect information $220,000
+13. **AC-042** **Given** information that cannot change the decision, **When** it is valued, **Then** its value is zero and the purchase is not proposed
+14. **AC-043** **Given** a data purchase or diligence task dearer than its value, **When** it is proposed, **Then** it is refused with both numbers
+
+---
+
+### User Story 8 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-044** **Given** the contract of `BN-33` and made-up inputs of each kind ("Problem statements"), **When** it is asked, **Then** it gives its outputs ("Formulations, proofs, bounds, second implementations"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+2. **AC-045** **Given** a proof with one wrong step and a problem with no solution, **When** both are checked, **Then** the wrong step is named, and the second answer is "no solution" with the reason
+3. **AC-046** **Given** the Mathematical brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Results marked unproven"
+4. **AC-047** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+
+---
+
+### User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-048** **Given** each failure `FM-051` to `FM-059` of §47.6 planted alone, **When** it starts, **Then** the signal named there reports it, the automatic response named there happens (or a person is told where it says none), and unrelated work goes on
+2. **AC-049** **Given** a planted failure that no signal reports, **When** the drill ends, **Then** it counts as unprotected, its steward is named, and what it touches stays closed
+3. **AC-050** **Given** each failure `FM-060` to `FM-068` of §47.6 planted alone, **When** it starts, **Then** the signal named there reports it, the automatic response named there happens (or a person is told where it says none), and unrelated work goes on
+4. **AC-051** **Given** the interfaces `IF-15`, `IF-16`, `IF-17`, `IF-18`, `IF-25`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+5. **AC-052** **Given** the record kinds `DE-12`, `DE-13`, `DE-14`, `DE-15`, `DE-25`, `DE-47`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+6. **AC-053** **Given** the figures of `WE-01`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
 
 ### Edge Cases
 
@@ -172,6 +252,11 @@ Tools
 Added after the coverage review
 
 - **FR-015**: A run MUST NOT start more work than its parent was given. (AC-025)
+- **FR-016**: Lasting gaps between belief and price MUST open questions, and one question in ten MUST be drawn at random. (§64.3, §64.8; AC-026, AC-027)
+- **FR-017**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-028, AC-029)
+- **FR-018**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§8.3, 9.2, 9.4, 15.3, 15.4, 15.9, 19.2, 19.3, 19.4, 19.6, 28.9, 29.10; AC-030 to AC-043)
+- **FR-019**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-044 to AC-047)
+- **FR-020**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-048 to AC-053)
 
 ### Key Entities
 

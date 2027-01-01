@@ -34,7 +34,7 @@ CI runs the affected tests, lint, dependency policy and secret scan on every pul
 
 ## Who owns what two features touch
 
-An independent reader compared the 17 packages on 2027-01-01. These answers settle what it found.
+An independent reader compared the first 17 packages on 2027-01-01. These answers settle what it found; the last eight rows were added with features 018 to 027.
 
 | Shared thing | Owner | Others |
 |---|---|---|
@@ -52,5 +52,13 @@ An independent reader compared the 17 packages on 2027-01-01. These answers sett
 | The 40 workflows | The feature each serves; the map is in `traceability.yaml` | `ALG-PLATFORM` runs them. A daily or monthly job may start on today's scheduler and moves once `ALG-PLATFORM-WORKFLOW-01` exists |
 | Rebuilding the platform | `ALG-ASSURE` rehearses | `ALG-PLATFORM` makes and checks the copies |
 | `paper_boundary.rs` | `ALG-INVEST`, then `ALG-COMMAND` | |
+| Order types, permits and the state *unknown* | `ALG-EXECUTE` | `ALG-PLANS`, `ALG-REFLEX` use them |
+| Regional limits, their signature and age | `ALG-REGION` | `ALG-AUTH` decides their size; `ALG-EXECUTE` checks them |
+| Instrument, venue and event-contract records | `ALG-REFLEX` holds terms by date, `ALG-MARKETS` the records for all markets | `ALG-PLANS` proves equality with them |
+| Scores of models | `ALG-BELIEF` scores every forecast | `ALG-TOURNEY` ranks rivals, `ALG-LEARN` explains results, `ALG-EVOLVE` releases |
+| Quantum code | `ALG-QUANTUM` owns problems, labels and methods | `ALG-LAB` owns the experiment record and its rules |
+| Pages of the portal | `ALG-COMMAND` the home, brake and plain-word drafts; `ALG-SHELL` frame, objects and all other areas | `ALG-MOBILE` phone forms; `RECONCILIATION.md` says what becomes of each page |
+| Notices | `ALG-COMMAND` decides what is urgent | `ALG-MOBILE` shows them, `ALG-EFFECT` delivers outside |
+| Proof that no live path exists | `ALG-EFFECT` supplies it, `ALG-ASSURE` runs it | `ALG-EXECUTE` must pass it with every control built |
 
 Two differences from the blueprint stay open under `OD-ADR`. The repository uses Terraform 1.9.8, where the blueprint names OpenTofu. Rules are evaluated by typed code, where the blueprint names a policy evaluator for trial.

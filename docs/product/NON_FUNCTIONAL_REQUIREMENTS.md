@@ -21,7 +21,7 @@ Scope is the Solo profile in Google Cloud. Design loads come from blueprint §38
 | `NFR-13` | Isolation | One company's data from another's identity; laboratory to live systems | 0 reachable paths | Daily probes of forbidden paths | `OPERATE`, `LAB`, `PLATFORM` | `INV-04`, `INV-12` |
 | `NFR-14` | Privacy and retention | Each data class has a purpose, a period and a deletion proof | No record past its period without a hold | Retention report | `EVIDENCE`, `MEMORY` | ch. 13, 33 |
 | `NFR-15` | Secrets | Secrets never in prompts, logs, memory, code or traces | 0 planted canaries found | Canary scan, every release and daily | All | `INV-11` |
-| `NFR-16` | Accessibility | Every screen at 200% text, with a screen reader, on a narrow phone; color never alone. Proposed in addition: WCAG 2.1 AA | All screens | Automated scan plus a person's walk-through | `COMMAND`, `AUTH` | §41; WCAG level is **our proposal** |
+| `NFR-16` | Accessibility | Every screen at 200% text, with a screen reader, on a narrow phone; color never alone. WCAG 2.2 AA | All screens | Automated scan plus a person's walk-through | `COMMAND`, `AUTH` | §41; §61.11 |
 | `NFR-17` | Honest display | Each figure shows its age, source and whether it is paper, simulated or partial | 100% of figures | Screen tests, including offline | `COMMAND` | `XP-01` |
 | `NFR-18` | Model quality | Each route is chosen by a sealed evaluation against a simpler baseline | Set per route; **unknown** until tests run (`UNK-20`) | Sealed evaluation | `INQUIRY`, `EVOLVE` | ch. 15 |
 | `NFR-19` | Calibration | Stated against observed frequency, 30 or more resolved forecasts per domain | 10 points or less | Proper scoring rules | `BELIEF` | `SLO-11` |
@@ -39,5 +39,21 @@ Scope is the Solo profile in Google Cloud. Design loads come from blueprint §38
 | `NFR-31` | Supply chain | Every running image traces to reviewed source and a bill of materials | 100% | Admission check | `EVOLVE`, `PLATFORM` | ch. 23 |
 | `NFR-32` | Scalability | Headroom over expected peak before a larger profile is needed | About 10 times for reads | Load test | `PLATFORM` | §38.6 |
 | `NFR-33` | Portability | A full rebuild from version control, backups and offline keys in an empty organization | Succeeds | Annual rehearsal | `PLATFORM` | §5.9 |
+| `NFR-34` | Halt, regions | A halt reaches a connected region and new orders are refused, 99.9th percentile | 2 s | Monthly drill, simulated venues | `REGION`, `EXECUTE` | `SLO-19` |
+| `NFR-35` | Fast path | Wire in to wire out on recorded peak load, 99th percentile, where such a path runs | 50 µs | Replay on the target machine | `REFLEX` | `SLO-20` |
+| `NFR-36` | Regional plan | From event to a plan inside one region, 99th percentile; links between regions are measured apart | 50 ms | Replay with real network delay | `PLANS`, `REGION` | `SLO-21` |
+| `NFR-37` | Position agreement | Accounts with no unexplained difference, checked each hour | 100%; a miss stops the account | Four-view comparison | `EXECUTE` | `SLO-22` |
+| `NFR-38` | Unknown orders | Orders without an answer are acknowledged, filled, refused or cancelled within 60 s, and never sent again | 99.9% | Fault injection in the simulated venue | `EXECUTE` | `SLO-23` |
+| `NFR-39` | Region alone | Drills where a cut-off region behaves as written | 100% | Monthly drill | `REGION`, `ASSURE` | `SLO-24` |
+| `NFR-40` | Notices on the phone | Shown within 15 s | 99% over 30 days | Device receipts | `MOBILE` | `SLO-25` |
+| `NFR-41` | Linked windows | All linked panels follow a selection, 75th percentile | 300 ms | Browser measurement | `SHELL` | `SLO-26` |
+| `NFR-42` | Helper evidence | Figures in sampled answers that open a valid source | 100% | Weekly sample | `SHELL` | `SLO-27` |
+| `NFR-43` | Honest computation | Results that carry the right label for the kind of computation | 100% | Comparison of label with the run record | `QUANTUM` | `CTL-97` |
+| `NFR-44` | Learning | Lessons in use whose promise was reviewed on its date | 100% | Review record | `LEARN` | `CTL-101` |
+| `NFR-45` | Network paths | Paths in use with delay, loss and jitter measured each second | 100%; a path without it is *not measured* | Path records; simulated links first | `REGION` | §62.2; `UNK-39` |
+
+The reference computer and phone for speed targets are not chosen yet. Until they are named here with model and year, those targets cannot be reported as met.
+
+These targets come from Part X of the blueprint and apply in the profile where the capability runs. None of them is needed for the smallest useful result.
 
 A figure measured later is recorded with its date, environment, workload and run reference beside the target, never in place of it. If the evidence cannot be produced, the requirement is *unknown*, and work that depends on it is blocked.

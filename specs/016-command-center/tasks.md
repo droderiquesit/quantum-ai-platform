@@ -126,11 +126,90 @@ None.
   - Proof: `cargo test -p qip-api`, `cargo test -p qip-acceptance --test api_boundary`; each former acting route is refused, and two persons with one role are told apart
   - Break: leave one acting route in place
 
+## Phase 9: User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T010 [US6] Enforce 3 working rules, each with its own made-up case, in `backend/crates/apps/qip-api/src/working_rules.rs` (new)
+  - Key: ALG-COMMAND-KEPT-01
+  - Covers: AC-024, AC-025
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-api working_rules`; rules `RR-A16`, `RR-A17`, `RR-A18`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
+## Phase 10: User Story 7 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T011 [US7] Escalate on four levels, with an automatic step at each and one level more after three missed windows, in `backend/crates/services/qip-authority/src/escalation.rs` (new)
+  - Key: ALG-COMMAND-LADDER-01
+  - Covers: AC-026 to AC-029
+  - Needs: ALG-COMMAND-NOTICES-01, ALG-PLATFORM-WORKFLOW-01
+  - Risk: High
+  - Proof: `cargo test -p qip-authority escalation`; each condition with its made-up case, once kept and once broken
+  - Break: stop escalating when nobody answers
+- [ ] T012 [US7] Stop one agent, strategy, venue, account or program without stopping everything, in `backend/crates/services/qip-authority/src/suspend_one.rs` (new)
+  - Key: ALG-COMMAND-SUSPEND-01
+  - Covers: AC-030 to AC-033
+  - Needs: ALG-AUTH-HALT-01
+  - Risk: High
+  - Proof: `cargo test -p qip-authority suspend_one`; each condition with its made-up case, once kept and once broken
+  - Break: let the suspended agent end its own suspension
+- [ ] T013 [US7] Replace the assumed owner minutes and value of an hour by measured ones, in `backend/crates/services/qip-opportunity-engine/src/owner_minutes.rs` (new)
+  - Key: ALG-COMMAND-HOURWORTH-01
+  - Covers: AC-034 to AC-036
+  - Needs: ALG-COMMAND-NOTICES-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-opportunity-engine owner_minutes`; each condition with its made-up case, once kept and once broken
+  - Break: let the report change the value of an hour
+
+## Phase 11: User Story 8 - Bring its brains to life (Priority: P2)
+
+**Goal**: each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+- [ ] T014 [US8] Build the Attention and Meta brain, whose purpose is written as "Decide what the whole system should think about, and what the owner should see", with the inputs "Open questions, surprises, budgets", the outputs "Focus list, owner agenda, brain budgets" and a memory of its own: "What was ignored and mattered", in `backend/crates/services/qip-mesh/src/brains/attention_and_meta.rs` (new)
+  - Key: ALG-COMMAND-BRAIN-46
+  - Covers: AC-037 to AC-040
+  - Needs: ALG-REGION-BRAINS-01, ALG-COMMAND-NOTICES-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh brains::attention_and_meta`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: important events missed, minutes of the owner used; fastest path `EP-4`; first methods to try: Value of information, bandits
+  - Break: send all twenty
+
+## Phase 12: User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T015 [US9] Plant the failures `FM-158` to `FM-169` (organizational, operational and governance) one at a time and check signal, first response, warning and recovery, in `backend/crates/tests/qip-acceptance/tests/drills_command_01.rs` (new)
+  - Key: ALG-COMMAND-DRILL-01
+  - Covers: AC-041, AC-042
+  - Needs: ALG-COMMAND-NOTICES-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test drills_command_01`; each entry of §47.15 once, on a test copy with made-up data; a silent failure
+  - Break: let one failure pass without its signal and still report the drill as good
+- [ ] T016 [US9] Test the interfaces `IF-01`, `IF-02`, `IF-04` and the record kinds `DE-79`, `DE-78` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_command.rs` (new)
+  - Key: ALG-COMMAND-FORMS-01
+  - Covers: AC-043, AC-044
+  - Needs: T004, T006, T008, T009
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test forms_command`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+
 ## Dependencies & Execution Order
 
 - T001 comes first. T002, T003, T004 and T006 need it.
 - T005 needs the durable halt of `ALG-AUTH` and nothing from this feature.
 - T009 is last. It needs the programs of `ALG-AUTH` and `ALG-EFFECT` to be in use.
+- The rule tasks come last and need T001.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 

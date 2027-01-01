@@ -109,5 +109,6 @@ Postings and refusals by reason, time to post, chain check result and age, open 
 A daily cash projection.
 
 - `backend/crates/services/qip-treasury/src/projection.rs`: the crate that already plans cash gets the 13-week and 24-month view, built from buckets and duties
+- `backend/crates/services/qip-capital-fabric/src/global_wallet.rs` and `supply.rs`: the crate that already has a read-only wallet, places and a transfer gate gets the view of all money and the ranges. It gets no way to send
 
 The constitution check above still holds: no live path, no new outside service, no new dependency.

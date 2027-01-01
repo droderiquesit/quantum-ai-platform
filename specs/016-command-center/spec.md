@@ -23,7 +23,7 @@ The owner runs the enterprise from a phone, a few minutes at a time. The first s
 
 **In scope**: the home screen, the areas behind it, figures with age and source, questions and drafts in plain words, search, the brakes, notices, summaries, the owner's attention budget, and behavior offline.
 
-**Out of scope**: the approval screen (`ALG-AUTH`), delivery of messages (`ALG-EFFECT`), the content of each area, which belongs to its own feature, and any control that could place an order.
+**Out of scope**: the approval screen (`ALG-AUTH`), delivery of messages (`ALG-EFFECT`), the content of each area, which belongs to its own feature, windows, workspaces and the full set of applications (`ALG-SHELL`), native phone apps and rooms for outsiders (`ALG-MOBILE`), and any control that could place an order.
 
 **Terms**: *Posture* is the current halt state, H0 (normal) to H4 (everything stopped), together with the label for paper trading. A *draft* is a proposal nobody has approved. *Quiet hours* are times when only the highest severity may disturb the owner.
 
@@ -126,6 +126,79 @@ Each number in a summary points to a record.
 2. **AC-021** **Given** a summary, **When** it is shown, **Then** it is labelled as generated, and its sources open
 3. **AC-022** **Given** a paper result, **When** it appears in any summary, screen or export, **Then** it is labelled paper
 
+---
+
+### User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-024** **Given** the rules `RR-A16`, `RR-A17`, `RR-A18` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-025** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
+---
+
+### User Story 7 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-026** **Given** planted cases of E1 to E4, **When** each is raised, **Then** the right person, channel, response time and automatic step follow
+2. **AC-027** **Given** E4 without an answer in 30 minutes, **When** the time ends, **Then** the successor is told
+3. **AC-028** **Given** a workflow that misses its window three times, **When** the third is missed, **Then** it escalates one level higher
+4. **AC-029** **Given** the platform's own sender is down, **When** E3 or E4 is raised, **Then** the outside alert still arrives; the quarterly drill measures it against 5 minutes
+5. **AC-030** **Given** one agent run, a class of agents or all agents, **When** a person suspends it, **Then** the runs end at their next step, new ones are refused and rule-based work goes on
+6. **AC-031** **Given** a simulated strategy, venue or region, **When** it is suspended, **Then** new risk stops at once, resting simulated orders are cancelled and approved reductions go on
+7. **AC-032** **Given** a suspended account or identity, **When** it is used, **Then** it is refused and its open sessions have ended
+8. **AC-033** **Given** any suspension, **When** software asks to end it, **Then** it is refused, because only the owner may, after review
+9. **AC-034** **Given** a first quarter of records, **When** it ends, **Then** measured review time, routine time and heavy weeks stand beside the assumed 300 minutes, 15 minutes for each review and $75 an hour
+10. **AC-035** **Given** a proposed new value, **When** it is offered, **Then** only the owner can set it, and plans that used the old one are listed
+11. **AC-036** **Given** more approvals than logged minutes can explain, **When** the week ends, **Then** the gap is shown
+
+---
+
+### User Story 8 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-037** **Given** the contract of `BN-46` and made-up inputs of each kind ("Open questions, surprises, budgets"), **When** it is asked, **Then** it gives its outputs ("Focus list, owner agenda, brain budgets"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+2. **AC-038** **Given** five quiet days and then twenty events in an hour, **When** attention is divided, **Then** the two that matter reach the owner, the rest wait in one list, and a missed one raises the weight of its kind
+3. **AC-039** **Given** the Attention and Meta brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Fixed agenda by severity"
+4. **AC-040** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+
+---
+
+### User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-041** **Given** each failure `FM-158` to `FM-169` of §47.15 planted alone, **When** it starts, **Then** the signal named there reports it, the automatic response named there happens (or a person is told where it says none), and unrelated work goes on
+2. **AC-042** **Given** a planted failure that no signal reports, **When** the drill ends, **Then** it counts as unprotected, its steward is named, and what it touches stays closed
+3. **AC-043** **Given** the interfaces `IF-01`, `IF-02`, `IF-04`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+4. **AC-044** **Given** the record kinds `DE-79`, `DE-78`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+
 ### Edge Cases
 
 - The phone is lost: its session ends from any other device, and nothing on it can approve.
@@ -169,6 +242,10 @@ Summaries
 Added after the coverage review
 
 - **FR-014**: The owner's attention MUST be tested, kindly. (AC-023)
+- **FR-015**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-024, AC-025)
+- **FR-016**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§36.5, 37.3, 37.5, 41.5, 41.9; AC-026 to AC-036)
+- **FR-017**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-037 to AC-040)
+- **FR-018**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-041 to AC-044)
 
 ### Key Entities
 
@@ -203,7 +280,7 @@ Targets come from the blueprint's design values. None has been measured.
 
 ## Assumptions
 
-- The current web app stays the base, installable on a phone. No store app is made in this phase.
+- The current web app stays the base, installable on a phone. No store app is made in this feature; `ALG-MOBILE` prepares one and waits for `OD-MOBILE`.
 - The data behind each area comes from its own feature. Until it exists, the area says so.
 - Real delivery of notices needs accounts that the owner opens. Tests use a local stand-in.
 

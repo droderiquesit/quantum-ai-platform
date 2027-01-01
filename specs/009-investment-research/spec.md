@@ -23,7 +23,7 @@ Most strategies that look profitable are not. This feature finds out cheaply and
 
 **In scope**: registration and testing of strategies, paper trading, and the record of private fund commitments, calls, distributions and values.
 
-**Out of scope**: real orders of any kind, connections to a broker or venue, sizing real positions (`ALG-ALLOC`), paying a capital call (`ALG-EFFECT`), and the market feeds already running.
+**Out of scope**: real orders of any kind, connections to a broker or venue, sizing real positions (`ALG-ALLOC`), paying a capital call (`ALG-EFFECT`), the market feeds already running, controls for real execution (`ALG-EXECUTE`), plans with several legs (`ALG-PLANS`) and hedging (`ALG-MARKETS`).
 
 **Terms**: *Paper* means simulated; no money moves. A *trial* is any variant ever run. The *deflated* score reduces a result for the number of trials. An *unfunded commitment* is money promised to a fund and not yet called.
 
@@ -55,6 +55,7 @@ A strategy is registered before its data is opened, and every run counts.
 3. **AC-003** **Given** a report with a trial count typed by a person, **When** it is submitted, **Then** it is refused; the count comes from the register
 4. **AC-004** **Given** the worked example with a score of 1.34 after costs and 200 variants, **When** it is judged, **Then** the verdict is "not established"
 5. **AC-005** **Given** a strategy that failed, **When** its family is tested again, **Then** the earlier failures are shown and still counted
+6. **AC-028** **Given** a strategy that does not say why the price is wrong, who pays, why they go on paying and what would show it has ended, **When** it is registered, **Then** it is refused and the blank is named
 
 ---
 
@@ -73,6 +74,7 @@ A test sees only what was known at each date and pays realistic costs.
 3. **AC-008** **Given** fees, spread, delay, impact, borrowing and the cost of the research itself, **When** the result is shown, **Then** each is subtracted and visible
 4. **AC-009** **Given** a sealed period, **When** it is queried a second time for the same strategy, **Then** it is refused
 5. **AC-010** **Given** a strategy that passes only in one window, or does not beat the passive alternative at the same risk, **When** it is judged, **Then** it does not pass
+6. **AC-030** **Given** known dates of forced buying or selling, such as index changes, expiries and auctions, **When** a strategy is tested, **Then** results on and off those dates are shown apart
 
 ---
 
@@ -106,7 +108,7 @@ No login, route, component or data path joins research to real money.
 
 1. **AC-016** **Given** research and laboratory places, **When** a daily test tries to reach a broker or venue that takes orders, **Then** every attempt fails
 2. **AC-017** **Given** a paper record, **When** something outside research reads it as a position, **Then** it is refused
-3. **AC-018** **Given** a request for live trading from anyone, **When** it is made, **Then** it is refused and recorded, and no setting changes that; only a new decision record in place of ADR 0003 could reopen the question
+3. **AC-018** **Given** a request for live trading from anyone, **When** it is made, **Then** it is refused and recorded, and no setting changes that; only the owner's new decision in place of ADR 0003 (`OD-LIVE`) could reopen the question
 4. **AC-026** **Given** a document from a deal room, or anything made from it, **When** investment research asks for it, **Then** it is refused and recorded, and research that already used it is set aside.
 
 ---
@@ -124,6 +126,7 @@ A passing strategy is followed forward, and retired when its edge is gone.
 1. **AC-019** **Given** a strategy in forward test, **When** a signal is produced, **Then** it is sealed with its time before the outcome exists
 2. **AC-020** **Given** an edge that has faded, **When** monitoring finds it, **Then** the strategy is retired and its record kept
 3. **AC-021** **Given** a verdict, **When** it is recorded, **Then** it becomes a claim with its evidence, and authorizes nothing
+4. **AC-029** **Given** two facts that must be true if the reason is true, **When** one of them fails, **Then** the strategy is demoted even while it earns
 
 ---
 
@@ -142,6 +145,95 @@ Commitments, calls, distributions and values are recorded, and the money still o
 3. **AC-024** **Given** a commitment without a mandate, or over the illiquid limit, **When** it is proposed, **Then** it is refused, and software never declares the owner eligible
 4. **AC-025** **Given** all funds calling early while nothing comes back, **When** the stress is run, **Then** the shortfall and its date are shown
 5. **AC-027** **Given** a capital call above the open commitment, or outside its notice period or purpose, **When** it is recorded, **Then** it is held, and the mismatch is shown.
+
+---
+
+### User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-031** **Given** the rules `RR-M11`, `RR-M12`, `RR-M13`, `RR-M14`, `RR-M15`, `RR-M16`, `RR-M17`, `RR-M18`, `RR-M19`, `RR-M20` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-032** **Given** the rules `RR-M21`, `RR-M22`, `RR-M32`, `RR-W29`, `RR-R43`, `RR-C18`, `RR-L55`, `RR-R55`, `RR-M59`, `RR-M62` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+3. **AC-033** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
+---
+
+### User Story 8 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-034** **Given** each of the 18 families, **When** its template is loaded, **Then** data, universe rule, signal, portfolio rule, cost model and main way to fail are present
+2. **AC-035** **Given** a new variant, **When** it is made from a template, **Then** it is counted as one trial before it runs
+3. **AC-036** **Given** a template with a blank part, **When** a run is asked, **Then** it is refused
+4. **AC-037** **Given** revised economic data, **When** a macro strategy is tested, **Then** only the first release known that day is used
+5. **AC-038** **Given** recorded crisis windows and shocks to price, spread and liquidity, **When** a strategy is tested, **Then** a loss above the limit it would have fails it
+6. **AC-039** **Given** results from several regimes, **When** the verdict is shown, **Then** each regime has its own result and count of periods
+7. **AC-040** **Given** a strategy that earns in one regime only, **When** it is judged, **Then** the verdict says so
+8. **AC-041** **Given** a 55% even-money bet, **When** the size is computed, **Then** the full fraction is 10% and the report shows at most 2.5%
+9. **AC-042** **Given** the true rate is 52%, **When** the full fraction is tried, **Then** the loss of 0.10% for each bet is shown
+10. **AC-043** **Given** a request for a larger size, **When** it is made, **Then** it is refused; no size becomes an order
+11. **AC-044** **Given** an expected gain with a range, **When** the size is computed, **Then** the careful end of the range is used, and at or below zero the size is zero
+12. **AC-045** **Given** a fund agreement and history, **When** pacing is forecast, **Then** calls and distributions are shown by year and the error is published later
+13. **AC-046** **Given** fund cash flows and an index, **When** they are compared after all fees, **Then** the public equivalent is shown beside the fund
+14. **AC-047** **Given** a fee above the agreement, **When** the quarter is checked, **Then** the difference is opened for the owner
+15. **AC-048** **Given** a record chosen from many managers, **When** it is judged, **Then** the number screened lowers its weight
+
+---
+
+### User Story 9 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-049** **Given** the contract of `BN-07` and made-up inputs of each kind ("Filings, ledgers, credit data"), **When** it is asked, **Then** it gives its outputs ("Normalized accounts, credit views, red flags"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+2. **AC-050** **Given** statements whose profit rises while cash falls and receivables double, **When** they are read, **Then** the warning names the three lines and the pages, and every total is recomputed
+3. **AC-051** **Given** the Financial brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Values marked unverified"
+4. **AC-052** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+5. **AC-053** **Given** the contract of `BN-09` and made-up inputs of each kind ("Company, industry and macro claims"), **When** it is asked, **Then** it gives its outputs ("Theses with price, size range and exit conditions"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+6. **AC-054** **Given** a thesis whose written exit condition has come true, **When** the next review runs, **Then** the exit is proposed even though the price rose, and the thesis is closed with its result
+7. **AC-055** **Given** the Investment brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "No new theses; exits stay active"
+8. **AC-056** **Given** the contract of `BN-10` and made-up inputs of each kind ("Signals, costs, liquidity"), **When** it is asked, **Then** it gives its outputs ("Strategy proposals, execution schedules"), each with sources, version and time, and each number with a range or chance, and a missing input is named; its quotes and orders go to the practice venue only and say PAPER TRADING
+9. **AC-057** **Given** one paper order far larger than the usual volume, **When** its execution is planned, **Then** the plan splits it, states the expected cost and compares it with the real paper cost afterwards
+10. **AC-058** **Given** the Trading brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Passive schedules or no trade"
+11. **AC-059** **Given** the contract of `BN-13` and made-up inputs of each kind ("Trials registry, features, failures"), **When** it is asked, **Then** it gives its outputs ("Candidates in the strategy language"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+12. **AC-060** **Given** a thousand random strategies without any real edge, **When** the search ends, **Then** no more pass than chance allows, every trial is counted, and the random share is stated
+13. **AC-061** **Given** the Strategy Development brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "No new candidates"
+14. **AC-062** **Given** the contract of `BN-17` and made-up inputs of each kind ("Positions, companies, private holdings"), **When** it is asked, **Then** it gives its outputs ("Exposures, attribution, rebalancing proposals"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+15. **AC-063** **Given** a fund, a share and an owned company that all depend on one customer, **When** everything owned is added up, **Then** the shared dependence is shown as one exposure, and the parts of the result add up to the whole
+16. **AC-064** **Given** the Portfolio brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Last portfolio; no increases"
+
+---
+
+### User Story 10 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-065** **Given** the interfaces `IF-35`, `IF-65`, `IF-67`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+2. **AC-066** **Given** the record kinds `DE-32`, `DE-33`, `DE-41`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+3. **AC-067** **Given** the figures of `WE-10`, `WE-23`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
 
 ### Edge Cases
 
@@ -182,6 +274,11 @@ Added after the coverage review
 
 - **FR-013**: Confidential deal material MUST stay out of investment research. (AC-026)
 - **FR-014**: A capital call MUST match its commitment before it becomes a duty. (AC-027)
+- **FR-015**: Each strategy MUST name its reason, be demoted when the reason fails, and show its results around forced flows. (§64.9; AC-028, AC-029, AC-030)
+- **FR-016**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-031, AC-032, AC-033)
+- **FR-017**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§26.3, 26.4, 26.5, 31.3, 31.5, 31.6, 31.8; AC-034 to AC-048)
+- **FR-018**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-049 to AC-064)
+- **FR-019**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-065 to AC-067)
 
 ### Key Entities
 
@@ -230,5 +327,5 @@ Targets come from the blueprint's design values. None has been measured.
 
 ## Open owner decisions
 
-- **OD-LIVE**: whether live trading is ever wanted. This feature makes it neither possible nor easier. Affects FR-009.
+- **OD-LIVE**: whether live trading is ever wanted. This feature makes it neither possible nor easier. The blueprint now designs real execution in chapter 58 and keeps it off; its controls are `ALG-EXECUTE`. Affects FR-009.
 - **OD-PARAMS**: a mandate for private funds and a limit for illiquid money. Until set, commitments are refused. Affects FR-012.

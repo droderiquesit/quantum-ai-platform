@@ -57,6 +57,7 @@ Earnings count only as far as documents support them, and the ceiling shows the 
 5. **AC-005** **Given** twelve valuation methods, some of which do not fit, **When** the value is shown, **Then** each result stands alone, unsuitable ones say why, and they are not averaged
 6. **AC-006** **Given** an offer above the ceiling for the current evidence, **When** it is proposed, **Then** it is refused
 7. **AC-007** **Given** two separate calculations that disagree, **When** a value is asked for, **Then** none is shown
+8. **AC-036** **Given** a company whose work software could do, **When** its earnings are judged, **Then** it is asked whether customers would still pay beside an AI service at a stated price, and what a small team could rebuild in three months; the value is then put in customers and contracts
 
 ---
 
@@ -76,7 +77,9 @@ Money in equals money out, and every guarantee is on the first screen.
 4. **AC-011** **Given** a price that no structure can carry, **When** the search ends, **Then** it says so, names the limit that fails first and the highest price that works
 5. **AC-012** **Given** a low-cash structure, **When** it is shown, **Then** the owner's share, control, guarantees and cost to others stand beside the return
 6. **AC-013** **Given** a debt that falls due before it can be repaid, **When** the structure is shown, **Then** the gap and its date are shown
-7. **AC-034** **Given** any acquisition price, **When** it is calculated, **Then** it includes a case with higher wages and slower hiring, from a cited source.
+7. **AC-043** **Given** a second purchase in the same trade, **When** financing is planned, **Then** an easier lender rule is used only after its current text was read and dated
+8. **AC-034** **Given** any acquisition price, **When** it is calculated, **Then** it includes a case with higher wages and slower hiring, from a cited source.
+9. **AC-042** **Given** a deal that touches the household, **When** it is stressed, **Then** it shows the written loss limit, whose consent a guarantee needs, the home as security and twelve months without income
 
 ---
 
@@ -96,6 +99,11 @@ Listings are merged, screened and tracked, each step with its reason.
 4. **AC-017** **Given** a deal without the evidence for its next stage, **When** it is moved, **Then** the move is refused, naming what is missing
 5. **AC-018** **Given** no mandate, **When** the search runs, **Then** it researches, and proposes neither contact nor spending
 6. **AC-019** **Given** a listing without news for 60 days, **When** the pipeline is shown, **Then** it is marked stale
+7. **AC-035** **Given** a search, **When** it starts, **Then** it has a thesis, facts that would disprove it, a budget and an end date, and "nothing bought" is a valid result
+8. **AC-037** **Given** one company offered by several brokers or listed again, **When** it is read, **Then** its price cuts and its age are one history
+9. **AC-038** **Given** several sources of deals, **When** they are compared, **Then** they are ranked by good candidates for each hour of the owner
+10. **AC-039** **Given** past companies whose outcome is hidden, **When** the screen reads them, **Then** its hits and misses are counted against a simple rule
+11. **AC-047** **Given** a trade the owner wants to buy into, **When** the search starts, **Then** a few weeks of paid work inside that trade are offered as a way to learn, with what it would teach and cost
 
 ---
 
@@ -116,6 +124,8 @@ Every finding opens the page it came from, and each deal is sealed from the othe
 5. **AC-024** **Given** a question of law, tax or accounting, **When** it comes up, **Then** it is marked for a named adviser, and no opinion is given
 6. **AC-025** **Given** a person or process of another deal, **When** it asks for a document, **Then** it is refused and recorded
 7. **AC-026** **Given** a deal that ends, **When** the agreement asks for destruction, **Then** the documents are destroyed with a certificate, and the record of the decision stays
+8. **AC-040** **Given** books with earlier breaks in sales, round numbers, double invoices or late new customers, **When** they are read, **Then** the entries are chosen as samples, and nobody is accused
+9. **AC-041** **Given** a seller who runs the company, **When** diligence is planned, **Then** it asks what waited and who called when the seller was last away for two weeks
 
 ---
 
@@ -149,6 +159,96 @@ The owner sees the ceiling, alternatives, value of each term and the reasons to 
 1. **AC-031** **Given** a changed term, **When** it is entered, **Then** the ceiling is computed again and a term beyond it is flagged
 2. **AC-032** **Given** a walk-away condition that becomes true, **When** the brief is shown, **Then** it recommends leaving, with the condition named
 3. **AC-033** **Given** an offer, letter, loan or guarantee, **When** it is ready, **Then** it waits for the owner's approval, and counsel's review where required
+4. **AC-044** **Given** the first contact with a broker, **When** it is prepared, **Then** a buyer's file with proof of funds, lender's letter and experience is ready, or its gaps are named
+5. **AC-045** **Given** one price limit, **When** offers are prepared, **Then** several offers of equal cost and different shape are shown
+6. **AC-046** **Given** a signing date, **When** readiness is checked, **Then** payroll, bank, insurance, licences, card payments and supplier credit are ready on day one, or signing is advised against
+
+---
+
+### User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-048** **Given** the rules `RR-C01`, `RR-C02`, `RR-C03`, `RR-C04`, `RR-C05`, `RR-C06`, `RR-C07`, `RR-C08`, `RR-C09` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-049** **Given** the rules `RR-C10`, `RR-C11`, `RR-C12`, `RR-C13`, `RR-C14`, `RR-C15`, `RR-C16`, `RR-C17` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+3. **AC-050** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
+---
+
+### User Story 8 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-051** **Given** 15% valuation noise and 2, 3, 5, 10 or 20 bidders, **When** the correction is computed, **Then** it is 8.4, 12.7, 17.5, 23.1 or 28.0%
+2. **AC-052** **Given** an unknown number of bidders, **When** the ceiling is set, **Then** five are assumed and the brief says so
+3. **AC-053** **Given** past valuations and results, **When** noise is measured again, **Then** the correction uses the measured noise and its date
+4. **AC-054** **Given** the worked earn-out, **When** the seller's claim proves true, **Then** it pays $1,075,500 more; at the verified figure it pays nothing
+5. **AC-055** **Given** working capital below the peg, **When** the deal closes, **Then** the price falls dollar for dollar
+6. **AC-056** **Given** a failed coverage test, **When** an earn-out falls due, **Then** it is held behind senior debt
+7. **AC-057** **Given** a term that lifts the price above the ceiling, **When** it is entered, **Then** a warning names it
+8. **AC-058** **Given** planted errors in each of the eight claims, **When** the tests run, **Then** each is found, among them cash proof by month within 1%
+9. **AC-059** **Given** a finding, **When** it is closed without evidence, **Then** it is refused
+10. **AC-060** **Given** an unexplained finding older than ten business days, **When** the day comes, **Then** the owner is told
+11. **AC-061** **Given** open findings, **When** the next approval is prepared, **Then** all are shown in it
+12. **AC-062** **Given** an intermediary without a dated registration check, **When** an engagement or fee is proposed, **Then** it waits and the check is named
+13. **AC-063** **Given** a deal value above the dated premerger threshold, **When** the stage is left, **Then** counsel's review is required
+14. **AC-064** **Given** an outdated threshold, **When** it is used, **Then** the check fails
+15. **AC-065** **Given** fit forecasts and recorded replies, **When** a quarter ends, **Then** they are scored and compared with a simple rule
+16. **AC-066** **Given** old or second-hand criteria, **When** fit is shown, **Then** confidence falls and the score does not
+17. **AC-067** **Given** any list or interest without a signed letter, **When** it is shown, **Then** it says that fit is not commitment and no plan counts the money
+18. **AC-068** **Given** a quarter, **When** it ends, **Then** companies screened, contacted, offered for, accepted and left are shown, with the share of listings people saw that the search also found
+19. **AC-069** **Given** no offer within the owner's period, **When** it ends, **Then** a pause of the search is proposed with its cost so far
+20. **AC-070** **Given** each refused deal, **When** it is stored, **Then** asking price and our ceiling stay beside each other and the gap is reported by trade
+
+---
+
+### User Story 9 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-071** **Given** the contract of `BN-25` and made-up inputs of each kind ("Sellers, filings, deal rooms"), **When** it is asked, **Then** it gives its outputs ("Queue, maximum price, diligence plan"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+2. **AC-072** **Given** twenty made-up companies, two of them listed twice under other names, **When** the search runs, **Then** eighteen remain, ranked by fit, each with a highest price and what is still unknown
+3. **AC-073** **Given** the Business Acquisition brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Offers wait"
+4. **AC-074** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+5. **AC-075** **Given** the contract of `BN-27` and made-up inputs of each kind ("Fund reports, cash flows, holdings"), **When** it is asked, **Then** it gives its outputs ("Commitment proposals, exit timing"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+6. **AC-076** **Given** a fund that shows a high return because of early borrowing, **When** it is judged, **Then** the multiple and the comparison with a public index are shown beside the return, and calls in a bad year are reserved
+7. **AC-077** **Given** the Private Equity brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "No new commitments"
+
+---
+
+### User Story 10 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-078** **Given** each failure `FM-142` to `FM-149` of §47.13 planted alone, **When** it starts, **Then** the signal named there reports it, the automatic response named there happens (or a person is told where it says none), and unrelated work goes on
+2. **AC-079** **Given** a planted failure that no signal reports, **When** the drill ends, **Then** it counts as unprotected, its steward is named, and what it touches stays closed
+3. **AC-080** **Given** the interfaces `IF-31`, `IF-32`, `IF-33`, `IF-34`, `IF-63`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+4. **AC-081** **Given** the record kinds `DE-34`, `DE-35`, `DE-36`, `DE-37`, `DE-43`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+5. **AC-082** **Given** the figures of `WE-12`, `WE-13`, `WE-14`, `WE-15`, `WE-16`, `WE-17`, `WE-18`, `WE-41`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
 
 ### Edge Cases
 
@@ -194,6 +294,11 @@ Negotiation
 Added after the coverage review
 
 - **FR-015**: A price MUST survive higher wages. (AC-034)
+- **FR-016**: Searches MUST be bounded, sources and screens measured, and the household, the seller's role and day one examined. (§64.9; AC-035, AC-036, AC-037, AC-038, AC-039, AC-040, AC-041, AC-042, AC-043, AC-044, AC-045, AC-046, AC-047)
+- **FR-017**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-048, AC-049, AC-050)
+- **FR-018**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§19.4, 29.3, 29.9, 29.10, 29.12, 29.13, 32.5, 50.3; AC-051 to AC-070)
+- **FR-019**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-071 to AC-077)
+- **FR-020**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-078 to AC-082)
 
 ### Key Entities
 

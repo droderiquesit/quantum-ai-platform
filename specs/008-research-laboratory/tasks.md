@@ -108,10 +108,173 @@ None.
 
 None. Each task documents its own behavior.
 
+## Phase 9: User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T007 [US6] Enforce 4 working rules, each with its own made-up case, in `backend/crates/services/qip-world-model/src/working_rules.rs` (new)
+  - Key: ALG-LAB-KEPT-01
+  - Covers: AC-024, AC-025
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-world-model working_rules`; rules `RR-L19`, `RR-L20`, `RR-L21`, `RR-L47`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
+## Phase 10: User Story 7 - Close what a full reading found missing (Priority: P2)
+
+**Goal**: parts of the blueprint that no story above covers.
+
+**Independent Test**: the made-up case named in each condition.
+
+- [ ] T008 [US7] Look each quarter for missing kinds of understanding with eleven fixed questions, tried on past decisions, in `backend/crates/services/qip-world-model/src/missing_abilities.rs` (new)
+  - Key: ALG-LAB-MISSING-01
+  - Covers: AC-026 to AC-028
+  - Needs: ALG-LAB-DISCOVER-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-world-model missing_abilities`; each condition with its made-up case, once kept and once broken
+  - Break: accept an ability that was never tried on past decisions
+- [ ] T009 [US7] Score those who object like those who forecast, and look at random for questions nobody thought of, in `backend/crates/services/qip-world-model/src/objector_scores.rs` (new)
+  - Key: ALG-LAB-OBJECTORS-01
+  - Covers: AC-029 to AC-031
+  - Needs: ALG-LAB-CHALLENGE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-world-model objector_scores`; each condition with its made-up case, once kept and once broken
+  - Break: count three copies as three opinions
+- [ ] T010 [US7] Review every confirmatory study with the nine questions and catch planted false discoveries, in `backend/crates/services/qip-world-model/src/nine_questions.rs` (new)
+  - Key: ALG-LAB-NINE-01
+  - Covers: AC-032 to AC-035
+  - Needs: ALG-LAB-REGISTER-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-world-model nine_questions`; each condition with its made-up case, once kept and once broken
+  - Break: report the best of many tries alone
+- [ ] T011 [US7] Report each quarter what research changed and what a validated finding cost, in `backend/crates/services/qip-world-model/src/research_report.rs` (new)
+  - Key: ALG-LAB-REPORT-01
+  - Covers: AC-036, AC-037
+  - Needs: ALG-LAB-REGISTER-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-world-model research_report`; each condition with its made-up case, once kept and once broken
+  - Break: leave out studies without a result
+- [ ] T012 [US7] Pass each validated finding through a commercialization screen, in `backend/crates/services/qip-world-model/src/finding_screen.rs` (new)
+  - Key: ALG-LAB-SCREEN-01
+  - Covers: AC-038 to AC-040
+  - Needs: ALG-LAB-REGISTER-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-world-model finding_screen`; each condition with its made-up case, once kept and once broken
+  - Break: publish before the rights are settled
+- [ ] T013 [US7] Keep a graph of research relations and find beliefs that rest on one study, in `backend/crates/services/qip-world-model/src/research_graph.rs` (new)
+  - Key: ALG-LAB-GRAPH-01
+  - Covers: AC-041 to AC-044
+  - Needs: ALG-MEMORY-RELATIONS-01, ALG-LAB-REGISTER-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-world-model research_graph`; each condition with its made-up case, once kept and once broken
+  - Break: count two papers on one data set as two studies
+- [ ] T014 [US7] Match methods of one field with problems of another and test the ten listed combinations, in `backend/crates/services/qip-world-model/src/method_matching.rs` (new)
+  - Key: ALG-LAB-COMBINE-01
+  - Covers: AC-045 to AC-047
+  - Needs: ALG-INQUIRY-QUESTIONS-01, ALG-LAB-REGISTER-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-world-model method_matching`; each condition with its made-up case, once kept and once broken
+  - Break: drop a combination that failed without a record
+- [ ] T015 [US7] Keep signed scenario sets for the economy that feed every other model, in `backend/crates/services/qip-world-model/src/economy_scenarios.rs` (new)
+  - Key: ALG-LAB-ECONOMY-01
+  - Covers: AC-048 to AC-050
+  - Needs: ALG-LAB-SIMULATE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-world-model economy_scenarios`; each condition with its made-up case, once kept and once broken
+  - Break: serve an overdue set without its mark
+- [ ] T016 [US7] Keep one driver model for each owned company and check it against its past and its next month, in `backend/crates/services/qip-world-model/src/company_drivers.rs` (new)
+  - Key: ALG-LAB-DRIVERS-01
+  - Covers: AC-051 to AC-053
+  - Needs: ALG-LAB-SIMULATE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-world-model company_drivers`; each condition with its made-up case, once kept and once broken
+  - Break: fit the model on the month it is checked with
+- [ ] T017 [US7] Model customers as flows and refuse a forecast above the level they can reach, in `backend/crates/services/qip-world-model/src/customer_flows.rs` (new)
+  - Key: ALG-LAB-CHURN-01
+  - Covers: AC-054 to AC-056
+  - Needs: ALG-LAB-SIMULATE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-world-model customer_flows`; each condition with its made-up case, once kept and once broken
+  - Break: let customers grow without a ceiling
+- [ ] T018 [US7] Model service queues and staffing by formula and by events, in `backend/crates/services/qip-world-model/src/queues.rs` (new)
+  - Key: ALG-LAB-QUEUES-01
+  - Covers: AC-057 to AC-059
+  - Needs: ALG-LAB-SIMULATE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-world-model queues`; each condition with its made-up case, once kept and once broken
+  - Break: plan for the average hour only
+- [ ] T019 [US7] Keep daily models of platform cost and of model routes, and publish their error, in `backend/crates/services/qip-world-model/src/cost_models.rs` (new)
+  - Key: ALG-LAB-COSTMODEL-01
+  - Covers: AC-060 to AC-062
+  - Needs: ALG-LAB-SIMULATE-01, ALG-ALLOC-COST-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-world-model cost_models`; each condition with its made-up case, once kept and once broken
+  - Break: correct the forecast after the month ends
+- [ ] T020 [US7] Require enough simulated paths for a stated precision before a large decision, in `backend/crates/services/qip-world-model/src/enough_paths.rs` (new)
+  - Key: ALG-LAB-PATHS-01
+  - Covers: AC-063 to AC-065
+  - Needs: ALG-LAB-SIMULATE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-world-model enough_paths`; each condition with its made-up case, once kept and once broken
+  - Break: round the needed number down to what was run
+
+## Phase 11: User Story 8 - Bring its brains to life (Priority: P2)
+
+**Goal**: each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+- [ ] T021 [US8] Build the Scientific Research brain, whose purpose is written as "Ask and test scientific questions with possible value", with the inputs "Literature, data sets, instruments of partners", the outputs "Findings, null results, inventions" and a memory of its own: "Experiment registry", in `backend/crates/services/qip-mesh/src/brains/scientific_research.rs` (new)
+  - Key: ALG-LAB-BRAIN-32
+  - Covers: AC-066 to AC-069
+  - Needs: ALG-REGION-BRAINS-01, ALG-LAB-REGISTER-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh brains::scientific_research`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: replication, citations by decisions; fastest path `EP-7`; first methods to try: Simulation, active learning, domain models
+  - Break: search until something looks like an effect
+- [ ] T022 [US8] Build the Simulation brain, whose purpose is written as "Build worlds to try decisions in", with the inputs "Distributions, agents, rules", the outputs "Simulated outcomes with uncertainty" and a memory of its own: "Validation results", in `backend/crates/services/qip-mesh/src/brains/simulation.rs` (new)
+  - Key: ALG-LAB-BRAIN-36
+  - Covers: AC-069 to AC-072
+  - Needs: ALG-REGION-BRAINS-01, ALG-LAB-SIMULATE-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-mesh brains::simulation`; the planted case, an input removed, the brain switched off, a case from its memory found again; measure: coverage of real outcomes; fastest path `EP-5`; first methods to try: Monte Carlo, agent-based, discrete event
+  - Break: return the average without the warning
+
+## Phase 12: User Story 9 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+**Goal**: failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+- [ ] T023 [US9] Plant the failures `FM-029` to `FM-040` (scientific and research) one at a time and check signal, first response, warning and recovery, in `backend/crates/tests/qip-acceptance/tests/drills_lab_01.rs` (new)
+  - Key: ALG-LAB-DRILL-01
+  - Covers: AC-073, AC-074
+  - Needs: ALG-LAB-REGISTER-01
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test drills_lab_01`; each entry of §47.4 once, on a test copy with made-up data; a silent failure
+  - Break: let one failure pass without its signal and still report the drill as good
+- [ ] T024 [US9] Test the interfaces `IF-20`, `IF-21`, `IF-23`, `IF-24` and the record kinds `DE-17`, `DE-18`, `DE-21`, `DE-22`, `DE-23` against Appendices B and C, in `backend/crates/tests/qip-acceptance/tests/forms_lab.rs` (new)
+  - Key: ALG-LAB-FORMS-01
+  - Covers: AC-075, AC-076
+  - Needs: T002, T003, T004, T005, T006
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test forms_lab`; each message right, wrong, old and twice; each record kind written, changed and ended
+  - Break: let a changed record overwrite the one before it
+- [ ] T025 [US9] Run the figures of `WE-09` through the finished parts, in `backend/crates/tests/qip-acceptance/tests/examples_lab.rs` (new)
+  - Key: ALG-LAB-EXAMPLES-01
+  - Covers: AC-077
+  - Needs: ALG-LAB-REGISTER-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-acceptance --test examples_lab`; every figure, every refusal and every waiting time of the example, on made-up data
+  - Break: round a difference away
+
 ## Dependencies & Execution Order
 
 - T001 comes first for experiments. T002 needs it.
 - T003, T004, T005 and T006 do not need the register.
+- The rule tasks come last and need T001.
+- The stories added by the full reading of the blueprint come after the tasks they name in *Needs*.
 
 ## Parallel Example
 

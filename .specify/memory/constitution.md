@@ -17,8 +17,9 @@ corrected. Proposals that nobody has ratified are kept apart, in their own secti
 - A specification MAY describe what a future owner decision on live execution would require. It
   MUST NOT make that path buildable before the owner has decided.
 
-*Source:* `.claude/rules/01-security-and-safety.md`. The target blueprint holds the same line
-(`INV-04`, `INV-17`). *Why:* the ability to lose money automatically has to be added on purpose;
+*Source:* `.claude/rules/01-security-and-safety.md`. The target blueprint keeps real
+execution off by default and designs how the owner could activate it (`INV-17`, chapter 58). That
+design does not loosen this principle; only the owner can, by decision `OD-LIVE`. *Why:* the ability to lose money automatically has to be added on purpose;
 it must never be found by accident. *Tested by:* the acceptance suites `paper_boundary`,
 `compliance_proof` and `security`, and `terraform_contract`.
 
@@ -152,7 +153,12 @@ They become engineering rules only when the owner ratifies them.
 | `INV-12` | Isolation between owned companies |
 | `INV-13`, `INV-15` | Attribution of all spend, and finite quotas set from outside |
 | `INV-05`, `INV-11` | Broader forms of Principles V and VIII |
-| `INV-04`, `INV-17` | Principle I, extended to network, identity and a daily absence test |
+| `INV-04` | Principle I, extended to network, identity and a daily absence test |
+| `INV-17` | **Would replace part of Principle I**: real execution off by default, and possible for one activity at a time only with five valid keys. Needs the owner's decision `OD-LIVE` and a new decision record in place of ADR 0003 |
+| `INV-18` | Nothing assumes that actions at independent venues are atomic; every partial state of a plan has a priced exit inside its reserved loss |
+| `INV-19` | No path waits, at the moment it acts, for anything slower than itself, for another region, or for a language model or quantum service |
+| `INV-20` | A region acts only inside a signed, unexpired envelope that narrows with age, and the reserved losses of all regions together never exceed the enterprise limit |
+| `INV-21` | No production component depends on a paper, simulation or other test component |
 
 A plan that relies on one of these MUST say that it relies on an unratified proposal.
 
@@ -172,4 +178,4 @@ A plan that relies on one of these MUST say that it relies on an unratified prop
 - **Known gap.** The rules ask for decision records in `docs/adr/`. That register was archived on
   2026-12-31 and no active one exists. Where new records go is an open owner decision.
 
-**Version**: 0.1.0 | **Ratified**: TODO(RATIFICATION_DATE): the owner has not ratified this text | **Last Amended**: 2027-01-01
+**Version**: 0.2.0 | **Ratified**: TODO(RATIFICATION_DATE): the owner has not ratified this text | **Last Amended**: 2027-01-01

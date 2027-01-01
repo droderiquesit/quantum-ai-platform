@@ -16,7 +16,7 @@ Most new products fail. Failing in weeks is cheap, and failing in years is not. 
 
 | Actor | May | May not |
 |---|---|---|
-| Owner | Approve each step of money, launch and terms | Discover a venture that was never approved |
+| Owner | Approve each step of money, launch and terms; steps of money may be signed in advance in a mandate (`ALG-EXPAND`) | Discover a venture that was never approved |
 | Economy steward | Research, test, compute, recommend | Launch; contact customers without approval; change a stop rule after the fact |
 | Customer | Try, pay, get a refund | Be misled about what exists |
 
@@ -54,6 +54,7 @@ Stop rules are fixed before the first money, and a stopped venture stops spendin
 3. **AC-003** **Given** a request to change a stop rule after money was released, **When** it is made, **Then** it is refused; a new tranche may propose new rules for the future
 4. **AC-004** **Given** a stop, **When** it happens, **Then** customers are told and money owed is refunded, each as an approved act, and lessons are recorded
 5. **AC-005** **Given** checks that each pass while the cash plan crosses its limit, **When** they are evaluated, **Then** the cash limit stops the venture
+6. **AC-022** **Given** a stopped idea with a recorded cause, **When** that cause changes, **Then** the idea opens again and names the change
 
 ---
 
@@ -104,6 +105,7 @@ Each step is a limited approval with its own purpose and end.
 1. **AC-014** **Given** a tranche, **When** it is proposed, **Then** it names purpose, payees by class, limit for each item, total and expiry
 2. **AC-015** **Given** spending outside the purpose, limit or date, **When** it is attempted, **Then** it is refused
 3. **AC-016** **Given** a launch, **When** it is proposed, **Then** terms, privacy notice and refund rules reviewed by counsel are attached
+4. **AC-025** **Given** a mandate with a growth rule (`ALG-EXPAND`), **When** a step of money inside it is due, **Then** no new signature is asked; messages, terms and steps outside it are approved one by one
 
 ---
 
@@ -122,6 +124,107 @@ After demand is shown, building competes with buying, partnering, investing, lic
 3. **AC-019** **Given** a near-tie, **When** it is shown, **Then** the route that is easier to reverse is preferred
 4. **AC-020** **Given** a venture that runs steadily within its bounds, **When** it is handed over, **Then** it becomes an owned business with its records, and leaves the studio
 5. **AC-021** **Given** an invention, a name or a text with possible rights, **When** it would be filed, licensed or made public, **Then** it waits for a search of earlier work, the names of the people who made it, a lawyer's review and the owner's approval.
+6. **AC-023** **Given** a tool of the platform that is sold to others, **When** a customer uses it, **Then** the customer's data never reaches our own bids, trades or research
+7. **AC-024** **Given** a public record of forecasts, **When** it is published, **Then** it includes the misses, every reader gets the same text, and a lawyer's answer on advice rules is on file
+
+---
+
+### User Story 6 - Our own marketing and sales (Priority: P2)
+
+Each business has people who are told about it honestly, led to a payment and kept.
+
+**Why this priority**: a good product nobody hears about earns nothing.
+
+**Independent Test**: run two synthetic channels, one that causes sales and one that only claims them.
+
+**Acceptance Scenarios**:
+
+1. **AC-026** **Given** a page, post or message, **When** it is written, **Then** each claim has its proof, advertising is marked, and one without proof is not published
+2. **AC-027** **Given** two channels, **When** they are compared, **Then** only customers the channel really caused count, against a group that did not see it
+3. **AC-028** **Given** a channel where a new customer costs more than they bring, **When** the period ends, **Then** its spending stops
+4. **AC-029** **Given** a customer, **When** the record is opened, **Then** it runs from first contact to last payment for that business alone
+5. **AC-030** **Given** a person who said stop, **When** any department prepares a contact, **Then** it is refused
+6. **AC-031** **Given** a text or a list of recipients that the owner has not approved, **When** sending is asked for, **Then** it ends as a draft
+7. **AC-032** **Given** any talk with a person, **When** it starts, **Then** it says that they talk with software, and a question about it is answered truthfully
+
+---
+
+### User Story 7 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-033** **Given** the rules `RR-W09`, `RR-S01`, `RR-S02`, `RR-S03`, `RR-S04`, `RR-S05`, `RR-S06` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-034** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
+---
+
+### User Story 8 - Close what a full reading found missing (Priority: P2)
+
+Parts of the blueprint that no story above covers.
+
+**Why this priority**: the blueprint asks for it and no task built it.
+
+**Independent Test**: the made-up case named in each condition.
+
+**Acceptance Scenarios**:
+
+1. **AC-035** **Given** a problem, **When** its record is made, **Then** the six questions each have evidence with source, or are marked unknown
+2. **AC-036** **Given** a competitor list without doing nothing and the buyer's own work, **When** the concept asks to pass, **Then** it is refused
+3. **AC-037** **Given** a source whose terms bar automated reading, **When** it is asked for, **Then** it is left to a person
+4. **AC-038** **Given** a claim to be better, **When** it is shown, **Then** it names a proven capability
+5. **AC-039** **Given** a right we hold, **When** it is recorded, **Then** cost so far, life left, scope, challengers, income and the people who made it are present or marked unknown
+6. **AC-040** **Given** a year, **When** it ends, **Then** keep, license, sell and drop are shown with their value, and the next fee is a duty with a date
+7. **AC-041** **Given** no decision before the fee is due, **When** the date comes near, **Then** the owner is asked and nothing is renewed alone
+8. **AC-042** **Given** unclear ownership, **When** money for a filing is asked for, **Then** it waits for counsel
+9. **AC-043** **Given** a customer who leaves, **When** the exit is done, **Then** the reason is asked once, kept and counted, and leaving did not wait for the answer
+10. **AC-044** **Given** the description of a typical customer, **When** it is written, **Then** each statement rests on payments or talks, and a guess is marked
+11. **AC-045** **Given** a request to build a profile of a private person from outside sources, **When** it is made, **Then** it is refused
+12. **AC-046** **Given** a month, **When** it ends, **Then** cases solved the first time and the three most common reasons for leaving are shown and go to the product as items
+
+---
+
+### User Story 9 - Bring its brains to life (Priority: P2)
+
+Each brain answers from its own inputs, keeps its own memory, is judged from outside and fails as written.
+
+**Why this priority**: a brain that is only a name on a list cannot be trusted or stopped.
+
+**Independent Test**: made-up inputs, a planted case and a switched-off brain.
+
+**Acceptance Scenarios**:
+
+1. **AC-047** **Given** the contract of `BN-28` and made-up inputs of each kind ("Teams, markets, traction"), **When** it is asked, **Then** it gives its outputs ("Stage decisions, reserve plan"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+2. **AC-048** **Given** a young company with praise and no paying customer, **When** its next money is asked for, **Then** the base rate of its stage is used, the next step is refused, and the cheapest missing proof is named
+3. **AC-049** **Given** the Venture Capital brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "No new stage money"
+4. **AC-050** **Given** results that became known later, **When** a brain of this story is judged, **Then** its measure is computed outside the brain, and its weight follows with the reason
+5. **AC-051** **Given** the contract of `BN-29` and made-up inputs of each kind ("Market and customer data with rights"), **When** it is asked, **Then** it gives its outputs ("Segments, price tests, channel plans"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+6. **AC-052** **Given** a price test in which the dearer price sells less and earns more, **When** the result is read, **Then** the price that earns more is proposed with its range, and the number of customers behind it
+7. **AC-053** **Given** the Commercial brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "Prices stay"
+8. **AC-054** **Given** the contract of `BN-30` and made-up inputs of each kind ("Complaints, searches, patents, technology"), **When** it is asked, **Then** it gives its outputs ("Product concepts, tests, requirements"), each with sources, version and time, and each number with a range or chance, and a missing input is named
+9. **AC-055** **Given** two hundred complaints, most of them about one unmet need, **When** needs are grouped, **Then** the need, its buyers and a one-week test are written down, and a similar idea that failed is shown
+10. **AC-056** **Given** the Product Innovation brain is switched off, **When** its answer is needed, **Then** its written fallback holds and is shown: "No new concepts"
+
+---
+
+### User Story 10 - Prove this feature against the blueprint's own lists (Priority: P2)
+
+Failures are survived, forms and records keep their rules, and worked examples come out the same.
+
+**Why this priority**: a list that is never tried is only paper.
+
+**Independent Test**: each entry of the lists once, with made-up data.
+
+**Acceptance Scenarios**:
+
+1. **AC-057** **Given** the interfaces `IF-64`, **When** a right, a wrong, an old and a repeated message arrive, **Then** each is handled as its row of Appendix B says: the right one is taken where the row allows it, and a closed interface has no address and answers nothing
+2. **AC-058** **Given** the record kinds `DE-38`, **When** one is written, changed, read without a right and reaches its end, **Then** its key, its changeability, its label and its keeping time are those of Appendix C, and no second store claims to be its source
+3. **AC-059** **Given** the figures of `WE-25`, `WE-42`, **When** the finished parts work through them, **Then** each amount, order of steps and refusal equals the blueprint to the last digit shown, and a difference is reported as a fault in the program or in the example
 
 ### Edge Cases
 
@@ -160,6 +263,15 @@ Choice
 Added after the coverage review
 
 - **FR-012**: Rights MUST be checked before anything is filed or published. (AC-021)
+- **FR-013**: Stopped ideas MUST reopen with their cause, customers' data MUST stay apart, and a mandate MUST replace signatures only inside its limits. (§64.4, §64.5, §64.7; AC-022, AC-023, AC-024, AC-025)
+
+- **FR-014**: Marketing MUST publish only proven claims and count only customers it caused. (§65.4; AC-026, AC-027, AC-028)
+- **FR-015**: Each customer MUST have one record for each business, and a *stop* MUST hold everywhere. (AC-029, AC-030)
+- **FR-016**: Sales MUST send only approved text to approved recipients, and MUST NOT pretend to be a person. (AC-031, AC-032)
+- **FR-017**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-033, AC-034)
+- **FR-018**: The parts of the blueprint listed in this story MUST exist and behave as its conditions say. (§25.3, 25.4, 60.7, 65.1, 65.4; AC-035 to AC-046)
+- **FR-019**: Each brain of this story MUST have a contract, a memory of its own, an outside measure and a written way to fail. (§53.3, §57.2; AC-047 to AC-056)
+- **FR-020**: The failures, forms, records and examples listed in this story MUST be tried one by one, and each difference reported. (Chapters 46, 47 and 63; Appendices B and C; AC-057 to AC-059)
 
 ### Key Entities
 
