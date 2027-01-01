@@ -144,12 +144,12 @@ None. Each task documents its own behavior.
 
 **Independent Test**: one made-up case for each rule.
 
-- [ ] T011 [US6] Enforce 5 working rules, each with its own made-up case, in `backend/crates/services/qip-evolution/src/working_rules.rs` (new)
+- [ ] T011 [US6] Enforce 10 working rules, each with its own made-up case, in `backend/crates/services/qip-evolution/src/working_rules.rs` (new)
   - Key: ALG-EVOLVE-KEPT-01
   - Covers: AC-038, AC-039
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-evolution working_rules`; rules `RR-A01`, `RR-A02`, `RR-A03`, `RR-A04`, `RR-A05`, each broken once and kept once
+  - Proof: `cargo test -p qip-evolution working_rules`; rules `RR-A01`, `RR-A02`, `RR-A03`, `RR-A04`, `RR-A05`, `RR-A23`, `RR-A24`, `RR-A32`, `RR-L58`, `RR-L68`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
 ## Dependencies & Execution Order

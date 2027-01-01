@@ -140,12 +140,12 @@ None. Each task documents its own behavior.
 
 **Independent Test**: one made-up case for each rule.
 
-- [ ] T010 [US7] Enforce 2 working rules, each with its own made-up case, in `backend/crates/services/qip-effects/src/working_rules.rs` (new)
+- [ ] T010 [US7] Enforce 7 working rules, each with its own made-up case, in `backend/crates/services/qip-effects/src/working_rules.rs` (new)
   - Key: ALG-EFFECT-KEPT-01
   - Covers: AC-023, AC-024
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-effects working_rules`; rules `RR-A15`, `RR-A19`, each broken once and kept once
+  - Proof: `cargo test -p qip-effects working_rules`; rules `RR-A15`, `RR-A19`, `RR-A21`, `RR-A22`, `RR-A26`, `RR-A27`, `RR-A28`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
 ## Dependencies & Execution Order

@@ -113,12 +113,12 @@ None. Each task documents its own behavior.
 
 **Independent Test**: one made-up case for each rule.
 
-- [ ] T007 [US6] Enforce 1 working rules, each with its own made-up case, in `backend/crates/libs/qip-quantum/src/working_rules.rs` (new)
+- [ ] T007 [US6] Enforce 2 working rules, each with its own made-up case, in `backend/crates/libs/qip-quantum/src/working_rules.rs` (new)
   - Key: ALG-QUANTUM-KEPT-01
   - Covers: AC-019, AC-020
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-quantum working_rules`; rules `RR-L22`, each broken once and kept once
+  - Proof: `cargo test -p qip-quantum working_rules`; rules `RR-L22`, `RR-L39`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
 ## Dependencies & Execution Order

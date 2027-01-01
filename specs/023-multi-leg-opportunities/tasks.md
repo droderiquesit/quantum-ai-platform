@@ -107,9 +107,24 @@ None.
 
 None. Each task documents its own behavior.
 
+## Phase 9: User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+**Goal**: no useful old rule is lost.
+
+**Independent Test**: one made-up case for each rule.
+
+- [ ] T007 [US6] Enforce 1 working rules, each with its own made-up case, in `backend/crates/edge/qip-arbitrage/src/working_rules.rs` (new)
+  - Key: ALG-PLANS-KEPT-01
+  - Covers: AC-019, AC-020
+  - Needs: T001
+  - Risk: High
+  - Proof: `cargo test -p qip-arbitrage working_rules`; rules `RR-M50`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+
 ## Dependencies & Execution Order
 
 - T001, T002 and T004 follow each other. T003 is free. T005 needs T004. T006 closes.
+- The rule tasks come last and need T001.
 
 ## Parallel Example
 

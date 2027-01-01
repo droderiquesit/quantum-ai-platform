@@ -114,12 +114,12 @@ None. Each task documents its own behavior.
 
 **Independent Test**: one made-up case for each rule.
 
-- [ ] T007 [US6] Enforce 3 working rules, each with its own made-up case, in `backend/crates/services/qip-world-model/src/working_rules.rs` (new)
+- [ ] T007 [US6] Enforce 4 working rules, each with its own made-up case, in `backend/crates/services/qip-world-model/src/working_rules.rs` (new)
   - Key: ALG-LAB-KEPT-01
   - Covers: AC-024, AC-025
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-world-model working_rules`; rules `RR-L19`, `RR-L20`, `RR-L21`, each broken once and kept once
+  - Proof: `cargo test -p qip-world-model working_rules`; rules `RR-L19`, `RR-L20`, `RR-L21`, `RR-L47`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
 ## Dependencies & Execution Order

@@ -182,7 +182,8 @@ Small rules that older designs had worked out are built here and tested one by o
 **Acceptance Scenarios**:
 
 1. **AC-041** **Given** the rules `RR-A06`, `RR-A07`, `RR-A08`, `RR-A09`, `RR-A10`, `RR-A11`, `RR-A12`, `RR-A20` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
-2. **AC-042** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+2. **AC-042** **Given** the rules `RR-A25`, `RR-A29`, `RR-A30`, `RR-A33`, `RR-A34`, `RR-A36`, `RR-A37` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+3. **AC-043** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
 ### Edge Cases
 
@@ -251,7 +252,7 @@ Added with Part X of the blueprint
 - **FR-027**: Limited resources MUST be forecast, and work MUST open before a limit or an end is reached. (§62.7; AC-036, AC-037)
 - **FR-028**: A repair MUST be listed, reversible, rehearsed and permitted, and MUST stop after three attempts. (§62.7; AC-038)
 - **FR-029**: A fault without a listed repair MUST go to a person, with causes marked as proved or suspected. (§62.7; AC-039, AC-040)
-- **FR-030**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-041, AC-042)
+- **FR-030**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-041, AC-042, AC-043)
 
 ### Key Entities
 

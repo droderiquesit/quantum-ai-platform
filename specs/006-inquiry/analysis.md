@@ -4,9 +4,9 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `778d840c3308230c` |
+| `spec.md` | `f1c4b10199324366` |
 | `plan.md` | `b3e0f20ce66ad491` |
-| `tasks.md` | `8d464ac1a1783eb6` |
+| `tasks.md` | `bace8aacdbcd6790` |
 | `data-model.md` | `8a2c765d2ef39d34` |
 
 **Result**: 17 of 17 requirements and 29 of 29 criteria have tasks. 8 tasks, none unmapped. No constitution conflict.

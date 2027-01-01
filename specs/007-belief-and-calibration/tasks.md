@@ -120,12 +120,19 @@ None. Each task documents its own behavior.
 
 **Independent Test**: one made-up case for each rule.
 
-- [ ] T007 [US7] Enforce 3 working rules, each with its own made-up case, in `backend/crates/services/qip-belief/src/working_rules.rs` (new)
+- [ ] T007 [US7] Enforce 7 working rules, each with its own made-up case, in `backend/crates/services/qip-belief/src/working_rules_1.rs` (new)
   - Key: ALG-BELIEF-KEPT-01
-  - Covers: AC-032, AC-033
+  - Covers: AC-032
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-belief working_rules`; rules `RR-L14`, `RR-L15`, `RR-L16`, each broken once and kept once
+  - Proof: `cargo test -p qip-belief working_rules_1`; rules `RR-L14`, `RR-L15`, `RR-L16`, `RR-L25`, `RR-L30`, `RR-L42`, `RR-L43`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+- [ ] T008 [US7] Enforce 7 working rules, each with its own made-up case, in `backend/crates/services/qip-belief/src/working_rules_2.rs` (new)
+  - Key: ALG-BELIEF-KEPT-02
+  - Covers: AC-033, AC-034
+  - Needs: T007
+  - Risk: High
+  - Proof: `cargo test -p qip-belief working_rules_2`; rules `RR-L44`, `RR-L45`, `RR-L46`, `RR-L60`, `RR-L61`, `RR-L62`, `RR-L72`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
 ## Dependencies & Execution Order

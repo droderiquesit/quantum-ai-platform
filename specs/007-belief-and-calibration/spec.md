@@ -159,8 +159,9 @@ Small rules that older designs had worked out are built here and tested one by o
 
 **Acceptance Scenarios**:
 
-1. **AC-032** **Given** the rules `RR-L14`, `RR-L15`, `RR-L16` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
-2. **AC-033** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+1. **AC-032** **Given** the rules `RR-L14`, `RR-L15`, `RR-L16`, `RR-L25`, `RR-L30`, `RR-L42`, `RR-L43` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-033** **Given** the rules `RR-L44`, `RR-L45`, `RR-L46`, `RR-L60`, `RR-L61`, `RR-L62`, `RR-L72` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+3. **AC-034** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
 ### Edge Cases
 
@@ -210,7 +211,7 @@ Added after the coverage review
 
 - **FR-016**: The owner's own judgment MUST be measured, privately. (AC-029)
 - **FR-017**: Short practice questions MUST be scored apart, and a failed assumption MUST be reported the same day. (§64.8; AC-030, AC-031)
-- **FR-018**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-032, AC-033)
+- **FR-018**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-032, AC-033, AC-034)
 
 ### Key Entities
 

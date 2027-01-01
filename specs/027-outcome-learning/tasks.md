@@ -113,12 +113,19 @@ None. Each task documents its own behavior.
 
 **Independent Test**: one made-up case for each rule.
 
-- [ ] T007 [US6] Enforce 5 working rules, each with its own made-up case, in `backend/crates/services/qip-learning-engine/src/working_rules.rs` (new)
+- [ ] T007 [US6] Enforce 8 working rules, each with its own made-up case, in `backend/crates/services/qip-learning-engine/src/working_rules_1.rs` (new)
   - Key: ALG-LEARN-KEPT-01
-  - Covers: AC-023, AC-024
+  - Covers: AC-023
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-learning-engine working_rules`; rules `RR-L01`, `RR-L02`, `RR-L03`, `RR-L04`, `RR-L05`, each broken once and kept once
+  - Proof: `cargo test -p qip-learning-engine working_rules_1`; rules `RR-L01`, `RR-L02`, `RR-L03`, `RR-L04`, `RR-L05`, `RR-L34`, `RR-L40`, `RR-L41`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+- [ ] T008 [US6] Enforce 8 working rules, each with its own made-up case, in `backend/crates/services/qip-learning-engine/src/working_rules_2.rs` (new)
+  - Key: ALG-LEARN-KEPT-02
+  - Covers: AC-024, AC-025
+  - Needs: T007
+  - Risk: High
+  - Proof: `cargo test -p qip-learning-engine working_rules_2`; rules `RR-L50`, `RR-L51`, `RR-L52`, `RR-L56`, `RR-L59`, `RR-L66`, `RR-L67`, `RR-L71`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
 ## Dependencies & Execution Order

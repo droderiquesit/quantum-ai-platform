@@ -136,8 +136,9 @@ Small rules that older designs had worked out are built here and tested one by o
 
 **Acceptance Scenarios**:
 
-1. **AC-023** **Given** the rules `RR-L01`, `RR-L02`, `RR-L03`, `RR-L04`, `RR-L05` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
-2. **AC-024** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+1. **AC-023** **Given** the rules `RR-L01`, `RR-L02`, `RR-L03`, `RR-L04`, `RR-L05`, `RR-L34`, `RR-L40`, `RR-L41` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-024** **Given** the rules `RR-L50`, `RR-L51`, `RR-L52`, `RR-L56`, `RR-L59`, `RR-L66`, `RR-L67`, `RR-L71` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+3. **AC-025** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
 ### Edge Cases
 
@@ -179,7 +180,7 @@ View
 
 - **FR-013**: Lessons, refusals, effects and costs MUST be shown in plain words. (AC-018)
 - **FR-015**: Responses to events, roads not taken and the record of actions MUST be learned. (§64.8; AC-020, AC-021, AC-022)
-- **FR-016**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-023, AC-024)
+- **FR-016**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-023, AC-024, AC-025)
 
 ### Key Entities
 

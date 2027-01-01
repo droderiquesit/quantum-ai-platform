@@ -120,12 +120,12 @@ None. Each task documents its own behavior.
 
 **Independent Test**: one made-up case for each rule.
 
-- [ ] T008 [US6] Enforce 2 working rules, each with its own made-up case, in `backend/crates/libs/qip-agents/src/working_rules.rs` (new)
+- [ ] T008 [US6] Enforce 9 working rules, each with its own made-up case, in `backend/crates/libs/qip-agents/src/working_rules.rs` (new)
   - Key: ALG-INQUIRY-KEPT-01
   - Covers: AC-028, AC-029
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-agents working_rules`; rules `RR-L17`, `RR-L18`, each broken once and kept once
+  - Proof: `cargo test -p qip-agents working_rules`; rules `RR-L17`, `RR-L18`, `RR-L31`, `RR-L32`, `RR-L33`, `RR-L53`, `RR-L54`, `RR-L63`, `RR-L64`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
 ## Dependencies & Execution Order

@@ -120,6 +120,21 @@ What happened is set beside what was expected, by leg and by cost.
 1. **AC-015** **Given** a finished plan, **When** it is recorded, **Then** difference by part is shown: price, fees, delay, fills, exit
 2. **AC-016** **Given** a kind of plan whose results stay below expectation, **When** the review runs, **Then** its probabilities are corrected, and it stops if value is gone
 
+---
+
+### User Story 6 - Keep the working rules of earlier designs (Priority: P2)
+
+Small rules that older designs had worked out are built here and tested one by one.
+
+**Why this priority**: each prevents a loss that somebody already thought of.
+
+**Independent Test**: one made-up case for each rule.
+
+**Acceptance Scenarios**:
+
+1. **AC-019** **Given** the rules `RR-M50` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-020** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+
 ### Edge Cases
 
 - A market closes early: legs there are treated as not filled.
@@ -156,6 +171,7 @@ Learning
 - **FR-009**: Results MUST be compared with expectation by part and correct the models. (AC-015, AC-016)
 - **FR-010**: Plans up to the highest number of legs MUST be tested with realistic failures. (AC-017)
 - **FR-011**: New venues MUST be proposed and never joined alone. (§64.9; AC-018)
+- **FR-012**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-019, AC-020)
 
 ### Key Entities
 

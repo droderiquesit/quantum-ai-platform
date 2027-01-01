@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `c169968ee2827773` |
+| `spec.md` | `5fed63998d0ca19f` |
 | `plan.md` | `460e9f8f62a08506` |
-| `tasks.md` | `2c12a04e18fa97ae` |
+| `tasks.md` | `b14307849bc37df9` |
 | `data-model.md` | `cf0bdcafcc880bc8` |
 
-**Result**: 18 of 18 requirements and 36 of 36 criteria have tasks. 10 tasks, none unmapped. No constitution conflict.
+**Result**: 18 of 18 requirements and 37 of 37 criteria have tasks. 11 tasks, none unmapped. No constitution conflict.
 
 Corrected in this revision: source proposals share a crate with pacing, so T008 is no longer marked parallel; a clarification pointed at the wrong requirement.
 

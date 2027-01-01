@@ -16299,7 +16299,7 @@ The company uses its own planning system for everything it builds: blueprint, th
 
 ## 66.1 Why this chapter exists
 
-On 1 January 2027 the owner asked that every archived file be read and no idea be lost. The older designs held many small, useful rules that the newer ones had dropped or shortened. This chapter brings back **162** of them. How much was read, and how, is in `docs/product/ARCHIVE.md`.
+On 1 January 2027 the owner asked that every archived file be read and no idea be lost. The older designs held many small, useful rules that the newer ones had dropped or shortened. This chapter brings back **324** of them. How much was read, and how, is in `docs/product/ARCHIVE.md`.
 
 1. **Each number is a starting value [A].** It came from a design and was never proven. The system measures it and proposes a better one.
 2. **A rule may become stricter by itself and looser only with the owner.** Where two rules or chapters differ, the stricter one holds and the difference is shown.
@@ -16338,6 +16338,40 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-M26` | Offering a market where none exists needs a valuation, the reason why others are absent, a bounded loss and the owner's approval. | v10.1 | `ALG-MARKETS` |
 | `RR-M27` | A securities order placed by the owner's own hand gets a ticket with price limit, expiry, trial count, and later the real price against the expected one. | second review 43 | `ALG-MARKETS` |
 | `RR-M28` | The search for which region's market moves first runs on aligned clocks, and a relation that fails on new data is dropped. | System map | `ALG-REGION` |
+| `RR-M29` | Each order book has one owning region at a time. A handover leaves a gap and never an overlap, so two of our regions cannot trade with each other. | Old matrix | `ALG-REGION` |
+| `RR-M30` | Each venue has a budget of messages for each trade made, and a strategy that exceeds it stops before the venue complains. | Old matrix | `ALG-EXECUTE` |
+| `RR-M31` | The market itself is checked for tricks of others before new risk: an order book with 20 times its normal size within five price steps, or five times the usual volume on a close that hardly moved, blocks new risk there. | Old matrix | `ALG-EXECUTE` |
+| `RR-M32` | A forecast supports a position only if its answer comes after the trade settles and before the contract ends. | Old matrix | `ALG-INVEST` |
+| `RR-M33` | No short sale without a reading, at most one day old, that the security can be borrowed and at what fee. | Old matrix | `ALG-EXECUTE` |
+| `RR-M34` | If our clock runs more than 500 milliseconds ahead of every venue, no new exposure is opened. | Old matrix | `ALG-EXECUTE` |
+| `RR-M35` | Where a trading region stands is decided by measured round-trip times to venues and data; the first node is the probe. | Old matrix | `ALG-REGION` |
+| `RR-M36` | If a price feed stops while we hold a position, a written rule acts once: offset it at another working venue, or hold until the feed returns. If neither works, the reason is recorded. | Old matrix | `ALG-EXECUTE` |
+| `RR-M37` | A result counts as final, and money as won, only after the time for disputes has ended and the source named in the contract was checked. | Old matrix | `ALG-MARKETS` |
+| `RR-M38` | Goods on the same route travel together when that lowers the full cost of each. | Old matrix | `ALG-MARKETS` |
+| `RR-M39` | A second trading node starts only after the first has produced a recorded finding. | Work notes | `ALG-REGION` |
+| `RR-M40` | Goods that spoil lose value every day, duty and storage count only on what survives, and the rate needs a named source. | Decision 0072 | `ALG-MARKETS` |
+| `RR-M41` | Stock held in two regions is steered on each side by a band: below target only buy, above it only sell, outside the hard limit only reduce. | Decision 0073 | `ALG-REGION` |
+| `RR-M42` | Orders to several venues are released so that they arrive together, slowest first, by the median of the last 64 fills; a leg that would be late is withdrawn. | Decision 0084 | `ALG-EXECUTE` |
+| `RR-M43` | The venue with the tightest usable spread is chosen, and every venue that was compared is recorded with the order. | Decision 0078 | `ALG-EXECUTE` |
+| `RR-M44` | On chain venues the smallest order follows from the network cost; if no room is left after slippage and front-running, the venue is refused, and risk in the contract code has its own limit. | Decision 0070 | `ALG-EXECUTE` |
+| `RR-M45` | Two separate nodes must agree before a venue is withdrawn for everybody. | Decision 0062 | `ALG-EXECUTE` |
+| `RR-M46` | A region whose gain would last for hours anyway, measured by how fast it fades with delay, is folded back into the centre. | Decision 0008 | `ALG-REGION` |
+| `RR-M47` | A new trading place starts with zero money, and its screen says why it does nothing. | Decision 0039 | `ALG-REGION` |
+| `RR-M48` | A settlement day counts only when our calendar and the market's are both open. | Review notes | `ALG-EXECUTE` |
+| `RR-M49` | We compute the expected swing of options ourselves from real quotes of one instant, and never take a supplier's figure that we cannot rebuild. | Decision 0050 | `ALG-MARKETS` |
+| `RR-M50` | The search also covers markets that are not permitted yet. A profitable chain there is reported with the exact permissions it would need, and it can never be sent. | Decision 0502 | `ALG-PLANS` |
+| `RR-M51` | Regions open one at a time. The next is proposed after 7 days of shadow evidence from the last, with its own capital and list of venues. | Operations notes | `ALG-REGION` |
+| `RR-M52` | Each resale plan states an expected rate of payment reversals, and that share comes off the margin before buying. | Decision 0246 | `ALG-MARKETS` |
+| `RR-M53` | Goods whose records disagree are not listed or sold until corrected. | Decision 0153 | `ALG-MARKETS` |
+| `RR-M54` | The unfilled rest of a sale is worked again in the next cycle; the rest of a purchase is not, because its risk check is old. | Decision 0424 | `ALG-EXECUTE` |
+| `RR-M55` | The system may only lower the chance of a fill that a person stated, and a real market without stated costs is refused. | Decision 0154 | `ALG-EXECUTE` |
+| `RR-M56` | Each order names its evidence, which is looked up again at sending. One false citation stops it. | Decision 0200 | `ALG-EXECUTE` |
+| `RR-M57` | The selling leg of a trade across regions goes only up to what that region already holds there. | Decision 0355 | `ALG-EXECUTE` |
+| `RR-M58` | A venue on hold because simulation and reality differ stays on hold after approval while a region's own fills still differ. | Decision 0226 | `ALG-EXECUTE` |
+| `RR-M59` | A retired strategy never comes back. A new version is a new candidate with a named ancestor and no inherited proof, and the number of live strategies is capped. | Decision 0149 | `ALG-INVEST` |
+| `RR-M60` | Our own order flow is tested for patterns that a counterparty could learn, and for fills that drift steadily against us. | Work notes | `ALG-EXECUTE` |
+| `RR-M61` | A market we offer starts with one product, one venue and the smallest stock, and ends by itself when the price moves more than 1% from the reference or a permission cannot be traced. | Work notes | `ALG-MARKETS` |
+| `RR-M62` | Halts, outages, symbol changes and failed products stay in the price history with their dates, and a historical test refuses every order inside a halt or an outage. | Old requirements | `ALG-INVEST` |
 
 ## 66.3 Risk
 
@@ -16368,6 +16402,40 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-R23` | Invented extreme worlds must lose more than the worst known one, and the protected reserve is sized on that loss. | Owner decision 2026-12-10 | `ALG-MARKETS` |
 | `RR-R24` | Option limits on fast moves and on volatility are counted without cancelling long against short. | Owner decision 2026-12-10 | `ALG-MARKETS` |
 | `RR-R25` | Another hedge replaces the usual one only if it wins by a margin on scenarios that did not choose it. | Owner decision 2026-12-10 | `ALG-MARKETS` |
+| `RR-R26` | The whole book must survive eight named disasters: frozen liquidity, a venue down, a price jump, links that turn around, a failed partner, a wrong model, bad data, and all markets at once. If it does not, capital and hedges change. | Old requirements | `ALG-MARKETS` |
+| `RR-R27` | A hedge that cannot be closed again is refused; the shape of its payoff, fading liquidity and the partner are judged too. | Old requirements | `ALG-MARKETS` |
+| `RR-R28` | One shared cause carries at most 35% of the exposure at risk across regions. | Old matrix | `ALG-MARKETS` |
+| `RR-R29` | A limit that is 85% used opens a review before it is broken. | Old matrix | `ALG-AUTH` |
+| `RR-R30` | Margin safety is counted for each venue and never pooled, and the new order counts before the check. | Work notes | `ALG-MARKETS` |
+| `RR-R31` | The central ledger and the desk's own book are compared after each entry. Delay only pauses new orders; a true difference stops them until a person records a correction. | Work notes | `ALG-LEDGER` |
+| `RR-R32` | No position is opened at a venue a set time before its login ends, and the time left is shown. | Work notes | `ALG-EXECUTE` |
+| `RR-R33` | An order states its expected gain, which must beat every cost, slippage and impact plus 25 basis points. Without a stated gain or a known daily volume it is refused. | Work notes | `ALG-EXECUTE` |
+| `RR-R34` | The last reported holdings of a silent region keep counting in full in every global limit. Nothing new is granted there, its share goes to nobody else, and only its next report ends this. | Decision 0079 | `ALG-REGION` |
+| `RR-R35` | A day's loss stop in a region holds past midnight and while the region is cut off, until a person lifts it. Without a daily limit the region does not start. | Decision 0108 | `ALG-REGION` |
+| `RR-R36` | Whether an order is real is decided by its address and by where its key was stored. An address that is not on the practice list counts as real. | Decision 0108 | `ALG-EXECUTE` |
+| `RR-R37` | If at least 3 in 4 of ten or more fills would have done better smaller because of cost, that size limit is halved; "larger" is only a proposal. | Decision 0063 | `ALG-EXECUTE` |
+| `RR-R38` | The kind of market may only shrink a position. If the kind of edge is unknown, the size of the worst-suited kind applies. | Decision 0066 | `ALG-EXECUTE` |
+| `RR-R39` | A stress test lists every holding it could not model and never counts it as no loss. | Decision 0058 | `ALG-MARKETS` |
+| `RR-R40` | A pledged asset is not passed on more than one link, reuse is assumed forbidden, and a venue without a statement is shown as "not observed". | Decision 0072 | `ALG-MARKETS` |
+| `RR-R41` | Each trading place has its own hard ceiling, typed in by a person, that can only make a grant smaller: one tenth of trading capital for each region, so a mistake at the centre cannot spend more than that. | Decision 0045 | `ALG-REGION` |
+| `RR-R42` | Each refused order is scored later. With at least 10 scores and 75% of the refusals right, confidence for sizing in that instrument is halved; a good score never raises a size. | Decision 0055 | `ALG-EXECUTE` |
+| `RR-R43` | Each position belongs to one thesis. The book can be split by reason, the part without a reason is shown as "unattributed", and "hedge not stated" is not the same as "no hedge". | Decision 0468 | `ALG-INVEST` |
+| `RR-R44` | The cost of borrowing counts at the higher of the agreed and the measured rate, and a rebate is never counted ahead as income. | Decision 0681 | `ALG-EXECUTE` |
+| `RR-R45` | Hedge gaps are summed over the whole book without cancelling, and an exposure without a limit is shown as "no limit set". | Decisions 0492, 0690 | `ALG-MARKETS` |
+| `RR-R46` | In each round 256 ten-step paths are tried for each holding. If a quarter lose 15% or more, a review opens; four holdings and 75% of the book leaning one way open a question. | Decision 0478 | `ALG-MARKETS` |
+| `RR-R47` | A limit that fires is no evidence for or against an idea. It only holds back what adds risk, and what was held back is still scored. | Decision 0147 | `ALG-AUTH` |
+| `RR-R48` | An opinion from any brain, forecast or outside number may veto an idea or shrink it, never enlarge it. The factors lie between 0 and 1 and multiply. | Decisions 0125, 0151, 0195 | `ALG-EXECUTE` |
+| `RR-R49` | Size falls in a straight line as the forecast behind it ages, and reaches zero when it ends. | Decision 0125 | `ALG-EXECUTE` |
+| `RR-R50` | No position opens without a horizon, or with a planned exit inside the time the money is locked. The whole proposal is refused, not trimmed. | Decision 0183 | `ALG-EXECUTE` |
+| `RR-R51` | Each grant of money has its own stop on the fall from its best realized result, beside its loss limit. | Decision 0126 | `ALG-EXECUTE` |
+| `RR-R52` | A hedge carries an exit plan day by day at the allowed share of stressed volume; the steps add up to the whole position. | Decision 0134 | `ALG-MARKETS` |
+| `RR-R53` | A forecast may add a disaster to the list a hedge must survive, and never take one off. | Decision 0159 | `ALG-MARKETS` |
+| `RR-R54` | A hedge the centre wants is shared among regions by what each holds, only toward zero and with a deadline. | Decision 0407 | `ALG-MARKETS` |
+| `RR-R55` | A strategy candidate goes through all disasters at the largest position it ever held, with the cost of getting out. | Decision 0408 | `ALG-INVEST` |
+| `RR-R56` | A breach climbs by count: the first allows only reducing orders, three in a row or four hours stop that area, and a loss past its threshold stops everything. | Operations notes | `ALG-AUTH` |
+| `RR-R57` | An idea whose evidence or direction is disputed, or whose confidence is below 0.50, is not traded at all, not even small. It is scored as if it had been made. This is stricter than making the size smaller, so it holds. | Owner ruling 2026-10-31 | `ALG-EXECUTE` |
+| `RR-R58` | In each cycle the main hidden driver shared by all holdings is measured. When its share rises, a new common risk is reported before any limit is reached. | Work notes | `ALG-MARKETS` |
+| `RR-R59` | The platform also forecasts its own book: leverage, net exposure, days needed to sell, distance to the floor. These forecasts are scored and may only make sizes smaller. | Work notes | `ALG-MARKETS` |
 
 ## 66.4 Money and costs
 
@@ -16393,6 +16461,24 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-W18` | A manager who sells a company to its own new fund has a conflict, and it is examined as one. | second review 66 | `ALG-LEDGER` |
 | `RR-W19` | When money is needed, a winning position shortly before its lower long-term tax rate is sold last, if the adviser confirms the rate. | Owner decision 2026-12-10 | `ALG-LEDGER` |
 | `RR-W20` | A claimed Bitcoin payment is checked offline against stored block headers at least 6 blocks deep. | Owner decision 2026-12-10 | `ALG-LEDGER` |
+| `RR-W21` | Every flat or missed day gets a cause, an owner and an experiment for the next day. Three missed days, or two flat days with a lawful path not tried, bring an independent review; a flat day is never a reason to trade. | Old requirements | `ALG-ALLOC` |
+| `RR-W22` | Cash, collateral and goods are placed in regions before the chance appears, by the cheapest approved route, and the plan is scored afterwards. | Old requirements | `ALG-LEDGER` |
+| `RR-W23` | Each cycle, strategy families without money are compared with the best funded one, corrected for the number of tries. A clear lead is recorded as "money is in the wrong place" and moves nothing by itself. | Decision 0064 | `ALG-ALLOC` |
+| `RR-W24` | Money freed by lowering one family's share stays unallocated until the next decision. | Decisions 0063, 0075 | `ALG-ALLOC` |
+| `RR-W25` | A growth rate is shown only as the realized return over a stated time of at least 20 trading days, never stretched to a year or into the future. | Decision 0092 | `ALG-ALLOC` |
+| `RR-W26` | The smallest sensible capital is the cost per day divided by the realized rate; without a positive rate the answer is "no size works on this record". | Decision 0092 | `ALG-ALLOC` |
+| `RR-W27` | An announced deposit is only an announcement. Money above the agreed ceiling is received and shown, and never invested. | Decision 0085 | `ALG-LEDGER` |
+| `RR-W28` | The centre counts how often a place was refused for lack of money and how much lies idle elsewhere, and changes the split in the next signed grant; places never lend to each other. | Decision 0039 | `ALG-REGION` |
+| `RR-W29` | Gains from two of our own strategies trading with each other are kept apart and prove nothing. | Decision 0046 | `ALG-INVEST` |
+| `RR-W30` | Play money or reputation won in the internal forecast market never counts towards real money. | Review 0101 | `ALG-TOURNEY` |
+| `RR-W31` | When claims compete for one pot, the order is fixed: ability to pay out, collateral, financing, new investments. The sum never passes the grant, and the lowest claim is cut first. | Decision 0230 | `ALG-LEDGER` |
+| `RR-W32` | Money of an ended or replaced grant goes back to the treasury exactly once, so renewals never add up. | Decision 0123 | `ALG-LEDGER` |
+| `RR-W33` | The owner can announce a withdrawal with its date. Nothing that returns later is then started. | Decision 0159 | `ALG-LEDGER` |
+| `RR-W34` | Proceeds of a coin sale count only after the set number of blocks, and a move between chains takes off its delay and fee. | Decision 0396 | `ALG-LEDGER` |
+| `RR-W35` | Only observed facts are booked. A calculated figure is shown as calculated. | Decisions 0153, 0395 | `ALG-LEDGER` |
+| `RR-W36` | If custody statements stop, sizes shrink: three quarters after two periods, half after four or if none ever came. | Decision 0242 | `ALG-LEDGER` |
+| `RR-W37` | Spending on research and computing may grow with success: at most $100 more a month and at most 10% of measured net profit, after reserve, hedges and stressed cash are funded. It is proposed until the owner signs the rule once. | Runbooks | `ALG-ALLOC` |
+| `RR-W38` | Each outside ability has its own switch, off at first, its own monthly ceiling that stops only that ability, and a written way back. | Runbooks | `ALG-AUTH` |
 
 ## 66.5 Buying companies
 
@@ -16415,6 +16501,7 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-C15` | Invented rivals, false deadlines, money not in hand and a late price cut without a finding are refused by name. | second review 59 | `ALG-ACQUIRE` |
 | `RR-C16` | Eight weeks of listings with nothing passing, or 18 months without a good company, mean change region or trade, or stop. Each loosened criterion is shown on every later deal. | v4 107, 116, 45 | `ALG-ACQUIRE` |
 | `RR-C17` | Franchise papers, permits, inspections, job adverts, review bursts and old copies of a website are free checks of a claim. | v4 48, 51 | `ALG-ACQUIRE` |
+| `RR-C18` | A company specialist sets what management promised against what was reported later, covers debt due within a year, and names a part without a source as missing. | Decision 0458 | `ALG-INVEST` |
 
 ## 66.6 Running and selling companies
 
@@ -16474,6 +16561,54 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-L22` | A quantum gain must vanish when the circuit is replaced by a meaningless one, exceed its cost in dollars and repeat on new data; a tie goes to the ordinary method. | v14, v15 09 | `ALG-QUANTUM` |
 | `RR-L23` | One versioned table holds shared assumptions such as rates, multiples and costs. Each calculation records its version, and of two sources the more cautious one counts. | v4 11 | `ALG-MEMORY` |
 | `RR-L24` | Undated papers and papers from a seller count as known from the day we received them. | second review 11 | `ALG-MEMORY` |
+| `RR-L25` | A claim is checked for whether its place, route, time and weather can be true together. | Old requirements | `ALG-BELIEF` |
+| `RR-L26` | Before a model is promoted, each input is nudged by a tenth of its usual spread. It is refused if more than 10% of cases swing strongly, or more than 2% on a single input. | Old matrix | `ALG-TOURNEY` |
+| `RR-L27` | Eight critics attack each important forecast: bull, bear, break in the market, tricks, extreme loss, model error, bad data, missing factor. One proven refutation stops it, and so does a missing attack. | Old matrix | `ALG-TOURNEY` |
+| `RR-L28` | Where more than 0.6 of the truth stays unpredicted, a temporary specialist is made and retired after 14 days unless renewed. | Old matrix | `ALG-TOURNEY` |
+| `RR-L29` | If the part that corrects confidence fails, the weights stay at the last proven set. | Old matrix | `ALG-TOURNEY` |
+| `RR-L30` | After an event the real move is compared with what the supposed cause predicts. A move the wrong way lowers trust in that cause and opens a question. | Old matrix | `ALG-BELIEF` |
+| `RR-L31` | Three rising readings from half the alarm level open a research task before the alarm. | Old matrix | `ALG-INQUIRY` |
+| `RR-L32` | Several subjects with the same odd sign at the same time open one shared investigation for a cause nobody has named. | Old matrix | `ALG-INQUIRY` |
+| `RR-L33` | Chains of cause across at least three fields are searched on purpose, in at most four steps and 64 at a time; an unproven link becomes a research question. | Old matrix | `ALG-INQUIRY` |
+| `RR-L34` | A new venue, unexplained cost, a wrong guess of a fill or a gap between paper and replay opens a small learning campaign, and it closes only with a measured correction. | Old matrix | `ALG-LEARN` |
+| `RR-L35` | Each forecaster has a second score for rare large moves alone, so that a good average cannot hide failure in a crisis. | Old matrix | `ALG-TOURNEY` |
+| `RR-L36` | When a source is thrown out, open forecasts that used it are withdrawn and counted as withdrawn; when it is only retired, they keep half their trust. | Old matrix | `ALG-TOURNEY` |
+| `RR-L37` | A correction to the model of fills passes history, simulation, paper and shadow in this order, each on its own period. | Old matrix | `ALG-TOURNEY` |
+| `RR-L38` | A forecast too close to even for the size of its test does not enter the contest. | Work notes | `ALG-TOURNEY` |
+| `RR-L39` | Quantum methods are tried where exact search already fails and the simulator still works, about 22 to 24 yes-or-no choices. A problem is never enlarged to reach that size. | Work notes | `ALG-QUANTUM` |
+| `RR-L40` | A review that asks to loosen a control counts as a try, and its bar gets higher with each such review in the quarter; reviews that tighten are free. | Decision 0077 | `ALG-LEARN` |
+| `RR-L41` | A drift alarm fires only when the change is larger than the meter's own error. | Decision 0074 | `ALG-LEARN` |
+| `RR-L42` | A test of whether one market leads another holds the common market move constant. A link with a known but unmeasured common cause stays "suggestive". | Decision 0071 | `ALG-BELIEF` |
+| `RR-L43` | A link of cause and effect that fails its test three times in the same kind of market is retired and kept on record; the risk cap built on it stays. | Decision 0087 | `ALG-BELIEF` |
+| `RR-L44` | A price that moves before another is a weak link only with 60 observations, under 1% chance of error and 2% explained, and its trust stays at 50% or less. | Decision 0054 | `ALG-BELIEF` |
+| `RR-L45` | A known coming event may widen a forecast's range and never narrow it. | Decision 0632 | `ALG-BELIEF` |
+| `RR-L46` | An alarm is never trusted more than the one source behind it. | Decision 0622 | `ALG-BELIEF` |
+| `RR-L47` | Worlds invented from causes without a data feed are marked as made up and never reach a decision. | Decision 0608 | `ALG-LAB` |
+| `RR-L48` | After the panel a referee weighs each specialist by its record in the present kind of market. Without such a record the weight is zero, and the referee never votes. | Decisions 0466, 0488 | `ALG-TOURNEY` |
+| `RR-L49` | A forecaster that would only repeat another abstains, and several causes of one move are averaged, never added. | Decisions 0498, 0499 | `ALG-TOURNEY` |
+| `RR-L50` | After a sale the result is compared with holding, and after a hedge with none. | Decision 0680 | `ALG-LEARN` |
+| `RR-L51` | A miss wakes the learner only when it lies more than a tenth of the range beyond the edge, since one miss in five is normal. | Decision 0432 | `ALG-LEARN` |
+| `RR-L52` | A specialist compares each call with its own past good procedure and states a departure; the check never raises confidence. | Decision 0444 | `ALG-LEARN` |
+| `RR-L53` | A request for information names one of seven ways to get it: new source, other supplier, market probe, simulation, specialist, public filing, measure again. | Decision 0628 | `ALG-INQUIRY` |
+| `RR-L54` | Gaps between our belief and the market price have their own small budget of tries, kept across restarts. | Decision 0609 | `ALG-INQUIRY` |
+| `RR-L55` | When a price moves oddly, the first question is whether our own orders caused it, as a share of the market's volume. | Decision 0147 | `ALG-INVEST` |
+| `RR-L56` | A missed chance that never was an order is scored in percent, never in money. | Decision 0148 | `ALG-LEARN` |
+| `RR-L57` | A temporary specialist is scored question by question against the group it came from, only on questions opened after its start. | Decision 0347 | `ALG-TOURNEY` |
+| `RR-L58` | After a rollback the older model that returns is tested on today's market in the same round. | Decision 0409 | `ALG-EVOLVE` |
+| `RR-L59` | A kind of belief weighs as much as the money its errors touch. | Decision 0158 | `ALG-LEARN` |
+| `RR-L60` | One argument that contradicts itself moves no money and keeps its trace; mere disagreement only makes the size smaller. | Decision 0212 | `ALG-BELIEF` |
+| `RR-L61` | Before judging, the number of settled cases in the present kind of market is shown, and a blind spot is marked. | Decision 0147 | `ALG-BELIEF` |
+| `RR-L62` | An economic figure is a surprise only if the source itself says what was expected. | Decision 0256 | `ALG-BELIEF` |
+| `RR-L63` | After an answer was bought, doubt before and after is compared; if nothing was gained, it is not bought again. | Decision 0158 | `ALG-INQUIRY` |
+| `RR-L64` | If we explain something by a cause and have no data on what it moves, that is raised as a named gap. | Decision 0345 | `ALG-INQUIRY` |
+| `RR-L65` | The share of ideas the critics reject is watched. Near zero the critics do nothing, near one the ideas are poor, and both are shown as a fault. | Operations notes | `ALG-ASSURE` |
+| `RR-L66` | Chances that were never judged are counted by reason, so that a neglected queue is seen. | Operations notes | `ALG-LEARN` |
+| `RR-L67` | A proposal to change a limit names one number and its new value, never removes a control, and withdraws itself when the evidence fades. | Operations notes | `ALG-LEARN` |
+| `RR-L68` | A model trained on a source that was later removed is withdrawn or built again without it. | Security review | `ALG-EVOLVE` |
+| `RR-L69` | Possible futures are kept as a tree. Each branch has a chance, its assumptions, its effect on our holdings and the hedge it needs; each new fact raises, lowers, splits or cuts branches. | Old requirements | `ALG-TOURNEY` |
+| `RR-L70` | More weight for better forecasters counts only after the weighted answer beats the plain average on at least 10 settled questions. | Work notes | `ALG-TOURNEY` |
+| `RR-L71` | What an approval really caused is estimated against declining, by kind of market; below 10 cases on either side there is no answer, and the result is advice only. | Work notes | `ALG-LEARN` |
+| `RR-L72` | Each important forecast says how much of its doubt more information could remove and how much is pure chance. Money for more evidence goes only to the first part. | Old requirements | `ALG-BELIEF` |
 
 ## 66.9 Data and sources
 
@@ -16487,6 +16622,16 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-D06` | A source that can no longer be fetched keeps its evidence with a flag, so that old conclusions show they cannot be checked again. | Roadmap | `ALG-EVIDENCE` |
 | `RR-D07` | The search for lawful sources covers places that search engines do not list. Content from hidden networks is never taken in; only a licensed security service may report a leak of our own data. | v10.1 | `ALG-EVIDENCE` |
 | `RR-D08` | Legal pages for each activity are read again every 90 days, event contracts every month. | v15 12c | `ALG-EVIDENCE` |
+| `RR-D09` | Reports that look independent but share their wording within a short time count as one campaign, not as agreement. | Old matrix | `ALG-EVIDENCE` |
+| `RR-D10` | A price feed that changes its unit, such as pounds to pence, is caught by comparing with the last accepted price, and an unknown symbol is refused. | Decision 0029 | `ALG-EVIDENCE` |
+| `RR-D11` | Each result says whether its prices were live or delayed; delayed ones prove nothing for a method that needs live ones. | Decision 0034 | `ALG-EVIDENCE` |
+| `RR-D12` | A list of refused sources keeps the clause and the date it was read, so that nobody tries them again unknowingly. | Decision 0050 | `ALG-EVIDENCE` |
+| `RR-D13` | When a publisher asks for removal, its evidence leaves, every belief is worked out again without it, and the source is barred. A data set of our own inherits the strictest licence behind it. | Decisions 0717, 0770 | `ALG-EVIDENCE` |
+| `RR-D14` | A register of known publishers holds their web domains and public keys. A release with a proven signature outranks a copy, the key never comes from the source itself, and a look-alike domain gains nothing. | Decision 0139 | `ALG-EVIDENCE` |
+| `RR-D15` | A new source starts with no weight. It counts after enough readings without time errors and one agreement from a trusted source. | Decision 0152 | `ALG-EVIDENCE` |
+| `RR-D16` | A second source for something covered is used live only if its score beats the present one. | Decision 0192 | `ALG-EVIDENCE` |
+| `RR-D17` | Each source has a reliability score from its own readings: served, failed, late; every verdict on a candidate is kept, refusals too. | Decision 0180 | `ALG-EVIDENCE` |
+| `RR-D18` | A time window with missing or damaged market messages is kept out of training and replay until it is repaired. | Old requirements | `ALG-EVIDENCE` |
 
 ## 66.10 How the system runs, repairs and protects itself
 
@@ -16512,6 +16657,23 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 | `RR-A18` | Success includes use: the owner used it in 45 of 52 weeks and agreed with 45 of 50 first verdicts. | v4 98 | `ALG-COMMAND` |
 | `RR-A19` | A drafted message waits until its possible harm to people outside the target group is worked out; a person can only make it narrower. | Owner decision 2026-12-10 | `ALG-EFFECT` |
 | `RR-A20` | An automatic return to an older version happens only if that version passes today's security check. | Owner decision 2026-12-10 | `ALG-PLATFORM` |
+| `RR-A21` | Every public message is checked again after it is published, and a later problem opens a finding. Profit or a wished price move alone is never a reason to publish. | Old requirements | `ALG-EFFECT` |
+| `RR-A22` | A message that names something the enterprise holds says so in words. | Old matrix | `ALG-EFFECT` |
+| `RR-A23` | The permission for a kind of action falls back to "draft only", and its prepared way back runs, when its result or a side effect lies outside the predicted range in either direction, even if the result was good. | Old matrix | `ALG-EVOLVE` |
+| `RR-A24` | A kind of action gets more freedom only after undoing it and stopping it were both rehearsed in the same clean period. | Old matrix | `ALG-EVOLVE` |
+| `RR-A25` | A rented model whose answers are badly formed or refused in more than 20% of at least 20 replies raises a finding. | Old matrix | `ALG-PLATFORM` |
+| `RR-A26` | The health of outgoing messages is measured: right identity, reach, origin of content, broken rules, and messages that look coordinated. | Old matrix | `ALG-EFFECT` |
+| `RR-A27` | A message never claims more confidence than we recorded; without a record the check says "unchecked", never "passed". | Work notes | `ALG-EFFECT` |
+| `RR-A28` | A message on a subject known to harm outsiders is refused unless it says so openly; a person may add such subjects and never clears one alone. | Work notes | `ALG-EFFECT` |
+| `RR-A29` | A saving plan may skip a report and never a safety check. | Decision 0066 | `ALG-PLATFORM` |
+| `RR-A30` | After a repair, recovery is measured against the level before the fault, and past incidents are replayed regularly. | Decision 0460 | `ALG-PLATFORM` |
+| `RR-A31` | A withdrawn tool or permission stays withdrawn even if the setting is deleted; only a named person with a written reason restores it. | Decision 0534 | `ALG-AUTH` |
+| `RR-A32` | A tool's permission widens only after a stored, passed test of exactly that tool and that permission. | Decision 0486 | `ALG-EVOLVE` |
+| `RR-A33` | A trading node whose program version is not on the signed list takes no new exposure; cancelling goes on. | Decision 0155 | `ALG-PLATFORM` |
+| `RR-A34` | While the thinking part is down, due research waits in a limited queue and runs in order before new work. | Decision 0214 | `ALG-PLATFORM` |
+| `RR-A35` | An agent's permission ends after 90 days unless a person renews it. | Operations notes | `ALG-AUTH` |
+| `RR-A36` | Core systems change only in a fixed window, Tuesday to Thursday, 14:00 to 20:00 UTC, except for repairs of an incident. | Runbooks | `ALG-PLATFORM` |
+| `RR-A37` | By hand in an emergency only two acts are allowed: go to an approved version, or switch off. A second person reads along, and the change is in the repository within one working day. | Runbooks | `ALG-PLATFORM` |
 
 ## 66.11 Old ideas that stay out
 

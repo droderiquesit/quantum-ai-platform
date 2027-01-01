@@ -129,19 +129,26 @@ None. Each task documents its own behavior.
 
 **Independent Test**: one made-up case for each rule.
 
-- [ ] T009 [US6] Enforce 8 working rules, each with its own made-up case, in `backend/crates/services/qip-risk-engine/src/working_rules_1.rs` (new)
+- [ ] T009 [US6] Enforce 12 working rules, each with its own made-up case, in `backend/crates/services/qip-risk-engine/src/working_rules_1.rs` (new)
   - Key: ALG-MARKETS-KEPT-01
   - Covers: AC-026
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-risk-engine working_rules_1`; rules `RR-M23`, `RR-M24`, `RR-M25`, `RR-M26`, `RR-M27`, `RR-R10`, `RR-R11`, `RR-R12`, each broken once and kept once
+  - Proof: `cargo test -p qip-risk-engine working_rules_1`; rules `RR-M23`, `RR-M24`, `RR-M25`, `RR-M26`, `RR-M27`, `RR-R10`, `RR-R11`, `RR-R12`, `RR-R13`, `RR-R14`, `RR-R15`, `RR-R16`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
-- [ ] T010 [US6] Enforce 8 working rules, each with its own made-up case, in `backend/crates/services/qip-risk-engine/src/working_rules_2.rs` (new)
+- [ ] T010 [US6] Enforce 12 working rules, each with its own made-up case, in `backend/crates/services/qip-risk-engine/src/working_rules_2.rs` (new)
   - Key: ALG-MARKETS-KEPT-02
-  - Covers: AC-027, AC-028
+  - Covers: AC-027
   - Needs: T009
   - Risk: High
-  - Proof: `cargo test -p qip-risk-engine working_rules_2`; rules `RR-R13`, `RR-R14`, `RR-R15`, `RR-R16`, `RR-R22`, `RR-R23`, `RR-R24`, `RR-R25`, each broken once and kept once
+  - Proof: `cargo test -p qip-risk-engine working_rules_2`; rules `RR-R22`, `RR-R23`, `RR-R24`, `RR-R25`, `RR-R26`, `RR-R27`, `RR-R28`, `RR-M37`, `RR-M38`, `RR-R30`, `RR-R39`, `RR-R40`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+- [ ] T011 [US6] Enforce 12 working rules, each with its own made-up case, in `backend/crates/services/qip-risk-engine/src/working_rules_3.rs` (new)
+  - Key: ALG-MARKETS-KEPT-03
+  - Covers: AC-028, AC-029
+  - Needs: T010
+  - Risk: High
+  - Proof: `cargo test -p qip-risk-engine working_rules_3`; rules `RR-M40`, `RR-M49`, `RR-R45`, `RR-R46`, `RR-R52`, `RR-R53`, `RR-R54`, `RR-M52`, `RR-M53`, `RR-R58`, `RR-R59`, `RR-M61`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
 ## Dependencies & Execution Order

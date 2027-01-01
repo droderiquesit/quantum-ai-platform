@@ -247,17 +247,17 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 | `CAP-130` | Company board: every department sees earnings, needs and spare means | directive | Reduced | Expanded | §65.1, §65.2 | `ALG-ALLOC-BOARD-01` |
 | `CAP-131` | Earmarks: profit divided by one fixed order | directive | Lost | Expanded | §65.3 | `ALG-ALLOC-EARMARK-01` |
 | `CAP-132` | Our own marketing and sales | directive | Lost | Expanded | §65.4 | `ALG-VENTURE-MARKETING-01` `ALG-VENTURE-SALES-01` |
-| `CAP-133` | Kept rules: trading and betting rules | archive | Reduced | Restored | §66.2 | `ALG-EXECUTE-KEPT-01` `ALG-INVEST-KEPT-01` `ALG-MARKETS-KEPT-01` `ALG-REGION-KEPT-01` |
-| `CAP-134` | Kept rules: risk rules | archive | Reduced | Restored | §66.3 | `ALG-AUTH-KEPT-01` `ALG-EXECUTE-KEPT-01` `ALG-MARKETS-KEPT-01` |
-| `CAP-135` | Kept rules: money and cost rules | archive | Reduced | Restored | §66.4 | `ALG-ALLOC-KEPT-01` `ALG-LEDGER-KEPT-01` |
-| `CAP-136` | Kept rules: company buying rules | archive | Reduced | Restored | §66.5 | `ALG-ACQUIRE-KEPT-01` |
+| `CAP-133` | Kept rules: trading and betting rules | archive | Reduced | Restored | §66.2 | `ALG-EXECUTE-KEPT-01` `ALG-INVEST-KEPT-01` `ALG-MARKETS-KEPT-01` `ALG-PLANS-KEPT-01` `ALG-REGION-KEPT-01` |
+| `CAP-134` | Kept rules: risk rules | archive | Reduced | Restored | §66.3 | `ALG-AUTH-KEPT-01` `ALG-EXECUTE-KEPT-01` `ALG-INVEST-KEPT-01` `ALG-LEDGER-KEPT-01` `ALG-MARKETS-KEPT-01` `ALG-REGION-KEPT-01` |
+| `CAP-135` | Kept rules: money and cost rules | archive | Reduced | Restored | §66.4 | `ALG-ALLOC-KEPT-01` `ALG-AUTH-KEPT-01` `ALG-INVEST-KEPT-01` `ALG-LEDGER-KEPT-01` `ALG-REGION-KEPT-01` `ALG-TOURNEY-KEPT-01` |
+| `CAP-136` | Kept rules: company buying rules | archive | Reduced | Restored | §66.5 | `ALG-ACQUIRE-KEPT-01` `ALG-INVEST-KEPT-01` |
 | `CAP-137` | Kept rules: company running and selling rules | archive | Reduced | Restored | §66.6 | `ALG-OPERATE-KEPT-01` |
 | `CAP-138` | Kept rules: selling rules | archive | Reduced | Restored | §66.7 | `ALG-VENTURE-KEPT-01` |
-| `CAP-139` | Kept rules: learning and science rules | archive | Reduced | Restored | §66.8 | `ALG-BELIEF-KEPT-01` `ALG-INQUIRY-KEPT-01` `ALG-LAB-KEPT-01` `ALG-LEARN-KEPT-01` `ALG-MEMORY-KEPT-01` `ALG-QUANTUM-KEPT-01` `ALG-TOURNEY-KEPT-01` |
+| `CAP-139` | Kept rules: learning and science rules | archive | Reduced | Restored | §66.8 | `ALG-ASSURE-KEPT-01` `ALG-BELIEF-KEPT-01` `ALG-EVOLVE-KEPT-01` `ALG-INQUIRY-KEPT-01` `ALG-INVEST-KEPT-01` `ALG-LAB-KEPT-01` `ALG-LEARN-KEPT-01` `ALG-MEMORY-KEPT-01` `ALG-QUANTUM-KEPT-01` `ALG-TOURNEY-KEPT-01` |
 | `CAP-140` | Kept rules: source rules | archive | Reduced | Restored | §66.9 | `ALG-EVIDENCE-KEPT-01` |
-| `CAP-141` | Kept rules: rules for running and repairing itself | archive | Reduced | Restored | §66.10 | `ALG-ASSURE-KEPT-01` `ALG-COMMAND-KEPT-01` `ALG-EFFECT-KEPT-01` `ALG-EVOLVE-KEPT-01` `ALG-PLATFORM-KEPT-01` |
+| `CAP-141` | Kept rules: rules for running and repairing itself | archive | Reduced | Restored | §66.10 | `ALG-ASSURE-KEPT-01` `ALG-AUTH-KEPT-01` `ALG-COMMAND-KEPT-01` `ALG-EFFECT-KEPT-01` `ALG-EVOLVE-KEPT-01` `ALG-PLATFORM-KEPT-01` |
 
-40 tasks and 17 components are not named above. They support several capabilities at once, for example record formats and stores. Each is tied to a feature in [`traceability.yaml`](traceability.yaml).
+50 tasks and 17 components are not named above. They support several capabilities at once, for example record formats and stores. Each is tied to a feature in [`traceability.yaml`](traceability.yaml).
 
 ## Contradictions between versions, and how they are settled
 
@@ -399,6 +399,6 @@ These are wireframes and rules, not finished screens. Nobody has tried them yet.
 
 ## What this comparison could not do
 
-- **The archive is being read a third time, file by file.** The first two readings used keywords and about 90 full files; the third reads everything that holds ideas. `ARCHIVE.md` shows the state of every file, and the recovered rules stand in chapter 66 of the blueprint.
+- **The archive was read a third time, file by file, and is closed to agents again.** The first two readings used keywords and about 90 full files. The third read every note, and the parts of machine-made records that can hold an idea; evidence lists, test results and added code were sorted by program. `ARCHIVE.md` shows the state of every file, and the recovered rules stand in chapter 66 of the blueprint.
 - Old version numbers describe designs. Whether each was ever fully built is answered by the audit of the code, not by this table.
 - The pages were sorted by address, title and code, not by watching people use them.

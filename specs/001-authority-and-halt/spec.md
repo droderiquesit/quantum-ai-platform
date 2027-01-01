@@ -167,7 +167,7 @@ Small rules that older designs had worked out are built here and tested one by o
 
 **Acceptance Scenarios**:
 
-1. **AC-051** **Given** the rules `RR-R01`, `RR-R02` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+1. **AC-051** **Given** the rules `RR-R01`, `RR-R02`, `RR-R29`, `RR-A31`, `RR-R47`, `RR-W38`, `RR-R56`, `RR-A35` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
 2. **AC-052** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
 ### Edge Cases

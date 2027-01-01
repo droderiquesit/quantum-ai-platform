@@ -149,12 +149,12 @@ None. Each task documents its own behavior.
 
 **Independent Test**: one made-up case for each rule.
 
-- [ ] T010 [US7] Enforce 2 working rules, each with its own made-up case, in `backend/crates/services/qip-assurance/src/working_rules.rs` (new)
+- [ ] T010 [US7] Enforce 3 working rules, each with its own made-up case, in `backend/crates/services/qip-assurance/src/working_rules.rs` (new)
   - Key: ALG-ASSURE-KEPT-01
   - Covers: AC-033, AC-034
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-assurance working_rules`; rules `RR-A13`, `RR-A14`, each broken once and kept once
+  - Proof: `cargo test -p qip-assurance working_rules`; rules `RR-A13`, `RR-A14`, `RR-L65`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
 ## Dependencies & Execution Order

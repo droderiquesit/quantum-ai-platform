@@ -187,12 +187,19 @@ None. Each task documents its own behavior.
 
 **Independent Test**: one made-up case for each rule.
 
-- [ ] T014 [US8] Enforce 8 working rules, each with its own made-up case, in `backend/crates/tests/qip-acceptance/tests/working_rules.rs` (new)
+- [ ] T014 [US8] Enforce 8 working rules, each with its own made-up case, in `backend/crates/tests/qip-acceptance/tests/working_rules_1.rs` (new)
   - Key: ALG-PLATFORM-KEPT-01
-  - Covers: AC-041, AC-042
+  - Covers: AC-041
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-acceptance --test working_rules`; rules `RR-A06`, `RR-A07`, `RR-A08`, `RR-A09`, `RR-A10`, `RR-A11`, `RR-A12`, `RR-A20`, each broken once and kept once
+  - Proof: `cargo test -p qip-acceptance --test working_rules_1`; rules `RR-A06`, `RR-A07`, `RR-A08`, `RR-A09`, `RR-A10`, `RR-A11`, `RR-A12`, `RR-A20`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+- [ ] T015 [US8] Enforce 7 working rules, each with its own made-up case, in `backend/crates/tests/qip-acceptance/tests/working_rules_2.rs` (new)
+  - Key: ALG-PLATFORM-KEPT-02
+  - Covers: AC-042, AC-043
+  - Needs: T014
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test working_rules_2`; rules `RR-A25`, `RR-A29`, `RR-A30`, `RR-A33`, `RR-A34`, `RR-A36`, `RR-A37`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
 ## Dependencies & Execution Order

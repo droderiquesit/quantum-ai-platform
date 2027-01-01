@@ -140,9 +140,10 @@ Small rules that older designs had worked out are built here and tested one by o
 
 **Acceptance Scenarios**:
 
-1. **AC-026** **Given** the rules `RR-M23`, `RR-M24`, `RR-M25`, `RR-M26`, `RR-M27`, `RR-R10`, `RR-R11`, `RR-R12` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
-2. **AC-027** **Given** the rules `RR-R13`, `RR-R14`, `RR-R15`, `RR-R16`, `RR-R22`, `RR-R23`, `RR-R24`, `RR-R25` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
-3. **AC-028** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
+1. **AC-026** **Given** the rules `RR-M23`, `RR-M24`, `RR-M25`, `RR-M26`, `RR-M27`, `RR-R10`, `RR-R11`, `RR-R12`, `RR-R13`, `RR-R14`, `RR-R15`, `RR-R16` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+2. **AC-027** **Given** the rules `RR-R22`, `RR-R23`, `RR-R24`, `RR-R25`, `RR-R26`, `RR-R27`, `RR-R28`, `RR-M37`, `RR-M38`, `RR-R30`, `RR-R39`, `RR-R40` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+3. **AC-028** **Given** the rules `RR-M40`, `RR-M49`, `RR-R45`, `RR-R46`, `RR-R52`, `RR-R53`, `RR-R54`, `RR-M52`, `RR-M53`, `RR-R58`, `RR-R59`, `RR-M61` of chapter 66, **When** a made-up case breaks each one, **Then** it is refused, stopped or marked as the rule says, and the answer names the rule
+4. **AC-029** **Given** a number in one of these rules, **When** it changes, **Then** the change has a date and its evidence, a looser one waits for the owner, and of two differing rules the stricter one holds
 
 ### Edge Cases
 
@@ -186,7 +187,7 @@ Creation
 - **FR-012**: New products and markets MUST have result rules, a hostile simulation and a legal answer before any offer. (AC-017, AC-018)
 - **FR-013**: Every class MUST complete one synthetic life cycle before it counts as simulated. (AC-019)
 - **FR-014**: Goods MUST be matched by variant, condition and authenticity before prices are compared. (§64.9; AC-020)
-- **FR-018**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-026, AC-027, AC-028)
+- **FR-018**: The working rules of chapter 66 assigned to this feature MUST each be enforced and named in the answer. (§66; AC-026, AC-027, AC-028, AC-029)
 
 ### Key Entities
 

@@ -133,19 +133,40 @@ None.
 
 **Independent Test**: one made-up case for each rule.
 
-- [ ] T009 [US7] Enforce 11 working rules, each with its own made-up case, in `backend/crates/services/qip-execution-engine/src/working_rules_1.rs` (new)
+- [ ] T009 [US7] Enforce 10 working rules, each with its own made-up case, in `backend/crates/services/qip-execution-engine/src/working_rules_1.rs` (new)
   - Key: ALG-EXECUTE-KEPT-01
   - Covers: AC-029
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-execution-engine working_rules_1`; rules `RR-M01`, `RR-M02`, `RR-M03`, `RR-M04`, `RR-M05`, `RR-M06`, `RR-M07`, `RR-M08`, `RR-M09`, `RR-M10`, `RR-R03`, each broken once and kept once
+  - Proof: `cargo test -p qip-execution-engine working_rules_1`; rules `RR-M01`, `RR-M02`, `RR-M03`, `RR-M04`, `RR-M05`, `RR-M06`, `RR-M07`, `RR-M08`, `RR-M09`, `RR-M10`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
-- [ ] T010 [US7] Enforce 11 working rules, each with its own made-up case, in `backend/crates/services/qip-execution-engine/src/working_rules_2.rs` (new)
+- [ ] T010 [US7] Enforce 10 working rules, each with its own made-up case, in `backend/crates/services/qip-execution-engine/src/working_rules_2.rs` (new)
   - Key: ALG-EXECUTE-KEPT-02
-  - Covers: AC-030, AC-031
+  - Covers: AC-030
   - Needs: T009
   - Risk: High
-  - Proof: `cargo test -p qip-execution-engine working_rules_2`; rules `RR-R04`, `RR-R05`, `RR-R06`, `RR-R07`, `RR-R08`, `RR-R09`, `RR-R17`, `RR-R18`, `RR-R19`, `RR-R20`, `RR-R21`, each broken once and kept once
+  - Proof: `cargo test -p qip-execution-engine working_rules_2`; rules `RR-R03`, `RR-R04`, `RR-R05`, `RR-R06`, `RR-R07`, `RR-R08`, `RR-R09`, `RR-R17`, `RR-R18`, `RR-R19`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+- [ ] T011 [US7] Enforce 10 working rules, each with its own made-up case, in `backend/crates/services/qip-execution-engine/src/working_rules_3.rs` (new)
+  - Key: ALG-EXECUTE-KEPT-03
+  - Covers: AC-031
+  - Needs: T010
+  - Risk: High
+  - Proof: `cargo test -p qip-execution-engine working_rules_3`; rules `RR-R20`, `RR-R21`, `RR-M30`, `RR-M31`, `RR-M33`, `RR-M34`, `RR-M36`, `RR-R32`, `RR-R33`, `RR-R36`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+- [ ] T012 [US7] Enforce 10 working rules, each with its own made-up case, in `backend/crates/services/qip-execution-engine/src/working_rules_4.rs` (new)
+  - Key: ALG-EXECUTE-KEPT-04
+  - Covers: AC-032
+  - Needs: T011
+  - Risk: High
+  - Proof: `cargo test -p qip-execution-engine working_rules_4`; rules `RR-R37`, `RR-R38`, `RR-M42`, `RR-M43`, `RR-M44`, `RR-M45`, `RR-R42`, `RR-M48`, `RR-R44`, `RR-R48`, each broken once and kept once
+  - Break: skip one rule and answer as if it had been checked
+- [ ] T013 [US7] Enforce 10 working rules, each with its own made-up case, in `backend/crates/services/qip-execution-engine/src/working_rules_5.rs` (new)
+  - Key: ALG-EXECUTE-KEPT-05
+  - Covers: AC-033, AC-034
+  - Needs: T012
+  - Risk: High
+  - Proof: `cargo test -p qip-execution-engine working_rules_5`; rules `RR-R49`, `RR-R50`, `RR-R51`, `RR-M54`, `RR-M55`, `RR-M56`, `RR-M57`, `RR-M58`, `RR-M60`, `RR-R57`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
 ## Dependencies & Execution Order

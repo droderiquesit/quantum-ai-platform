@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-01 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `7dcc6ab219f82901` |
+| `spec.md` | `1f90dcf992b6e4b9` |
 | `plan.md` | `dbee3fbf47b79b26` |
-| `tasks.md` | `e4664c8bdd249183` |
+| `tasks.md` | `0b80c37613ad39c8` |
 | `data-model.md` | `c443f8b017936eb0` |
 
-**Result**: 18 of 18 requirements and 33 of 33 criteria have tasks. 7 tasks, none unmapped. No constitution conflict.
+**Result**: 18 of 18 requirements and 34 of 34 criteria have tasks. 8 tasks, none unmapped. No constitution conflict.
 
 Checked with care: "scored once" and "a corrected outcome adds a score" agree, because the first score is never changed and the second names it.
 

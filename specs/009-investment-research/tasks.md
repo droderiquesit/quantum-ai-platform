@@ -120,19 +120,19 @@ None. Each task documents its own behavior.
 
 **Independent Test**: one made-up case for each rule.
 
-- [ ] T007 [US7] Enforce 6 working rules, each with its own made-up case, in `backend/crates/services/qip-lifecycle/src/working_rules_1.rs` (new)
+- [ ] T007 [US7] Enforce 10 working rules, each with its own made-up case, in `backend/crates/services/qip-lifecycle/src/working_rules_1.rs` (new)
   - Key: ALG-INVEST-KEPT-01
   - Covers: AC-031
   - Needs: T001
   - Risk: High
-  - Proof: `cargo test -p qip-lifecycle working_rules_1`; rules `RR-M11`, `RR-M12`, `RR-M13`, `RR-M14`, `RR-M15`, `RR-M16`, each broken once and kept once
+  - Proof: `cargo test -p qip-lifecycle working_rules_1`; rules `RR-M11`, `RR-M12`, `RR-M13`, `RR-M14`, `RR-M15`, `RR-M16`, `RR-M17`, `RR-M18`, `RR-M19`, `RR-M20`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
-- [ ] T008 [US7] Enforce 6 working rules, each with its own made-up case, in `backend/crates/services/qip-lifecycle/src/working_rules_2.rs` (new)
+- [ ] T008 [US7] Enforce 10 working rules, each with its own made-up case, in `backend/crates/services/qip-lifecycle/src/working_rules_2.rs` (new)
   - Key: ALG-INVEST-KEPT-02
   - Covers: AC-032, AC-033
   - Needs: T007
   - Risk: High
-  - Proof: `cargo test -p qip-lifecycle working_rules_2`; rules `RR-M17`, `RR-M18`, `RR-M19`, `RR-M20`, `RR-M21`, `RR-M22`, each broken once and kept once
+  - Proof: `cargo test -p qip-lifecycle working_rules_2`; rules `RR-M21`, `RR-M22`, `RR-M32`, `RR-W29`, `RR-R43`, `RR-C18`, `RR-L55`, `RR-R55`, `RR-M59`, `RR-M62`, each broken once and kept once
   - Break: skip one rule and answer as if it had been checked
 
 ## Dependencies & Execution Order
