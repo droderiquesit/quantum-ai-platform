@@ -1,0 +1,134 @@
+# Algorik product requirements
+
+Status: draft for the owner's review, 2027-01-01. Target: `docs/blueprint-v4.md` (version 4, December 2026). This document says why, for whom and how success is judged. Detailed behavior is in the feature specifications under `specs/`. What exists today is in [AUDIT.md](AUDIT.md).
+
+## 1. Mission and problem
+
+**Mission (blueprint §7.1).** Turn evidence into decisions that make the enterprise durably worth more, without risking what cannot be replaced, and get better at it.
+
+One owner with limited money and time faces decisions whose stakes differ ten-thousandfold: a software bill, a product, a company purchase. Good analysis is scarce, and the worst losses come from acting on something nobody checked. Algorik finds and checks evidence, proposes, calculates, and carries out only what a person authorized. It keeps the record that shows whether it was right.
+
+**What is different from today.** The code in this repository is a trading research platform. The blueprint's target is wider: an enterprise that researches, buys and improves businesses, builds products and allocates capital. Investment research stays as one part, on paper, and the blueprint gives it about a tenth of discretionary effort.
+
+## 2. Users and what success changes for them
+
+| User | Decides | Success means |
+|---|---|---|
+| Owner | Mission, capital, every protected activity, when to stop | Can see the true state, decide from a phone in minutes, and refuse or stop with certainty |
+| Steward (economic, risk, evidence, intelligence, evolution, platform, assurance) | Daily operation of one area | Is told what needs attention and why, and can show the work |
+| Adviser or independent reviewer | The second approval, a professional opinion, an audit sample | Reads the same record the decision rests on |
+| Successor | Keeping obligations met if the owner cannot | Reaches the obligations and can do only what the owner wrote down |
+| Manager of an owned company | That company's decisions | Gets useful plans and verified savings without exposing its data to sister companies |
+| Engineer or coding agent | How one bounded change is built | Can start from one issue and one specification |
+
+In the smallest setup one person holds every role. Delays, a second device and outside reviewers then stand in for separate people.
+
+## 3. Scope
+
+**In scope**: the seventeen outcomes in section 5, at the blueprint's Solo profile first.
+
+**Not in scope**
+
+- Live financial execution. The blueprint leaves it unauthorized and unbuilt (`INV-17`, §26.6). It is an open owner decision, `OD-LIVE`.
+- A foundation model of our own, quantum hardware, blockchain, and a general multi-cloud layer (§3.12).
+- Software that signs, applies for credit, opens accounts or moves money at a bank. People do those.
+- Regulated advice to others, and anything listed in §7.10.
+
+**Operating modes**: normal, and four halt states (`H1` cautious, `H2` effects suspended, `H3` cognition suspended, `H4` dormant). Investment activity runs on paper only, in every mode.
+
+**Constraints**: Google Cloud through Terraform; Rust core with a TypeScript browser layer; an allow-list for dependencies; no service-account keys; monthly cost ceilings from $100 to $1,000 for Solo. The blueprint names the cloud but not the language. Rust is this repository's standing decision.
+
+**Outside systems**: banks, brokers, accountants and lenders (read-only feeds or people), licensed data providers, model providers, the source repository, email. Each is replaceable and none can block a halt.
+
+## 4. Journeys that cross features
+
+| ID | Journey | Result | When it goes wrong |
+|---|---|---|---|
+| `PJ-01` | **One decision, end to end.** A question is asked; evidence is gathered; claims are made and challenged; a proposal is compared with doing nothing; limits are checked; the owner approves; the effect happens once; the receipt is matched; the outcome is scored | One trace from question to outcome | Any missing link stops it before the effect and says which link |
+| `PJ-02` | **Stop.** The owner presses halt on the phone | Effects stop in 5 seconds; everything confirms in 60 | If the message channel is down, a direct check still stops effects |
+| `PJ-03` | **Should I buy this company?** A candidate is found, screened, examined document by document, valued and financed on paper | A maximum price with the reason it is the maximum, or a reasoned no | Missing proof of cash, debt, title or identity blocks the offer |
+| `PJ-04` | **Is this edge real?** A hypothesis is registered, tested on past data as it was known then, and run on paper | A verdict corrected for every trial ever run | Looking ahead in time, or an unregistered variant, voids the result |
+| `PJ-05` | **Get better.** A gap is found, a change is built, evaluated by something it cannot see, released and watched | An improvement with a measured effect, or a recorded failure | It rolls back within 5 minutes |
+| `PJ-06` | **Meet an obligation.** A payment falls due; cash was reserved; the owner pays from an approved list; the bank line matches | Nothing is missed and nothing is paid twice | It survives an outage through an offline copy |
+| `PJ-07` | **Recover.** A database or a region is lost | Identity, halt control, ledger and obligations return first, in that order | Warrants not yet used are void |
+| `PJ-08` | **Ask from a phone.** The owner asks a question in plain words | An answer with its evidence, its age and how sure it is | A sentence is never taken as permission |
+
+## 5. Product outcomes
+
+Each outcome has one specification. Atomic requirements (`FR-…`) and acceptance scenarios (`AC-…`) live there.
+
+| ID | Key | Outcome | Domain | Blueprint components |
+|---|---|---|---|---|
+| `PO-01` | `ALG-AUTH` | A person decides what may happen, and can stop it | Guard | `AU-01`–`07`, `XP-04` |
+| `PO-02` | `ALG-EFFECT` | Exactly what was authorized happens, once, with a receipt | Guard | `EF-01`–`06` |
+| `PO-03` | `ALG-LEDGER` | The owner knows what is held, owed and promised | Own | `EC-01`–`03`, `EC-18`, `EC-19` |
+| `PO-04` | `ALG-EVIDENCE` | Outside information arrives lawfully, checked and timed | Know | `EV-01`–`06`, `EV-12`, `EV-13` |
+| `PO-05` | `ALG-MEMORY` | What was known, and when, can be recalled with its source | Know | `EV-07`–`11`, `EV-14` |
+| `PO-06` | `ALG-INQUIRY` | Questions worth answering get answered within a budget | Know | `CG-01`–`04`, `CG-13` |
+| `PO-07` | `ALG-BELIEF` | Claims and forecasts are scored and corrected | Know | `CG-05`, `CG-08`, `CG-12` |
+| `PO-08` | `ALG-LAB` | Hypotheses survive an honest attempt to kill them | Know | `CG-06`, `CG-07`, `CG-09`–`11` |
+| `PO-09` | `ALG-INVEST` | An edge is proven on paper before anyone believes it | Know | `EC-06`, `EC-07`, `EC-15` |
+| `PO-10` | `ALG-ALLOC` | Every use of money and attention is compared with doing nothing | Own | `EC-04`, `EC-05`, `EC-16` |
+| `PO-11` | `ALG-ACQUIRE` | The owner knows the most a business is worth, and why | Own | `EC-08`–`11`, `EC-17` |
+| `PO-12` | `ALG-OPERATE` | Owned companies improve without being mixed | Own | `EC-13`, `EC-14` |
+| `PO-13` | `ALG-VENTURE` | Products are tested with customers and stopped early | Create | `EC-12` |
+| `PO-14` | `ALG-EVOLVE` | The enterprise improves itself without promoting its own work | Evolve | `EL-01`–`09` |
+| `PO-15` | `ALG-ASSURE` | Something separate proves the controls work | Guard | `AS-01`–`07` |
+| `PO-16` | `ALG-COMMAND` | One person sees, asks and steers from a phone | All | `XP-01`–`03`, `XP-05` |
+| `PO-17` | `ALG-PLATFORM` | Everything runs privately, observably and recoverably | Guard | `FN-01`–`11` |
+
+## 6. Rules every feature obeys
+
+1. **No live order.** No feature creates, hides or prepares a path to one.
+2. **Effects need a warrant.** Only `ALG-EFFECT` acts outward, and only on a warrant from `ALG-AUTH`.
+3. **Numbers come from calculation.** A model never produces a figure that is shown, limited or paid.
+4. **Unknown means no.** An unset owner parameter, a stale input or an unreadable control denies.
+5. **Time is part of every fact.** Each record says when it was true and when it became known.
+6. **Every refusal explains itself.** It names the rule, the input and what would change the answer.
+7. **Doing nothing is an option** with a computed value in every proposal.
+8. **Companies stay separate.** One company's data is unreachable from another's.
+9. **Honest display.** Paper, simulated, stale, partial and uncertain results are marked as such.
+10. **Money kinds never mix**: operating cost, advisory cost, investment capital, acquisition capital, protected reserve.
+
+## 7. How success is measured
+
+No baseline has been measured. Targets marked *design* are the blueprint's proposals. The owner has not approved them.
+
+| ID | Measure | Definition and population | Target | Evidence and period | Measured by | Ways to game it |
+|---|---|---|---|---|---|---|
+| `PM-01` | Unauthorized effects | Receipts without a matching warrant, all effects | 0 (*design*) | Reconciliation, daily | `ALG-ASSURE` | Not recording receipts; offset by outside statements |
+| `PM-02` | Halt works | Drills where effects stop in 5 s and all confirm in 60 s | 100% (*design*) | Monthly drill | `ALG-ASSURE` | Announced drills; some are unannounced |
+| `PM-03` | Decision reproducible | Sampled decisions rebuilt from records alone | 100% of sample (*design*) | Monthly sample | `ALG-ASSURE` | Choosing easy samples; sampling is random |
+| `PM-04` | Calibration | Gap between stated and observed frequency, per domain with 30 or more resolved forecasts | 10 points or less (*design*) | Rolling | `ALG-BELIEF` | Easy or vague forecasts; paired with resolution rate |
+| `PM-05` | Realized value | Cash received above full cost, by engine | Not set: owner decision | Closed ledger months | `ALG-LEDGER` | Counting estimates; only cash counts |
+| `PM-06` | Owner attention | Minutes a week spent on decisions and alerts | 300 or fewer (*design assumption*) | Weekly | `ALG-COMMAND` | Hiding alerts; paired with missed-alert count |
+| `PM-07` | Cost per decision and month | Platform spend, attributed | Inside the ceiling every month; the ceiling is an owner decision | Provider invoices | `ALG-ALLOC` | Moving cost to another bucket; invoices are reconciled |
+| `PM-08` | Regret | Later outcome of accepted, rejected and do-nothing choices | Reported, no target | Quarterly | `ALG-BELIEF` | Not tracking rejections; they are kept |
+
+Financial results are never promised. The product is judged by whether decisions were authorized, explained, reproducible and scored.
+
+## 8. Data, privacy, law and outside commitments
+
+- A source is used only after its rights record exists. For 30 of the blueprint's 74 source families the terms are still unknown (`UNK-17`).
+- Activities that need a professional's written determination stay closed until one exists and is in date (`RL-23`, `UNK-35`).
+- Applications, signatures and payments are done by people. Software prepares and records.
+- Secrets never enter prompts, logs or memory. Personal data is kept only for a stated purpose and period.
+- If a feature fails, the user sees what stopped, what still works and what to do next.
+
+## 9. Gap, order and preservation
+
+[AUDIT.md](AUDIT.md) holds the proof. [DELIVERY-PLAN.md](DELIVERY-PLAN.md) holds the order. Existing tested behavior is kept unless an approved decision retires it. Nothing is removed by this document.
+
+## 10. Open owner decisions
+
+| ID | Question | Affects | Until answered |
+|---|---|---|---|
+| `OD-LIVE` | Is live financial execution ever wanted? | `ALG-INVEST`, `ALG-AUTH`, `ALG-EFFECT` | Stays impossible, as the blueprint says |
+| `OD-PARAMS` | The 14 owner parameter families (§7.3) | What may be approved, in every feature | Actions that need them are denied |
+| `OD-DIRECTION` | Is the blueprint's wider enterprise the product, with the existing trading platform folded in as `ALG-INVEST`? | Order of work, and what existing code is kept | Planning follows the blueprint; nothing existing is removed |
+| `OD-CONSTITUTION` | Ratify the engineering constitution, and which blueprint invariants join it | Every plan's constitution check | Repository rules bind; invariants are marked as proposals |
+| `OD-ADR` | Where do new decision records go, now that the register is archived? | Plans that need a recorded decision | Decisions are recorded in the plan's research file |
+
+## 11. Words
+
+**Claim**: a statement with evidence, a grade and a confidence. **Proposal**: an action with exact parameters, not yet allowed. **Warrant**: permission for one effect, once. **Effect**: anything that leaves the enterprise. **Halt**: an ordered state of stopping. **Envelope**: a standing approval for routine effects. **Candidate**: a proposed change to the enterprise itself. **Paper**: simulated, with no counterparty and no money. **PEOS** and **QIP** are older names for the existing platform; code still uses `qip-`.
