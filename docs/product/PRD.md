@@ -128,6 +128,10 @@ Financial results are never promised. The product is judged by whether decisions
 | `OD-DIRECTION` | Is the blueprint's wider enterprise the product, with the existing trading platform folded in as `ALG-INVEST`? | Order of work, and what existing code is kept | Planning follows the blueprint; nothing existing is removed |
 | `OD-CONSTITUTION` | Ratify the engineering constitution, and which blueprint invariants join it | Every plan's constitution check | Repository rules bind; invariants are marked as proposals |
 | `OD-ADR` | Where do new decision records go, now that the register is archived? | Plans that need a recorded decision | Decisions are recorded in the plan's research file |
+| `OD-STORE` | Which database holds the deployed records: a new PostgreSQL client, or the Spanner adapter that already exists? | Deployment of `ALG-AUTH`, `ALG-LEDGER`, `ALG-MEMORY` and later features | Development uses the local store; nothing is deployed |
+| `OD-OUTREACH` | May approved messages be sent to people outside? ADR 0114 refuses it | `ALG-EFFECT` | The product writes drafts only |
+| `OD-AUTOSOURCE` | May free sources with clear terms start without a person? Today's code does this; the blueprint does not allow it | `ALG-EVIDENCE` | Software proposes, a person decides |
+| `OD-ERASE` | How is content erased from the sealed event record when the law requires it? | `ALG-MEMORY` | Plans assume a key for each subject that can be destroyed |
 
 ## 11. Words
 

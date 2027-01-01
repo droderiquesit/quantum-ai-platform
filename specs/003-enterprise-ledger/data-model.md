@@ -1,0 +1,25 @@
+# Data model: Enterprise Ledger
+
+Common fields are in `SD-05`. Retention: entries, obligations and the register for the life of the entity plus 7 years.
+
+| Entity | Key fields | Rules |
+|---|---|---|
+| **Entry** (`DE-57`) | `entry_id`, `entity_id`, `entry_date`, `lines[] {account, side, minor, currency}`, `source_event`, `rule_version`, `reverses`, `previous_digest` | Balances in each currency. One for each `source_event` and rule |
+| **Account** | `account_id`, `entity_id`, `type`, `currency`, `active_from`, `active_to` | No posting outside its active time |
+| **Period** | `entity_id`, `month`, `state`, `signed_by` | open → soft-closed → closed |
+| **Bucket** | `purpose`, `restricted`, `committed`, `available` | Six purposes. Available is derived, never entered |
+| **Reservation** | `reservation_id`, `bucket`, `minor`, `state`, `expires_at` | Check and hold in one step |
+| **Statement line** (`DE-58`) | `line_id`, `account_id`, `booked_on`, `minor`, `currency`, `provider_ref`, `file_digest`, `matched_to` | One match at most; `matched_to` may name several entries |
+| **Break** | `break_id`, `class`, `opened_on`, `owner`, `resolution` | Six classes. Closed only by a match or a signed adjustment |
+| **Obligation** (`DE-59`) | `obligation_id`, `kind`, `counterparty`, `due_on`, `buffer_days`, `minor`, `document_digest`, `state`, `payee_confirmed` | No obligation without a document |
+| **Interest** | `holder`, `entity`, `economic_share`, `voting_share`, `from`, `to`, `document_digest` | Shares as exact fractions; never above one in total |
+
+Constrained fields, each cited by the task that enforces it: `Account.active_to`, `Break.class`, `Break.opened_on`, `Break.resolution`, `Bucket.available`, `Entry.lines`, `Entry.previous_digest`, `Entry.reverses`, `Entry.source_event`, `Interest.document_digest`, `Interest.economic_share`, `Interest.voting_share`, `Obligation.buffer_days`, `Obligation.document_digest`, `Obligation.payee_confirmed`, `Obligation.state`, `Period.signed_by`, `Period.state`, `Reservation.expires_at`, `Reservation.state`, `Statement line.file_digest`, `Statement line.matched_to`.
+
+## State changes
+
+**Period**: open accepts entries; soft-closed accepts only signed adjustments; closed accepts nothing. Never back.
+
+**Obligation**: recorded → scheduled → reserved → paid | disputed | waived by the owner. Late is a flag, not a state.
+
+**Break**: open → matched | adjusted. Ageing counts business days.
