@@ -164,19 +164,23 @@ def missing_evidence(evidence: dict, mine: str) -> list[str]:
     return out
 
 
-def unconfirmed(evidence: dict, git, github, policy: Policy) -> list[str]:
+def unconfirmed(evidence: dict, git, github, policy: Policy, final: bool = False) -> list[str]:
     """What GitHub does not confirm. A step's record is the process's own word,
     and a laptop can set the same variables a runner has; the run itself is
-    GitHub's."""
+    GitHub's. With `final`, only what no later look can change: such a step
+    would block the installation for good, so the proof begins again."""
     out = []
     for name, step in evidence.get("steps", {}).items():
         try:
             r = github.run(step["run"])
             same = git.run("diff", "--quiet", r["oid"], "HEAD", "--", *MANAGED, check=False).returncode == 0
         except (EngError, TypeError, ValueError, KeyError) as error:
-            out.append(f"GitHub knows no run for {name}: {str(error)[:120]}")
+            if not final:
+                out.append(f"GitHub knows no run for {name}: {str(error)[:120]}")
             continue
         if r["path"] != f".github/workflows/{WORKFLOW}" or r["event"] != step["event"] or r["branch"] != policy.repository["default_branch"] or r["conclusion"] != "success" or not same:
+            if final and not r["conclusion"]:
+                continue
             out.append(f"run {step['run']} does not confirm {name}: {r['event']} of {r['path']} on {r['branch']}, {r['conclusion'] or 'not finished'}" + ("" if same else ", another controller"))
     return out
 
@@ -195,10 +199,13 @@ def prove_again(store: Store, root: pathlib.Path, commit: str) -> bool:
 
 
 def finish_again(store: Store, missing: list[str]) -> bool:
+    """No spend is compared here as it is at the first installation: a cycle
+    from before the edit may still be billed while the guard is up, and
+    `claim_unit` refuses a new one."""
     now = record(store)
     if missing or store.control("continuous") != "setup" or not now.get("again"):
         return False
-    _complete(store, now, "scheduler")
+    _complete(store, {**now, "baseline": None}, "scheduler")
     return True
 
 
@@ -261,8 +268,8 @@ def held_by_label(github, policy: Policy, number: int) -> bool:
 def read_holds(store: Store, policy: Policy, github) -> None:
     """Record which tickets are held. It covers work waiting for its review or
     its pull request too, and `claim_unit` refuses what is on the list."""
-    held = [u["id"] for u in store.all("select u.id, u.issue from units u join objectives o on o.id=u.objective_id where o.status='active' and u.issue is not null "
-                                       "and (u.state in ('Ready','Review') or u.state='Validation' and u.pr is null) order by u.id") if held_by_label(github, policy, u["issue"])]
+    held = [u["id"] for u in store.all("select u.id, u.issue from units u join objectives o on o.id=u.objective_id where u.issue is not null "
+                                       "and (u.state='Ready' and o.status='active' or u.state='Review' or u.state='Validation' and u.pr is null) order by u.id") if held_by_label(github, policy, u["issue"])]
     if held != scheduler.on_hold(store):
         store.set_control("held_units", dumps(held), "scheduler")
 
@@ -274,10 +281,13 @@ def ready(store: Store, policy: Policy) -> tuple[list[str], str]:
     if not units:
         held = scheduler.on_hold(store)
         return [], f"{len(held)} on hold by label" if held else "no eligible work"
+    busy = store.one(f"select count(*) c from units where state in ({','.join('?' * len(scheduler.ACTIVE))})", *scheduler.ACTIVE)["c"]
     why = ""
     out = []
     for u in units:
-        if u["state"] == "Ready":
+        if u["state"] == "Ready" and busy >= policy.limits["issues_in_progress"]:
+            fits, limit = False, f"a merge: {busy} tickets are in progress, the limit"
+        elif u["state"] == "Ready":
             room = scheduler.slots(store, policy, 1, 0, 0, False, "next", u["objective_id"], 1)
             fits, limit = room["slots"] > 0, f"{room['binding']} (account {room['account']})"
         elif u["state"] == "Review":
@@ -356,9 +366,10 @@ def health(github, now: float) -> dict:
     return {"state": state, "detail": detail, "last_wake": last, "last_scan": scan}
 
 
-def status(store: Store, policy: Policy, root: pathlib.Path, github, remote: str | None, evidence: dict) -> dict:
+def status(store: Store, policy: Policy, root: pathlib.Path, github, remote: str | None, evidence: dict, wrong: list[str]) -> dict:
     now, mine, installed = store.clock.now(), digest(root), record(store)
     state = store.control("continuous")
+    why = dormant(store, remote) or ("; ".join(wrong) or None)
     active = store.all("select id, title, scope from objectives where status='active' order by created_at")
     line = cron(root)
     try:
@@ -366,8 +377,8 @@ def status(store: Store, policy: Policy, root: pathlib.Path, github, remote: str
     except Blocked:
         wake = None
     return {
-        "service": {"unset": "not installed", "setup": "pending setup", "disabled": "disabled"}.get(state) or ("watching" if dormant(store, remote) is None else "held"),
-        "why": dormant(store, remote),
+        "service": {"unset": "not installed", "setup": "pending setup", "disabled": "disabled"}.get(state) or ("held" if why else "watching"),
+        "why": why,
         "installation": {k: installed.get(k) for k in ("revision", "digest", "completed_at", "completed_by")} | {"matches_this_checkout": installed.get("digest") == mine},
         "scheduler": {**health(github, now), "schedule": line, "next_wake": wake, "cycle_owner": scheduler_held(store)},
         "dispatch": {"automation": store.control("automation"), "stop_switch": remote or "not set"},

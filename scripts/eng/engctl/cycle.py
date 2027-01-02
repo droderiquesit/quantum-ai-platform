@@ -167,7 +167,8 @@ class Engine:
             except EngError as error:
                 self.note(unit["id"], "unpublished commits were not saved", reason=str(error)[:300])
         self.follow_up()
-        for unit in self.store.all("select * from units where state='Validation' and pr is null order by id"):
+        # Of objectives still active: a paused one keeps its work and waits.
+        for unit in self.store.all("select u.* from units u join objectives o on o.id=u.objective_id where o.status='active' and u.state='Validation' and u.pr is null order by u.id"):
             try:
                 self.held[unit["id"]] = generation = scheduler.claim_unit(self.store, self.policy, unit["id"], self.cycle_id)
                 self.branches.prepare(self._unit(unit["id"]), generation)

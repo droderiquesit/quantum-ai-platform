@@ -77,12 +77,13 @@ def merge_spend(trusted: Store, folder: pathlib.Path) -> int:
     return len(new)
 
 
-def charge_unknown(trusted: Store, policy: Policy) -> None:
-    """The cycle left no readable record, so it is billed its whole limit."""
+def charge_unknown(trusted: Store, policy: Policy, cycle: str) -> int:
+    """The cycle left no readable record, so it is billed its whole limit, and
+    once however often this is tried."""
     now = trusted.clock.now()
     with trusted.tx() as db:
-        db.execute("insert or ignore into ledger(id, provider, model, input, cache_read, cache_create, output, measured, at) values(?,'claude','unknown',?,0,0,0,0,?)",
-                   (f"unreadable:{now}", policy.limits["cycle_tokens"], now))
+        return db.execute("insert or ignore into ledger(id, provider, model, input, cache_read, cache_create, output, measured, at) values(?,'claude','unknown',?,0,0,0,0,?)",
+                   (f"unreadable:{cycle}", policy.limits["cycle_tokens"], now)).rowcount
 
 
 def _load(folder: pathlib.Path) -> Store:

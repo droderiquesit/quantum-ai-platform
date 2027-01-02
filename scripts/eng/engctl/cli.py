@@ -467,17 +467,20 @@ def cmd_cycle(args, s: Session) -> int:
 def _settle_cycle(s: Session, folder: pathlib.Path) -> None:
     """Whatever became of the cycle, its spend counts and the next wake need
     not wait out its lease. Publishing may have ended because a person changed
-    the state meanwhile, so this is tried on what the state is now."""
-    for attempt in range(4):
+    the state meanwhile, so this looks at what is shared now and not at what
+    this process believes. A pull request it could not record is found again by
+    the next cycle, which starts no worker for it."""
+    for _ in range(4):
         try:
-            if attempt:
+            if s.shared:
                 s.reload()
-                try:
-                    handoff.merge_spend(s.store, folder)
-                except (Denied, Invalid):
-                    handoff.charge_unknown(s.store, s.policy)
+            try:
+                changed = handoff.merge_spend(s.store, folder)
+            except (Denied, Invalid):
+                changed = handoff.charge_unknown(s.store, s.policy, _owner())
+                if changed:
                     s.store.set_control("automation", "paused", "a cycle was refused")
-            if continuous.free_scheduler(s.store, _owner()):
+            if continuous.free_scheduler(s.store, _owner()) or changed:
                 s.share("cycle settled")
             return
         except EngError as error:
@@ -502,12 +505,17 @@ def _due(args, s: Session) -> int:
         s.share("the controller changed; prove it again")
     if s.store.control("continuous") == "setup" and "stopped" in (remote, s.store.control("automation")):
         text = "automation is stopped; the proof waits too"
+    elif s.store.control("continuous") in ("setup", "active") and (wrong := continuous.problems(ROOT, s.registry)):
+        # The same check a person's install makes, because a merge can break
+        # what it found in order.
+        text = "serving nothing: " + "; ".join(wrong)
     elif s.store.control("continuous") == "setup" and continuous.finish_again(s.store, _missing(s)):
         s.share("the edited controller is proven")
         text = "the edited controller is proven; the next wake serves the queue"
     elif s.store.control("continuous") == "setup":
         with tempfile.TemporaryDirectory(prefix="algorik-verify-", ignore_cleanup_errors=True) as box:
-            result = fixture.step(s.git, REMOTE, pathlib.Path(box) / "queue", who)
+            fresh = bool(continuous.unconfirmed(fixture.read_evidence(s.git, REMOTE), s.git, s.github, s.policy, final=True))
+            result = fixture.step(s.git, REMOTE, pathlib.Path(box) / "queue", who, fresh)
         text = f"setup guard is up; fixture queue: {json.dumps(result)}"
         if result["again"]:
             _wake_again(s)
@@ -586,7 +594,7 @@ def _publish(args, s: Session, engine: Engine, folder: pathlib.Path) -> int:
         try:
             handoff.merge_spend(s.store, folder)
         except (Denied, Invalid):
-            handoff.charge_unknown(s.store, s.policy)
+            handoff.charge_unknown(s.store, s.policy, _owner())
             raise
         s.share("cycle spend")
         if engine.control() in ("paused", "stopped"):
@@ -628,7 +636,7 @@ def cmd_continuous(args, s: Session) -> int:
         args.objective = getattr(args, "objective", None)
         return cmd_control(args, s)
     if args.action == "status":
-        data = continuous.status(s.store, s.policy, ROOT, s.github, syncstate.remote_control(s.git, REMOTE), fixture.read_evidence(s.git, REMOTE))
+        data = continuous.status(s.store, s.policy, ROOT, s.github, syncstate.remote_control(s.git, REMOTE), fixture.read_evidence(s.git, REMOTE), continuous.problems(ROOT, s.registry))
         emit(args, data, continuous.render(data))
         return OK
     if args.action == "disable":

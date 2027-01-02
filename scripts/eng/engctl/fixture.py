@@ -217,16 +217,17 @@ def read_evidence(git: Git, remote: str) -> dict:
     return next((json.loads(r["value"]) for r in rows if r["key"] == "evidence"), {})
 
 
-def step(git: Git, remote: str, folder: pathlib.Path, who: dict) -> dict:
+def step(git: Git, remote: str, folder: pathlib.Path, who: dict, fresh: bool = False) -> dict:
     """Take the next step of the proof and save it. `again` asks for a wake of
-    our own; the last step must not, because it proves that none is needed."""
+    our own; the last step must not, because it proves that none is needed.
+    `fresh` starts over, when GitHub refuted a step."""
     if not who["run"]:
         raise Denied("the proof is GitHub's runs; to rehearse it here run the tests in scripts/eng/tests/test_continuous.py")
     digest, ref = continuous.digest(ROOT), StateRef(git, remote, REF)
     text = ref.read()
     repo = ref.read_more("repo.b64") if text else None
     queue = Queue.create(folder, base64.b64decode(repo) if repo else None, text)
-    if queue.notes().get("digest") not in (None, digest):
+    if fresh or queue.notes().get("digest") not in (None, digest):
         # Evidence for another version of the controller: begin again.
         queue.store.close()
         queue = Queue.create(folder.with_name(folder.name + "-fresh"), None, None)

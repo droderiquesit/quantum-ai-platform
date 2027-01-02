@@ -262,9 +262,12 @@ class Wakes(Service):
         self.enroll(*(toy(f"u{n}", [part("one", [f"backend/crates/libs/toy-{n}/**"])]) for n in range(3)))
         self.due(run=70)
         self.github.dispatched.clear()
-        with mock.patch.object(scheduler, "waiting", side_effect=lambda st, real=scheduler.waiting: real(st)[:1]):
-            made = self.cycle(70)
-        self.assertTrue(made["follow_up"])
+        folder = str(self.dir / "c70")
+        # A cycle that ran out of time after its first unit.
+        with mock.patch.object(scheduler, "waiting", side_effect=lambda st, real=scheduler.waiting: [u for u in real(st) if u["id"] == "u0"]):
+            self.call("cycle", "work", "--folder", folder, run=70)
+        made = self.call("cycle", "publish", "--folder", folder, run=70)
+        self.assertEqual((self.github.opened, made["follow_up"]), (1, True), "one of two places is free")
         self.assertIn(("algorik-control.yml", "main"), self.github.dispatched)
 
     def test_a_wake_may_come_from_us_or_a_trusted_person_and_nobody_else(self):
@@ -322,15 +325,15 @@ class Wakes(Service):
             self.assertEqual(self.due(event)["why"], "no eligible work")
         self.assertEqual(self.git.remote_oid("origin", syncstate.STATE), tip)
 
-    def racing(self, other):
-        """The first write of the next call loses to `other`."""
+    def racing(self, other, why=None):
+        """The first write of the next call, or the one named, loses to `other`."""
         real, done = cli.Session.share, []
 
-        def share(s, why):
-            if not done:
-                done.append(why)
+        def share(s, what):
+            if not done and why in (None, what):
+                done.append(what)
                 other()
-            return real(s, why)
+            return real(s, what)
         return mock.patch.object(cli.Session, "share", share)
 
     def test_of_two_wakes_at_the_same_moment_one_gets_the_cycle(self):
@@ -376,6 +379,71 @@ class Wakes(Service):
         self.assertEqual((st.control("automation"), continuous.scheduler_held(st)), ("paused", None))
         self.assertGreater(st.one("select count(*) c from ledger")["c"], 0)
         self.assertEqual(self.github.opened, 0)
+
+    def test_a_switch_that_beats_the_last_write_frees_the_scheduler_and_the_pull_request_is_found_again(self):
+        self.active()
+        self.enroll(toy())
+        self.due(run=310)
+        with self.racing(lambda: self.edit(lambda st: st.set_control("cleanup", "disabled", OWNER)), "publish"), self.assertRaises(Blocked):
+            self.cycle(310)
+        st = self.state()
+        self.assertEqual((self.github.opened, st.one("select pr from units")["pr"], continuous.scheduler_held(st)), (1, None, None))
+        calls = len(self.worker.calls)
+        self.clock.advance(self.policy.limits["lease_seconds"] + 1)  # the interrupted run's own lease on the unit
+        self.assertTrue(self.due(run=311)["work"])
+        self.cycle(311)
+        self.assertEqual((self.github.opened, self.state().one("select pr from units")["pr"], len(self.worker.calls)), (1, 100, calls))
+
+    def test_a_cycle_with_no_readable_record_is_billed_once(self):
+        self.active()
+        self.enroll(toy())
+        self.due(run=312)
+        folder = self.dir / "c312"
+        write(folder, "base", self.git.remote_oid("origin", syncstate.STATE))
+        from engctl import handoff
+
+        def later(*a, real=handoff.merge_spend):
+            self.clock.advance(1)  # the second attempt is at another moment
+            return real(*a)
+        with mock.patch.object(handoff, "merge_spend", later), self.assertRaises(Denied):
+            self.call("cycle", "publish", "--folder", str(folder), run=312)
+        st = self.state()
+        self.assertEqual([r["input"] for r in st.all("select input from ledger")], [self.policy.limits["cycle_tokens"]])
+        self.assertEqual((st.control("automation"), continuous.scheduler_held(st)), ("paused", None))
+
+    def test_reviewed_work_of_a_paused_objective_stays_held_and_unpublished(self):
+        self.policy.limits["issues_in_progress"] = 3
+        self.active()
+        first = self.enroll(toy("a1", issue=7))
+        self.github.issues = {7: planned(7), 8: planned(8)}
+        self.due(run=313)
+        self.github.issues[7]["labels"] = ["eng:hold"]
+        self.cycle(313)
+        self.call("continuous", "pause", "--objective", first)
+        self.enroll(toy("b1", [part("one", [f"{B}/**"])], issue=8))
+        self.assertEqual(self.due(run=314)["ready"], ["b1"])
+        self.cycle(314)
+        st = self.state()
+        self.assertEqual({u["id"]: bool(u["pr"]) for u in st.all("select id, pr from units")}, {"a1": False, "b1": True})
+        self.assertEqual(scheduler.on_hold(st), ["a1"])
+        self.github.issues[7]["labels"] = []
+        self.removed_by[7] = OWNER
+        self.enroll(toy("c1", [part("one", ["backend/crates/libs/toy-c/**"])]))
+        self.assertEqual(self.due(run=315)["ready"], ["c1"])
+        self.cycle(315)
+        st = self.state()
+        self.assertEqual({u["id"]: bool(u["pr"]) for u in st.all("select id, pr from units")}, {"a1": False, "b1": True, "c1": True}, "the label is off and the objective is still paused")
+
+    def test_at_the_limit_of_open_tickets_no_runner_starts_until_one_is_merged(self):
+        self.policy.limits["issues_in_progress"] = 1
+        self.active()
+        self.enroll(toy("u1"), toy("u2", [part("one", [f"{B}/**"])]))
+        self.due(run=320)
+        self.cycle(320)
+        seen = self.due(run=321)
+        self.assertEqual((seen["work"], seen["why"]), (False, "1 waiting on a merge: 1 tickets are in progress, the limit"))
+        self.github.squash(100)
+        self.assertEqual(self.due(run=322)["ready"], ["u2"])
 
     def test_a_review_waits_for_its_allowance_without_a_runner(self):
         self.active()
@@ -583,6 +651,44 @@ class Installation(Service):
         with self.proven():
             self.assertIn("is proven", self.due()["why"])
             self.assertEqual(self.due()["ready"], ["u1"])
+
+    def test_spend_that_arrives_late_does_not_end_the_service(self):
+        self.call("continuous", "install")
+        with self.proven():
+            self.call("continuous", "install")
+        self.call("continuous", "resume")
+        self.edit(lambda st: st.set_control("installation", json.dumps({**continuous.record(st), "digest": "older"}), OWNER))
+        with mock.patch.object(fixture, "step", return_value={"again": False}):
+            self.due()
+        self.edit(lambda st: st.db.execute("insert into ledger(id, provider, model, input, cache_read, cache_create, output, measured, at) values('late','claude','m',1,0,0,0,1,1)"))
+        with self.proven():
+            self.due()
+        self.assertEqual(self.state().control("continuous"), "active")
+
+    def test_a_merge_that_breaks_the_installation_serves_nothing_and_says_why(self):
+        self.active()
+        self.enroll(toy())
+        with mock.patch.object(continuous, "problems", return_value=["two schedulers"]):
+            self.assertEqual(self.due(), {"work": False, "ready": [], "why": "serving nothing: two schedulers"})
+            seen = self.call("continuous", "status")
+            self.assertEqual((seen["service"], seen["why"]), ("held", "two schedulers"))
+            self.edit(lambda st: (st.set_control("installation", json.dumps({"digest": continuous.digest(ROOT), "again": True}), OWNER), st.set_control("continuous", "setup", OWNER)))
+            with self.proven():
+                self.due()
+            self.assertEqual(self.state().control("continuous"), "setup")
+        with self.proven():
+            self.due()
+        self.assertEqual(self.state().control("continuous"), "active")
+
+    def test_a_step_github_refutes_is_taken_again_and_an_unfinished_one_is_not(self):
+        self.call("continuous", "install")
+        self.due(run=1)
+        self.recorded["1"]["conclusion"] = None
+        self.due(run=2)
+        self.assertEqual(list(self.proof()["steps"]), ["interrupted", "recovered"])
+        self.recorded["1"]["conclusion"] = "failure"
+        self.due(run=3)
+        self.assertEqual({k: v["run"] for k, v in self.proof()["steps"].items()}, {"interrupted": "3"})
 
     def test_proof_for_another_version_or_from_one_process_does_not_count(self):
         step = {"run": "1", "event": "schedule"}
