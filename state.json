@@ -1,14 +1,7 @@
 {
 "schema": 1,
 "tables": {
-"claims": [
-{
-"generation": 1,
-"part_id": "two",
-"resource": "path:backend/crates/libs/fixture/a/**",
-"unit_id": "FIXTURE-RECOVER-01"
-}
-],
+"claims": [],
 "cleanup_log": [],
 "controls": [
 {
@@ -27,15 +20,34 @@
 }
 ],
 "failures": [],
-"journal": [],
+"journal": [
+{
+"action": "open pull request",
+"at": 1798889505.7360973,
+"idem": "1:FIXTURE-RECOVER-01:pull:ai/feat/FIXTURE-RECOVER-01-recover-d479b05a",
+"payload": "{\"branch\":\"ai/feat/FIXTURE-RECOVER-01-recover-d479b05a\"}",
+"result": "{\"number\":1}",
+"status": "done",
+"target": "ai/feat/FIXTURE-RECOVER-01-recover-d479b05a"
+},
+{
+"action": "push",
+"at": 1798889505.7252104,
+"idem": "1:FIXTURE-RECOVER-01:push:1e2dd3189ef1f15bbc9a6736f425e6329130e424",
+"payload": "{\"oid\":\"1e2dd3189ef1f15bbc9a6736f425e6329130e424\"}",
+"result": "{\"oid\":\"1e2dd3189ef1f15bbc9a6736f425e6329130e424\"}",
+"status": "done",
+"target": "refs/heads/ai/feat/FIXTURE-RECOVER-01-recover-d479b05a"
+}
+],
 "leases": [
 {
-"active": 1,
-"expires_at": 1798889483.5015097,
-"generation": 1,
-"heartbeat": 1798889473.5015097,
+"active": 0,
+"expires_at": 1798889515.0768192,
+"generation": 2,
+"heartbeat": 1798889505.0768192,
 "host": "runnervmtxfie",
-"owner": "c-6ca9b5f1f1",
+"owner": "c-259430b6e2",
 "unit_id": "FIXTURE-RECOVER-01"
 }
 ],
@@ -58,12 +70,73 @@
 "session": "f-2282-1798889473562824389",
 "unit_id": "FIXTURE-RECOVER-01",
 "usd_micro": null
+},
+{
+"at": 1798889505.631964,
+"cache_create": 0,
+"cache_read": 0,
+"cycle": "c-259430b6e2",
+"id": "rsv-455d11a18e12:unmeasured:unknown",
+"input": 3000000,
+"measured": 0,
+"model": "unknown",
+"objective_id": "o-f76b3acd1d",
+"output": 0,
+"parent": null,
+"provider": "claude",
+"reservation_id": "rsv-455d11a18e12",
+"seconds": 0.20134282112121582,
+"session": "f-2482-1798889505463958867",
+"unit_id": "FIXTURE-RECOVER-01",
+"usd_micro": null
+},
+{
+"at": 1798889505.3340595,
+"cache_create": 0,
+"cache_read": 0,
+"cycle": "c-259430b6e2",
+"id": "rsv-7f077f095ea1:unmeasured:unknown",
+"input": 6000000,
+"measured": 0,
+"model": "unknown",
+"objective_id": "o-f76b3acd1d",
+"output": 0,
+"parent": null,
+"provider": "claude",
+"reservation_id": "rsv-7f077f095ea1",
+"seconds": 0.20193171501159668,
+"session": "f-2445-1798889505166359000",
+"unit_id": "FIXTURE-RECOVER-01",
+"usd_micro": null
+},
+{
+"at": 1798889505.0776136,
+"cache_create": 0,
+"cache_read": 0,
+"cycle": "c-6ca9b5f1f1",
+"id": "rsv-e6acfc29053f:unmeasured:unknown",
+"input": 6000000,
+"measured": 0,
+"model": "unknown",
+"objective_id": "o-f76b3acd1d",
+"output": 0,
+"parent": null,
+"provider": "claude",
+"reservation_id": "rsv-e6acfc29053f",
+"seconds": null,
+"session": null,
+"unit_id": "FIXTURE-RECOVER-01",
+"usd_micro": null
 }
 ],
 "meta": [
 {
 "key": "evidence",
-"value": "{\"digest\":\"b0c3d23d2e2c4381\",\"steps\":{\"interrupted\":{\"actor\":\"droderiquesit\",\"assignment\":\"d479b05a/one/g1\",\"at\":\"2027-01-02T11:31:09Z\",\"checkpoint\":\"a63ddd5318d1b8a758e60bffa9fb59c8a86fea85\",\"event\":\"workflow_run\",\"generation\":1,\"instruction\":\"346be23348af5de7\",\"run\":\"53291233887\",\"unit\":\"FIXTURE-RECOVER-01\"}}}"
+"value": "{\"digest\":\"b0c3d23d2e2c4381\",\"steps\":{\"interrupted\":{\"actor\":\"droderiquesit\",\"assignment\":\"d479b05a/one/g1\",\"at\":\"2027-01-02T11:31:09Z\",\"checkpoint\":\"a63ddd5318d1b8a758e60bffa9fb59c8a86fea85\",\"event\":\"workflow_run\",\"generation\":1,\"instruction\":\"346be23348af5de7\",\"run\":\"53291233887\",\"unit\":\"FIXTURE-RECOVER-01\"},\"recovered\":{\"actor\":\"github-actions[bot]\",\"at\":\"2027-01-02T11:31:39Z\",\"event\":\"workflow_dispatch\",\"finished_times\":1,\"run\":\"53291277281\",\"unit\":\"FIXTURE-RECOVER-01\",\"workers_started\":2}}}"
+},
+{
+"key": "pulls",
+"value": "{\"1\":{\"base_ref\":\"main\",\"base_repo_id\":1,\"head_oid\":\"1e2dd3189ef1f15bbc9a6736f425e6329130e424\",\"head_ref\":\"ai/feat/FIXTURE-RECOVER-01-recover-d479b05a\",\"head_repo_id\":1,\"merge_commit\":\"266602773bb9b6a39caa1f31c27806f3b376fa76\",\"merged\":true,\"number\":1,\"state\":\"closed\"}}"
 }
 ],
 "objectives": [
@@ -80,7 +153,7 @@
 "scope": "delivery",
 "sensitivity": "private",
 "source": "fixture",
-"status": "active",
+"status": "complete",
 "title": "recover",
 "token_ceiling": 30000000
 }
@@ -107,15 +180,15 @@
 "depends": "[\"one\"]",
 "evidence": null,
 "function": "implementer-backend",
-"generation": 1,
+"generation": 2,
 "id": "two",
 "minutes": 10.0,
 "objective": "hold, then write two",
 "paths": "[\"backend/crates/libs/fixture/a/**\"]",
 "resources": "[]",
-"result_oid": null,
-"session": null,
-"state": "running",
+"result_oid": "1e2dd3189ef1f15bbc9a6736f425e6329130e424",
+"session": "f-2445-1798889505166359000",
+"state": "integrated",
 "unit_id": "FIXTURE-RECOVER-01"
 }
 ],
@@ -123,21 +196,21 @@
 {
 "base_oid": "3005b9807bc5f86fe4f31a6bc686f18bcf2002bc",
 "created_at": 1798889473.520465,
-"expected_oid": "a63ddd5318d1b8a758e60bffa9fb59c8a86fea85",
-"generation": 1,
+"expected_oid": "1e2dd3189ef1f15bbc9a6736f425e6329130e424",
+"generation": 2,
 "hold": null,
 "host": "runnervmtxfie",
-"pr": null,
-"recovery": null,
+"pr": 1,
+"recovery": "refs/pull/1/head@1e2dd3189ef1f15bbc9a6736f425e6329130e424",
 "ref": "refs/heads/ai/feat/FIXTURE-RECOVER-01-recover-d479b05a",
 "repository_id": 1,
 "retired_at": null,
-"reviewed_oid": null,
+"reviewed_oid": "1e2dd3189ef1f15bbc9a6736f425e6329130e424",
 "run_id": "d479b05a",
 "state": "active",
 "target": "refs/heads/main",
 "unit_id": "FIXTURE-RECOVER-01",
-"worktree": "/tmp/algorik-verify-l0u7w562/queue-fresh/worktrees/d479b05a"
+"worktree": "/tmp/algorik-verify-nqxa022y/queue/worktrees/d479b05a-g2"
 }
 ],
 "reservations": [
@@ -154,13 +227,37 @@
 "usd_micro": 0
 },
 {
+"at": 1798889505.4231427,
+"cycle": "c-259430b6e2",
+"generation": 2,
+"id": "rsv-455d11a18e12",
+"objective_id": "o-f76b3acd1d",
+"purpose": "verification",
+"status": "settled",
+"tokens": 3000000,
+"unit_id": "FIXTURE-RECOVER-01",
+"usd_micro": 0
+},
+{
+"at": 1798889505.1236546,
+"cycle": "c-259430b6e2",
+"generation": 2,
+"id": "rsv-7f077f095ea1",
+"objective_id": "o-f76b3acd1d",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "FIXTURE-RECOVER-01",
+"usd_micro": 0
+},
+{
 "at": 1798889473.7837093,
 "cycle": "c-6ca9b5f1f1",
 "generation": 1,
 "id": "rsv-e6acfc29053f",
 "objective_id": "o-f76b3acd1d",
 "purpose": "work",
-"status": "held",
+"status": "settled",
 "tokens": 6000000,
 "unit_id": "FIXTURE-RECOVER-01",
 "usd_micro": 0
@@ -208,40 +305,90 @@
 "idem": "FIXTURE-RECOVER-01:4:Ready>In Progress",
 "src": "Ready",
 "unit_id": "FIXTURE-RECOVER-01"
+},
+{
+"actor": "reconciler",
+"at": 1798889505.0735972,
+"dst": "Ready",
+"evidence": "{\"reason\":\"lease generation 1 expired\"}",
+"id": 5,
+"idem": "FIXTURE-RECOVER-01:5:In Progress>Ready",
+"src": "In Progress",
+"unit_id": "FIXTURE-RECOVER-01"
+},
+{
+"actor": "scheduler",
+"at": 1798889505.0769727,
+"dst": "In Progress",
+"evidence": "{\"lease_generation\":2,\"owner\":\"c-259430b6e2\"}",
+"id": 6,
+"idem": "FIXTURE-RECOVER-01:6:Ready>In Progress",
+"src": "Ready",
+"unit_id": "FIXTURE-RECOVER-01"
+},
+{
+"actor": "integrator",
+"at": 1798889505.4224672,
+"dst": "Review",
+"evidence": "{\"candidate\":\"1e2dd3189ef1f15bbc9a6736f425e6329130e424\",\"changed_paths\":[\"backend/crates/libs/fixture/a/one.txt\",\"backend/crates/libs/fixture/a/two.txt\"],\"tests\":\"fixture\"}",
+"id": 7,
+"idem": "FIXTURE-RECOVER-01:7:In Progress>Review",
+"src": "In Progress",
+"unit_id": "FIXTURE-RECOVER-01"
+},
+{
+"actor": "verifier",
+"at": 1798889505.681569,
+"dst": "Validation",
+"evidence": "{\"candidate\":\"1e2dd3189ef1f15bbc9a6736f425e6329130e424\",\"review\":[{\"acceptance\":[\"AC-001\"],\"candidate\":\"1e2dd3189ef1f15bbc9a6736f425e6329130e424\",\"findings\":0,\"function\":\"reviewer\",\"model\":\"unknown\",\"session\":\"f-2482-1798889505463958867\"}]}",
+"id": 8,
+"idem": "FIXTURE-RECOVER-01:8:Review>Validation",
+"src": "Review",
+"unit_id": "FIXTURE-RECOVER-01"
+},
+{
+"actor": "integrator",
+"at": 1798889505.827169,
+"dst": "Done",
+"evidence": "{\"acceptance\":[\"AC-001\"],\"merge\":{\"commit\":\"266602773bb9b6a39caa1f31c27806f3b376fa76\",\"head\":\"1e2dd3189ef1f15bbc9a6736f425e6329130e424\",\"merged\":true,\"pr\":1}}",
+"id": 9,
+"idem": "FIXTURE-RECOVER-01:9:Validation>Done",
+"src": "Validation",
+"unit_id": "FIXTURE-RECOVER-01"
 }
 ],
 "units": [
 {
 "acceptance": "[\"AC-001\"]",
-"accepted": "[]",
-"attempts": 1,
+"accepted": "[\"AC-001\"]",
+"attempts": 2,
 "base_oid": "3005b9807bc5f86fe4f31a6bc686f18bcf2002bc",
 "blocker": null,
 "branch": "ai/feat/FIXTURE-RECOVER-01-recover-d479b05a",
-"checkpoint_at": 1798889473.5280616,
-"checks": null,
+"checkpoint_at": 1798889505.827169,
+"checks": "{\"evidence\":\"fixture\",\"failures\":[],\"oid\":\"1e2dd3189ef1f15bbc9a6736f425e6329130e424\",\"ok\":true,\"skipped\":[]}",
 "created_at": 1798889473.4158635,
 "depends": "[]",
 "escalations": 0,
-"head_oid": "a63ddd5318d1b8a758e60bffa9fb59c8a86fea85",
+"head_oid": "1e2dd3189ef1f15bbc9a6736f425e6329130e424",
 "id": "FIXTURE-RECOVER-01",
 "issue": null,
 "kind": "feat",
-"merge": null,
-"next_action": "dispatch parts",
+"merge": "{\"commit\":\"266602773bb9b6a39caa1f31c27806f3b376fa76\",\"head\":\"1e2dd3189ef1f15bbc9a6736f425e6329130e424\",\"merged\":true,\"pr\":1}",
+"next_action": "none",
 "objective_id": "o-f76b3acd1d",
-"pr": null,
+"pr": 1,
 "priority": 2,
-"review": null,
+"review": "{\"reviews\":[{\"acceptance\":[\"AC-001\"],\"candidate\":\"1e2dd3189ef1f15bbc9a6736f425e6329130e424\",\"findings\":0,\"function\":\"reviewer\",\"model\":\"unknown\",\"session\":\"f-2482-1798889505463958867\"}]}",
 "risk": "Low",
 "run_id": "d479b05a",
 "slug": "recover",
 "spec_revision": "specs/001-fixture#T001@4a14058c37d03aa1",
-"state": "In Progress",
+"state": "Done",
 "title": "recover",
-"version": 5,
+"version": 10,
 "wake_at": null,
-"worktree": "/tmp/algorik-verify-l0u7w562/queue-fresh/worktrees/d479b05a"
+"worktree": "/tmp/algorik-verify-nqxa022y/queue/worktrees/d479b05a-g2"
 }
 ]
 }
