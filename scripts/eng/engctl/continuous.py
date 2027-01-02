@@ -149,9 +149,10 @@ def disable(store: Store, actor, policy: Policy) -> dict:
 STEPS = ("recovered", "idle", "picked_up")
 
 
-def missing_evidence(evidence: dict, mine: str) -> list[str]:
+def missing_evidence(evidence: dict, mine: str, renewed: bool = False) -> list[str]:
     """What the host has not shown yet. Each step is a run of its
-    own, and the last one must be a wake that nobody asked for."""
+    own, and the last one must be a wake that nobody asked for. With `renewed`
+    the engine's own wake counts, and `unconfirmed` asks GitHub whose it was."""
     steps = evidence.get("steps", {}) if evidence.get("digest") == mine else {}
     out = []
     if not steps.get("interrupted", {}).get("run"):
@@ -163,7 +164,7 @@ def missing_evidence(evidence: dict, mine: str) -> list[str]:
         runs = [steps[n]["run"] for n in ("interrupted", *STEPS)]
         if len(set(runs)) != len(runs):
             out.append("each step in a process of its own")
-        if steps["picked_up"]["event"] not in ("schedule", "workflow_run"):
+        if steps["picked_up"]["event"] not in ("schedule", "workflow_run") and not (renewed and steps["picked_up"].get("own")):
             out.append("a later fixture is picked up by a wake nobody asked for")
     return out
 
@@ -186,6 +187,8 @@ def unconfirmed(evidence: dict, git, github, policy: Policy, final: bool = False
             if final and not r["conclusion"]:
                 continue
             out.append(f"run {step['run']} does not confirm {name}: {r['event']} of {r['path']} on {r['branch']}, {r['conclusion'] or 'not finished'}" + ("" if same else ", another controller"))
+        elif step.get("own") and r["actor"] != BOT:
+            out.append(f"run {step['run']} does not confirm {name}: {r['actor']} asked for it")
     return out
 
 
@@ -516,7 +519,7 @@ def status(store: Store, policy: Policy, root: pathlib.Path, github, remote: str
         "recovery": {"unfinished_writes": store.one("select count(*) c from journal where status='intended'")["c"],
                      "expired_leases": store.one("select count(*) c from leases where active=1 and expires_at<=?", now)["c"]},
         "failures": [{"unit": f["unit_id"], "count": f["count"], "last": f["last"][:160], "at": iso(f["at"])} for f in store.all("select * from failures order by at desc limit 3")],
-        "verification": {"waiting_for": [] if state == "active" else missing_evidence(evidence, mine), "steps": evidence.get("steps", {})},
+        "verification": {"waiting_for": [] if state == "active" else missing_evidence(evidence, mine, bool(record(store).get("again"))), "steps": evidence.get("steps", {})},
     }
 
 

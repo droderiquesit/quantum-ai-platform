@@ -163,7 +163,7 @@ class GitHub:
     def run(self, number: str) -> dict:
         """What GitHub says one workflow run was."""
         r = self.call(f"repos/{self.repo}/actions/runs/{int(number)}")
-        return {"path": r["path"].split("@")[0], "event": r["event"], "branch": r["head_branch"], "oid": r["head_sha"], "conclusion": r["conclusion"]}
+        return {"path": r["path"].split("@")[0], "event": r["event"], "branch": r["head_branch"], "oid": r["head_sha"], "conclusion": r["conclusion"], "actor": (r.get("actor") or {}).get("login")}
 
     def reviews(self, number: int) -> list[dict]:
         """Each person's latest decision on a pull request, comments aside."""

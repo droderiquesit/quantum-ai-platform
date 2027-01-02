@@ -180,7 +180,7 @@ class Service(Lab):
         if argv[:2] == ("cycle", "publish") and (sealed := pathlib.Path(args.folder) / "reviewed").is_dir():
             # What the workflow passes on when the review job sealed a record.
             args.folder, seal = str(sealed), {"ALGORIK_SEAL": self.seals[args.folder]}
-        self.recorded[str(number)] = {"path": ".github/workflows/algorik-control.yml", "event": event, "branch": "main", "oid": self.git.local_oid("HEAD"), "conclusion": "success"}
+        self.recorded[str(number)] = {"path": ".github/workflows/algorik-control.yml", "event": event, "branch": "main", "oid": self.git.local_oid("HEAD"), "conclusion": "success", "actor": actor}
         said = self.dir / f"out{self.runs}"
         with self.env(event, actor, number), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(said), **seal} if argv[:2] == ("cycle", "review") else seal), mock.patch("builtins.print") as out:
             args.fn(args, s)
@@ -683,6 +683,28 @@ class Installation(Service):
             with mock.patch.object(fixture, "step", return_value={"step": "picked_up", "done": False, "again": False}):
                 self.due("workflow_dispatch", run=8)
             self.assertEqual(self.github.dispatched, [], "a step that still waits asks for nothing")
+
+    def test_an_edited_controller_proves_itself_on_its_own_wakes_and_no_persons(self):
+        """It was proven to the last step in two minutes and then waited two
+        hours for the schedule, with the whole backlog idle."""
+        self.edit(lambda st: (st.set_control("installation", json.dumps({"digest": continuous.digest(ROOT), "again": True}), OWNER), st.set_control("continuous", "setup", OWNER)))
+        self.due("workflow_run", run=1)
+        for run in (2, 3):
+            self.github.dispatched.clear()
+            self.due("workflow_dispatch", actor=continuous.BOT, run=run)
+            self.assertTrue(self.github.dispatched, "each step asks for the next")
+        self.due("workflow_dispatch", run=4)
+        self.assertNotIn("picked_up", self.proof()["steps"], "a person's wake still proves nothing")
+        self.due("workflow_dispatch", actor=continuous.BOT, run=5)
+        self.assertEqual(self.proof()["steps"]["picked_up"]["run"], "5")
+        self.assertEqual(len(continuous.missing_evidence(self.proof(), continuous.digest(ROOT))), 1, "a first installation takes no such proof")
+        self.recorded["5"]["actor"] = OWNER
+        self.due("workflow_dispatch", actor=continuous.BOT, run=6)
+        self.assertEqual(list(self.proof()["steps"]), ["interrupted"], "GitHub says a person asked for it, so the proof begins again")
+        for run in (7, 8, 9, 10):
+            self.assertEqual(self.state().control("continuous"), "setup")
+            self.due("workflow_dispatch", actor=continuous.BOT, run=run)
+        self.assertEqual(self.state().control("continuous"), "active")
 
     def test_a_record_github_does_not_confirm_leaves_the_guard_up(self):
         self.call("continuous", "install")
