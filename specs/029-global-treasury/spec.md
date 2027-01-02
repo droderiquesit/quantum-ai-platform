@@ -8,11 +8,11 @@
 
 **Status**: Draft
 
-**Input**: "One strategy for money and assets around the world: every currency, region and kind of asset, any new exchange, tracking, timing, finance platforms and loans." Governing source: `docs/blueprint-v4.md`, chapter 67, component `EC-27`, and §27.13.
+**Input**: "One strategy for money and assets around the world: every currency, region and kind of asset, any new exchange, tracking, timing, finance platforms and loans. Money flows through wallets, centralized and decentralized exchanges and multi-asset banks, many times a day." Governing source: `docs/blueprint-v4.md`, chapters 67 and 68, component `EC-27`, and §27.13.
 
 ## Purpose, actors and scope
 
-The wallet already knows how much there is and how much each place should hold. This feature answers what comes next: which road is the cheapest that still arrives in time, whether the trip is needed at all, whether a loan is the better road, how any new bank, exchange or currency joins without new programs, and where every dollar is at this moment. It calculates, prepares and follows. It moves, signs and opens nothing.
+The wallet already knows how much there is and how much each place should hold. This feature answers what comes next: which road is the cheapest that still arrives in time, whether the trip is needed at all, whether a loan is the better road, how any new bank, exchange or currency joins without new programs, and where every dollar is at this moment. Working money lives in our own wallets and flows many times a day, by itself, inside a mandate the owner signs once. Banks stay at the edge. This feature plans, checks and follows, and proves everything on simulated wallets and venues. It opens nothing and can reach no real place.
 
 | Actor | May | May not |
 |---|---|---|
@@ -21,7 +21,7 @@ The wallet already knows how much there is and how much each place should hold. 
 | Counsel and tax adviser | Say what is allowed and how it is taxed | Approve a payment |
 | Judge of the books | Compare both statements of each movement | Correct the books to make them fit |
 
-**In scope**: road, currency, region and lender sheets; the ten steps for a new place; ways to avoid a trip; comparison of roads; signs that money should move; one number for each movement; loan offers and the distance to a lender's call; risk limits of the chapter; one page.
+**In scope**: road, currency, region and lender sheets; the ten steps for a new place; ways to avoid a trip; comparison of roads; signs that money should move; one number for each movement; loan offers and the distance to a lender's call; risk limits of the chapter; one page; the network of wallets, exchanges and multi-asset banks; the flow mandate; the engine that plans flows all day; the second guard in the wallet; pools, coins and chains.
 
 **Out of scope**: the wallet, its ranges and the loan register (`ALG-LEDGER`), choosing what money is used for (`ALG-ALLOC`), hedges (`ALG-MARKETS`), money inside deals with many legs (`ALG-PLANS`), loans for buying a company (`ALG-ACQUIRE`), permission (`ALG-AUTH`), and carrying out a transfer (`ALG-EFFECT`).
 
@@ -34,7 +34,7 @@ The wallet already knows how much there is and how much each place should hold. 
 Answers come from the governing source, not from the owner.
 
 - Q: May the desk change currencies by itself? → A: No. A person confirms each change (§27.10). FR-007.
-- Q: May money go from one exchange straight to another? → A: No. It goes home or through a travel account of the same entity (§27.13). Shares between brokers are a person's act (§67.4). Coins never use a bridge (§60.9). FR-005, FR-006.
+- Q: May money go from one exchange straight to another? → A: Only between registered places of the same owner, inside a signed flow mandate (§68.4). Coins change the chain only through their own issuer (§68.6). Shares between brokers are a person's act (§67.4). FR-005, FR-006.
 - Q: May the desk take a loan? → A: It finds, compares and prepares. A person signs (§27.10, §67.8). `OD-BORROW` asks only about draws on a signed line. FR-022.
 - Q: Which providers are chosen? → A: None. Names in §67.2 show kinds. FR-011.
 - Q: May it serve other people's money? → A: No. That is a licensed business (§67.10). FR-025.
@@ -77,7 +77,7 @@ The desk first tries to avoid a trip, then compares whole costs.
 5. **AC-011** **Given** the need of `WE-50`, **When** the roads are compared, **Then** the figures match to the cent: $1,080.00, $298.00, $83.00 and $27.50, and day 16 is the turning point
 6. **AC-012** **Given** the same need for sixty days, **When** the roads are compared, **Then** changing dollars wins, $83.00 against $330.00
 7. **AC-013** **Given** an asset that is wanted somewhere else, **When** its ways are compared, **Then** hedging, borrowing against it, moving it and selling it are shown from cheap to dear, with tax
-8. **AC-014** **Given** a change of currency as the best road, **When** the proposal is written, **Then** it waits for a person, with the rate and the time until which it holds
+8. **AC-014** **Given** a change of currency at a bank, broker or money service as the best road, **When** the proposal is written, **Then** it waits for a person, with the rate and the time until which it holds
 9. **AC-015** **Given** a place that matters with only one road, or two from one provider, **When** the map is checked, **Then** it is shown as a weakness
 
 ---
@@ -198,8 +198,59 @@ One map, one list and one proof.
 3. **AC-052** **Given** any part of this feature, **When** it runs, **Then** nothing can reach a real bank, exchange or lender
 4. **AC-053** **Given** the exchange of proposals and its three record kinds, **When** valid, wrong, old and repeated ones arrive, **Then** the contract of the blueprint is kept
 
+---
+
+### User Story 9 - Let working money flow (Priority: P1)
+
+Money moves back and forth all day, by itself, when it pays.
+
+**Why this priority**: banks sleep at night and money that waits earns nothing.
+
+**Independent Test**: plan the day of `WE-51` on simulated wallets, exchanges and a multi-asset bank; the full year also needs story 10.
+
+**Acceptance Scenarios**:
+
+1. **AC-056** **Given** a flow mandate with sums, places, coins, chains, limits and an end, **When** it is signed in the test, **Then** moves inside it need no further approval, and each still has its own permission
+2. **AC-057** **Given** a move outside one term of the mandate, or after its end, **When** it is planned, **Then** it is refused, and software can narrow the mandate and never widen it
+3. **AC-058** **Given** a hub, two exchanges, a trading wallet, a broker, a prediction market and a multi-asset bank, **When** money is needed somewhere, **Then** keeping it still is tried first, then a chain, and a bank last
+4. **AC-059** **Given** tax, wages and bills that only a bank can pay, **When** they come near, **Then** the edge is supplied from the hub in time
+5. **AC-060** **Given** a balance, price, plan or bill that changes, **When** the engine looks, **Then** all places are planned together, opposite moves cancel, and the needs of 15 minutes, 4 hours, 24 hours and the weekend are counted
+6. **AC-061** **Given** a move that is not worth twice its cost there and back, or returns within 30 minutes without paying for both trips, **When** it is planned, **Then** it does not happen, and the reason is shown
+7. **AC-062** **Given** a daily budget for costs that is used up, **When** the engine looks, **Then** only protection and dated duties still move
+8. **AC-063** **Given** the seven transfers and one swap of `WE-51`, **When** they are replayed, **Then** every balance, the cost of $43.20 and the total of $199,956.80 match to the cent
+9. **AC-064** **Given** an evening, **When** the day is closed, **Then** one line compares what the flow cost with what it brought, against money left still
+
+---
+
+### User Story 10 - Guard the flow (Priority: P1)
+
+One program decides, another signs, and neither trusts the other.
+
+**Why this priority**: a wallet that moves by itself is the first thing a thief looks for.
+
+**Independent Test**: switch off each guard once and see the next one hold.
+
+**Acceptance Scenarios**:
+
+1. **AC-065** **Given** a transfer over each term that §68.5 gives to the wallet, while the first guard is switched off, **When** the simulated wallet is asked to sign, **Then** it refuses, and a simulated exchange refuses a payout to an address outside its own list
+2. **AC-066** **Given** a single computer, person or provider, **When** it tries to sign alone, **Then** it cannot
+3. **AC-067** **Given** a pool on a chain, **When** a trade is planned, **Then** only a listed pool is used, the trade is rehearsed, it has a lowest price, and the right it gives covers this amount once
+4. **AC-068** **Given** a payment on a chain, **When** it is seen by one reader, or its block is taken back, **Then** it is not counted as arrived
+5. **AC-069** **Given** a dollar coin under $0.995 for five minutes, or under $0.98, **When** the price is read, **Then** the first limits it and changes inside the mandate; the second waits for the owner
+6. **AC-070** **Given** each event of §68.7, alone and together with one other, **When** it is planted, **Then** its act follows, no loss passes its cap, and work goes on elsewhere
+7. **AC-071** **Given** a halt, **When** it is called, **Then** no new transfer is signed after one minute, and what is on its way is followed to its end
+8. **AC-072** **Given** a swap, a fee paid in coins and a move between own wallets, **When** the books are read, **Then** the first two have a tax record and a lot, the third has neither gain nor loss
+9. **AC-073** **Given** a simulated year with 20 places, 4 coins, 3 chains and up to 200 transfers a day, **When** it is played, **Then** every term of the mandate holds in every minute, and the total never changes without a booked reason
+10. **AC-076** **Given** a venue that weakens, a mandate that ended within 7 days or a used-up budget, **When** free money lies outside the hub, **Then** it still goes home to the same registered address, and to nowhere else
+11. **AC-077** **Given** a recovery key or a program that wants to change the wallet's rules, **When** it is used, **Then** only addresses registered before are reachable after 24 hours, and rules change only by two confirmations of a person
+12. **AC-078** **Given** a mandate that ends in ten days, **When** the day begins, **Then** the owner sees cost and gain and is asked to sign again, and silence ends it
+13. **AC-074** **Given** the four stages from simulation to the signed mandate, **When** the time of a stage has passed, **Then** the next stage is proposed only without an unexplained difference, and only the owner opens it
+14. **AC-075** **Given** the flow page on a phone, **When** it is opened, **Then** it shows where money is, what moves now, today's cost and gain, what is left of each limit, and one button that stops everything
+
 ### Edge Cases
 
+- Fees of a chain are paid in its own coin and that coin runs out: the move waits, and the store is filled first.
+- A venue changes its payout address rules in the middle of a day: it is closed to new money until its sheet is read again.
 - The official rate is missing: no change of currency is proposed.
 - Two needs want the same last money: duties first, then open positions, then the best use.
 - A provider freezes the account during a trip: the money counts as not free, and the second road is used for what is left.
@@ -223,7 +274,7 @@ Choice
 - **FR-004**: Ways to avoid a trip MUST be tried first. (§67.5; AC-007, AC-008)
 - **FR-005**: Roads MUST be compared by whole cost, and a road that is late, forbidden, not ours or over a limit MUST be thrown out with its reason. (`CTL-106`, `DEC-76`; AC-009 to AC-012)
 - **FR-006**: Ways to have an asset elsewhere MUST be compared with their tax. (§67.4; AC-013)
-- **FR-007**: Each change of currency MUST wait for a person. (§27.10; AC-014)
+- **FR-007**: Each change of currency at a bank, broker or money service MUST wait for a person. (§27.10; AC-014)
 - **FR-008**: A place that matters MUST have two roads from two providers, or be shown as weak. (§67.5; AC-015)
 
 New places
@@ -265,8 +316,30 @@ View and proof
 - **FR-028**: A whole made-up year MUST be played without a late need that was known in time, and without any route to a real provider. (§67.14, `INV-17`; AC-051, AC-052)
 - **FR-029**: Proposals and records MUST keep the contract of the blueprint. (`IF-95`, `DE-106`, `DE-107`, `DE-108`; AC-053)
 
+Flow
+
+- **FR-030**: Working money MUST move without a further approval inside a signed flow mandate, and MUST NOT move outside it. Software MUST NOT widen it, and silence MUST end it. (`DEC-79`, §68.4; AC-056, AC-057, AC-074, AC-078)
+- **FR-031**: Moves that only bring money home MUST keep the right of way. (§68.4; AC-076)
+- **FR-032**: Keeping money still MUST be tried before a chain, and a chain before a bank, and the edge MUST be supplied in time. (`DEC-80`, §68.1, §68.2; AC-058, AC-059)
+- **FR-033**: All places MUST be planned together at every event, for four time windows. (§68.3; AC-060)
+- **FR-034**: A flow MUST be worth twice its cost there and back, inside a daily budget, counting fees, moved prices and the difference to an independent price, and each day MUST show whether it paid. (`CTL-109`, §68.3; AC-061, AC-062, AC-064)
+- **FR-035**: The worked day MUST be reproduced to the cent. (`WE-51`, §68.9; AC-063)
+
+Guard
+
+- **FR-036**: A second, independent guard MUST check each transfer before signing, nobody MUST be able to sign alone, and no program MUST be able to change the rules. (`CTL-108`, §68.5; AC-065, AC-066, AC-077)
+- **FR-037**: Pools and chains MUST be used only by the rules of the chapter. (§68.5, §68.6; AC-067, AC-068)
+- **FR-038**: Each planted event MUST be answered by its act, and a halt MUST stop new transfers within one minute. (§68.7; AC-069 to AC-071)
+- **FR-039**: Each swap and each fee paid in coins MUST leave a tax record. (§68.8; AC-072)
+- **FR-040**: A simulated year MUST hold every term in every minute. (§68.11; AC-073)
+- **FR-041**: One page MUST show the flow, its limits and the stop. (§68.3; AC-075)
+
 ### Key Entities
 
+- **Flow mandate**: sum, places, coins, chains, limits, cost budget, start, end, signature.
+- **Flow plan**: moment, needs of four windows, moves, moves refused, cost, gain.
+- **Coin and chain sheet**: issuer, price, health, blocks to wait, fee store, readers.
+- **Pool sheet**: address, who can change it, size, examinations, failures.
 - **Road sheet**: both ends, currencies, sizes, latest hours, closed days, fees, rate difference, terms, dates, real costs and times.
 - **Currency sheet**: code, decimals, group, deciding fact, controls, tax, holidays.
 - **Place file**: type, operator, licence, who keeps the money, ten steps with results, range.
@@ -285,6 +358,7 @@ Targets come from the blueprint's design values. None has been measured.
 - **SC-003**: In 10,000 random orders of events the total never changes without a booked reason, and nothing is sent twice.
 - **SC-004**: A third place of each of the nine types that may be used is added without a change of program.
 - **SC-005**: All thirteen dangers and all four loan questions stop what they should stop.
+- **SC-006**: `WE-51` is reproduced to the cent, and in a simulated year no term of the mandate is broken for a single minute.
 
 ## Assumptions
 
@@ -306,7 +380,7 @@ Targets come from the blueprint's design values. None has been measured.
 ## Open owner decisions
 
 - **OD-BORROW**: whether the desk may draw on a credit line the owner has signed, and how much. A yes first changes §36.5 of the blueprint. Until then each draw needs a person. Affects FR-022.
-- **OD-WALLET**: ranges signed once. Until then there is one list, and a person moves the money. Affects FR-012.
+- **OD-WALLET**: the flow mandate, signed once: the sum of working money, places, coins, chains and limits. Until then the engine plans on paper. Affects FR-012, FR-030.
 - **OD-PARAMS**: the limits of §67.10. Until then real actions are denied, and the starting values serve only for calculations on paper. Affects FR-024.
 - **OD-ACTIVITIES**: which countries and markets come first. Until then sheets are written and no account is opened. Affects FR-009.
 - **OD-LIVE**: real money at all. Until then everything is a simulation. Affects FR-028.

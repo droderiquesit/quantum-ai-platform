@@ -55,7 +55,7 @@ Statements about the outside world carry a label. Unlabelled statements describe
 | `RL-nn` | Risk limits | [Chapter 35](#c35) |
 | `SLO-nn` | Service level objectives | [Chapter 38](#c38) |
 | `SRC-nn` | Data sources | [Chapter 11](#c11) |
-| `WE-nn` | Worked examples | [Chapter 46](#c46), [Chapter 63](#c63), [Chapter 64](#c64), [Chapter 67](#c67) |
+| `WE-nn` | Worked examples | [Chapter 46](#c46), [Chapter 63](#c63), [Chapter 64](#c64), [Chapter 67](#c67), [Chapter 68](#c68) |
 | `FM-nnn` | Failure modes | [Chapter 47](#c47) |
 | `CQ-nn` | Challenge questions | [Chapter 50](#c50) |
 | `UNK-nn` | Unresolved uncertainties | [Chapter 51](#c51) |
@@ -276,6 +276,7 @@ Each chapter and appendix links to its own anchor, and the cross-references thro
 - [65. One company that knows itself](#c65): 65.1 The departments · 65.2 The company board: everyone knows everyone · 65.3 Where profit goes: earmarks · 65.4 Marketing and sales of our own · 65.5 How a plan becomes work · 65.6 Failure and acceptance
 - [66. Working rules kept from earlier designs](#c66): 66.1 Why this chapter exists · 66.2 Markets, trading and betting · 66.3 Risk · 66.4 Money and costs · 66.5 Buying companies · 66.6 Running and selling companies · 66.7 Selling our own work · 66.8 Learning, thinking and science · 66.9 Data and sources · 66.10 How the system runs, repairs and protects itself · 66.11 Old ideas that stay out · 66.12 Failure and acceptance
 - [67. Money around the world](#c67): 67.1 One loop · 67.2 Where money lives · 67.3 Every currency and every region · 67.4 Every kind of asset · 67.5 How it moves: the road finder · 67.6 Adding any exchange, bank, currency or country · 67.7 When it moves · 67.8 Borrowing: one more road · 67.9 How every dollar is followed · 67.10 Risk · 67.11 Growing with the money · 67.12 `WE-50` Thirty thousand euros for Amsterdam · 67.13 What the owner decides · 67.14 Failure and acceptance
+- [68. Money that flows all day](#c68): 68.1 The network · 68.2 Three speeds · 68.3 The flow engine · 68.4 The flow mandate · 68.5 The guard inside the wallet · 68.6 Decentralized exchanges · 68.7 When something breaks · 68.8 Dollars at rest, tax and truth · 68.9 `WE-51` One day, seven transfers · 68.10 What the owner decides · 68.11 Acceptance
 
 **Part XI — Catalogs and registers**
 
@@ -351,6 +352,7 @@ Fifty-four diagrams, each placed beside the text it explains. All are Mermaid so
 | `DG-53` | Technology that improves itself | [Chapter 62](#c62) |
 | `DG-54` | The expansion loop | [Chapter 64](#c64) |
 | `DG-55` | The worldwide money loop | [Chapter 67](#c67) |
+| `DG-56` | The fluid network | [Chapter 68](#c68) |
 
 <a id="c03"></a>
 
@@ -6844,7 +6846,7 @@ Tax is researched, not decided, by the system. Rules are claims with sources, da
 | Charge a company for shared services | A written intercompany agreement at L5 | One intercompany identifier booked by both sides; a one-sided entry is a break | Parent: Dr intercompany receivable, Cr service income; company: the mirror; eliminated on consolidation | Intercompany matching at every close |
 | Contribute or distribute owner capital | L5 by the owner | Protected reserve untouched unless the owner releases it for a declared purpose ([Section 27.3](#c27)) | Dr cash, Cr owner's equity; or Dr distributions, Cr cash | Bank line |
 | Pay a tax | An obligation from a professional's filing; paid on the payment list | Amount from the filing, never from the system's research ([Section 27.9](#c27)) | Dr tax payable, Cr cash | Authority's account statement or receipt; bank line |
-| Exchange currency | L5, carried out by a person at an institution | Rate, source and time recorded | Dr cash in the new currency, Cr cash in the old; the difference to exchange gain or loss | Bank lines in both currencies |
+| Exchange currency | L5, carried out by a person at an institution; swaps among listed digital coins by a signed flow mandate ([Section 68.4](#c68)) | Rate, source and time recorded | Dr cash in the new currency, Cr cash in the old; the difference to exchange gain or loss | Bank lines in both currencies |
 | Correct an error | A person's signed adjustment | Reversal and new entry; closed periods locked (`CTL-09`) | Reversal of the original and a new entry, both referencing it | The next reconciliation shows no unexplained difference |
 | Trade with real money | Five keys ([Section 58.3](#c58)); off by default | Fourteen independent checks; envelope and permit per order | Trade-date entries from `EC-25`; cash on settlement date | Venue, drop copy, custodian and bank, kept apart |
 | Trade on paper | None; test environment | No route to a venue (`INV-04`); results labelled paper (`BR-17`, `CTL-28`) | Never posted; paper positions live in their own schema with `paper = true` | The simulator's own fills; never a bank |
@@ -6902,7 +6904,7 @@ If all needs together are larger than the money, duties come first, then protect
 | Revolut | Hold, change and send currencies | Its developer pages list currency exchange and transfers by program **[S: REF-169]**. Its US terms could not be opened: insurance and forbidden uses are **[U]** |
 | Others, such as Airwallex | A second way when one is down or dearer | Not checked **[U]** |
 
-- **Path:** home account → travel account → registered place, and back the same way. A place still never sends to another place. Each leg is checked and booked as its own movement.
+- **Path:** home account → travel account → registered place, and back the same way. Without a flow mandate a place never sends to another place. Each leg is checked and booked as its own movement.
 - **Choice:** for each trip the wallet compares the total cost (fee and rate against the official rate), the arrival time and each service's rules. A way whose terms forbid the purpose is never offered.
 - **Crypto and betting:** never through a service that forbids it. They are supplied from the bank by a way that both ends accept, or not at all.
 - **Size:** each travel account has a floor, a target, a ceiling and a most-we-could-lose amount like any place, and the custodian limit `RR-R11` applies. At least two services are kept, because one can freeze or close an account.
@@ -6911,7 +6913,7 @@ If all needs together are larger than the money, duties come first, then protect
 
 How a road is chosen, how loans are compared and how any new place is added is in [Chapter 67](#c67).
 
-Until the owner decides otherwise, a person confirms each currency change in the service's app, as [Section 27.10](#c27) requires. No account is opened or connected by this text.
+Until the owner decides otherwise, a person confirms each currency change in the service's app, as [Section 27.10](#c27) requires. Working money flows by the mandate of [Chapter 68](#c68) once that is signed. No account is opened or connected by this text.
 
 **What one wallet cannot do.**
 
@@ -6934,11 +6936,11 @@ While both transfers travel, the wallet shows $64,000 + $4,000 + $12,000 + $7,00
 
 **Safety.**
 
-- Money moves only between the home account, its travel accounts and places a person registered at least 24 hours earlier, always in the name of the same entity. It never goes from one exchange to another, or to a stranger. Shares are not money: a person may move them between two brokers of the same owner without selling ([Section 67.4](#c67)).
+- Money moves only between the home account, its travel accounts and places a person registered at least 24 hours earlier, always in the name of the same entity. It never goes to a stranger. It goes straight from one exchange to another only inside a signed flow mandate ([Section 68.4](#c68)). Shares are not money: a person may move them between two brokers of the same owner without selling ([Section 67.4](#c67)).
 - Each place has a most-we-could-lose amount. What is there and what is on its way together stay under it, because an exchange can fail.
 - If the wallet and a statement disagree, that place stops: nothing goes in, and no new risk is taken there. The wallet never corrects the books to make them fit.
 - Due bills and the protected reserve come first (`BR-18`).
-- A halt stops transfers. Money at a place that seems to be failing is not moved automatically; the owner is asked at once.
+- A halt stops transfers. Money at a place that seems to be failing is not moved automatically, and the owner is asked at once. Under a signed flow mandate its free part is called home ([Section 68.4](#c68)).
 
 **Hands off, and hands on.** The owner's direction of 1 January 2027: the system decides where money goes and what it is spent on, within its risk limits; large steps such as buying a company stay with a person.
 
@@ -6951,7 +6953,7 @@ While both transfers travel, the wallet shows $64,000 + $4,000 + $12,000 + $7,00
 
 Today [Section 36.4](#c36) asks for an approval of each transfer list, and a person pays it at the bank. `OD-WALLET` asks the owner to sign the ranges once instead. The signature alone moves nothing: `EF-08` must also be switched on under [Section 36.8](#c36), and real money needs `OD-LIVE`. Until then the wallet calculates, prepares one list for the whole world, and moves nothing.
 
-**Accepted when** the worked movement and the Monday example are reproduced; no need in a test year with holidays in four time zones is met late when it was known in time; no order of arrivals, repeats and losses ever makes the total change; and a transfer to an unregistered place, above a ceiling, between two exchanges or during a halt is refused.
+**Accepted when** the worked movement and the Monday example are reproduced; no need in a test year with holidays in four time zones is met late when it was known in time; no order of arrivals, repeats and losses ever makes the total change; and a transfer to an unregistered place, above a ceiling, between two exchanges without a flow mandate, or during a halt, is refused.
 
 
 <a id="c28"></a>
@@ -8537,7 +8539,7 @@ The bands are design values **[P]**. The owner may lower them at once; raising t
 | Production financial execution | An activation per activity, venue and account, signed through [Section 36.8](#c36); then an execution envelope, from which `AU-08` cuts one permit per order ([Section 58.5](#c58)) | All five keys of [Section 58.3](#c58); none exists today |
 | Increased exposure | Approval of the proposal at its class | All 24 limits pass ([Chapter 35](#c35)) |
 | Financial accounts | Approval to open; a person opens the account ([Chapter 34](#c34)) | Tier A controls from day one |
-| Transfers | A payment list or transfer instruction approved by digest; the owner executes it at the bank ([Section 27.4](#c27)). Supply of registered own places within signed ranges waits for `OD-WALLET` ([Section 27.13](#c27)) | Moves between buckets are proposals (`BR-02`); payee bank details verified through a previously registered channel |
+| Transfers | A payment list or transfer instruction approved by digest; the owner executes it at the bank ([Section 27.4](#c27)). Supply of registered own places, and the flow mandate of [Section 68.4](#c68), wait for `OD-WALLET` | Moves between buckets are proposals (`BR-02`); payee bank details verified through a previously registered channel |
 | Financing applications | Approval of a complete draft; the owner submits it personally | Adviser review for D3 and above; no application is ever submitted by software |
 | Solicitation | Approval of a campaign: recipients list, message text and sending window, each by digest | Contact history shown (`BR-16`); securities offering rules checked under `RL-23` |
 | Investor commitments | Approval of the subscription documents by digest | Reserve for unfunded commitments passes `RL-02` |
@@ -8566,9 +8568,9 @@ The bands are design values **[P]**. The owner may lower them at once; raising t
 
 | May be covered by an envelope | May never be covered by an envelope |
 |---|---|
-| Cloud, model, data and subscription spending inside the ceiling | Transfers between buckets; new exposure |
+| Cloud, model, data and subscription spending inside the ceiling | Transfers between buckets; new exposure, except swaps among the coins listed in a signed flow mandate ([Section 68.4](#c68)) |
 | Scheduled obligations already recorded in `EC-19`: loan payments, rent, insurance, filing fees | Solicitation, applications, agreements, guarantees |
-| Research and laboratory budgets at L2 | Accounts, permissions, security policies, protected objectives, shutdown controls |
+| Research and laboratory budgets at L2; moves between registered own places of one entity and one bucket, inside a signed flow mandate ([Section 68.4](#c68)) | Accounts, permissions, security policies, protected objectives, shutdown controls |
 
 **Notices.** A notification leaves the enterprise, so it is an effect, but approving each one would defeat its purpose. The owner approves one standing authorization, the notice authorization, for the effect type `communication.notice`. It fixes the recipients (the devices and addresses that authorized people registered), the content (an identifier and a severity, nothing else) and the rate (inside the attention budget, `DE-79`, `CTL-74`). `XP-03` submits each notice to `AU-01`; `AU-03` issues its warrant automatically when every field fits; `EF-02` delivers it by Web Push or mail through the effect zone's allow-list (`NF-27`). Because a notice carries nothing a thief could use, notices continue in `H2`, `H3` and `H4`. They stop only when `EF-02` itself is the suspected component; the command center's inbox shows every notice whether or not it was delivered.
 
@@ -14882,11 +14884,11 @@ Coins and tokens trade every hour of the year, on many venues, under rules that 
 | Chains | Read balances and payments with two independent readers; count a payment only when it is final for that chain | Act on a payment a chain may still take back |
 | Token sheet | Name who can create, freeze, move or change a token, who holds most of it, where it trades and what the law calls it | Let a known name stand in for a check |
 | Practice venues | Follow the published sizes, price steps, fees, request limits and order kinds of each named exchange, Coinbase and Kraken first, with the day they were read | Know a real login or a real address |
-| Transfers | Accept only places registered at least 24 hours before, send a small test first, match network and note, and look up a lost answer | Be asked for by a strategy, or sent twice |
+| Transfers | Accept only places registered at least 24 hours before, send a small test first, match network and note, and look up a lost answer | Be ordered by a strategy itself, or sent twice. The flow engine proposes ([Section 68.3](#c68)) |
 | Keeping | Show each coin by place, keeper, chain and state; cap the share of each place (`RR-R11`, [Chapter 66](#c66)) | Count a coin as free before it has arrived |
 | Ways to earn | Test trend, the gap between spot and future, and rewards for locking coins, after fees, waiting, penalties and the fall of the coin itself | Show a reward without who pays it and what may be lost |
 | Books and tax | Keep a lot for every purchase, swap, fee and reward; move lots with a transfer | Book a move between two own places as a sale |
-| Pools and bridges | Study them on paper, with the price moved by the trade itself and by watchers | Use a bridge, or give a program an open-ended right over coins |
+| Pools and bridges | Study them on paper, with the price moved by the trade itself and by watchers | Use a bridge other than the coin's own issuer under a signed flow mandate ([Section 68.6](#c68)), or give a program an open-ended right over coins |
 
 **The brain** for this market is `BN-44`. It proposes; limits, warrants and the gate decide, as for every other market. **The screens** are Digital Assets and Venues, next to the wallet view of §61.4.
 
@@ -16745,6 +16747,8 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 
 On 2 January 2027 the owner asked for one strategy for money and assets worldwide: every currency, every region, every kind of asset; how money reaches any new exchange quickly and cheaply; which banks, wallets and treasury systems to use and why; how money is tracked; how the system knows when to move it; and how loans are found, taken and followed.
 
+**Working money follows [Chapter 68](#c68)**: it lives in our own wallets and flows by itself inside a signed mandate. Bank roads in this chapter are for the edge, for savings and for large purchases.
+
 The parts exist already. [Section 27.13](#c27) has the wallet and its ranges, [Section 27.7](#c27) the loan records, [Chapter 28](#c28) decides where money is worth most, and [Section 59.4](#c59) plans money for deals with many legs. What was missing is the department that joins them. This chapter adds it, with one component: `EC-27`, the Treasury Desk. `EC-26` says how much is needed where and when; `EC-27` says by which road, and its movement (`DE-107`) is the only record of a trip.
 
 **The strategy in seven sentences.**
@@ -16825,7 +16829,7 @@ The books can hold any currency from the first day, because a currency is only a
 | **Tradable with care** | Freely changed, but thin, costly or jumpy | Change shortly before the need, change back soon after | 2% |
 | **Controlled** | The state limits who may hold it or take it out | No cash held beyond a dated bill. Exposure through a listed fund or a contract paid in dollars | 0.5% |
 | **Closed** | Sanctioned, or money cannot come out again | Nothing. Shown on the map as closed, with the reason | 0 |
-| **Dollar and euro coins** | A private promise to pay one dollar or euro | Only as a road where both ends accept it, never as savings | 2%, and no longer than two days |
+| **Dollar and euro coins** | A private promise to pay one dollar or euro | Working money in our own wallets ([Chapter 68](#c68)), never the reserve | Outside the flow mandate: 2%, and no longer than two days |
 
 A United States law on such coins takes effect on 18 January 2027 at the latest **[V: REF-179]**, so their sheets are read again then.
 
@@ -16876,7 +16880,7 @@ Money and assets move differently. Before anything moves, the desk asks whether 
 
 **Four ways to have the same asset somewhere else**, from cheap to dear: keep it and hedge there; keep it and borrow against it; move it without selling; sell here and buy there. The fourth can cause a tax bill, so the tax is part of its price.
 
-Moving shares between two brokers of the same owner, or coins through our own address, is always a person's act. It is booked as a change of place, never as a sale. Money still never goes straight from one exchange to another ([Section 27.13](#c27)).
+Moving shares between two brokers of the same owner is always a person's act. So is moving coins through our own address, unless a signed flow mandate covers it. It is booked as a change of place, never as a sale. Money goes straight from one exchange to another only inside a signed flow mandate ([Section 68.4](#c68)).
 
 ## 67.5 How it moves: the road finder
 
@@ -16904,13 +16908,13 @@ A road is thrown out, whatever it costs, if it arrives too late, if the terms of
 | Dollar coin on one chain, always through our own address | Minutes | Small, plus the way in and out | Weekends, for places that accept it | Banks, most brokers; anyone who may not use coins |
 | Collateral kept with a third party | No trip at all | A yearly fee | Large sums at coin exchanges | Small sums |
 
-Coins never cross from one chain to another: bridges are studied only ([Section 60.9](#c60)). That includes the one run by the issuer of a dollar coin, which takes seconds to 19 minutes **[V: REF-177]**. To use it, the owner would first have to change that rule.
+Coins cross to another chain only through their own issuer, in seconds to 19 minutes **[V: REF-177]**, and only inside a signed flow mandate ([Section 68.6](#c68)). Bridges of anyone else are never used.
 
 Every road ends in a **road sheet**: both ends, currencies, sizes, latest hours, closed days, fees, terms with their date, last ten real costs and arrival times. After each trip the sheet learns from what really happened, not from the price list.
 
 **Targets [P].** Change between open currencies: at most 0.50% below $10,000 and 0.10% above, counted against the official rate. Arrive before the need in 99 of 100 trips. Always two roads to every place that matters, from two providers.
 
-**A person still confirms each change of currency** ([Section 27.10](#c27)). The desk prepares it, with the best road, the rate and the time until which the price holds.
+**A person still confirms each change of currency at a bank, broker or money service** ([Section 27.10](#c27)). Swaps among the listed digital coins follow the flow mandate. The desk prepares it, with the best road, the rate and the time until which the price holds.
 
 ## 67.6 Adding any exchange, bank, currency or country
 
@@ -17039,7 +17043,7 @@ The dangers in the table come from general knowledge **[A]**; the contract decid
 | One provider fails | `RR-R11`, and the most-we-could-lose amount of each place. A travel account: 10% overnight | No new money in; surplus home |
 | One country blocks money | 25% of an entity's money in one country other than home | The same |
 | Currencies move | 10% of an entity's money open in other currencies without a reason; the rest is matched or hedged ([Section 60.5](#c60)) | A change or hedge is prepared |
-| A coin loses its dollar | 2% in total, two days; out at 0.5% below the dollar | Road closed |
+| A coin loses its dollar | Inside the flow mandate, [Section 68.4](#c68); elsewhere 2% in total, two days | The steps of [Section 68.7](#c68) |
 | Money on its way is lost or late | 10% of an entity's money on the way at once; large sums in two trips on two days | The next trip waits |
 | The other side does not pay | Both sides at the same moment where such a system exists; else small lots | Road closed for large sums |
 | A forged account number | Registered places only, checked through a second channel, 24 hours, a small trip first | The movement is refused, and security is told |
@@ -17100,13 +17104,13 @@ All figures are invented. One entity has $120,000 at home and $350,000 in shares
 
 | Decision | Question | Until then |
 |---|---|---|
-| `OD-WALLET` | Ranges of each registered place, signed once | One list, moved by a person |
+| `OD-WALLET` | The flow mandate of [Section 68.4](#c68), signed once | One list, moved by a person |
 | `OD-BORROW` | May the desk draw on a signed line, and how much? | A person approves each draw |
 | `OD-PARAMS` | The limits of this chapter | Denied for real actions; the starting values serve on paper |
 | `OD-ACTIVITIES` | Which countries and markets first? | Sheets are written, no account is opened |
 | `OD-LIVE` | Real money at all | Everything is a simulation |
 
-**Hands off when signed:** sheets, forecasts, comparing, ranges, tracking, matching, warnings. **Always hands on:** opening accounts; changing currency; hedging; buying bills; signing loans and guarantees; repaying a loan before its date; raising a target or a limit; opening the next step of [Section 67.11](#c67); moving assets between brokers.
+**Hands off when signed:** sheets, forecasts, comparing, ranges, tracking, matching, warnings. **Always hands on:** opening accounts; changing currency at a bank or broker; hedging; buying bills; signing loans and guarantees; repaying a loan before its date; raising a target or a limit; opening the next step of [Section 67.11](#c67); moving assets between brokers.
 
 ## 67.14 Failure and acceptance
 
@@ -17121,6 +17125,218 @@ All figures are invented. One entity has $120,000 at home and $350,000 in shares
 | The cheapest road is a trap | Terms, name and licence are checked before the price |
 
 **Accepted when** `WE-50` is reproduced to the cent; a made-up year with 12 currencies, 30 places and the holidays of six countries meets every need that was known in time; a new place of a known type is added with sheets only; in 10,000 random orders of arrivals, delays, returns and lost answers the total never changes and nothing is sent twice; each of the 13 dangers of [Section 67.10](#c67) is planted once and stopped; no loan is proposed when one of the four questions has no answer; and nothing in the whole test can reach a real bank.
+
+
+<a id="c68"></a>
+
+# 68. Money that flows all day
+
+The owner's second direction of 2 January 2027: no typical bank in the middle. Money should travel through wallets, centralized and decentralized exchanges and multi-asset banks, move back and forth many times a day, and do so dynamically and robustly.
+
+This chapter changes the plan of [Chapter 67](#c67) for **working money**. Where the two differ, this one decides. Sheets, ten steps, one number for each movement, loans and dangers stay as they are.
+
+**The strategy in seven sentences.**
+
+1. The center is our own wallet network, not a bank.
+2. Working money rests as digital dollars and euros and as tokenized government bills, ready at any hour.
+3. The fastest transfer is none: where a venue allows it, money stays with the keeper and only the trading balance moves.
+4. What must move goes over chains in minutes, day and night, weekends included.
+5. The owner signs one **flow mandate** with limits. Inside it the system moves money by itself, as often as it pays.
+6. A second guard checks every transfer: in our wallet before it signs, and at each exchange by limits set there. It refuses even if our own program asks.
+7. Ordinary banks stay at the edge, for the few who accept nothing else.
+
+Nothing here is switched on. No wallet, key or account exists, and no program can send anything until `OD-WALLET` and `OD-LIVE` are answered.
+
+## 68.1 The network
+
+```mermaid
+flowchart TB
+  MB[Multi-asset bank<br/>dollars and coins in one place] <--> HUB
+  BILL[Tokenized bills<br/>waiting money earns] <--> HUB
+  HUB((Own wallet hub<br/>keys split in parts))
+  HUB <--> CEX[Centralized exchanges]
+  HUB <--> DEX[Decentralized exchanges<br/>own trading wallet]
+  HUB <--> BRK[Brokers that take<br/>digital dollars]
+  HUB <--> PM[Prediction markets]
+  CEX <-->|registered, same owner| DEX
+  MB <--> EDGE[The edge: tax, wages, bills,<br/>betting sites, ordinary banks]
+```
+
+*Diagram DG-56, the fluid network.*
+
+| Part | Job | Examples, none chosen | What to know |
+|---|---|---|---|
+| **Own wallet hub** | Heart of working money. Sends and receives on the allowed chains | A wallet platform that splits each key in parts and checks rules before it signs **[A]** | Whoever controls the keys controls the money. No insurance fund of the state |
+| **Multi-asset bank** | Dollars and coins with one institution; turns one into the other; pays the edge | Anchorage Digital Bank lets clients hold, send and receive both **[V: REF-180]**. Erebor is described as a national bank built around digital dollars **[S: REF-181]**; AMINA and Sygnum in Switzerland **[S: REF-181]** | Anchorage's dollars lie with an insured sub-custodian **[V: REF-180]**. Coins are never insured deposits. Entry sizes are unknown **[U]** |
+| **Centralized exchanges** | Deep trading, and change between coins and dollars | Coinbase, Kraken and others | Can fail or freeze. Only what today's trades need |
+| **Decentralized exchanges** | Trade from our own wallet, without handing money over | Large pools on approved chains | Errors in the program, price moved by our own order, doubtful counterparties |
+| **Keeping off the exchange** | Trade at an exchange while the coins stay with the keeper | Copper's ClearLoop **[S: REF-182]**; Fireblocks Off Exchange, with more than 30 exchanges **[V: REF-183]** | For institutions. Contract, minimum and settlement times must be asked **[U]** |
+| **Brokers that take digital dollars** | Stocks and funds without a wire | Interactive Brokers announced funding at any hour in January 2026; the coins are turned into dollars on arrival **[S: REF-184]** | One direction is sure; the way out must be checked |
+| **Tokenized bills** | Waiting money earns | Funds of government bills as tokens | Buyers must often be approved; selling may have hours **[A]** |
+| **The edge** | Tax, wages, landlords, betting sites | An ordinary bank, used through the multi-asset bank where that works | Needed as long as others accept nothing else |
+
+**What cannot be avoided.** Some money still ends in an ordinary account: taxes, wages, most suppliers, and betting sites. The design keeps that part small and supplies it from the hub. It does not promise a world without banks.
+
+## 68.2 Three speeds
+
+The times are general knowledge **[A]**; the road sheet holds the measured ones.
+
+| Speed | Way | Time | Used for |
+|---|---|---|---|
+| **Still** | Keep the coins with the keeper, or move between sub-accounts of one venue | At once | First choice for every large exchange |
+| **Quick** | Chain transfer, decentralized exchange, direct transfer between two registered venues | Seconds to minutes, when enough blocks have passed; a venue may add its own waiting time | All day |
+| **Slow** | Bank rails, controlled currencies, paper | Hours to days | Only the edge |
+
+## 68.3 The flow engine
+
+It works at every event and at least once a minute: a balance changes, a plan asks for money, a price gap opens, a venue weakens, a bill comes near. It is the same `EC-27` with a faster clock.
+
+1. **See.** Free money at every place, and what is on its way, by coin, chain and venue.
+2. **Forecast.** What will each place need in the next 15 minutes, 4 hours, 24 hours and over the weekend?
+3. **Value.** What does one more dollar earn or protect at each place now ([Chapter 28](#c28))?
+4. **Solve.** Find the set of moves for all places together that gains most after cost. Opposite moves cancel each other first.
+5. **Check.** Flow mandate, limits, law, road sheets, health.
+6. **Send** in parts, and follow each part by its number.
+7. **Learn.** Compare real cost, time and use with the forecast.
+
+**So that it does not run in circles.** Money moving back and forth is welcome when it earns. It is waste when it does not. So:
+
+- a move starts only when a place leaves its range, or when the low end of its gain is at least **twice** the whole cost there and back;
+- moves that start within the same 60 seconds are netted;
+- a return within 30 minutes must also win back the cost of the first trip;
+- a daily budget for costs; fees, the price moved by our own order and the difference to an independent price all count; when it is used up, only protection and dated duties still move;
+- every evening one line compares what the moves cost with what they brought. Three bad days in a row widen the ranges by themselves.
+
+All numbers here are starting values **[P]**.
+
+## 68.4 The flow mandate
+
+Nobody can approve two hundred transfers a day. So the owner approves the frame once, and the frame is narrow.
+
+| Term | Starting value **[P]** |
+|---|---|
+| Money covered | Working money only, a sum the owner names. Reserve, tax money and savings are never in it |
+| Places | Registered, same legal entity, known for 24 hours, small trip done |
+| Coins | At most two dollar coins, one euro coin, tokenized bills, and trading coins from a list the owner signed by name |
+| Chains | At most three |
+| One transfer | 10% of working money |
+| On the way at once | 15% |
+| Transfers | 200 a day, and 3 times working money in total |
+| Cost | 0.05% of working money a day, and 1% a month. So not every day can use the full daily sum |
+| One exchange | 25% of working money, and never above `RR-R11` |
+| Shares | One dollar coin 60%; the euro coin 20%; all trading coins together 25%; one chain 60%; bills of one issuer 30%; multi-asset bank 25%; one wallet platform 60% |
+| Time | 30 days the first time, then at most 90. It ends by itself |
+
+**Inside the mandate:** moving between registered places, direct transfers between two own venues, and swaps among the listed coins, digital dollars and digital euros included. **Outside, always a person:** new places, new coins, a larger limit, ordering a currency change at a bank, loans, and anything that belongs to the reserve. Two things need no extra yes. A broker that turns digital dollars into dollars one for one on arrival changes no currency. The same is true of the multi-asset bank. Tax money, wages and bills leave by the payment list of [Section 27.4](#c27), which a person approves; the flow only brings the free part to the edge in time. The system may narrow or stop the mandate at any moment and never widen it.
+
+**Protection always has the right of way.** A move that only brings money from a venue or a weak coin to our own registered hub does not wait for the cost rule, the 30-minute rule or the daily budget. One transfer may then be up to 25%, and the addresses stay the same. When a mandate ends, no new flow starts, but for 7 days these homeward moves go on. After a halt a person releases them with one confirmation.
+
+**Renewal.** Ten days before the end the owner sees what the flow cost and brought, and signs again or not. Silence ends it.
+
+**One entity, one hub.** Each legal entity has its own hub, mandate and limits. Money of two companies is never pooled ([Section 32.3](#c32)).
+
+Sections [27.13](#c27), [36.5](#c36) and [60.9](#c60) are changed to allow this, and only this. It applies only when the owner has signed `OD-WALLET` with the real places and sums, and when the activation of [Section 36.8](#c36), the legal answers and `OD-LIVE` are complete.
+
+## 68.5 The guard inside the wallet
+
+One program decides, a second one signs, and neither trusts the other.
+
+| Layer | What it does |
+|---|---|
+| Warrant | `AU-03` gives each transfer its own single-use permission, checked against the mandate |
+| Wallet rules | The wallet platform checks address list, size, hourly and daily sum and number before it signs. One platform describes this as part of the signing itself **[V: REF-185]**; that is its own claim, to be tested before use |
+| Who may change the rules | Only two confirmations by a person, 24 hours apart. Never the engine, and never the program that issues warrants |
+| What each guard checks | **Wallet:** address, coin, chain, one transfer, sum and number per hour and day, last day of the mandate. **Warrant and risk limits (`AU-02`):** all of these again, and shares per exchange, coin and chain, cost, and money on the way |
+| Split keys | No single computer, person or provider can sign alone. Our part, the provider's part, and a recovery part kept offline |
+| Limits at the venue | An exchange signs its own payouts, so our wallet rules do not see them. Therefore the key that may pay out is separate from the trading key, and it is used only if the exchange itself enforces a fixed address list and a daily sum **[A]**. Where it cannot, money returns through a person, and nothing goes straight to another venue |
+| Changing addresses | A receiving address that a venue replaces counts as new: 24 hours and a small trip |
+| Independent price | The guard compares each swap with prices from two sources the engine does not control |
+| Rehearsal | Each call to a decentralized exchange is played through first. If the result differs from the plan, it is not signed |
+| Exact rights | A program on a chain may take exactly this amount, once. Never open-ended |
+| Two readers | Two independent sources must see the same balance and the same finished transfer |
+| Halt | `AU-05` stops everything within one minute. Money returns to the hub only by a person's word |
+
+## 68.6 Decentralized exchanges
+
+| Allowed | Forbidden |
+|---|---|
+| Listed pools, each with a sheet: who can change it, age, size, checks by outside firms, past failures | Pools nobody has examined |
+| A trade that moves the price by at most 0.30%, counted before sending **[P]** | A trade without a lowest accepted price |
+| A way of sending that hides the order until it is done, where the chain has one **[A]** | Sending a large order in the open |
+| Moving a dollar coin to another chain through its own issuer, which destroys it here and creates it there, as one issuer describes **[V: REF-177]**; a coin without such a way stays on its chain; at most 5% of working money at once **[P]** | Bridges of anyone else |
+| Keeping a small store of each chain's own coin for fees | Being stuck for lack of two dollars of fees |
+
+Addresses on lists of sanctioned persons are refused before and after each trade. Whether a given decentralized exchange may be used by this entity is a question for counsel, answered in `AU-10`.
+
+## 68.7 When something breaks
+
+| Event | What happens by itself |
+|---|---|
+| A dollar coin trades below $0.995 for five minutes | No more of it in. Change to the second coin inside the limits. Below $0.98 no more is sold without the owner, because selling in panic can cost more. Bringing the coin home from a weak venue goes on |
+| An exchange delays payouts, or its health falls | No new money in. What is free is asked back. Plans go on elsewhere |
+| A chain stops or takes blocks back | That chain is closed; what was on it counts as on the way |
+| A program on a chain is robbed | All rights given to it are withdrawn, its pool is closed |
+| The price of sending jumps | Waiting until it falls; only protection moves |
+| A transfer gives no answer | *Unknown*, never sent again, looked up by two readers |
+| The flow engine is down | Places live on what they have. Ranges are set so that this lasts 24 hours |
+| The wallet provider is down | The recovery part may send only to addresses that were registered before, after 24 hours and under the same halt. It needs two people. If the owner is alone, the second person is replaced by the delay and a second device ([Section 36.6](#c36)). A second hub at another provider is registered in advance |
+| The issuer freezes our coins | That sum counts as lost until it is free. So no coin holds everything |
+
+**The two-venue rule.** Every kind of job has at least two places, two coins and two chains. Any one of them can vanish, and the work goes on with less.
+
+## 68.8 Dollars at rest, tax and truth
+
+- **A digital dollar is a promise of a company.** It is not insured like a bank deposit, and its issuer can freeze it. That is why working money has a limit, and why the reserve stays outside.
+- **Waiting money earns** in tokenized bills if the entity is allowed to hold them, otherwise in bills at the broker. Interest offered on coins elsewhere is a loan to a stranger and is not used.
+- **Tax.** The United States treats changing one digital asset for another as a sale that can make a gain or loss, and moving between own wallets as not taxable **[V: REF-186]**. Fifty swaps a day are fifty records. `EC-25` keeps a lot for each, so moving is preferred to swapping, and the tax file is ready every evening. Other countries differ; each gets its own answer before use. The adviser decides the treatment.
+- **Small sums.** Fees have a fixed part. Below about $10,000 of working money one hub, two exchanges and one chain are enough **[P]**.
+
+## 68.9 `WE-51` One day, seven transfers
+
+All figures are invented. Working money is $200,000. Fees are paid by the sending place. Times are UTC.
+
+| Time | Reason | Move | Cost |
+|---|---|---|---:|
+| 02:10 | Asia is busy, exchange B needs more | Hub → exchange B: $15,000 | $0.40 |
+| 06:30 | A better price on a decentralized exchange | Exchange A → trading wallet D: $15,000 | $1.00 |
+| 09:15 | A plan needs euros | Swap in the hub: $10,000 into a euro coin | $5.40 |
+| 13:35 | New York opens | Hub → broker K: $15,000 | $15.00 |
+| 16:00 | Exchange A needs more, B has too much | Exchange B → exchange A, direct: $10,000 | $1.00 |
+| 20:05 | New York has closed | Broker K → hub: $20,000 | $20.00 |
+| 22:00 | The chance at D is over | Wallet D → hub: $10,000 | $0.40 |
+| 23:50 | A bill is due tomorrow | Hub → multi-asset bank: $5,000 | $0.00 |
+| | **Seven transfers and one swap** | **$100,000 in motion** | **$43.20** |
+
+| Place | Start | End |
+|---|---:|---:|
+| Hub | $70,000.00 | $64,979.20 |
+| Exchange A | $45,000.00 | $39,999.00 |
+| Exchange B | $30,000.00 | $34,999.00 |
+| Trading wallet D | $15,000.00 | $19,999.60 |
+| Broker K | $30,000.00 | $24,980.00 |
+| Multi-asset bank | $10,000.00 | $15,000.00 |
+| **Total** | **$200,000.00** | **$199,956.80** |
+
+The difference is exactly the cost, $43.20, or 0.0432% of the money in motion: $90,000 in transfers and $10,000 in the swap. The daily budget was $100. The largest transfer was $20,000, 10% of working money. No exchange held more than $50,000.
+
+**One move that did not happen.** At 16:40 the engine saw a gain of $1.20 for sending $4,000 from A back to B. There and back would cost $2.00, and a return within 30 minutes would follow. It stayed.
+
+**How one dollar worked three times.** The $15,000 that New York used in the afternoon is part of what Asia can use the next night. Without the flow, both places would need their own. All of it belongs to one entity.
+
+## 68.10 What the owner decides
+
+| Decision | Now means | Until then |
+|---|---|---|
+| `OD-WALLET` | The flow mandate: how much working money, which places, coins and chains, and the limits of [Section 68.4](#c68) | The engine plans on paper and sends nothing |
+| `OD-ACTIVITIES` | Which venues may be used from where the owner lives | Sheets only |
+| `OD-PARAMS` | The numbers marked **[P]** | Real actions are denied |
+| `OD-LIVE` | Real money at all | Simulation |
+
+**The way there [P]:** 12 past months replayed, and 30 days of simulation with real prices → 14 days with the smallest real sums, each transfer confirmed by a person → 30 days of automatic transfers up to $1,000 → the signed mandate. Each step opens only when the one before ended without an unexplained difference, and only by the owner.
+
+## 68.11 Acceptance
+
+`WE-51` is reproduced to the cent. A simulated year with 20 places, 4 coins and 3 chains runs with up to 200 transfers a day, and every rule of [Section 68.4](#c68) holds in every minute. Ten thousand random orders of arrivals, delays, blocks taken back and lost answers never change the total and send nothing twice. Each event of [Section 68.7](#c68) is planted once, alone and together with one other; no loss passes its cap, and flows to healthy places start again within 15 minutes **[P]**. Before real money, the flow must have brought more after cost than the same money left still in at least 8 of 12 simulated months **[P]**; otherwise it stays on paper. A transfer outside the mandate is refused by the warrant. With the warrant switched off in the test, every term that [Section 68.5](#c68) gives to the wallet is refused there too, and a payout at an exchange is refused by the exchange's own list. Nothing in the test can reach a real wallet, chain or venue.
 
 
 # Part XI — Catalogs and registers
@@ -17863,13 +18079,13 @@ Put cash, inventory and collateral where they will be needed. *Owner:* ST-ECO. *
 
 ### `EC-27` Treasury Desk
 
-Find the best road for money and assets around the world, or show that none is worth it. *Owner:* ST-ECO. *Runs in:* D1. *Load:* Three runs a day and on events.
+Find the best road for money and assets around the world, or show that none is worth it. *Owner:* ST-ECO. *Runs in:* D1. *Load:* Three worldwide runs a day; the flow at every event.
 
-- **Does:** Keep road, currency and lender sheets with dates; compare moving, selling, hedging, borrowing and waiting by whole cost and arrival; give each movement one number and follow its state; prepare loan papers; measure the distance to a lender's call ([Chapter 67](#c67)). **Never:** move money, change a currency, open an account, apply for or sign a loan, raise a limit.
+- **Does:** Keep road, currency and lender sheets with dates; compare moving, selling, hedging, borrowing and waiting by whole cost and arrival; give each movement one number and follow its state; prepare loan papers; measure the distance to a lender's call ([Chapter 67](#c67)); plan the flow of working money at least once a minute ([Chapter 68](#c68)). **Never:** move money, change a currency, open an account, apply for or sign a loan, raise a limit.
 - **In:** Needs, balances, statements, rates, terms, loan records. **Out:** Proposals with every road that was compared, warnings, scores. **Interfaces:** `IF-95`. **Events:** `ec.treasury.v1`.
 - **Owns:** `DE-106`, `DE-107`, `DE-108`. **Depends on:** `EC-02`, `EC-03`, `EC-10`, `EC-19`, `EC-26`, `AU-10`. **Permissions:** Propose only.
 - **If it fails:** No new proposals; duties go on from `EC-19`. **Recovery:** Recompute from the books, the statements and the sheets.
-- **Accepted when:** `WE-50` is reproduced to the cent, and 10,000 random orders of arrivals, returns and lost answers never change the total.
+- **Accepted when:** `WE-50` and `WE-51` are reproduced to the cent, and 10,000 random orders of arrivals, returns and lost answers never change the total.
 
 ## A.5 Authority plane (`AU`, 10 components)
 
@@ -18047,11 +18263,11 @@ Speak each venue's language behind one contract. *Owner:* ST-RSK. *Runs in:* D11
 
 ### `EF-08` Banking, Custody and Payment Host
 
-Carry out one warranted movement of money or assets. *Owner:* ST-RSK. *Runs in:* D4, Z5. **Not provisioned until activated** *Load:* A few a day.
+Carry out one warranted movement of money or assets. *Owner:* ST-RSK. *Runs in:* D4, Z5. **Not provisioned until activated** *Load:* A few a day; up to 200 a day under a flow mandate.
 
-- **Does:** Send exactly one warranted instruction to a registered destination; fetch receipts. **Never:** act inside an envelope; accept a new destination.
+- **Does:** Send exactly one warranted instruction to a registered destination; fetch receipts. **Never:** act inside any envelope but a signed flow mandate; accept a new destination.
 - **In:** Warrant. **Out:** Receipt or *unknown*. **Interfaces:** `IF-80`. **Events:** `ef.receipt.v1`.
-- **Owns:** None. **Depends on:** `EF-01`, bank or custodian. **Permissions:** One scope per institution.
+- **Owns:** None. **Depends on:** `EF-01`, bank, custodian or wallet platform. **Permissions:** One scope per institution.
 - **If it fails:** Nothing is sent; people pay through the bank. **Recovery:** Statement comparison.
 - **Accepted when:** A changed amount, payee or destination is refused.
 
@@ -19266,6 +19482,8 @@ Where a chapter states its own condition for reopening, the register repeats it.
 | `DEC-76` | One desk compares moving, selling, hedging, borrowing and waiting | A separate tool for each bank and exchange | Each tool knows only its own road, and nobody sees the cheapest | One road wins always | [67.5](#c67) |
 | `DEC-77` | New places enter by sheets and ten steps, not by new programs | A program for each place | The hundredth place would cost as much as the first | A third place of one type needs new code | [67.6](#c67) |
 | `DEC-78` | Borrowing is compared by whole yearly cost, and by what may be lost, shown apart | The lowest interest wins | Fees, guarantees and call rights hide in a low rate | Never | [67.8](#c67) |
+| `DEC-79` | Working money lives in our own wallets and moves inside one signed flow mandate | A bank in the middle; approval of each transfer | Banks close at night, and nobody can approve two hundred transfers a day | The flow earns less than money left still | [68.4](#c68) |
+| `DEC-80` | Still first, chain second, bank last | Always send the coins | Money that stays with its keeper cannot be lost on the way | Venues stop offering it | [68.2](#c68) |
 
 
 <a id="aF"></a>
@@ -19513,6 +19731,8 @@ Each control has one owner, one mechanism and one test. **Type** is P (prevents)
 | `CTL-105` | An unclear transfer is never sent again | P | State *unknown* in `DE-107`; only a statement of the other side ends it | ST-ECO | A lost answer, planted in each test run | Movement held; a person is told | `INV-03` |
 | `CTL-106` | No road through a place that forbids the purpose, is not ours, or has no way out | P | `EC-27` offers only roads with a valid sheet; `AU-10` and the registered list decide | ST-ECO | A forbidden purpose, a stranger's account, a place without an exit | Road not offered | `INV-16` |
 | `CTL-107` | No loan is proposed without two sources of repayment and a survived bad day | P, independent | Four answers in `DE-108`; stress computed twice | ST-RSK | An offer with one answer missing; security falls 35% | Offer shown as refused | `INV-16` |
+| `CTL-108` | No transfer leaves the flow mandate | P, independent | `AU-03` warrant; then the wallet platform's own rules before signing | ST-RSK | A transfer over each limit, with the warrant switched off | Not signed; a person is told | `INV-16` |
+| `CTL-109` | Money does not run in circles | P | Gain at least twice the cost there and back; daily cost budget | ST-ECO | A return within 30 minutes that does not pay | Move not proposed | `INV-16` |
 
 Independent controls: 42 of the 104.
 
@@ -19690,6 +19910,13 @@ The register holds 136 sources. Numbers absent from the sequence are not assigne
 | `REF-177` | [Circle, cross-chain transfer protocol](https://developers.circle.com/cctp) | Read 2 Jan 2027 | Moves its dollar and euro coins between chains in about 8 seconds to 19 minutes | [V] |
 | `REF-178` | [IRS, report of foreign accounts](https://www.irs.gov/fbar) | Reviewed 30 Jul 2026; read 2 Jan 2027 | Report when foreign accounts together exceed $10,000 at any time in the year | [V] |
 | `REF-179` | [Public Law 119-27, section 20](https://www.congress.gov/119/plaws/publ27/PLAW-119publ27.htm) | Approved 18 Jul 2025; read 2 Jan 2027 | In force 18 months after approval, or 120 days after final rules, whichever is earlier | [V] |
+| `REF-180` | [Anchorage Digital Bank, cash and crypto in one place](https://www.anchorage.com/press-room/anchorage-digital-bank-becomes-first-crypto-native-bank-offer-unified-cash-crypto-services) | 16 Oct 2025; read 2 Jan 2027 | Clients hold, send and receive crypto and dollars; cash lies with an insured, licensed sub-custodian | [V] The bank's own words |
+| `REF-181` | [Erebor, an analysis](https://insights4vc.substack.com/p/erebor-a-stablecoin-native-us-bank); [crypto-friendly banks compared](https://www.upshift.finance/blog/crypto-friendly-banks-for-business) | 2 Jan 2027 | A national bank built around digital dollars; AMINA and Sygnum in Switzerland | [S] Search excerpts |
+| `REF-182` | [Copper ClearLoop and its exchanges](https://www.businesswire.com/news/home/20240624359265/en/Kraken-MTF-integrates-with-Coppers-growing-ClearLoop-network) | 24 Jun 2024; seen 2 Jan 2027 | Trading at exchanges while assets stay in custody | [S] Search excerpt |
+| `REF-183` | [Fireblocks Off Exchange](https://developers.fireblocks.com/docs/off-exchange) | Read 2 Jan 2027 | Trade on more than 30 exchanges while keeping control of the assets | [V] The provider's own page |
+| `REF-184` | [Interactive Brokers, funding with stablecoin](https://www.interactivebrokers.com/en/general/about/mediaRelations/1-15-26.php) | 15 Jan 2026; seen 2 Jan 2027 | Funding at any hour; coins turned into dollars on arrival; a partner charges a fee | [S] Search excerpt; page not opened |
+| `REF-185` | [DFNS policy engine](https://dfns.co/policy-engine) | Read 2 Jan 2027 | Caps per transfer, hour and day, number of transfers, address lists, checked inside the signing | [V] The provider's own page |
+| `REF-186` | [IRS, questions on digital asset transactions](https://www.irs.gov/individuals/international-taxpayers/frequently-asked-questions-on-digital-asset-transactions) | Reviewed 29 Jun 2026; read 2 Jan 2027 | Exchange of different digital assets is a disposition; moves between own wallets are not taxable, fees paid in coins are | [V] First part read in full, the rest in summary |
 
 **Not opened, and stated from general knowledge.** The following are standard results used in calculations; no source was opened for them and a reader should check a textbook before relying on the exact form: the Young–Daly checkpoint interval, the Kelly criterion, the rule of three, normal-approximation sample sizes and the design effect for clustered samples, McNemar's test and the paired comparison of proportions, binomial tail probabilities, Bayesian updating of odds, the expected maximum of normal draws, quantiles of Student's t distribution, expected shortfall under a Student t distribution, the Herfindahl–Hirschman index and the effective number of equally sized customers, the population stability index, Cohen's kappa, the steady state of a Markov chain, the Erlang C queueing formula, the square-root model of market impact, the gain needed to recover from a drawdown, the Takahashi–Alexander model of fund cash flows, the public market equivalent, multiwindow burn-rate alerting, the effective number of independent bets, the ring all-reduce communication volume, split conformal prediction intervals, the rule of about six floating-point operations per parameter per training token, standard bond amortization, state-vector memory of 2ⁿ amplitudes, and the general principles of US partnership, securities and bankruptcy law referred to in Part VI.
 
@@ -19886,7 +20113,7 @@ The directive's third section lists sixty actions to perform while producing the
 | 16 | Streaming architectures | [Chapter 12](#c12) | 46 | Engineering architecture | [Chapter 23](#c23) |
 | 17 | Knowledge representation | [Chapter 14](#c14) | 47 | Recovery architecture | [Chapter 39](#c39) |
 | 18 | Autonomous learning architectures | [Chapter 17](#c17) | 48 | Technical specifications | [Chapter 45](#c45) |
-| 19 | Autonomous engineering architectures | [Chapter 23](#c23) | 49 | Architectural diagrams | `DG-01` to `DG-55` |
+| 19 | Autonomous engineering architectures | [Chapter 23](#c23) | 49 | Architectural diagrams | `DG-01` to `DG-56` |
 | 20 | Business and investment opportunities | [Chapters 24](#c24) to [26](#c26) | 50 | Worked examples | [Chapter 46](#c46) |
 | 21 | Acquisition methodologies | [Chapter 29](#c29) | 51 | Mathematical models | [Chapter 19](#c19), [Section 28.3](#c28) |
 | 22 | Financing structures | [Section 29.11](#c29) | 52 | Financial calculations | [Sections 29.9](#c29), [40.4](#c40) |
@@ -19990,6 +20217,7 @@ The owner's second directive is traced here by its own section numbers. Sections
 | `DIR-120` | Owner, 1 January 2027: read every archived file and leave nothing out | [Chapter 66](#c66) | `EV-02`, `EL-02` | `CTL-104` | Section 66.12 | Met in design; rules are starting values |
 | `DIR-121` | Owner, 2 January 2027: use services such as Revolut and Wise, and other banks and finance wallets, to move money worldwide | [Section 27.13](#c27) | `EC-02`, `EC-26`, `EF-08` | `CTL-90` | Section 27.13 | Met in design; no account opened or connected |
 | `DIR-122` | Owner, 2 January 2027: one strategy for money and assets worldwide: every currency, region and asset class, any new exchange, tracking, knowing when to move, global finance platforms, and loans | [Chapter 67](#c67) | `EC-27`, `EC-02`, `EC-10`, `EC-26`, `EF-08` | `CTL-105` to `CTL-107` | `WE-50` | Met in design; no account opened, no loan asked for, no money moved |
+| `DIR-123` | Owner, 2 January 2027: no typical bank in the middle; money travels through wallets, centralized and decentralized exchanges and multi-asset banks, dynamically, many times a day, in a robust and fluid system | [Chapter 68](#c68); [27.13](#c27), [36.5](#c36), [60.9](#c60) changed | `EC-27`, `EC-02`, `AU-03`, `EF-08` | `CTL-108`, `CTL-109` | `WE-51` | Met in design; sends nothing until `OD-WALLET` and `OD-LIVE` |
 
 ## I.15 Architecture views
 

@@ -9,4 +9,6 @@ Descriptive. The code written later is the authority on exact types. Names follo
 | `next_step` | place file, result | next of ten steps | a skipped step; no way out; no legal answer |
 | `record_event` | movement, statement or provider answer | new state | a second sending; a state that goes backward without a statement |
 | `compare_offers` | offers, use | yearly cost, dangers, four answers | a forbidden purpose; a missing answer |
+| `plan_flow` | mandate, balances, needs, sheets, time | one flow plan | an ended mandate; a stale balance; a place outside the mandate |
+| `may_sign` | transfer, wallet rules | yes, or no with the rule | anything the rules do not name |
 | `distance_to_call` | loan, security, bad-day prices | share the security may still fall, and the act | a missing price |

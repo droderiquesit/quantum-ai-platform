@@ -4,7 +4,7 @@
 
 ## Summary
 
-The code already prices a transfer, keeps settlement calendars, signed corridors and a registry of destinations, and refuses what is not registered. It knows one way at a time. This plan puts a desk on top: dated sheets, a comparison of all roads, ten steps for a new place, eight signs, one number for each movement, and loans as one more road. No part of it can send.
+The code already prices a transfer, keeps settlement calendars, signed corridors and a registry of destinations, and refuses what is not registered. It knows one way at a time. This plan puts a desk on top: dated sheets, a comparison of all roads, ten steps for a new place, eight signs, one number for each movement, and loans as one more road. A flow engine then plans working money all day across simulated wallets, exchanges and a multi-asset bank, inside one mandate, with a second guard that signs or refuses. No part of it can reach a real place.
 
 ## Technical Context
 
@@ -76,6 +76,17 @@ backend/crates/services/qip-treasury/src/loan_questions.rs        # new
 backend/crates/services/qip-treasury/src/call_distance.rs         # new
 backend/crates/services/qip-treasury/src/ready_money.rs           # new
 frontend/portal/src/apps/treasury/world/                          # new view
+backend/crates/services/qip-capital-fabric/src/flow_mandate.rs    # new
+backend/crates/services/qip-capital-fabric/src/flow_network.rs    # new, hub, venues, edge, three speeds
+backend/crates/services/qip-capital-fabric/src/flow_engine.rs     # new
+backend/crates/services/qip-capital-fabric/src/flow_worth.rs      # new, no running in circles
+backend/crates/services/qip-capital-fabric/src/chain_state.rs     # new
+backend/crates/services/qip-capital-fabric/src/coin_health.rs     # new
+backend/crates/services/qip-capital-fabric/src/pool_checks.rs     # new
+backend/crates/services/qip-capital-fabric/src/flow_failures.rs   # new
+backend/crates/services/qip-risk-engine/src/wallet_rules.rs       # new, the second guard, written apart
+backend/crates/services/qip-money-engine/src/flow_lots.rs         # new
+backend/crates/tests/qip-acceptance/tests/treasury_flow.rs        # new
 backend/crates/tests/qip-acceptance/tests/treasury_year.rs        # new
 backend/crates/tests/qip-acceptance/tests/forms_treasury.rs       # new
 ```
@@ -99,6 +110,7 @@ backend/crates/tests/qip-acceptance/tests/forms_treasury.rs       # new
 3. Signs (story 4) after roads.
 4. Loans (story 6) beside roads, compared there as one more road.
 5. Dangers (story 7), then the page and the year (story 8).
+6. The flow (story 9) after roads and movements; its guard (story 10) is written by another builder.
 
 ## Observability
 

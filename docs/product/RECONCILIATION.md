@@ -2,7 +2,7 @@
 
 Written 2027-01-01 for the blueprint with Part X. Generated from the specifications, the audit records and a hand-written list of capabilities. Regenerate it instead of editing the tables.
 
-**In short.** 146 capabilities were compared. Version 4 had lost 55 of them and reduced 49. 34 were covered, and 8 were new in version 4. Every one now has a place in the blueprint, a specification, a task and acceptance criteria. A place in the design is not working software: **none of the 122 components is complete in the code.**
+**In short.** 149 capabilities were compared. Version 4 had lost 55 of them and reduced 49. 34 were covered, and 11 were new in version 4. Every one now has a place in the blueprint, a specification, a task and acceptance criteria. A place in the design is not working software: **none of the 122 components is complete in the code.**
 
 | Question | File |
 |---|---|
@@ -261,13 +261,16 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 
 | ID | Capability | From | In version 4 | Now | Blueprint | Work |
 |---|---|---|---|---|---|---|
-| `CAP-142` | Cheapest road for money, compared by whole cost | owner 2 January 2027, code | New in version 4 | New | §67.5 | `ALG-TREASURY-ROADS-01` `ALG-TREASURY-FINDER-01` `ALG-TREASURY-AVOID-01` |
-| `CAP-143` | Every currency and region by dated facts | owner 2 January 2027 | New in version 4 | New | §67.3 | `ALG-TREASURY-CURRENCY-01` `ALG-TREASURY-LOOKS-01` |
-| `CAP-144` | Any new bank, wallet or exchange in ten steps | owner 2 January 2027, code | New in version 4 | New | §67.6 | `ALG-TREASURY-PLACES-01` `ALG-TREASURY-TYPES-01` `ALG-TREASURY-PLATFORMS-01` |
-| `CAP-145` | One number for each movement | owner 2 January 2027, code | New in version 4 | New | §67.9 | `ALG-TREASURY-MOVES-01` `ALG-TREASURY-VIEWS-01` |
-| `CAP-146` | Borrowing as one more road | owner 2 January 2027 | New in version 4 | New | §67.8 | `ALG-TREASURY-OFFERS-01` `ALG-TREASURY-QUESTIONS-01` `ALG-TREASURY-CALLS-01` `ALG-TREASURY-LADDER-01` |
+| `CAP-142` | Cheapest road for money, compared by whole cost | owner 2 January 2027, code | New in version 4 | New | §67.5 | [`ALG-TREASURY-ROADS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1138) [`ALG-TREASURY-FINDER-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1142) [`ALG-TREASURY-AVOID-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1141) |
+| `CAP-143` | Every currency and region by dated facts | owner 2 January 2027 | New in version 4 | New | §67.3 | [`ALG-TREASURY-CURRENCY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1139) [`ALG-TREASURY-LOOKS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1140) |
+| `CAP-144` | Any new bank, wallet or exchange in ten steps | owner 2 January 2027, code | New in version 4 | New | §67.6 | [`ALG-TREASURY-PLACES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1144) [`ALG-TREASURY-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1145) [`ALG-TREASURY-PLATFORMS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1146) |
+| `CAP-145` | One number for each movement | owner 2 January 2027, code | New in version 4 | New | §67.9 | [`ALG-TREASURY-MOVES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1149) [`ALG-TREASURY-VIEWS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1150) |
+| `CAP-146` | Borrowing as one more road | owner 2 January 2027 | New in version 4 | New | §67.8 | [`ALG-TREASURY-OFFERS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1152) [`ALG-TREASURY-QUESTIONS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1153) [`ALG-TREASURY-CALLS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1154) [`ALG-TREASURY-LADDER-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1155) |
+| `CAP-147` | Money that flows all day through wallets, exchanges and multi-asset banks | owner 2 January 2027 | New in version 4 | New | §68.1, §68.3 | `ALG-TREASURY-NETWORK-01` `ALG-TREASURY-ENGINE-01` `ALG-TREASURY-WORTH-01` `ALG-TREASURY-FLOWDAY-01` |
+| `CAP-148` | One signed flow mandate with a second guard in the wallet | owner 2 January 2027 | New in version 4 | New | §68.4, §68.5 | `ALG-TREASURY-MANDATE-01` `ALG-TREASURY-RULES-01` `ALG-TREASURY-BREAKS-01` |
+| `CAP-149` | Decentralized exchanges and chains by strict rules | owner 2 January 2027, code | New in version 4 | New | §68.6 | `ALG-TREASURY-POOLS-01` `ALG-TREASURY-CHAINS-01` `ALG-TREASURY-COINS-01` |
 
-489 tasks and 17 components are not named above. They support several capabilities at once, for example record formats and stores. Each is tied to a feature in [`traceability.yaml`](traceability.yaml).
+491 tasks and 17 components are not named above. They support several capabilities at once, for example record formats and stores. Each is tied to a feature in [`traceability.yaml`](traceability.yaml).
 
 ## Contradictions between versions, and how they are settled
 

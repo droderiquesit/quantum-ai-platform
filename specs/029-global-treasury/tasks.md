@@ -243,12 +243,116 @@ None.
   - Proof: `npx playwright test tests/treasury-world.spec.ts`; phone and desk, nothing to do, a late movement, a near call, missing data; the words PAPER TRADING on every screen
   - Break: show money on its way as free
 
-## Phase 11: Polish & Cross-Cutting Concerns
+## Phase 11: User Story 9 - Let working money flow (Priority: P1)
+
+**Goal**: working money moves all day, by itself, when it pays.
+
+**Independent Test**: plan the day of `WE-51` on simulated wallets, exchanges and a multi-asset bank; the full year also needs story 10.
+
+- [ ] T023 [US9] Keep the flow mandate, its stages and its end, in `backend/crates/services/qip-capital-fabric/src/flow_mandate.rs` (new)
+  - Key: ALG-TREASURY-MANDATE-01
+  - Covers: AC-056, AC-057, AC-074, AC-076, AC-078
+  - Fields: data-model.md `Flow mandate.ends_on`, `Flow mandate.limits`, `Flow mandate.signed_by`
+  - Needs: T012, ALG-AUTH-SERVICE-01, ALG-AUTH-LIMITS-01
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-capital-fabric flow_mandate`; each term passed by one cent or one transfer, the last minute, a try to widen, money called home on days 1, 7 and 8 after the end, silence at renewal
+  - Break: let software widen a term
+- [ ] T024 [P] [US9] Describe hub, exchanges, wallets, brokers, multi-asset bank and edge with three speeds, in `backend/crates/services/qip-capital-fabric/src/flow_network.rs` (new)
+  - Key: ALG-TREASURY-NETWORK-01
+  - Covers: AC-058, AC-059
+  - Needs: T008, T005
+  - Risk: High
+  - Proof: `cargo test -p qip-capital-fabric flow_network`; a venue that works with a keeper and one that does not, a weekend, a tax bill on Monday
+  - Break: use a bank while a chain would do
+- [ ] T025 [US9] Refuse moves that run in circles or eat the budget, in `backend/crates/services/qip-capital-fabric/src/flow_worth.rs` (new)
+  - Key: ALG-TREASURY-WORTH-01
+  - Covers: AC-061, AC-062, AC-064
+  - Fields: data-model.md `Flow plan.refused`, `Flow mandate.cost_budget`
+  - Needs: T023
+  - Risk: High
+  - Proof: `cargo test -p qip-capital-fabric flow_worth`; a gain of 1.9 and 2.1 times the cost, a return after 29 and 31 minutes, a used budget with a bill due, a price moved by our own order, three bad days
+  - Break: forget the cost of the first trip
+- [ ] T026 [US9] Plan all places together at every event for four time windows, in `backend/crates/services/qip-capital-fabric/src/flow_engine.rs` (new)
+  - Key: ALG-TREASURY-ENGINE-01
+  - Covers: AC-060
+  - Fields: data-model.md `Flow plan.windows`, `Flow plan.moves`
+  - Needs: T024, T025, T010, ALG-PLANS-MONEY-01
+  - Risk: High
+  - Proof: `cargo test -p qip-capital-fabric flow_engine`; opposite moves in one minute, two needs for the last dollar, small cases solved by trying everything, the same answer on replay
+  - Break: plan each place alone
+- [ ] T027 [US9] Replay the worked day and a simulated year, in `backend/crates/tests/qip-acceptance/tests/treasury_flow.rs` (new)
+  - Key: ALG-TREASURY-FLOWDAY-01
+  - Covers: AC-063, AC-073
+  - Needs: T026, T032, T031, T033, T030
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test treasury_flow`; `WE-51` to the cent, 20 places, 4 coins, 3 chains, every term checked each minute, no way to the network
+  - Break: check the terms once a day only
+
+## Phase 12: User Story 10 - Guard the flow (Priority: P1)
+
+**Goal**: no fault, thief or failed venue can empty the wallet.
+
+**Independent Test**: switch off each guard once and see the next one hold.
+
+- [ ] T028 [P] [US10] Read chains with two readers and wait for enough blocks, in `backend/crates/services/qip-capital-fabric/src/chain_state.rs` (new)
+  - Key: ALG-TREASURY-CHAINS-01
+  - Covers: AC-068
+  - Fields: data-model.md `Coin and chain sheet.readers`, `Coin and chain sheet.fee_store`
+  - Needs: ALG-MARKETS-CRYPTO-01
+  - Risk: High
+  - Proof: `cargo test -p qip-capital-fabric chain_state`; readers that differ, a block taken back, a chain that stops, an empty fee store
+  - Break: trust one reader
+- [ ] T029 [US10] Watch each dollar and euro coin and act when it slips, in `backend/crates/services/qip-capital-fabric/src/coin_health.rs` (new)
+  - Key: ALG-TREASURY-COINS-01
+  - Covers: AC-069
+  - Needs: T023, T028
+  - Risk: High
+  - Proof: `cargo test -p qip-capital-fabric coin_health`; $0.996, $0.994 for four and six minutes, $0.979, a frozen coin, both coins weak at once
+  - Break: treat a dollar coin as a dollar
+- [ ] T030 [US10] Check pools, rehearse trades and give exact rights only, in `backend/crates/services/qip-capital-fabric/src/pool_checks.rs` (new)
+  - Key: ALG-TREASURY-POOLS-01
+  - Covers: AC-067
+  - Fields: data-model.md `Pool sheet.changeable_by`, `Pool sheet.address`
+  - Needs: T028, ALG-EXECUTE-LAW-01
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-capital-fabric pool_checks`; an unlisted pool, a price moved by 0.29% and 0.31%, a rehearsal that differs, an open-ended right, a foreign bridge
+  - Break: give an open-ended right
+- [ ] T031 [US10] Write the second guard, which checks each transfer before signing and needs more than one part of the key, in `backend/crates/services/qip-risk-engine/src/wallet_rules.rs` (new)
+  - Key: ALG-TREASURY-RULES-01
+  - Covers: AC-065, AC-066, AC-071, AC-077
+  - Needs: T023, ALG-AUTH-HALT-01, ALG-AUTH-LIMITS-01
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-risk-engine wallet_rules`; each limit with the first guard off, one key part alone, an unknown address, a payout at a simulated exchange, a recovery key, a changed rule, a halt in the middle; simulated keys only
+  - Break: sign when a rule is missing
+- [ ] T032 [US10] Answer each event of the chapter and go on elsewhere, in `backend/crates/services/qip-capital-fabric/src/flow_failures.rs` (new)
+  - Key: ALG-TREASURY-BREAKS-01
+  - Covers: AC-070
+  - Needs: T026, T029, T028, T019
+  - Risk: High
+  - Proof: `cargo test -p qip-capital-fabric flow_failures`; nine events alone and in pairs, with every loss against its cap
+  - Break: send money into a venue that delays payouts
+- [ ] T033 [US10] Keep a tax record and a lot for each swap and fee, in `backend/crates/services/qip-money-engine/src/flow_lots.rs` (new)
+  - Key: ALG-TREASURY-LOTS-01
+  - Covers: AC-072
+  - Needs: T012, ALG-LEDGER-BOOKS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine flow_lots`; sixty swaps in a day, a fee in coins, a move between own wallets, totals counted by two methods
+  - Break: book a move between own wallets as a sale
+- [ ] T034 [US10] Show the flow, its limits and the stop in `frontend/portal/src/apps/treasury/flow/` (new)
+  - Key: ALG-TREASURY-FLOWPAGE-01
+  - Covers: AC-075
+  - Needs: T022, T027
+  - Risk: Standard
+  - Proof: `npx playwright test tests/treasury-flow.spec.ts`; phone and desk, a quiet day, a busy day, a halt, missing data; the words PAPER TRADING on every screen
+  - Break: hide the cost of the day
+
+## Phase 13: Polish & Cross-Cutting Concerns
 
 None. Each task documents its own behavior.
 
 ## Dependencies & Execution Order
 
+- T023 needs T012. T024 and T025 come before T026. T031 is written by another builder than T023. T027 closes the flow.
 - T001 and T002 first, then T003 and T004, then T005.
 - T012 can start beside them; T007 needs it. T015 is free, T016 and T017 need the loan register.
 - T010 needs T005. T019 joins roads, views and calls. T020 closes, T022 follows.
@@ -263,4 +367,5 @@ Later:         T007 beside T005, T017 beside T010
 ## Implementation Strategy
 
 **First useful result**: T001, T002, T003, T004 and T005 replay `WE-50`: the owner reads which road is best and why.
+**Second useful result**: T023, T024, T025 and T026 plan a whole day of flows on paper.
 **Then** T012 and T013, T010, T007 and T008, the loan tasks, T019, T020 and T022.

@@ -164,7 +164,7 @@ Money is added once. The wallet shows all of it, supplies every place from one s
 3. **AC-034** **Given** a place below its floor, above its ceiling or between them, **When** supply is calculated, **Then** it is filled to the target, emptied to the target or left alone
 4. **AC-035** **Given** the worked movement of §27.13, **When** it is replayed, **Then** every amount and the total equal the blueprint before, during and after the transfers
 5. **AC-036** **Given** money on its way, **When** something wants to spend it, **Then** it is refused until arrival is confirmed, and the total never changes
-6. **AC-037** **Given** a place that is unregistered, newer than 24 hours or of another owner, or a move of money between two exchanges, **When** a transfer is proposed, **Then** it is refused and the reason is named
+6. **AC-037** **Given** a place that is unregistered, newer than 24 hours or of another owner, or a move of money between two exchanges without a signed flow mandate, **When** a transfer is proposed, **Then** it is refused and the reason is named
 7. **AC-038** **Given** money at a place plus money on its way above the most that may be lost there, **When** supply is calculated, **Then** the amount is refused, not reduced in silence
 8. **AC-039** **Given** a statement that differs from the books, a halt or unreserved due bills, **When** supply is calculated, **Then** that place, or everything, gets no money, and the books are not changed to fit
 9. **AC-040** **Given** two legal entities, **When** the wallet shows them together, **Then** no transfer between them is made by supply, and each total stays its own

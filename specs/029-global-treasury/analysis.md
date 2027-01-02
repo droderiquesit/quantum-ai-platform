@@ -4,12 +4,12 @@ Result of `/speckit-analyze`, recorded 2027-01-02 for the exact files below. A c
 
 | File | SHA-256 (first 16) |
 |---|---|
-| `spec.md` | `d2f0b339456a5708` |
-| `plan.md` | `f9cc8970602eaeda` |
-| `tasks.md` | `0f764ad02481bb0b` |
-| `data-model.md` | `80af76708d1990c9` |
+| `spec.md` | `f0207ca094e7b2f9` |
+| `plan.md` | `9197ca004062d0ff` |
+| `tasks.md` | `c6e2b5e430a4e815` |
+| `data-model.md` | `302df97b2cf5d4b5` |
 
-**Result**: 29 of 29 requirements and 55 of 55 criteria have tasks. 22 tasks, none unmapped. 26 constrained fields, each cited by the task that enforces it. No constitution conflict. The paper boundary is unchanged in all three layers.
+**Result**: 41 of 41 requirements and 78 of 78 criteria have tasks. 34 tasks, none unmapped. 37 constrained fields, each cited by the task that enforces it. No constitution conflict. The paper boundary is unchanged in all three layers.
 
 The plan relies on proposals of the blueprint that nobody has ratified; it names them.
 

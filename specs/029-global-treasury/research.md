@@ -31,3 +31,15 @@ Sources: blueprint chapter 67 and §27.13, the code named below, and the owner's
 - **Decision**: State *unknown* until a statement is read
 - **Rationale**: Sending twice is the dearest mistake
 - **Alternatives**: A timed retry
+
+### R6. Where working money rests
+
+- **Decision**: Own wallets with split keys; banks at the edge
+- **Rationale**: Chains work at night and on weekends
+- **Alternatives**: A bank in the middle; everything at one exchange
+
+### R7. Many moves a day
+
+- **Decision**: One signed mandate, two guards
+- **Rationale**: Nobody can approve two hundred transfers a day
+- **Alternatives**: Approval of each; no limit at all
