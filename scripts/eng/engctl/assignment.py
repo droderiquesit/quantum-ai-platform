@@ -88,6 +88,14 @@ def proof_of(read, value: str | None) -> str | None:
     return proof(task(read(f"{ref[0]}/tasks.md"), ref[1][0])) if ref else None
 
 
+def exists(read, path: str) -> bool:
+    try:
+        read(path)
+    except (EngError, OSError, KeyError):
+        return False
+    return True
+
+
 def companions(path: str, read) -> list[str]:
     """A new module is dead code until its crate names it, so the crate's root,
     manifest and tests come with any file of that crate. A crate that is not
@@ -98,11 +106,7 @@ def companions(path: str, read) -> list[str]:
     if m[1] == SUITES:
         # Each suite is a file of its own, so two may be written at once.
         return [LOCK]
-    try:
-        read(f"{m[1]}/Cargo.toml")
-        new = []
-    except (EngError, OSError, KeyError):
-        new = ["backend/Cargo.toml"]
+    new = [] if exists(read, f"{m[1]}/Cargo.toml") else ["backend/Cargo.toml"]
     return [f"{m[1]}/src/lib.rs", f"{m[1]}/src/main.rs", f"{m[1]}/Cargo.toml", f"{m[1]}/tests/**", LOCK, *new]
 
 
@@ -159,6 +163,12 @@ def from_issue(issue: dict, read, registry) -> dict:
     if t["done"]:
         raise Invalid(f"{key[0]} is already ticked as done in {feature}/tasks.md")
     paths = [p.rstrip("/") + "/**" if p.endswith("/") else p for p in PATH.findall(t["text"].splitlines()[0])]
+    # `contracts/halt.md` is the specification's own file, named from where the
+    # task stands. It is there to be followed. As a file to change it gave a
+    # writer a part nobody could finish.
+    for p in [p for p in paths if exists(read, f"{feature}/{p}") and not exists(read, p)]:
+        paths.remove(p)
+        t["title"] = t["title"].replace(f"`{p}`", f"`{feature}/{p}`")
     if not paths:
         raise Invalid(f"{feature} {task_id} names no path, so nothing says what it may change")
     needs = []

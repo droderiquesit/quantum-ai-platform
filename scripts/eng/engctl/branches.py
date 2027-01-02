@@ -7,6 +7,7 @@ like ours, an old date or a closed pull request does not.
 from __future__ import annotations
 
 import pathlib
+import shutil
 import subprocess
 
 from .core import Blocked, Denied, EngError, Invalid, Policy
@@ -351,6 +352,17 @@ class Branches:
         with self.store.tx() as db:
             db.execute("update registry set state='retired', retired_at=? where ref=?", (self.store.clock.now(), row["ref"]))
         return outcome
+
+    def drop_builds(self, path: pathlib.Path) -> None:
+        """Free what a finished session built. Rejected work stays for a
+        person, and with its build it once filled the machine: an hour of
+        commits was lost because the last files could not be written."""
+        if path.is_symlink() or path.resolve().parent != self.root.resolve():
+            return
+        for name in ("backend/target", "frontend/node_modules", "frontend/landing/node_modules", "frontend/portal/.next", "frontend/landing/.next"):
+            folder = path / name
+            if folder.is_dir() and folder.resolve() == path.resolve() / name:
+                shutil.rmtree(folder, ignore_errors=True)
 
     def remove_worktree(self, path_text: str, host: str) -> str:
         """Remove a registered, clean worktree, or say why it stays."""

@@ -86,6 +86,7 @@ class RealWorker(unittest.TestCase):
                 "acceptance": ["AC-1"], "tests": [], "risks": [], "blockers": [], "next": ""}
         Scripted.seen = []
         Scripted.steps = [("Write", {"file_path": str(root / CRATE / "src/new.rs"), "content": "// new\n"}),
+                          ("Read", {"file_path": str(root / CRATE / "src/lib.rs")}),
                           ("Bash", {"command": "cargo test --manifest-path backend/Cargo.toml -- --nocapture", "timeout": 120_000}),
                           ("StructuredOutput", {**good, "acceptance": ["AC-1", "AC-2: tests written, not run"]}), ("StructuredOutput", good), ("text", "done")]
         server = ThreadingHTTPServer(("127.0.0.1", 0), Scripted)
@@ -96,14 +97,17 @@ class RealWorker(unittest.TestCase):
         # Inside a lane's wall, as lanes.sh starts it: its own sandbox has to
         # work within that one, which Ubuntu refused to one of bubblewrap's.
         (self.dir / "other").mkdir()
+        # In a lane already it stands behind one, and no root is left.
+        walled = os.environ.get("ALGORIK_LANE")
         write(self.dir, "claude", f'#!/bin/sh\nexec {ROOT}/scripts/eng/lanes.sh wall {self.dir / "other"} -- {shutil.which("claude")} "$@"\n')
         (self.dir / "claude").chmod(0o755)
-        cli = worker.ClaudeWorker(registry, policy, self.dir / "homes", str(self.dir / "claude"))
+        cli = worker.ClaudeWorker(registry, policy, self.dir / "homes", shutil.which("claude") if walled else str(self.dir / "claude"))
         here = {"ANTHROPIC_BASE_URL": f"http://127.0.0.1:{server.server_port}", "NO_PROXY": "127.0.0.1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
         with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "CLAUDE_CODE_OAUTH_TOKEN": SECRET}), \
              mock.patch.object(cli, "environment", lambda *a, real=cli.environment: {**real(*a), **here}):
             run = cli.run(packet, worker.RESULT_SCHEMA)
         told = json.dumps([m["content"] for m in Scripted.seen[-1]["messages"] if m["role"] == "user"])
+        self.assertIn("fn hidden()", told, "a worker can read its own checkout")
         self.assertIn("test result: ok. 1 passed", told, "a worker can run the tests it writes")
         self.assertIn("credential seen: false", told)
         self.assertEqual((run["ended"], run["output"]), ("exit", good), "a remark in the place of an ID is sent back at once, not after the session")
@@ -111,6 +115,31 @@ class RealWorker(unittest.TestCase):
         for name in (".env", ".env.local", ".bashrc"):
             write(root, name, "")
         self.assertEqual(worker.accept_part(self.seed, policy, registry, packet, run["output"])["paths"], [f"{CRATE}/src/new.rs"])
+
+
+@unittest.skipUnless(os.environ.get("ALGORIK_ON_A_RUNNER") == "1", "it ends the machine's root; algorik-ci's eng job runs it last")
+class OnARunner(unittest.TestCase):
+    """lanes.sh as algorik-control starts it, on the same kind of machine. The
+    job that tested it still had root and another folder, so a wall no ticket
+    could have built, around files no worker could have read, was merged."""
+
+    def test_two_real_workers_work_side_by_side_after_root_is_gone(self):
+        tree = pathlib.Path(tempfile.mkdtemp(prefix="eng-runner-"))
+        self.addCleanup(shutil.rmtree, tree, ignore_errors=True)
+        output = tree / "output"
+        write(tree, "repo/eng", f"""#!/usr/bin/env bash
+            set -eu
+            if sudo -n true 2> /dev/null; then echo "root is left"; exit 1; fi
+            export TMPDIR="$ALGORIK_ENG_HOME/tmp"; mkdir -p "$TMPDIR"
+            cd {ROOT}/scripts/eng
+            exec python3 -B -W ignore -m unittest tests.test_real_worker.RealWorker
+        """)
+        (tree / "repo/eng").chmod(0o755)
+        write(tree, "output", "")
+        done = subprocess.run([str(ROOT / "scripts/eng/lanes.sh"), "work"], capture_output=True, text=True, timeout=400,
+                              env={**os.environ, "LANES": "1 2", "ALGORIK_GIVE_UP_ROOT": "1", "ALGORIK_ON_A_RUNNER": "", "GITHUB_WORKSPACE": str(tree / "repo"), "GITHUB_OUTPUT": str(output)})
+        self.assertEqual((done.returncode, output.read_text()), (0, "done=1 2\n"), done.stdout + done.stderr)
+        self.assertEqual(done.stdout.count("] OK\n"), 2, done.stdout)
 
 
 if __name__ == "__main__":

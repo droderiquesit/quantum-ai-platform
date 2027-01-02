@@ -472,6 +472,7 @@ class Engine:
             self.budget.release_unused(job["rid"], job["generation"])
         else:
             self._account(job, run)
+        self.branches.drop_builds(job["path"])
         self._retire_child(job)
         self.note(job["unit"], "worker stopped", worker=job["worker"])
 
@@ -489,6 +490,7 @@ class Engine:
         error = future.exception()
         run = None if error else future.result()
         self._account(job, run)
+        self.branches.drop_builds(job["path"])
         try:
             scheduler.check_lease(self.store, unit_id, job["generation"])
             if self.held.get(unit_id) != job["generation"]:

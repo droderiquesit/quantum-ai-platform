@@ -376,7 +376,7 @@ class Lanes(unittest.TestCase):
         change a ticket it was never given."""
         if os.environ.get("ALGORIK_REAL_WORKER") != "1" and not (shutil.which("bwrap") and os.getuid() == 0):
             self.skipTest("bwrap is not installed, or only root could build the wall")
-        other = 'other=$((3 - ALGORIK_LANE)); mine="$RUNNER_TEMP/lanes/$ALGORIK_LANE"; theirs="$RUNNER_TEMP/lanes/$other"\n'
+        other = 'other=$((3 - ALGORIK_LANE)); mine="$(dirname "$RUNNER_TEMP")/_lanes/$ALGORIK_LANE"; theirs="$(dirname "$RUNNER_TEMP")/_lanes/$other"\n'
         done = self.run_lanes("work", other + """
             echo "$ALGORIK_LANE" > "$4/base"; echo mine > made; touch "$mine/up"
             # Both are at work before either looks.
@@ -393,10 +393,28 @@ class Lanes(unittest.TestCase):
             for line in ("side by side", "files: 0", "processes: 0", "checks run", f"user: {os.getuid()} 1 kept {self.dir}"):
                 self.assertIn(f"[lane {lane}] {line}\n", done.stdout)
             self.assertEqual((self.dir / f"temp/cycle/{lane}/base").read_text(), f"{lane}\n")
-            self.assertTrue((self.dir / f"temp/lanes/{lane}/repo/made").is_file(), "premise: each wrote in a repository of its own")
-            self.assertFalse((self.dir / f"temp/lanes/{lane}/planted").exists())
+            self.assertTrue((self.dir / f"_lanes/{lane}/repo/made").is_file(), "premise: each wrote in a repository of its own")
+            self.assertFalse((self.dir / f"_lanes/{lane}/planted").exists())
         self.assertFalse((self.dir / "repo/made").exists())
         self.assertEqual((self.dir / "output").read_text(), "done=1 2\n")
+
+    def test_no_lane_starts_before_root_is_gone(self):
+        """The walls need root, and the agent must never have it."""
+        steps = yaml.safe_load((ROOT / ".github/workflows/algorik-control.yml").read_text())["jobs"]["work"]["steps"]
+        self.assertEqual(next(s for s in steps if s.get("id") == "work")["env"]["ALGORIK_GIVE_UP_ROOT"], "1")
+        self.assertFalse([s for s in steps if "sudoers" in s.get("run", "")], "given up earlier, it could build no wall")
+        if os.getuid():
+            self.skipTest("only root can build the wall without sudo")
+        for left, says, code in ((1, "started", 0), (0, "this runner still has root", 1)):
+            with self.subTest(root_left=not left):
+                for old in (self.dir / "_lanes", self.dir / "temp/cycle"):
+                    shutil.rmtree(old, ignore_errors=True)
+                write(self.dir, "asked", "")
+                write(self.dir, "bin/sudo", f'#!/bin/sh\n/usr/bin/sleep 0.2; echo "$*" >> {self.dir}/asked\n[ "$1" != -n ] || exit {left}\n')
+                (self.dir / "bin/sudo").chmod(0o755)
+                done = self.run_lanes("work", f"grep -q '^-n true' {self.dir}/asked; echo started\n", LANES="1 2", ALGORIK_GIVE_UP_ROOT="1")
+                self.assertEqual((done.returncode, says in done.stdout + done.stderr, "started" in done.stdout), (code, True, not code), done.stdout + done.stderr)
+                self.assertIn("find /etc/sudoers.d -type f -exec truncate -s 0", (self.dir / "asked").read_text())
 
     def test_a_lane_that_fails_is_red_and_leaves_the_other_its_turn(self):
         done = self.run_lanes("review", 'mkdir -p "$4/reviewed"; echo "$ALGORIK_LANE" > "$4/reviewed/base"; [ "$ALGORIK_LANE" = 2 ]\n', LANES="1 2")

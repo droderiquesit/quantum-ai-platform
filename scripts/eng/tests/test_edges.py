@@ -535,6 +535,23 @@ class Hosted(Lab):
         self.assertEqual([c["part_id"] for c in self.worker.calls[ran:]], ["b", "reviewer"])
         self.assertEqual(self.unit("u2")["state"], "Validation", self.unit("u2")["blocker"])
 
+    def test_rejected_work_is_kept_without_what_it_built(self):
+        """Every kept worktree held a whole build, and the machine was full
+        before the finished commits could be handed over."""
+        def builds(packet, root, cancelled):
+            write(root, "backend/target/debug/big", "x")
+            write(root, "elsewhere.txt", "x")
+        self.worker.on("one", builds)
+        write(self.git1.path, ".git/info/exclude", "backend/target/\n")
+        self.work()
+        kept = [p for p in (self.dir / "wt1").iterdir() if (p / "elsewhere.txt").exists()]
+        self.assertTrue(kept, "premise: a person can still look at it")
+        self.assertFalse([p for p in kept if (p / "backend/target").exists()])
+        outside = self.dir / "elsewhere"
+        write(outside, "backend/target/x", "x")
+        self.engine(store=self.job1, git=self.git1, root=self.dir / "wt1").branches.drop_builds(outside)
+        self.assertTrue((outside / "backend/target/x").exists(), "only under its own root")
+
     def test_a_forged_snapshot_is_refused_and_the_trusted_state_kept(self):
         self.work()
         good = (self.dir / "cycle/state.json").read_text()
