@@ -57,9 +57,19 @@ fn phase_9_roles_are_development_agents_that_act_only_through_ci() {
     }
 
     // The sandbox and the budget ceiling exist.
+    let install = "./scripts/eng/worker-cli/install.sh";
+    assert_eq!(
+        read(".github/workflows/algorik-control.yml")
+            .matches(install)
+            .count(),
+        2,
+        "the jobs that work and review no longer both install the worker's sandbox"
+    );
+    // Claude Code runs no command at all when one of the two is missing, which
+    // is how the first four tickets were lost.
     assert!(
-        read(".github/workflows/algorik-control.yml").contains("bubblewrap"),
-        "the workflow agents run in no longer installs their sandbox"
+        read("scripts/eng/worker-cli/install.sh").contains("install -y -qq bubblewrap socat"),
+        "{install} no longer installs both parts of the sandbox"
     );
     let dispatch = read("scripts/fleet/dispatch.mjs");
     assert!(

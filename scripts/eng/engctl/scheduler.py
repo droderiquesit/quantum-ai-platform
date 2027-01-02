@@ -469,6 +469,20 @@ def unit_parts(store: Store, unit_id: str) -> list[dict]:
     return rows
 
 
+def reopen(store: Store) -> list[str]:
+    """Give tickets whose circuit opened another go, because the engine itself
+    has changed since. That is the changed input they wait for, and nobody else
+    would tell them. One with a pull request still waits for a person."""
+    out = []
+    for u in store.all("select * from units where state='Blocked' and pr is null and blocker like 'circuit open%' order by id"):
+        move(store, u["id"], "Ready", "scheduler", {"wake": "the engine changed since it failed"}, u["version"])
+        with store.tx() as db:
+            db.execute("delete from failures where unit_id=?", (u["id"],))
+            db.execute("update parts set state='pending' where unit_id=? and state='running'", (u["id"],))
+        out.append(u["id"])
+    return out
+
+
 # --- circuit breaker ------------------------------------------------------------------------------
 
 

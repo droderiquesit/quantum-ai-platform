@@ -87,6 +87,15 @@ jobs:
           fetch-depth: 0
       - run: python3 -c 'import yaml' 2>/dev/null || sudo apt-get install -y -qq python3-yaml
       - run: ./scripts/eng/ci-tools.sh actionlint
+      # One test starts the real worker, as the service does, with a scripted
+      # model in the place of the account.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: |
+          ./scripts/eng/worker-cli/install.sh
+          echo /usr/lib/algorik/bin >> "$GITHUB_PATH"
+          echo ALGORIK_REAL_WORKER=1 >> "$GITHUB_ENV"
       - run: ./eng verify job eng
 
   policy:
