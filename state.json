@@ -200,9 +200,60 @@
 "version": 1
 }
 ],
-"failures": [],
+"failures": [
+{
+"at": 1798894059.3920987,
+"count": 4,
+"last": "changed outside the assigned scope: .env, .env.development, .env.development.local, .env.local, .env.production",
+"open_until": 1798980459.3921394,
+"signature": "2e9c082a45bc65ca",
+"unit_id": "ALG-MEMORY-HISTORY-01"
+},
+{
+"at": 1798893554.0631537,
+"count": 1,
+"last": "result claims acceptance it was not given: ['AC-001: tests written (believed value and later-corrected mark); not run', 'AC-002: tests written (as published); not run', 'AC-003: tests written (best known); not run', 'AC-004: tests written (identical past answers, removal marker exception); not run', 'AC-005: tests written (refuse or original, never a neighbour); not run']",
+"open_until": null,
+"signature": "391bbc9b07563286",
+"unit_id": "ALG-MEMORY-HISTORY-01"
+},
+{
+"at": 1798893131.1909761,
+"count": 1,
+"last": "result claims acceptance it was not given: [\"AC-001: partly tested (the misread figure is returned as of 1 May); the 'later corrected' mark is not tested\", \"AC-002: not tested; needs a publication time and a way to tell our repair from the source's restatement\", 'AC-003: tested, not run', 'AC-004: tested, not run', 'AC-005: tested as true value or Truncated, not run']",
+"open_until": null,
+"signature": "6e89d77ef82b167e",
+"unit_id": "ALG-MEMORY-HISTORY-01"
+},
+{
+"at": 1798893332.2069938,
+"count": 1,
+"last": "result claims acceptance it was not given: ['AC-001: tests written, not run (believed-at-1-May in feature_history.rs; later-corrected mark in feature_history_contract.rs)', 'AC-002: tests written, not run (published reading; no publication time means no answer)', 'AC-003: tests written, not run (latest-known version wins, including out-of-order and batch recording)', 'AC-004: tests written, not ru",
+"open_until": null,
+"signature": "6fd7d94230c9567e",
+"unit_id": "ALG-MEMORY-HISTORY-01"
+},
+{
+"at": 1798893940.3334916,
+"count": 1,
+"last": "result claims acceptance it was not given: [\"AC-001: test written, not run. The 1 May answer stays 1,204,000 after both corrections. 'Marked as later corrected' is only checked by comparing with today's answer, not by an explicit mark\", 'AC-002: partly covered, not run. The published figure 1,187,500 must stay held and readable after the restatement. Asking by publication time needs published_at, ",
+"open_until": null,
+"signature": "deda845cb7cb2752",
+"unit_id": "ALG-MEMORY-HISTORY-01"
+}
+],
 "journal": [],
-"leases": [],
+"leases": [
+{
+"active": 0,
+"expires_at": 1798894340.7061949,
+"generation": 1,
+"heartbeat": 1798894040.7061949,
+"host": "runnervmtxfie",
+"owner": "c-684b476b9f",
+"unit_id": "ALG-MEMORY-HISTORY-01"
+}
+],
 "ledger": [
 {
 "at": 1798749171.5565,
@@ -12824,11 +12875,11 @@
 "unit_id": "ALG-MEMORY-HISTORY-01"
 },
 {
-"base_oid": null,
+"base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
 "depends": "[]",
-"evidence": null,
+"evidence": "{\"escalate\":false,\"problem\":\"result claims acceptance it was not given: [\\\"AC-001: test written, not run. The 1 May answer stays 1,204,000 after both corrections. 'Marked as later corrected' is only checked by comparing with today's answer, not by an explicit mark\\\", 'AC-002: partly covered, not run. The published figure 1,187,500 must stay held and readable after the restatement. Asking by publication time needs published_at, which tasks.md gives to T002', 'AC-003: test written, not run. The newest version answers today, with boundaries checked one nanosecond before each correction', 'AC-004: test written, not run. Daily q\",\"test\":\"\"}",
 "function": "implementer-data",
-"generation": 0,
+"generation": 1,
 "id": "tests",
 "minutes": 10.0,
 "objective": "Write only the failing tests for: Keep every version of a value with the time it became available in `backend/crates/services/qip-world-model/src/features.rs`, replacing the test that expects an overwrite. Write no behaviour. Afterwards `cargo test -p qip-world-model` must fail because the behaviour is missing, and the next worker may not change what you assert",
@@ -12836,7 +12887,7 @@
 "resources": "[]",
 "result_oid": null,
 "session": null,
-"state": "pending",
+"state": "running",
 "unit_id": "ALG-MEMORY-HISTORY-01"
 },
 {
@@ -22120,7 +22171,27 @@
 "unit_id": "i386"
 }
 ],
-"registry": [],
+"registry": [
+{
+"base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
+"created_at": 1798893021.4553354,
+"expected_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
+"generation": 1,
+"hold": null,
+"host": "runnervmtxfie",
+"pr": null,
+"recovery": null,
+"ref": "refs/heads/ai/feat/449-keep-every-version-of-a-value-with-the-t-413cae92",
+"repository_id": 1342429845,
+"retired_at": null,
+"reviewed_oid": null,
+"run_id": "413cae92",
+"state": "active",
+"target": "refs/heads/main",
+"unit_id": "ALG-MEMORY-HISTORY-01",
+"worktree": "/home/runner/.local/state/algorik-eng/worktrees/413cae92"
+}
+],
 "reservations": [
 {
 "at": 1798749168.0983045,
@@ -22147,6 +22218,30 @@
 "usd_micro": 0
 },
 {
+"at": 1798893445.513685,
+"cycle": "c-684b476b9f",
+"generation": 1,
+"id": "rsv-5ecac93c673b",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-MEMORY-HISTORY-01",
+"usd_micro": 0
+},
+{
+"at": 1798893697.4148076,
+"cycle": "c-684b476b9f",
+"generation": 1,
+"id": "rsv-63c4b2c87e0d",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-MEMORY-HISTORY-01",
+"usd_micro": 0
+},
+{
 "at": 1798749173.7654254,
 "cycle": "qualification",
 "generation": 0,
@@ -22159,6 +22254,42 @@
 "usd_micro": 0
 },
 {
+"at": 1798893554.0781891,
+"cycle": "c-684b476b9f",
+"generation": 1,
+"id": "rsv-8003a8ad2055",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-MEMORY-HISTORY-01",
+"usd_micro": 0
+},
+{
+"at": 1798893131.2066379,
+"cycle": "c-684b476b9f",
+"generation": 1,
+"id": "rsv-90d18bd8f7bb",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-MEMORY-HISTORY-01",
+"usd_micro": 0
+},
+{
+"at": 1798893332.2223477,
+"cycle": "c-684b476b9f",
+"generation": 1,
+"id": "rsv-970eff29924b",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-MEMORY-HISTORY-01",
+"usd_micro": 0
+},
+{
 "at": 1798749178.694115,
 "cycle": "qualification",
 "generation": 0,
@@ -22168,6 +22299,42 @@
 "status": "settled",
 "tokens": 40000,
 "unit_id": "qualification",
+"usd_micro": 0
+},
+{
+"at": 1798893219.2335792,
+"cycle": "c-684b476b9f",
+"generation": 1,
+"id": "rsv-e32f8eca2ade",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-MEMORY-HISTORY-01",
+"usd_micro": 0
+},
+{
+"at": 1798893022.2538512,
+"cycle": "c-684b476b9f",
+"generation": 1,
+"id": "rsv-f273e72e3d2e",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-MEMORY-HISTORY-01",
+"usd_micro": 0
+},
+{
+"at": 1798893940.348101,
+"cycle": "c-684b476b9f",
+"generation": 1,
+"id": "rsv-f28a0b4a5c7c",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-MEMORY-HISTORY-01",
 "usd_micro": 0
 }
 ],
@@ -22182,6 +22349,15 @@
 "usd_micro": 78172
 },
 {
+"cache_create": 87606,
+"cache_read": 568989,
+"input": 20,
+"model": "claude-sonnet-5-6",
+"output": 13887,
+"session": "320ac76b-e00e-4635-9eba-4d5f33c06192",
+"usd_micro": 546233
+},
+{
 "cache_create": 7281,
 "cache_read": 12125,
 "input": 4,
@@ -22189,6 +22365,51 @@
 "output": 339,
 "session": "354a080e-c7b0-4134-a0eb-7d69fc54871c",
 "usd_micro": 1747
+},
+{
+"cache_create": 109160,
+"cache_read": 526674,
+"input": 18,
+"model": "claude-sonnet-5-6",
+"output": 18881,
+"session": "39a0b566-40a6-40bb-8448-e57ad1925a8a",
+"usd_micro": 678153
+},
+{
+"cache_create": 108901,
+"cache_read": 528650,
+"input": 18,
+"model": "claude-sonnet-5-6",
+"output": 17772,
+"session": "4bf68bc4-c164-4dc1-a477-7a64db36ef80",
+"usd_micro": 666225
+},
+{
+"cache_create": 103988,
+"cache_read": 626472,
+"input": 20,
+"model": "claude-sonnet-5-6",
+"output": 17894,
+"session": "5c23b77b-139a-49a7-9b37-b7aa712b6ce7",
+"usd_micro": 657579
+},
+{
+"cache_create": 97559,
+"cache_read": 522717,
+"input": 18,
+"model": "claude-sonnet-5-6",
+"output": 17597,
+"session": "76e5f2c8-5709-4ace-9500-e89a1468cfcf",
+"usd_micro": 618514
+},
+{
+"cache_create": 101098,
+"cache_read": 645246,
+"input": 20,
+"model": "claude-sonnet-5-6",
+"output": 18747,
+"session": "88a6f854-e72e-494e-9a43-6a4174066728",
+"usd_micro": 656427
 },
 {
 "cache_create": 9504,
@@ -22200,6 +22421,15 @@
 "usd_micro": 40673
 },
 {
+"cache_create": 111191,
+"cache_read": 789962,
+"input": 24,
+"model": "claude-sonnet-5-6",
+"output": 23758,
+"session": "b7e259a6-e18a-4639-8916-79014c7bcb92",
+"usd_micro": 761388
+},
+{
 "cache_create": 9962,
 "cache_read": 9696,
 "input": 4,
@@ -22207,6 +22437,15 @@
 "output": 322,
 "session": "faa746a7-9372-4e6a-aa03-cd7049fadfe8",
 "usd_micro": 2251
+},
+{
+"cache_create": 161468,
+"cache_read": 978674,
+"input": 22,
+"model": "claude-opus-5-6",
+"output": 30563,
+"session": "fb76c58c-b496-4f21-9603-d8002b2cd1e3",
+"usd_micro": 2098827
 }
 ],
 "telemetry": [],
@@ -45000,6 +45239,26 @@
 "idem": "ALG-TREASURY-WATCH-01:3:Specification>Ready",
 "src": "Specification",
 "unit_id": "ALG-TREASURY-WATCH-01"
+},
+{
+"actor": "scheduler",
+"at": 1798893020.6990323,
+"dst": "In Progress",
+"evidence": "{\"lease_generation\":1,\"owner\":\"c-684b476b9f\"}",
+"id": 2280,
+"idem": "ALG-MEMORY-HISTORY-01:4:Ready>In Progress",
+"src": "Ready",
+"unit_id": "ALG-MEMORY-HISTORY-01"
+},
+{
+"actor": "scheduler",
+"at": 1798894059.392756,
+"dst": "Blocked",
+"evidence": "{\"reason\":\"circuit open after repeated failure 2e9c082a45bc65ca: changed outside the assigned scope: .env, .env.development, .env.development.local, .env.local, .env.production\",\"wake_at\":null,\"wake_condition\":\"new evidence or a changed input\"}",
+"id": 2281,
+"idem": "ALG-MEMORY-HISTORY-01:5:In Progress>Blocked",
+"src": "In Progress",
+"unit_id": "ALG-MEMORY-HISTORY-01"
 }
 ],
 "units": [
@@ -58798,21 +59057,21 @@
 {
 "acceptance": "[\"AC-001\",\"AC-002\",\"AC-003\",\"AC-004\",\"AC-005\"]",
 "accepted": "[]",
-"attempts": 0,
-"base_oid": null,
-"blocker": null,
-"branch": null,
-"checkpoint_at": 1798892886.5301423,
+"attempts": 1,
+"base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
+"blocker": "circuit open after repeated failure 2e9c082a45bc65ca: changed outside the assigned scope: .env, .env.development, .env.development.local, .env.local, .env.production",
+"branch": "ai/feat/449-keep-every-version-of-a-value-with-the-t-413cae92",
+"checkpoint_at": 1798894059.3933518,
 "checks": null,
 "created_at": 1798892886.5276117,
 "depends": "[]",
 "escalations": 0,
-"head_oid": null,
+"head_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
 "id": "ALG-MEMORY-HISTORY-01",
 "issue": 449,
 "kind": "feat",
 "merge": null,
-"next_action": "elaborate",
+"next_action": "new evidence or a changed input",
 "objective_id": "backlog",
 "pr": null,
 "priority": 2,
@@ -58821,11 +59080,11 @@
 "run_id": "413cae92",
 "slug": "keep-every-version-of-a-value-with-the-t",
 "spec_revision": "specs/005-institutional-memory#T001@a710f317adfd908f",
-"state": "Ready",
+"state": "Blocked",
 "title": "Keep every version of a value with the time it became available in `backend/crates/services/qip-world-model/src/features.rs`, replacing the test that expects an overwrite",
-"version": 4,
+"version": 6,
 "wake_at": null,
-"worktree": null
+"worktree": "/home/runner/.local/state/algorik-eng/worktrees/413cae92"
 },
 {
 "acceptance": "[\"AC-016\",\"AC-017\",\"AC-018\",\"AC-019\"]",
