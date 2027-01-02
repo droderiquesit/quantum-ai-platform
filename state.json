@@ -212,6 +212,13 @@
 },
 {
 "actor": "scheduler",
+"at": 1798902979.0496635,
+"key": "refused_cycles",
+"value": "[1798902979.0496068]",
+"version": 1
+},
+{
+"actor": "scheduler",
 "at": 1798900586.8693829,
 "key": "scheduler",
 "value": "{\"run-53309030414\":{\"outside\":[],\"unit\":\"ALG-AUTH-TYPES-01\",\"until\":1798921528.9616},\"run-53309183647\":{\"outside\":[],\"unit\":\"ALG-EVIDENCE-REGISTER-01\",\"until\":1798921587.146613},\"run-53309241912\":{\"outside\":[],\"unit\":\"ALG-MEMORY-HISTORY-01\",\"until\":1798921619.2621624},\"run-53311522219\":{\"outside\":[],\"unit\":\"ALG-INQUIRY-QUESTIONS-01\",\"until\":1798922786.8693442}}",
@@ -46530,6 +46537,16 @@
 "idem": "ALG-LEDGER-BOOKS-01:9:Review>Blocked",
 "src": "Review",
 "unit_id": "ALG-LEDGER-BOOKS-01"
+},
+{
+"actor": "reconciler",
+"at": 1798902979.0498261,
+"dst": "Blocked",
+"evidence": "{\"reason\":\"its cycle was refused: the cycle's snapshot does not load: Expecting value: line 1 column 1 (char 0)\",\"wake_at\":1798989379.0496068,\"wake_condition\":\"a day has passed\"}",
+"id": 2295,
+"idem": "ALG-AUTH-TYPES-01:7:Ready>Blocked",
+"src": "Ready",
+"unit_id": "ALG-AUTH-TYPES-01"
 }
 ],
 "units": [
@@ -50346,9 +50363,9 @@
 "accepted": "[]",
 "attempts": 1,
 "base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
-"blocker": null,
+"blocker": "its cycle was refused: the cycle's snapshot does not load: Expecting value: line 1 column 1 (char 0)",
 "branch": "ai/feat/405-define-the-proposal-decision-approval-en-dfe0d889",
-"checkpoint_at": 1798899279.0430825,
+"checkpoint_at": 1798902979.0498261,
 "checks": null,
 "created_at": 1798892885.960597,
 "depends": "[]",
@@ -50367,10 +50384,10 @@
 "run_id": "dfe0d889",
 "slug": "define-the-proposal-decision-approval-en",
 "spec_revision": "specs/001-authority-and-halt#T001@310a5c6e20277d1a",
-"state": "Ready",
+"state": "Blocked",
 "title": "Define the proposal, decision, approval, envelope, warrant and halt types with their digest in `backend/crates/libs/qip-warrant/` (new), following `contracts/decisions.md`",
-"version": 7,
-"wake_at": null,
+"version": 8,
+"wake_at": 1798989379.0496068,
 "worktree": "/home/runner/.local/state/algorik-eng/worktrees/dfe0d889"
 },
 {
