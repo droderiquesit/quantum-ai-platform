@@ -244,10 +244,10 @@
 },
 {
 "actor": "scheduler",
-"at": 1798902979.0496635,
+"at": 1798903403.503094,
 "key": "refused_cycles",
-"value": "[1798902979.0496068]",
-"version": 1
+"value": "[1798902979.0496068,1798903403.5029786]",
+"version": 2
 },
 {
 "actor": "scheduler",
@@ -46598,6 +46598,16 @@
 "idem": "ALG-AUTH-TYPES-01:7:Ready>Blocked",
 "src": "Ready",
 "unit_id": "ALG-AUTH-TYPES-01"
+},
+{
+"actor": "reconciler",
+"at": 1798903403.5033317,
+"dst": "Blocked",
+"evidence": "{\"reason\":\"its cycle was refused: the cycle's snapshot does not load: [Errno 2] No such file or directory: '/home/runner/work/_temp/handed-over/state.json'\",\"wake_at\":1798989803.5029786,\"wake_condition\":\"a day has passed\"}",
+"id": 2296,
+"idem": "ALG-EVIDENCE-REGISTER-01:7:Ready>Blocked",
+"src": "Ready",
+"unit_id": "ALG-EVIDENCE-REGISTER-01"
 }
 ],
 "units": [
@@ -52974,9 +52984,9 @@
 "accepted": "[]",
 "attempts": 1,
 "base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
-"blocker": null,
+"blocker": "its cycle was refused: the cycle's snapshot does not load: [Errno 2] No such file or directory: '/home/runner/work/_temp/handed-over/state.json'",
 "branch": "ai/feat/440-record-twelve-permissions-terms-reader-a-35a430f1",
-"checkpoint_at": 1798899279.0443306,
+"checkpoint_at": 1798903403.5033317,
 "checks": null,
 "created_at": 1798892886.4176748,
 "depends": "[]",
@@ -52995,10 +53005,10 @@
 "run_id": "35a430f1",
 "slug": "record-twelve-permissions-terms-reader-a",
 "spec_revision": "specs/004-evidence-acquisition#T001@c522337576b7f811",
-"state": "Ready",
+"state": "Blocked",
 "title": "Record twelve permissions, terms, reader and expiry for each source, default prohibited, and generate the signed outbound list from active records in `backend/crates/services/qip-data-finder/src/legal",
-"version": 7,
-"wake_at": null,
+"version": 8,
+"wake_at": 1798989803.5029786,
 "worktree": "/home/runner/.local/state/algorik-eng/worktrees/35a430f1"
 },
 {
