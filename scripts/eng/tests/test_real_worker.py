@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
 from engctl import worker
-from engctl.core import Policy
+from engctl.core import ROOT, Policy
 from engctl.git import Git
 from engctl.registry import Registry
 from tests.support import write
@@ -94,11 +94,11 @@ class RealWorker(unittest.TestCase):
         self.addCleanup(server.shutdown)
         policy, registry = Policy.load(), Registry()
         # Inside a lane's wall, as lanes.sh starts it: its own sandbox has to
-        # work within that one. Root gets no second /proc, and no runner is root.
+        # work within that one, which Ubuntu refused to one of bubblewrap's.
         (self.dir / "other").mkdir()
-        write(self.dir, "claude", f'#!/bin/sh\nexec bwrap --dev-bind / / --tmpfs {self.dir / "other"} --unshare-pid --proc /proc --die-with-parent -- {shutil.which("claude")} "$@"\n')
+        write(self.dir, "claude", f'#!/bin/sh\nexec {ROOT}/scripts/eng/lanes.sh wall {self.dir / "other"} -- {shutil.which("claude")} "$@"\n')
         (self.dir / "claude").chmod(0o755)
-        cli = worker.ClaudeWorker(registry, policy, self.dir / "homes", str(self.dir / "claude") if os.getuid() else shutil.which("claude"))
+        cli = worker.ClaudeWorker(registry, policy, self.dir / "homes", str(self.dir / "claude"))
         here = {"ANTHROPIC_BASE_URL": f"http://127.0.0.1:{server.server_port}", "NO_PROXY": "127.0.0.1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
         with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "CLAUDE_CODE_OAUTH_TOKEN": SECRET}), \
              mock.patch.object(cli, "environment", lambda *a, real=cli.environment: {**real(*a), **here}):

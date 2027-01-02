@@ -2,6 +2,7 @@
 # The tickets of one run, side by side on one machine.
 #
 #   LANES="1 2" scripts/eng/lanes.sh work|review|publish
+#   scripts/eng/lanes.sh wall FOLDER... -- COMMAND...
 #
 # An agent mostly waits for its model, so a machine for each ticket stood idle
 # while checks queued for one. Each ticket has a lane: its own copy of the
@@ -16,18 +17,34 @@ fail() { echo "lanes: $*" >&2; exit 2; }
 hidden() {
   local other
   for other in $2; do
-    [[ "${other}" == "$1" ]] || printf -- '--tmpfs\n%s\n--tmpfs\n%s\n' "${RUNNER_TEMP}/lanes/${other}" "${RUNNER_TEMP}/cycle/${other}"
+    [[ "${other}" == "$1" ]] || printf '%s\n' "${RUNNER_TEMP}/lanes/${other}" "${RUNNER_TEMP}/cycle/${other}"
   done
 }
 
+# A command that sees these folders empty and no process but its own. Root
+# builds the wall and is given up before the command starts. bubblewrap cannot
+# build it: Ubuntu refuses a sandbox inside one of its own, and the agent's
+# commands and the candidate's checks each run in theirs.
+wall() {
+  local root=(sudo --preserve-env)
+  [[ "$(id -u)" != 0 ]] || root=()
+  # shellcheck disable=SC2016 # expanded inside the wall
+  exec "${root[@]}" unshare --mount --pid --fork --kill-child --mount-proc \
+    bash -euc 'ids=("--reuid=$1" "--regid=$2") path="$3" home="$4"; shift 4
+      while [[ "$1" != -- ]]; do mount -t tmpfs -o mode=755 hidden "$1"; shift; done
+      shift
+      exec setpriv "${ids[@]}" --init-groups --no-new-privs env PATH="${path}" HOME="${home}" "$@"' \
+    wall "$(id -u)" "$(id -g)" "${PATH}" "${HOME}" "$@"
+}
+
 lane() {
-  local action="$1" n="$2" all="$3" box="${RUNNER_TEMP}/lanes/$2" out="${RUNNER_TEMP}/cycle/$2" code=0 wall=()
+  local action="$1" n="$2" all="$3" box="${RUNNER_TEMP}/lanes/$2" out="${RUNNER_TEMP}/cycle/$2" code=0 behind=()
   export ALGORIK_LANE="${n}" ALGORIK_ENG_HOME="${box}/home" ALGORIK_TURN="${RUNNER_TEMP}/lanes/turn"
   if [[ "${action}" == work ]]; then
-    mapfile -t wall < <(hidden "${n}" "${all}")
-    wall=(bwrap --dev-bind / / "${wall[@]}" --unshare-pid --proc /proc --die-with-parent --)
+    mapfile -t behind < <(hidden "${n}" "${all}")
+    behind=(wall "${behind[@]}" --)
   fi
-  (cd "${box}/repo" && exec "${wall[@]}" ./eng cycle "${action}" --folder "${out}") || code=$?
+  (cd "${box}/repo" && "${behind[@]}" ./eng cycle "${action}" --folder "${out}") || code=$?
   if [[ "${action}" == review && -d "${out}/reviewed" ]]; then
     mkdir -p "${RUNNER_TEMP}/reviewed"
     mv "${out}/reviewed" "${RUNNER_TEMP}/reviewed/${n}"
@@ -88,6 +105,7 @@ publish() {
 
 main() {
   local n
+  if [[ "${1:-}" == wall ]]; then wall "${@:2}"; fi
   [[ -n "${LANES:-}" ]] || fail "no lane was given a ticket"
   # The list comes from another job, and it names folders here.
   for n in ${LANES}; do [[ "${n}" =~ ^[1-9]$ ]] || fail "'${n}' is no lane"; done

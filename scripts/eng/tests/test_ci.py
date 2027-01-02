@@ -374,8 +374,8 @@ class Lanes(unittest.TestCase):
     def test_a_lane_sees_neither_the_files_nor_the_processes_of_the_other(self):
         """Both run code a model wrote. One that could reach the other could
         change a ticket it was never given."""
-        if not shutil.which("bwrap") and os.environ.get("ALGORIK_REAL_WORKER") != "1":
-            self.skipTest("bwrap is not installed")
+        if os.environ.get("ALGORIK_REAL_WORKER") != "1" and not (shutil.which("bwrap") and os.getuid() == 0):
+            self.skipTest("bwrap is not installed, or only root could build the wall")
         other = 'other=$((3 - ALGORIK_LANE)); mine="$RUNNER_TEMP/lanes/$ALGORIK_LANE"; theirs="$RUNNER_TEMP/lanes/$other"\n'
         done = self.run_lanes("work", other + """
             echo "$ALGORIK_LANE" > "$4/base"; echo mine > made; touch "$mine/up"
@@ -385,11 +385,12 @@ class Lanes(unittest.TestCase):
             echo "files: $(ls -A "$theirs" "$RUNNER_TEMP/cycle/$other" | grep -vc ':$\\|^$')"
             echo "processes: $(cat /proc/[0-9]*/environ 2>/dev/null | tr '\\0' '\\n' | grep -c "^ALGORIK_LANE=$other")"
             bwrap --dev-bind / / --unshare-pid --proc /proc --die-with-parent -- echo "checks run"
-            echo no > "$theirs/planted"
-        """, LANES="1 2")
+            echo no 2>/dev/null > "$theirs/planted" || true
+            echo "user: $(id -u) $(sed -n 's/^NoNewPrivs:\\t//p' /proc/self/status) $SECRET $HOME"
+        """, LANES="1 2", SECRET="kept")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         for lane in "12":
-            for line in ("side by side", "files: 0", "processes: 0", "checks run"):
+            for line in ("side by side", "files: 0", "processes: 0", "checks run", f"user: {os.getuid()} 1 kept {self.dir}"):
                 self.assertIn(f"[lane {lane}] {line}\n", done.stdout)
             self.assertEqual((self.dir / f"temp/cycle/{lane}/base").read_text(), f"{lane}\n")
             self.assertTrue((self.dir / f"temp/lanes/{lane}/repo/made").is_file(), "premise: each wrote in a repository of its own")
