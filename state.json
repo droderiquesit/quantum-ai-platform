@@ -1001,6 +1001,25 @@
 "session": "e35ea42b-78bf-47f1-afbd-78aa329137b4",
 "unit_id": "ALG-AUTH-TYPES-01",
 "usd_micro": 816153
+},
+{
+"at": 1798902976.6315455,
+"cache_create": 0,
+"cache_read": 0,
+"cycle": null,
+"id": "unreadable:run-53309030414",
+"input": 30000000,
+"measured": 0,
+"model": "unknown",
+"objective_id": null,
+"output": 0,
+"parent": null,
+"provider": "claude",
+"reservation_id": null,
+"seconds": null,
+"session": null,
+"unit_id": null,
+"usd_micro": null
 }
 ],
 "meta": [],
