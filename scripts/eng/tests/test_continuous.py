@@ -473,6 +473,8 @@ class Wakes(Service):
         self.assertEqual(st.control("automation"), "running")
         self.assertTrue(continuous.refused(st, self.policy, None, "forged"))
         self.assertEqual(st.control("automation"), "paused")
+        intake.resume(st, self.policy, self.owner, None, lambda: [])
+        self.assertFalse(continuous.refused(st, self.policy, None, "forged"), "a resume starts the count anew")
 
     def test_reviewed_work_of_a_paused_objective_stays_held_and_unpublished(self):
         self.policy.limits["issues_in_progress"] = 3
