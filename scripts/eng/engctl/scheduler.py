@@ -481,7 +481,7 @@ def reopen(store: Store) -> list[str]:
     machine: what they made is saved on the remote. So do those whose cycle
     left nothing usable. One with a pull request still waits for a person."""
     out = []
-    for u in store.all("select * from units where state='Blocked' and pr is null and (blocker like 'circuit open%' or blocker like '% is missing; it is not recreated %' or blocker like 'its cycle was refused%') order by id"):
+    for u in store.all("select * from units where state='Blocked' and pr is null and (blocker like 'circuit open%' or blocker like '% is missing; it is not recreated %' or blocker like 'its cycle was refused%' or blocker like 'its machine was lost%') order by id"):
         move(store, u["id"], "Ready", "scheduler", {"wake": "the engine changed since it failed"}, u["version"])
         with store.tx() as db:
             db.execute("delete from failures where unit_id=?", (u["id"],))

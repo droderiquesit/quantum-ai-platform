@@ -127,6 +127,8 @@ service returns to work without anyone. Your pauses and holds stay throughout.
 | a ticket is in work for over six hours | Its run died. The ticket is free again after 370 minutes, and the run is charged its whole limit |
 | `lane 1 failed` in a run | One of its tickets failed; the job is red and the other ticket went on. The engine settles both |
 | a ticket is put aside | Its run handed over something the engine refused. It is tried again a day later; three in a day pause everything |
+| a machine was lost | It handed over nothing. Its ticket goes again after ten minutes, and the second time in a day after a day. It is charged its whole limit and nothing pauses, until twelve tickets in a row end with nothing |
+| a ticket stopped for its disk | Less than 4 GB was left after unused builds were dropped. What is committed is handed over, and the next machine goes on from there |
 | the integration branch is broken | The full run of `main` is red. A repair ticket is at work; if that fails too, or the last change was a person's, a person mends it |
 | `BLOCKED` | The line says what it waits for. Other work continues |
 | circuit open | The same failure came back four times. Its machine goes to the next ticket at once. The ticket returns by itself after the engine is next edited and proven; with a pull request open it waits for a person |

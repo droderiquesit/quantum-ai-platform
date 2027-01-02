@@ -25,6 +25,8 @@ def branch_name(unit: dict) -> str:
     stem = f"{unit['issue'] or unit['id']}-{unit['slug']}"
     return f"ai/{unit['kind']}/{stem}-{unit['run_id']}"
 
+LEAST_FREE = 4 * 2 ** 30  # what one more build of a few crates needs
+
 
 class Branches:
     def __init__(self, store: Store, policy: Policy, git: Git, remote: str, root: pathlib.Path):
@@ -363,6 +365,17 @@ class Branches:
             folder = path / name
             if folder.is_dir() and folder.resolve() == path.resolve() / name:
                 shutil.rmtree(folder, ignore_errors=True)
+
+    def room(self, busy: set[pathlib.Path]) -> bool:
+        """Whether this machine can go on building. Builds nobody uses now go
+        first. Two machines were lost with an hour of work on each because
+        nothing looked before the disk was full."""
+        def free() -> int:
+            return shutil.disk_usage(self.root if self.root.is_dir() else pathlib.Path.home()).free
+        if free() < LEAST_FREE and self.root.is_dir():
+            for path in set(self.root.iterdir()) - busy:
+                self.drop_builds(path)
+        return free() >= LEAST_FREE
 
     def remove_worktree(self, path_text: str, host: str) -> str:
         """Remove a registered, clean worktree, or say why it stays."""

@@ -16,7 +16,7 @@ import time
 
 from . import assignment, backlog, capacity, ciselect, continuous, doctor, fixture, handoff, intake, project, providers, release, scheduler, syncstate, verify, view
 from .branches import Branches
-from .core import FAILED, HERE, OK, PAUSED, ROOT, Blocked, Denied, EngError, Invalid, Policy, Raced, load_json, state_home
+from .core import FAILED, HERE, OK, PAUSED, ROOT, Blocked, Denied, EngError, Invalid, Lost, Policy, Raced, load_json, state_home
 from .cycle import Engine
 from .git import Git
 from .github import GitHub
@@ -590,7 +590,9 @@ def _settle_cycle(s: Session, folder: pathlib.Path) -> None:
                     changed += handoff.charge_unknown(s.store, s.policy, f"{_owner()}-review", 2 * s.policy.limits["review_tokens"])
             except (Denied, Invalid) as error:
                 changed = handoff.charge_unknown(s.store, s.policy, _owner())
-                if changed:
+                if changed and isinstance(error, Lost):
+                    continuous.lost(s.store, mine and mine["unit"], str(error))
+                elif changed:
                     continuous.refused(s.store, s.policy, mine and mine["unit"], str(error))
             if continuous.free_scheduler(s.store, _owner()) or changed:
                 s.share("cycle settled")
@@ -831,6 +833,10 @@ def _publish(args, s: Session, unit: str | None, folder: pathlib.Path, out: dict
                 raise
             time.sleep(random.uniform(0, 1) * attempt)
             s.reload()
+        except Lost as error:
+            s.reload()
+            _commit(s, "lost cycle", lambda: continuous.lost(s.store, unit, str(error)))
+            raise
         except (Denied, Invalid) as error:
             s.reload()
             paused = _commit(s, "refused cycle", lambda: continuous.refused(s.store, s.policy, unit, str(error)))

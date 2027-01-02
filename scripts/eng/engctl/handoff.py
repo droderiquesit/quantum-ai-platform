@@ -25,7 +25,7 @@ import json
 import os
 import pathlib
 
-from .core import ROOT, Blocked, Clock, Denied, Invalid, Policy, matches, norm_scope
+from .core import ROOT, Blocked, Clock, Denied, Invalid, Lost, Policy, matches, norm_scope
 from .git import Git, valid_oid
 from .registry import Registry
 from .store import Store
@@ -58,7 +58,10 @@ def pack(git: Git, store: Store, out: pathlib.Path, base: str | None = None) -> 
     for ref in ahead:
         refuse_own_secrets(git.run("log", "-p", "--text", "--format=%an %ae %B", ref, "--not", "--remotes").stdout)
     refuse_own_secrets(text)
-    (out / "state.json").write_text(guard(text), encoding="utf-8")
+    # Whole or not there: a full disk once left an empty file, which read as
+    # a forged one.
+    (out / "state.part").write_text(guard(text), encoding="utf-8")
+    (out / "state.part").replace(out / "state.json")
     (out / "base").write_text(base or "", encoding="utf-8")
     if ahead:
         git.run("bundle", "create", str(out / "commits.bundle"), *ahead, "--not", "--remotes")
@@ -91,6 +94,8 @@ def charge_unknown(trusted: Store, policy: Policy, cycle: str, most: int | None 
 
 def _load(folder: pathlib.Path) -> Store:
     claimed = Store(":memory:", Clock())
+    if not (folder / "state.json").exists():
+        raise Lost("its machine was lost before it handed anything over")
     try:
         claimed.load((folder / "state.json").read_text(encoding="utf-8"))
     except Exception as error:

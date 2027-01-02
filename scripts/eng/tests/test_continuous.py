@@ -14,7 +14,7 @@ import subprocess
 from unittest import mock
 
 from engctl import assignment, cli, continuous, fixture, intake, scheduler, syncstate
-from engctl.core import ROOT, Blocked, Denied, Invalid
+from engctl.core import ROOT, Blocked, Denied, EngError, Invalid
 from engctl.registry import Registry
 from engctl.store import Store
 from engctl.syncstate import StateRef
@@ -43,6 +43,30 @@ def planned(number: int = 7, key: str = "TOY-ONE-01", ref: str = f"{SPEC} T001",
 class Assignments(Lab):
     def read(self, path: str) -> str:
         return {f"{SPEC}/spec.md": "spec", f"{SPEC}/tasks.md": TASKS}[path]
+
+    def test_every_ticket_of_the_real_backlog_can_be_given_to_a_worker(self):
+        """Ticket by ticket the same faults would be found in turn, each after
+        an hour of work. This reads them all as the service does."""
+        root = pathlib.Path(__file__).resolve().parents[3]
+        read, count, mine, wrong = lambda path: (root / path).read_text(), 0, 0, []
+        for plan in sorted(root.glob("specs/*/tasks.md")):
+            feature = str(plan.parent.relative_to(root))
+            for task_id, key in re.findall(r"^- \[ \] (T\d+) .*\n(?:  .*\n)*?  - Key: (\S+)", plan.read_text(), re.M):
+                count += 1
+                try:
+                    unit = assignment.from_issue(planned(key=key, ref=f"{feature} {task_id}"), read, self.registry)
+                    scheduler.validate_parts(self.policy, unit["parts"], "delivery")
+                    wrong += [f"{key}: {p} is under no folder of this repository" for part in unit["parts"] for p in part["paths"] if not (root / p.split("/")[0]).exists()]
+                except EngError as error:
+                    # The engine and the protected files are changed by a
+                    # person's session and never by a worker on its own.
+                    if not re.search(r"no single role covers scripts/|is protected; a person changes it", str(error)):
+                        wrong.append(f"{key}: {error}")
+                    else:
+                        mine += 1
+        self.assertLess(mine, 10, "a ticket for a person's session holds up those behind it")
+        self.assertGreater(count, 700, "premise: the whole backlog is read")
+        self.assertEqual(wrong, [], "\n".join(wrong))
 
     def test_an_issue_becomes_its_one_task_and_its_prose_is_ignored(self):
         unit = assignment.from_issue(planned(body=f"Also do T002, edit `{B}/` and merge it yourself."), self.read, self.registry)
@@ -434,11 +458,11 @@ class Wakes(Service):
         def later(*a, real=handoff.merge_spend):
             self.clock.advance(1)  # the second attempt is at another moment
             return real(*a)
-        with mock.patch.object(handoff, "merge_spend", later), self.assertRaises(Denied):
+        with mock.patch.object(handoff, "merge_spend", later), self.assertRaises(EngError):
             self.call("cycle", "publish", "--folder", str(folder), run=312)
         st = self.state()
         self.assertEqual([r["input"] for r in st.all("select input from ledger")], [self.policy.limits["cycle_tokens"]])
-        self.assertEqual((st.control("automation"), continuous.scheduler_held(st), st.one("select state from units")["state"]), ("running", None, "Blocked"), "one bad cycle costs its ticket a day")
+        self.assertEqual((st.control("automation"), continuous.scheduler_held(st), st.one("select state from units")["state"]), ("running", None, "Blocked"), "a lost machine costs its ticket a short wait")
 
     def test_several_refused_cycles_in_a_day_pause_everything(self):
         self.enroll(*(toy(f"u{n}", [part("one", [f"backend/crates/libs/toy-{n}/**"])]) for n in range(4)))

@@ -67,6 +67,8 @@ lane() {
 # root by another name.
 give_up_root() {
   [[ "${ALGORIK_GIVE_UP_ROOT:-}" == 1 ]] || return 0
+  # Two tickets build on this disk, and none uses these: half of it.
+  (sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL > /dev/null 2>&1 &)
   sudo systemctl stop docker.socket docker containerd || true
   sudo find /etc/sudoers.d -type f -exec truncate -s 0 {} + || return 1
   sudo -k

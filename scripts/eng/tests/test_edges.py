@@ -690,6 +690,41 @@ class Hosted(Lab):
         self.assertEqual(self.store.control("automation"), "paused")
         self.assertEqual(shared, ["cycle spend", "refused cycle", "cycle settled"])
 
+    def test_a_lost_machine_is_charged_and_its_ticket_goes_again_without_a_pause(self):
+        """Three machines died on full disks and the engine stopped for a
+        person, as it must for three forged results."""
+        self.policy.limits["refused_cycles_a_day"] = 1
+        session = mock.Mock(store=self.store, policy=self.policy, git=self.git, engine=lambda **kw: self.engine())
+        session.ref.seen = None
+        for wait in (600, 86_400):
+            continuous.take_ticket(self.store, cli._owner(), "u1")
+            with self.store.tx() as db:
+                db.execute("delete from ledger")
+            with self.assertRaisesRegex(EngError, "its machine was lost"):
+                cli.cmd_cycle(mock.Mock(action="publish", folder=str(self.dir / "nothing")), session)
+            self.assertEqual(self.store.control("automation"), "running")
+            self.assertEqual(self.store.one("select sum(input) t from ledger")["t"], self.policy.limits["cycle_tokens"])
+            unit = self.store.one("select * from units where id='u1'")
+            self.assertEqual((unit["state"], unit["wake_at"] - self.clock.now()), ("Blocked", wait))
+            self.clock.advance(wait)
+            scheduler.reconcile_blocks(self.store)
+            self.assertEqual(self.store.one("select state from units where id='u1'")["state"], "Ready")
+
+    def test_a_cycle_ends_and_hands_over_before_its_disk_is_full(self):
+        from engctl import branches
+        idle, asked = self.dir / "wt1/idle", []
+        def disk(path):
+            asked.append(path)
+            return mock.Mock(free=branches.LEAST_FREE - (idle / "backend/target").exists() - self.full)
+        for self.full in (0, 1):
+            with self.subTest(full=self.full), mock.patch.object(branches.shutil, "disk_usage", disk):
+                write(idle, "backend/target/x", "x")
+                with mock.patch.dict(os.environ, {"ALGORIK_ENG_HOST": "job1"}):
+                    report = self.engine(store=self.job1, git=self.git1, root=self.dir / "wt1", publishing=False).run()
+                self.assertFalse((idle / "backend/target").exists(), "an idle build goes first")
+                self.assertEqual("disk is nearly full" in report["ended"], bool(self.full), report)
+        self.assertTrue(asked)
+
     def test_an_unreadable_result_is_charged_in_full_and_pauses(self):
         """Any other ending would let the schedule pay for the same crash."""
         self.policy.limits["refused_cycles_a_day"] = 1
@@ -699,14 +734,14 @@ class Hosted(Lab):
         huge["tables"]["ledger"][0]["input"] = 2 ** 70
         negative = copy.deepcopy(good)
         negative["tables"]["ledger"][0]["input"] = -5
-        for name, text in {"huge": json.dumps(huge), "negative": json.dumps(negative), "nested": "[" * 200_000, "missing": None}.items():
+        for name, text in {"huge": json.dumps(huge), "negative": json.dumps(negative), "nested": "[" * 200_000}.items():
             with self.subTest(name):
                 self.store.set_control("automation", "running", OWNER)
                 continuous.take_ticket(self.store, cli._owner(), "u1")
                 with self.store.tx() as db:
                     db.execute("delete from ledger")
                 path = self.dir / "cycle/state.json"
-                path.unlink(missing_ok=True) if text is None else path.write_text(text)
+                path.write_text(text)
                 session = mock.Mock(store=self.store, policy=self.policy, git=self.git, engine=lambda **kw: self.engine())
                 session.ref.seen = None
                 with self.assertRaisesRegex(Denied, "its ticket is put aside and automation is paused"):

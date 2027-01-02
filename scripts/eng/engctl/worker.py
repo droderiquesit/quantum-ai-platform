@@ -143,7 +143,7 @@ def worker_env(home: pathlib.Path, extra: dict | None = None, paid: bool = False
     # read ours from /proc. A runner must have it; a laptop may not.
     if shutil.which("bwrap") or os.environ.get("GITHUB_ACTIONS") == "true":
         keep["CLAUDE_CODE_SUBPROCESS_ENV_SCRUB"] = "1"
-    keep.update(HOME=str(home), DISABLE_AUTOUPDATER="1", CARGO_PROFILE_DEV_DEBUG="none", CARGO_PROFILE_TEST_DEBUG="none", ALGORIK_ENG_ROLE="worker", GIT_TERMINAL_PROMPT="0")
+    keep.update(HOME=str(home), DISABLE_AUTOUPDATER="1", CARGO_INCREMENTAL="0", CARGO_PROFILE_DEV_DEBUG="none", CARGO_PROFILE_TEST_DEBUG="none", ALGORIK_ENG_ROLE="worker", GIT_TERMINAL_PROMPT="0")
     return {**keep, **(extra or {})}
 
 

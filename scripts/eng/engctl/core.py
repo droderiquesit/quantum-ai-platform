@@ -40,6 +40,10 @@ class Invalid(EngError):
     code = USAGE
 
 
+class Lost(Invalid):
+    """A machine handed over nothing. Machines die; that is no forgery."""
+
+
 class Raced(Blocked):
     """Somebody else wrote the shared state first. Read it again and repeat;
     with many tickets in work this is ordinary and no fault."""
