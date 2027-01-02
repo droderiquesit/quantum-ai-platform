@@ -103,6 +103,27 @@
 "controls": [
 {
 "actor": "droderiquesit",
+"at": 1798892852.7623017,
+"key": "automation",
+"value": "running",
+"version": 1
+},
+{
+"actor": "droderiquesit",
+"at": 1798892852.762212,
+"key": "backlog",
+"value": "{\"at\":1798892852.7621658,\"by\":\"droderiquesit\"}",
+"version": 1
+},
+{
+"actor": "droderiquesit",
+"at": 1798892852.762309,
+"key": "cleanup",
+"value": "owned-merged-only",
+"version": 1
+},
+{
+"actor": "droderiquesit",
 "at": 1798891163.1223278,
 "key": "continuous",
 "value": "active",
@@ -220,6 +241,23 @@
 ],
 "meta": [],
 "objectives": [
+{
+"acceptance": "[]",
+"actor": "droderiquesit",
+"created_at": 1798892852.7621233,
+"digest": "backlog",
+"exclusions": "[]",
+"id": "backlog",
+"mode": "until-complete",
+"priority": 2,
+"risk": "Standard",
+"scope": "delivery",
+"sensitivity": "public",
+"source": "backlog",
+"status": "active",
+"title": "The planned backlog",
+"token_ceiling": 10000000000
+},
 {
 "acceptance": "[\"A1\",\"A2\",\"A3\",\"A4\",\"A5\"]",
 "actor": "droderiquesit",
