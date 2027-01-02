@@ -9991,7 +9991,7 @@ work:
   blocked_by: [ALG-MARKETS-RECORDS-01]
   risk: Standard
   components: [EC-27]
-  issue: not published
+  issue: 1202
 - key: ALG-TREASURY-FAMILY-01
   feature: 029-global-treasury
   task: T065
@@ -9999,7 +9999,7 @@ work:
   blocked_by: [ALG-EXECUTE-SHEETS-01, ALG-TREASURY-VENUEBOOK-01]
   risk: High
   components: [EC-27]
-  issue: not published
+  issue: 1203
 - key: ALG-TREASURY-ORDERHALF-01
   feature: 029-global-treasury
   task: T066
@@ -10007,7 +10007,7 @@ work:
   blocked_by: [ALG-EXECUTE-SHEETS-01, ALG-TREASURY-FAMILY-01]
   risk: Restricted
   components: [EC-27]
-  issue: not published
+  issue: 1204
 - key: ALG-TREASURY-LIBBOX-01
   feature: 029-global-treasury
   task: T067
@@ -10015,7 +10015,7 @@ work:
   blocked_by: [ALG-TREASURY-FAMILY-01]
   risk: Restricted
   components: [EC-27]
-  issue: not published
+  issue: 1205
 - key: ALG-TREASURY-MAKER-01
   feature: 029-global-treasury
   task: T068
@@ -10023,7 +10023,7 @@ work:
   blocked_by: [ALG-EXECUTE-SHEETS-01, ALG-TREASURY-FAMILY-01]
   risk: Restricted
   components: [EC-27]
-  issue: not published
+  issue: 1206
 - key: ALG-TREASURY-SAMEITEM-01
   feature: 029-global-treasury
   task: T069
@@ -10031,7 +10031,7 @@ work:
   blocked_by: [ALG-TREASURY-VENUEBOOK-01]
   risk: High
   components: [EC-27]
-  issue: not published
+  issue: 1207
 - key: ALG-TREASURY-WATCH-01
   feature: 029-global-treasury
   task: T070
@@ -10039,7 +10039,7 @@ work:
   blocked_by: [ALG-TREASURY-VENUEBOOK-01]
   risk: Standard
   components: [EC-27]
-  issue: not published
+  issue: 1208
 components:
 - id: AU-01
   name: Policy Decision Point
