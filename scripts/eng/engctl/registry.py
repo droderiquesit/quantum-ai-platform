@@ -12,6 +12,8 @@ import re
 
 from .core import HERE, ROOT, Blocked, Denied, Invalid, load_json, matches
 
+BRIEF = "docs/product/PLATFORM-BRIEF.md"
+
 
 def frontmatter(path: pathlib.Path) -> dict:
     text = path.read_text(encoding="utf-8")
@@ -87,11 +89,22 @@ class Registry:
             raise Blocked(f"{self.instruction_name} must set disable-model-invocation, or any chat could start it")
         return text, hashlib.sha256(text.encode()).hexdigest()[:16]
 
+    def brief(self) -> str:
+        """What the platform is, for every worker and reviewer. One ticket
+        names one crate; without this its worker would invent the rest."""
+        try:
+            return (self.root / BRIEF).read_text(encoding="utf-8").strip()
+        except OSError as error:
+            raise Blocked(f"the platform brief {BRIEF} is missing") from error
+
     def may_edit(self, function: str) -> list[str]:
         """The role's globs, with the bare crate names agent-policy.json uses
-        for services expanded to where those crates live."""
+        for services expanded to where those crates live, and what only an
+        engine ticket needs besides: a new module changes the lockfile, and a
+        program is wired where no lane of that file's own may edit. Protected
+        paths stay refused whatever is listed here."""
         role = self.roles.get(self.functions[function]["agent"] or "", {"may_edit": []})
-        return [f"backend/crates/services/{g}" if g.startswith("qip-") else g for g in role["may_edit"]]
+        return [f"backend/crates/services/{g}" if g.startswith("qip-") else g for g in role["may_edit"]] + self.functions[function].get("also_edits", [])
 
     def route(self, name: str, sensitivity: str, attended: bool = False, require_qualified: bool = True) -> dict:
         """A route this data may take, or a refusal. No silent substitution."""
@@ -104,6 +117,9 @@ class Registry:
             raise Denied(f"route {name} needs a person present")
         if sensitivity not in r["data"]:
             raise Denied(f"{sensitivity} data may not take route {name}")
+        # An outside model is tried without a qualification run. It may only
+        # write, its result passes the same checks and a Claude review, and a
+        # failure sends the part to Claude.
         if r["provider"] == "claude" and require_qualified and r["model"] not in self.models.get("qualified", {}):
             raise Blocked(f"{r['model']} has no qualification result for unattended work: ./eng models verify")
         return {"name": name, **r}

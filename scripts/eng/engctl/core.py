@@ -40,6 +40,11 @@ class Invalid(EngError):
     code = USAGE
 
 
+class Raced(Blocked):
+    """Somebody else wrote the shared state first. Read it again and repeat;
+    with many tickets in work this is ordinary and no fault."""
+
+
 class Clock:
     def now(self) -> float:
         return time.time()
@@ -123,6 +128,17 @@ def scope_prefix(scope: str) -> str:
     return "/".join(literal).casefold()
 
 
+# Cargo rewrites it on every build of a changed crate, so claiming it would put
+# all Rust work in one queue. Two edits that do not combine are a merge
+# conflict, and the engine rebuilds the later ticket on the earlier one.
+GENERATED = ("backend/Cargo.lock",)
+
+
+def scopes_collide(a: str, b: str) -> bool:
+    """Whether two pieces of work in progress must take turns."""
+    return a not in GENERATED and b not in GENERATED and scopes_overlap(a, b)
+
+
 def scopes_overlap(a: str, b: str) -> bool:
     """Whether two scopes could touch one path. Errs towards yes."""
     x, y = scope_prefix(a), scope_prefix(b)
@@ -154,7 +170,7 @@ class Policy:
         if not d["trusted_actors"]:
             raise Invalid("policy.json: trusted_actors is empty, so nobody could stop the controller")
         for key, value in d["limits"].items():
-            if key == "retry_seconds":
+            if key in ("retry_seconds", "comment"):
                 continue
             if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
                 raise Invalid(f"policy.json: limits.{key} must be a non-negative number")
@@ -180,6 +196,15 @@ class Policy:
     @property
     def repository(self) -> dict:
         return self.data["repository"]
+
+    def risk_floor(self, risk: str, paths: list[str]) -> str:
+        """Files where a small change can do great harm are never small work,
+        whatever the ticket says: Claude writes them and security reviews."""
+        globs = self.data["high_risk_paths"]["globs"]
+        # A folder that merely has a manifest somewhere in it is no reason yet;
+        # `_publish` asks again with the files that were really changed.
+        risky = any(matches(p, globs) or any(scopes_overlap(p, g) for g in globs if "/**/" not in g) for p in paths)
+        return "High" if risky and risk in ("Low", "Standard") else risk
 
     def protected_globs(self) -> list[str]:
         theirs = self.agent_policy.get("protected_paths", {}).get("globs", [])

@@ -300,7 +300,7 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 59] = [
 /// Those patches edit the list above and carry its length in their context,
 /// so an entry added there makes them stale: #379's did, and the release step
 /// would have stopped. New tooling goes here until the release lands.
-const TOOLING_SINCE_THE_RELEASE_PATCHES: [&str; 37] = [
+const TOOLING_SINCE_THE_RELEASE_PATCHES: [&str; 39] = [
     // Keeps graphify's knowledge graph current (2026-12-31). A Claude Code
     // hook, run at session start and whenever a turn ends, under a 30-second
     // timeout, in containers where nothing in the workspace has been built
@@ -358,6 +358,10 @@ const TOOLING_SINCE_THE_RELEASE_PATCHES: [&str; 37] = [
     // seconds rather than after a workspace build. `fixture_worker.py` stands
     // in for the model and calls none. They owe the same ADR as the engine.
     "scripts/eng/engctl/assignment.py",
+    // Takes in every planned ticket after the owner's one start, and its
+    // suite: the same queue, read and written by the same engine.
+    "scripts/eng/engctl/backlog.py",
+    "scripts/eng/tests/test_handsoff.py",
     "scripts/eng/engctl/continuous.py",
     "scripts/eng/engctl/fixture.py",
     "scripts/eng/engctl/fixture_worker.py",

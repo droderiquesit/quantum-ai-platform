@@ -15,13 +15,13 @@ from __future__ import annotations
 import json
 import re
 
-from .core import Blocked, Denied
+from .core import Denied, Raced
 from .git import Git, valid_oid
 from .store import Store
 
 STATE = "refs/algorik/state"
 CONTROL = "refs/algorik/control"
-SECRET = re.compile(r"gh[pousr]_[A-Za-z0-9]{16}|github_pat_|sk-ant-|npm_[A-Za-z0-9]{30}|ya29\.[\w-]{20}|-----BEGIN|AKIA[0-9A-Z]{16}|xox[abp]-|AIza[0-9A-Za-z_-]{20}")
+SECRET = re.compile(r"hf_[A-Za-z0-9]{24}|sk-or-v1-|gh[pousr]_[A-Za-z0-9]{16}|github_pat_|sk-ant-|npm_[A-Za-z0-9]{30}|ya29\.[\w-]{20}|-----BEGIN|AKIA[0-9A-Z]{16}|xox[abp]-|AIza[0-9A-Za-z_-]{20}")
 
 
 def guard(text: str) -> str:
@@ -63,7 +63,7 @@ class StateRef:
         parent = ["-p", self.seen] if self.seen else []
         current = self.git.remote_oid(self.remote, self.ref)
         if current != self.seen:
-            raise Blocked(f"{self.ref} changed since it was read; reload and try again")
+            raise Raced(f"{self.ref} changed since it was read; reload and try again")
         if self.seen and self.git.out("rev-parse", f"{self.seen}^{{tree}}") == tree:
             # A new commit for the same text would make a cycle in progress
             # look like it started from something older.
@@ -72,7 +72,7 @@ class StateRef:
         lease = [f"--force-with-lease={self.ref}:"] if self.seen is None else []
         done = self.git.run("push", "--porcelain", *lease, self.remote, f"{commit}:{self.ref}", check=False)
         if self.git.remote_oid(self.remote, self.ref) != commit:
-            raise Blocked(f"{self.ref} was not updated: {(done.stderr or done.stdout).strip()[:200]}")
+            raise Raced(f"{self.ref} was not updated: {(done.stderr or done.stdout).strip()[:200]}")
         self.seen = commit
         return commit
 

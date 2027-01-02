@@ -6,8 +6,10 @@ cleanup rules are tested against the same calls they make.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import subprocess
+import urllib.parse
 
 from .core import Blocked, Denied, EngError, Policy
 
@@ -51,11 +53,15 @@ class GitHub:
         return {"number": p["number"], "state": p["state"], "merged": bool(p.get("merged") or p.get("merged_at")), # On an open pull request this field is a synthetic test merge.
                 "merge_commit": p.get("merge_commit_sha") if p.get("merged_at") else None,
                 "head_oid": p["head"]["sha"], "head_ref": p["head"]["ref"], "head_repo_id": (p["head"].get("repo") or {}).get("id"),
-                "base_ref": p["base"]["ref"], "base_repo_id": p["base"]["repo"]["id"], "url": p.get("html_url")}
+                "base_ref": p["base"]["ref"], "base_repo_id": p["base"]["repo"]["id"], "url": p.get("html_url"), "mergeable_state": p.get("mergeable_state")}
 
     def pulls_for(self, branch: str) -> list[dict]:
         owner = self.repo.split("/")[0]
         return [self._pull(p) for p in self.call(f"repos/{self.repo}/pulls?state=all&per_page=100&head={owner}:{branch}")]
+
+    def open_pulls(self) -> dict[int, dict]:
+        """The open pull requests, up to a hundred, in one request."""
+        return {p["number"]: self._pull(p) for p in self.call(f"repos/{self.repo}/pulls?state=open&per_page=100")}
 
     def open_pulls_on(self, branch: str) -> list[int] | None:
         found, page = [], 1
@@ -78,9 +84,10 @@ class GitHub:
         return self._pull(self.call(f"repos/{self.repo}/pulls", "POST", {"title": title, "head": branch, "base": base, "body": body}))
 
     def checks(self, oid: str) -> dict[str, str]:
-        """The latest conclusion of each check on one exact commit."""
+        """The latest conclusion of each check on one exact commit, as our own
+        workflows gave it: any app could report a check of the same name."""
         rows = self.call(f"repos/{self.repo}/commits/{oid}/check-runs?per_page=100&filter=latest")["check_runs"]
-        return {r["name"]: (r["conclusion"] or "pending") if r["status"] == "completed" else "pending" for r in rows if r["head_sha"] == oid}
+        return {r["name"]: (r["conclusion"] or "pending") if r["status"] == "completed" else "pending" for r in rows if r["head_sha"] == oid and (r.get("app") or {}).get("slug") == "github-actions"}
 
     def merge(self, number: int, oid: str, method: str) -> dict:
         """Merge only the reviewed commit: GitHub refuses if the head moved."""
@@ -105,6 +112,53 @@ class GitHub:
             if len(rows) < 100:
                 return last
         raise Blocked(f"issue #{number} has more events than can be read")
+
+    def label_set_at(self, number: int, label: str) -> float | None:
+        """When a label was last put on."""
+        last = None
+        for page in range(1, 21):
+            rows = self.call(f"repos/{self.repo}/issues/{int(number)}/events?per_page=100&page={page}")
+            for e in rows:
+                if e["event"] == "labeled" and (e.get("label") or {}).get("name") == label:
+                    last = dt.datetime.fromisoformat(e["created_at"].replace("Z", "+00:00")).timestamp()
+            if len(rows) < 100:
+                return last
+        raise Blocked(f"issue #{number} has more events than can be read")
+
+    def open_issues(self) -> list[dict]:
+        """Every open issue, without the pull requests GitHub lists as such."""
+        out = []
+        for page in range(1, 101):
+            rows = self.call(f"repos/{self.repo}/issues?state=open&sort=created&direction=asc&per_page=100&page={page}")
+            out += [{"number": i["number"], "title": i["title"], "body": i.get("body") or "", "author": i["user"]["login"], "state": i["state"],
+                     "labels": [x["name"] for x in i.get("labels", [])]} for i in rows if "pull_request" not in i]
+            if len(rows) < 100:
+                return out
+        raise Blocked("more open issues than can be read")
+
+    def unlabel(self, number: int, label: str) -> None:
+        self.call(f"repos/{self.repo}/issues/{int(number)}/labels/{urllib.parse.quote(label, safe='')}", "DELETE", allow_missing=True)
+
+    def close_issue(self, number: int, comment: str) -> None:
+        """Say why, then close. An issue already closed is left as it is, so a
+        lost answer does not become a second comment."""
+        if self.issue(number)["state"] == "closed":
+            return
+        self.call(f"repos/{self.repo}/issues/{int(number)}/comments", "POST", {"body": comment})
+        self.call(f"repos/{self.repo}/issues/{int(number)}", "PATCH", {"state": "closed", "state_reason": "completed"})
+
+    def trunk(self, workflow: str, branch: str) -> dict:
+        """What a workflow last said about a branch. A cancelled run was
+        replaced by a newer one and says nothing."""
+        rows = self.call(f"repos/{self.repo}/actions/workflows/{workflow}/runs?branch={branch}&per_page=30")["workflow_runs"]
+        ended = [r for r in rows if r["status"] == "completed" and r["conclusion"] not in ("cancelled", "skipped")]
+        last = ended[0] if ended else None
+        return {"busy": any(r["status"] != "completed" for r in rows), "oid": last and last["head_sha"], "result": last and last["conclusion"], "run": last and last["id"],
+                "tries": sum(1 for r in ended if r["head_sha"] == last["head_sha"]) if last else 0}
+
+    def failed_jobs(self, run: int) -> list[str]:
+        rows = self.call(f"repos/{self.repo}/actions/runs/{int(run)}/jobs?per_page=100")["jobs"]
+        return [r["name"] for r in rows if r["conclusion"] not in ("success", "skipped", None)]
 
     def run(self, number: str) -> dict:
         """What GitHub says one workflow run was."""

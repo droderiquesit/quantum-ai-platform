@@ -14,7 +14,7 @@ import threading
 import unittest
 from unittest import mock
 
-from engctl import cli, handoff, intake, project, providers, release, scheduler, syncstate, worker
+from engctl import cli, continuous, handoff, intake, project, providers, release, scheduler, syncstate, worker
 from engctl.core import HERE, ROOT, Blocked, Denied, EngError, Invalid, load_json, matches
 from engctl.registry import Registry
 from engctl.store import Store
@@ -661,18 +661,21 @@ class Hosted(Lab):
         self.assertEqual(len(handoff.accept(self.store, self.policy, self.git, self.dir / "cycle", "a" * 40)), 1)
 
     def test_a_refused_cycle_pauses_automation(self):
+        self.policy.limits["refused_cycles_a_day"] = 1
+        continuous.take_ticket(self.store, cli._owner(), "u1")
         self.work()
         self.reforge("update units set state='Done'")
         shared = []
         session = mock.Mock(store=self.store, policy=self.policy, git=self.git, engine=lambda **kw: self.engine(), share=shared.append)
         session.ref.seen = None
-        with self.assertRaisesRegex(Denied, "refused and automation paused"):
+        with self.assertRaisesRegex(Denied, "its ticket is put aside and automation is paused"):
             cli.cmd_cycle(mock.Mock(action="publish", folder=str(self.dir / "cycle")), session)
         self.assertEqual(self.store.control("automation"), "paused")
-        self.assertEqual(shared, ["cycle spend", "refused cycle"])
+        self.assertEqual(shared, ["cycle spend", "refused cycle", "cycle settled"])
 
     def test_an_unreadable_result_is_charged_in_full_and_pauses(self):
         """Any other ending would let the schedule pay for the same crash."""
+        self.policy.limits["refused_cycles_a_day"] = 1
         self.work()
         good = json.loads((self.dir / "cycle/state.json").read_text())
         huge = copy.deepcopy(good)
@@ -682,13 +685,14 @@ class Hosted(Lab):
         for name, text in {"huge": json.dumps(huge), "negative": json.dumps(negative), "nested": "[" * 200_000, "missing": None}.items():
             with self.subTest(name):
                 self.store.set_control("automation", "running", OWNER)
+                continuous.take_ticket(self.store, cli._owner(), "u1")
                 with self.store.tx() as db:
                     db.execute("delete from ledger")
                 path = self.dir / "cycle/state.json"
                 path.unlink(missing_ok=True) if text is None else path.write_text(text)
                 session = mock.Mock(store=self.store, policy=self.policy, git=self.git, engine=lambda **kw: self.engine())
                 session.ref.seen = None
-                with self.assertRaisesRegex(Denied, "refused and automation paused"):
+                with self.assertRaisesRegex(Denied, "its ticket is put aside and automation is paused"):
                     cli.cmd_cycle(mock.Mock(action="publish", folder=str(self.dir / "cycle")), session)
                 self.assertEqual(self.store.control("automation"), "paused")
                 self.assertEqual(self.store.one("select sum(input) t from ledger")["t"], self.policy.limits["cycle_tokens"])
@@ -858,7 +862,7 @@ class Roles(unittest.TestCase):
     def test_unqualified_disabled_and_private_routes_are_refused(self):
         with self.assertRaisesRegex(Blocked, "no qualification"):
             self.registry.route("standard", "private")
-        for name, data in (("free-api", "synthetic"), ("attended-export", "public")):
+        for name, data in (("openrouter-glm", "private"), ("huggingface-qwen", "private"), ("attended-export", "public")):
             with self.assertRaises(Denied):
                 self.registry.route(name, data, attended=True, require_qualified=False)
 

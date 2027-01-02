@@ -30,9 +30,18 @@ A, B, SHARED = "backend/crates/libs/toy-a", "backend/crates/libs/toy-b", "backen
 OWNER = "droderiquesit"
 
 
+# Small enough that a test reaches a limit with toy sessions. The committed
+# numbers have tests of their own, in test_handsoff.py.
+TOY_LIMITS = {"issues_in_progress": 2, "cycle_minutes": 20, "worker_turns": 12, "worker_minutes": 15, "cycle_tokens": 100_000, "daily_tokens": 300_000, "objective_tokens": 300_000,
+              "part_tokens": 40_000, "review_tokens": 15_000, "capacity_fresh_seconds": 300}
+
+
 def make_policy(**limits) -> Policy:
     data = copy.deepcopy(load_json(ROOT / "scripts/eng/policy.json"))
-    data["limits"].update(limits)
+    data["limits"].update({**TOY_LIMITS, **limits})
+    data["allowance_thresholds"] = {"reduce_fanout_below": 20, "protect_review_below": 10}
+    # A person merges, unless a test turns it on.
+    data["publish"]["auto_merge"] = False
     return Policy(data, load_json(ROOT / "scripts/agent-policy.json"))
 
 
@@ -47,6 +56,10 @@ class FakeGitHub:
         self.check_results: dict[str, dict] = {}
         self.protected: set[str] = set()
         self.dispatched: list[tuple] = []
+        self.merges: list[int] = []
+        self.closed: dict[int, str] = {}
+        self.trunk_is: dict = {}
+        self.unlabelled: list[int] = []
         self.opened = 0
         self.down = False
         self.lose_open_answer = False
@@ -94,7 +107,29 @@ class FakeGitHub:
         self.dispatched.append((workflow, ref))
 
     def merge(self, number, oid, method):
-        raise AssertionError("auto_merge is off: nothing may call merge")
+        if self._refresh(self.pulls[number])["head_oid"] != oid:
+            from engctl.core import EngError
+            raise EngError("HTTP 409")
+        self.merges.append(number)
+        return {"merged": True, "sha": self.squash(number)}
+
+    def trunk(self, workflow, branch):
+        return {"busy": False, "oid": self.git.remote_oid(self.remote, f"refs/heads/{branch}"), "result": "success", "tries": 1, "run": 7, **self.trunk_is}
+
+    def open_pulls(self):
+        if self.down:
+            from engctl.core import EngError
+            raise EngError("HTTP 502")
+        return {n: self._refresh(p) for n, p in self.pulls.items() if p["state"] == "open"}
+
+    def failed_jobs(self, run):
+        return ["algorik-verify"]
+
+    def unlabel(self, number, label):
+        self.unlabelled.append(number)
+
+    def close_issue(self, number, comment):
+        self.closed[number] = comment
 
     def squash(self, number: int) -> str:
         """What GitHub does when the owner presses squash."""
@@ -119,7 +154,7 @@ class FakeWorker:
         self.missing: str | None = None
         self.model: str | None = None
 
-    def available(self):
+    def available(self, route=None):
         return self.missing
 
     def on(self, part: str, *steps) -> None:

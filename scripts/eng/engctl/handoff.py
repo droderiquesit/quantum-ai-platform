@@ -2,28 +2,31 @@
 that may write.
 
 The first job holds no write token and may have run code a model wrote, so
-nothing it says is taken as authority. The second job compares every table
+nothing it says is taken as authority. The last job compares every table
 with the state it read from GitHub itself, lets a cycle change only the
 columns a cycle changes, and judges the commits against its own view of the
 integration branch.
 
-One thing it cannot recompute is the review: that ran where the model ran. A
-forged approval can therefore open a pull request, inside the unit's scope and
-marked as an agent's. It cannot merge one.
+The review is no part of what the first job may say. It happens in a job of its
+own, on a machine where no candidate code has run, and that job seals its record
+with a digest that travels as a job output, which no other job can write. That
+the tests passed is still only the first job's word, so nothing merges before
+GitHub's required checks have run them again.
 
-Another is spend. Code that took the model credential can use it and leave no
+One thing nobody can recompute is spend. Code that took the model credential can use it and leave no
 row here; only the account's own limits bound that.
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import pathlib
 
 from .core import ROOT, Blocked, Clock, Denied, Invalid, Policy, matches, norm_scope
-from .git import Git
+from .git import Git, valid_oid
 from .registry import Registry
 from .store import Store
 from .syncstate import guard, refuse_added_secrets
@@ -77,13 +80,13 @@ def merge_spend(trusted: Store, folder: pathlib.Path) -> int:
     return len(new)
 
 
-def charge_unknown(trusted: Store, policy: Policy, cycle: str) -> int:
-    """The cycle left no readable record, so it is billed its whole limit, and
-    once however often this is tried."""
+def charge_unknown(trusted: Store, policy: Policy, cycle: str, most: int | None = None) -> int:
+    """The cycle left no readable record, so it is billed its whole limit, or
+    `most`, and once however often this is tried."""
     now = trusted.clock.now()
     with trusted.tx() as db:
         return db.execute("insert or ignore into ledger(id, provider, model, input, cache_read, cache_create, output, measured, at) values(?,'claude','unknown',?,0,0,0,0,?)",
-                   (f"unreadable:{cycle}", policy.limits["cycle_tokens"], now)).rowcount
+                   (f"unreadable:{cycle}", most or policy.limits["cycle_tokens"], now)).rowcount
 
 
 def _load(folder: pathlib.Path) -> Store:
@@ -95,6 +98,127 @@ def _load(folder: pathlib.Path) -> Store:
         # each must reach the caller as a refusal: nesting, huge integers.
         raise Invalid(f"the cycle's snapshot does not load: {error}") from error
     return claimed
+
+
+def judge_ticket(trusted: Store, policy: Policy, git: Git, folder: pathlib.Path, unit: str, at: str | None, reviewed: bool) -> tuple[Store, Store, list[str]]:
+    """What a cycle hands over, judged against the state it started from. That
+    is a commit of our own ref and never a copy the cycle brings along.
+    `reviewed` says that the job which only reads vouches for it."""
+    base = valid_oid((folder / "base").read_text(encoding="utf-8"))
+    if at is None or not git.is_ancestor(base, at):
+        raise Denied("the cycle names a starting state that was never ours")
+    text = git.run("show", f"{base}:state.json").stdout
+    before, result = Store(":memory:", trusted.clock), Store(":memory:", trusted.clock)
+    before.load(text)
+    result.load(text)
+    refs = accept(result, policy, git, folder, base)
+    for table, where in PER_TICKET.items():
+        other = where.replace("=?", "!=?")
+        if _rows(result, table, other, unit) != _rows(before, table, other, unit):
+            raise Denied(f"the cycle changed {table} of a ticket it was not given")
+    if not reviewed:
+        _unreviewed(before, result, unit)
+    return before, result, refs
+
+
+def _unreviewed(before: Store, result: Store, unit: str) -> None:
+    """Candidate code ran beside the record it came with, so a review in there
+    may be its own work."""
+    old, new = (s.one("select state, head_oid, review from units where id=?", unit) for s in (before, result))
+    was, now = ({r["ref"]: r["reviewed_oid"] for r in s.all("select ref, reviewed_oid from registry where unit_id=?", unit)} for s in (before, result))
+    if new["review"] and (new["review"], new["head_oid"]) != (old["review"], old["head_oid"]) or new["state"] == "Validation" != old["state"] \
+            or any(oid not in (None, was.get(ref)) for ref, oid in now.items()):
+        raise Denied("the job that ran the candidate's code claims a review of it")
+
+
+def accept_ticket(trusted: Store, policy: Policy, git: Git, folder: pathlib.Path, unit: str, at: str | None, seal: str = "") -> list[str]:
+    """Take over one ticket's result while others are in work: lay its rows over
+    today's state, if nobody else changed them meanwhile. `seal` is what the
+    review job said its record is, by a way no other job can write to."""
+    if seal and seal != digest_of(folder):
+        raise Denied("this is not the record the review job sealed")
+    before, result, refs = judge_ticket(trusted, policy, git, folder, unit, at, bool(seal))
+    lay(trusted, before, result, unit)
+    return refs
+
+
+def digest_of(folder: pathlib.Path) -> str:
+    """One name for everything a job hands over."""
+    h = hashlib.sha256()
+    for name in ("base", "state.json", "commits.bundle"):
+        data = (folder / name).read_bytes() if (folder / name).is_file() else b""
+        h.update(f"{name} {len(data)}\n".encode() + data)
+    return h.hexdigest()
+
+
+def for_review(trusted: Store, policy: Policy, git: Git, folder: pathlib.Path, unit: str, at: str | None, path: pathlib.Path) -> Store:
+    """The state a review starts from: the ticket as its workers left it, and
+    the account readings as they were before candidate code ran."""
+    before, result, _ = judge_ticket(trusted, policy, git, folder, unit, at, False)
+    store = Store(path, trusted.clock)
+    store.load(result.export())
+    with store.tx() as db:
+        db.execute("delete from telemetry")
+        _insert(db, "telemetry", before.all("select * from telemetry"))
+        _readings(db, store, result)
+    return store
+
+
+def _readings(db, trusted: Store, result: Store) -> None:
+    """Newer account readings. Within one window what is left only shrinks, so
+    a reading that says otherwise is no news; the worst a forged one does is
+    stop new work until the window ends."""
+    now = trusted.clock.now()
+    for r in result.all("select * from telemetry"):
+        old = trusted.one("select * from telemetry where name=?", r["name"])
+        if r["at"] > now + 60 or (r["resets_at"] or 0) > now + 8 * 86_400 or old and old["at"] >= r["at"]:
+            continue
+        if old and old["value"] is not None and (old["resets_at"] or 0) > now and (r["value"] is None or r["value"] > old["value"]):
+            continue
+        db.execute("delete from telemetry where name=?", (r["name"],))
+        _insert(db, "telemetry", [r])
+
+
+def snapshot(store: Store) -> Store:
+    copy = Store(":memory:", store.clock)
+    copy.load(store.export())
+    return copy
+
+
+def lay(trusted: Store, before: Store, result: Store, unit: str) -> None:
+    """Put one ticket's rows from `result` over today's state. Other runs write
+    the same document all the time, and none of them touches this ticket; if
+    one did, the newer record stands."""
+    for table, where in PER_TICKET.items():
+        if _rows(trusted, table, where, unit) != _rows(before, table, where, unit):
+            raise Blocked(f"{unit} was changed while this cycle ran; its result is not laid over the newer one")
+    with trusted.tx() as db:
+        for table, where in PER_TICKET.items():
+            db.execute(f"delete from {table} where {where}", (unit,))
+            _insert(db, table, result.all(f"select * from {table} where {where}", unit))
+        known = {r["idem"] for r in trusted.all("select idem from transitions")}
+        for r in result.all("select * from transitions where unit_id=? order by id", unit):
+            if r["idem"] not in known:
+                db.execute("insert into transitions(unit_id,src,dst,actor,evidence,idem,at) values(?,?,?,?,?,?,?)", tuple(r[k] for k in ("unit_id", "src", "dst", "actor", "evidence", "idem", "at")))
+        # A session belongs to one worker and an intent to one ticket, so
+        # nobody else has written these rows.
+        for table in ("sessions", "journal"):
+            have = set(_rows(before, table, "?=?", unit, unit))
+            _insert(db, table, [r for r in result.all(f"select * from {table}") if json.dumps(r, sort_keys=True, default=str) not in have])
+        _readings(db, trusted, result)
+
+
+# Every table with a ticket's own rows, and which are its.
+PER_TICKET = {"units": "id=?", "parts": "unit_id=?", "leases": "unit_id=?", "claims": "unit_id=?", "registry": "unit_id=?", "reservations": "unit_id=?", "failures": "unit_id=?"}
+
+
+def _rows(store: Store, table: str, where: str, *unit: str) -> list[str]:
+    return sorted(json.dumps(r, sort_keys=True, default=str) for r in store.all(f"select * from {table} where {where}", *unit))
+
+
+def _insert(db, table: str, rows: list[dict]) -> None:
+    for r in rows:
+        db.execute(f"insert or replace into {table}({','.join(r)}) values({','.join('?' * len(r))})", tuple(r.values()))
 
 
 def accept(trusted: Store, policy: Policy, git: Git, folder: pathlib.Path, base: str | None = None) -> list[str]:
@@ -233,7 +357,7 @@ def refuse_own_secrets(text: str) -> None:
     """This job's own credentials, in the forms a careless or hostile tool
     leaves them. It stops an accident and a simple theft; code that runs beside
     a credential and wants to disguise it still can."""
-    for name in ("CLAUDE_CODE_OAUTH_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY"):
+    for name in ("CLAUDE_CODE_OAUTH_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "HF_TOKEN"):
         value = os.environ.get(name, "")
         if len(value) < 12:
             continue

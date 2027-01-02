@@ -6,6 +6,7 @@ Algorik is meant to become a worldwide enterprise that researches, invests, trad
 
 | Read | To learn |
 |---|---|
+| [PLATFORM-BRIEF.md](PLATFORM-BRIEF.md) | The one page every agent reads before its ticket |
 | [PRD.md](PRD.md) | What the product is for, and what the owner still has to decide |
 | [AUDIT.md](AUDIT.md) | What exists, what is missing, what to repair first |
 | [COVERAGE.md](COVERAGE.md) | Where each chapter and list of the blueprint went in the backlog |

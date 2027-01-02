@@ -70,10 +70,15 @@ fn the_jobs_that_run_a_changes_own_code_are_granted_reads_and_nothing_else() {
         ["contents: read", "pull-requests: read", "checks: read"],
         "the job agents work in may read and may not write; `publish` writes, and runs no agent"
     );
+    assert_eq!(
+        grants(&job(&control, "review")),
+        ["contents: read", "pull-requests: read", "checks: read"],
+        "the reviewer's job may read and may not write"
+    );
 }
 
-/// Mutation: name a secret in algorik-ci.yml, or a second one in the `work`
-/// job.
+/// Mutation: name a secret in algorik-ci.yml, or the repository's or the
+/// board's token in the `work` job.
 #[test]
 fn a_pull_requests_code_meets_no_secret_and_an_agent_meets_only_its_own_credential() {
     let ci = read("algorik-ci.yml");
@@ -91,22 +96,32 @@ fn a_pull_requests_code_meets_no_secret_and_an_agent_meets_only_its_own_credenti
         }
     }
     let control = read("algorik-control.yml");
-    let work = job(&control, "work");
-    let named: Vec<&str> = work
-        .iter()
-        .flat_map(|l| l.split("secrets.").skip(1))
-        .map(|rest| {
-            let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));
-            &rest[..end.unwrap_or(rest.len())]
-        })
-        .collect();
+    let (work, review) = (job(&control, "work"), job(&control, "review"));
+    let secrets = |lines: &[&str]| -> Vec<String> {
+        lines
+            .iter()
+            .flat_map(|l| l.split("secrets.").skip(1))
+            .map(|rest| {
+                let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));
+                rest[..end.unwrap_or(rest.len())].to_string()
+            })
+            .collect()
+    };
+    let named = secrets(&work);
+    // One for each model provider the engine may use (2027-01-02). The engine
+    // gives a worker only the one its route names, and its own tests hold that.
     assert_eq!(
         named,
+        ["CLAUDE_CODE_OAUTH_TOKEN", "OPENROUTER_API_KEY", "HF_TOKEN"],
+        "an agent's job names a secret other than the model credentials, each once"
+    );
+    assert_eq!(
+        secrets(&review),
         ["CLAUDE_CODE_OAUTH_TOKEN"],
-        "an agent's job names a secret other than the model credential, once"
+        "only Claude reviews, so its job holds no other key"
     );
     assert!(
-        !work.iter().any(|l| l.contains("id-token")),
+        !work.iter().chain(&review).any(|l| l.contains("id-token")),
         "an agent's job can sign in as the repository"
     );
 }
@@ -119,6 +134,7 @@ fn every_checkout_beside_a_changes_own_code_drops_the_repository_token() {
     for (name, lines) in [
         ("algorik-ci.yml", code_lines(&ci)),
         ("algorik-control.yml's work job", job(&control, "work")),
+        ("algorik-control.yml's review job", job(&control, "review")),
     ] {
         for (i, line) in lines.iter().enumerate() {
             if !line.trim().starts_with("- uses: actions/checkout@") {

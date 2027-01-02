@@ -279,6 +279,22 @@ def planned_fields(p: "Project", fields: dict, issue: dict) -> dict[str, str] | 
     return {name: value for name, value in values.items() if value}
 
 
+def write_cells(p: "Project", board: str, fields: dict, writes: list[tuple[str, str, str]]) -> None:
+    """(item, field, value) for many cells, a batch to a request."""
+    for start in range(0, len(writes), BATCH):
+        if start:
+            # GitHub asks for a second between writes, and a hundred issues
+            # written one cell at a time would run into its hourly limit.
+            time.sleep(1)
+        declared, body, variables = ["$p:ID!"], [], {"p": board}
+        for n, (item_id, name, value) in enumerate(writes[start:start + BATCH]):
+            text = name in p.spec["text_fields"]
+            declared.append(f"$i{n}:ID!,$f{n}:ID!,$v{n}:String!")
+            variables |= {f"i{n}": item_id, f"f{n}": fields[name]["id"], f"v{n}": value if text else option_id(fields, name, value)}
+            body.append(f"w{n}:updateProjectV2ItemFieldValue(input:{{projectId:$p,itemId:$i{n},fieldId:$f{n},value:{{{'text' if text else 'singleSelectOptionId'}:$v{n}}}}}){{projectV2Item{{id}}}}")
+        p.t.graphql(f"mutation({','.join(declared)}){{{' '.join(body)}}}", variables)
+
+
 def fill_planned(p: "Project", store: Store, apply: bool) -> tuple[list[str], list[str]]:
     """Give a planned issue its starting values on the board. Only an empty
     cell is filled: what a person sets on the board stays, and a run that was
@@ -300,18 +316,8 @@ def fill_planned(p: "Project", store: Store, apply: bool) -> tuple[list[str], li
         if empty:
             actions.append(f"#{number}: fill {', '.join(empty)}")
             writes += [(item["id"], name, value) for name, value in empty.items()]
-    for start in range(0, len(writes) if apply else 0, BATCH):
-        if start:
-            # GitHub asks for a second between writes, and a hundred issues
-            # written one cell at a time would run into its hourly limit.
-            time.sleep(1)
-        declared, body, variables = ["$p:ID!"], [], {"p": found["id"]}
-        for n, (item_id, name, value) in enumerate(writes[start:start + BATCH]):
-            text = name in p.spec["text_fields"]
-            declared.append(f"$i{n}:ID!,$f{n}:ID!,$v{n}:String!")
-            variables |= {f"i{n}": item_id, f"f{n}": fields[name]["id"], f"v{n}": value if text else option_id(fields, name, value)}
-            body.append(f"w{n}:updateProjectV2ItemFieldValue(input:{{projectId:$p,itemId:$i{n},fieldId:$f{n},value:{{{'text' if text else 'singleSelectOptionId'}:$v{n}}}}}){{projectV2Item{{id}}}}")
-        p.t.graphql(f"mutation({','.join(declared)}){{{' '.join(body)}}}", variables)
+    if apply:
+        write_cells(p, found["id"], fields, writes)
     return actions, refused
 
 
@@ -319,7 +325,7 @@ def sync_items(p: "Project", store: Store, issue_node, apply: bool) -> list[str]
     """Show each enrolled issue's state on the board. The store decides; an
     edit made on the board is overwritten and moves no work."""
     found, fields, items = board_items(p)
-    actions = []
+    actions, writes = [], []
     for unit in store.all("select * from units where issue is not null order by id"):
         item = items.get(unit["issue"])
         if item is None:
@@ -336,9 +342,9 @@ def sync_items(p: "Project", store: Store, issue_node, apply: bool) -> list[str]
             if option is None:
                 raise Blocked(f"the board has no {name} option {value}: `./eng project reconcile`")
             actions.append(f"#{unit['issue']}: {name} -> {value}")
-            if apply:
-                p.t.graphql("mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}}){projectV2Item{id}}}",
-                            {"p": found["id"], "i": item["id"], "f": fields[name]["id"], "o": option})
+            writes.append((item["id"], name, value))
+    if apply:
+        write_cells(p, found["id"], fields, writes)
     return actions
 
 

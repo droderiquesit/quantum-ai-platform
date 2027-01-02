@@ -56,9 +56,10 @@ def fixture_policy() -> Policy:
     data = copy.deepcopy(load_json(ROOT / "scripts/eng/policy.json"))
     data["repository"].update(id=1, full_name="fixture/disposable", owner=OPERATOR, remote_hosts=[])
     data["trusted_actors"] = [OPERATOR]
-    # Short, so the next wake can take over from a dead one. The allowance is
-    # never spent: no call here reaches a model.
-    data["limits"].update(heartbeat_seconds=LEASE // 2, lease_seconds=LEASE, cycle_tokens=1_000_000, daily_tokens=5_000_000, objective_tokens=1_000_000)
+    # Short, so the next wake can take over from a dead one.
+    data["limits"].update(heartbeat_seconds=LEASE // 2, lease_seconds=LEASE)
+    # The queue merges its own pull request, as a person would.
+    data["publish"].update(auto_merge=False, close_issues=False)
     return Policy(data, load_json(ROOT / "scripts/agent-policy.json"))
 
 
@@ -127,7 +128,7 @@ class FixtureWorker(ClaudeWorker):
     def __init__(self, registry: Registry, policy: Policy, home: pathlib.Path):
         super().__init__(registry, policy, home, str(pathlib.Path(__file__).with_name("fixture_worker.py")))
 
-    def available(self) -> str | None:
+    def available(self, route: dict | None = None) -> str | None:
         return None
 
 

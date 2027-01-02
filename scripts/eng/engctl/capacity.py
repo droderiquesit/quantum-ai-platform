@@ -8,10 +8,11 @@ allowance, and money. An absent reading is `unknown`, never zero: a gap read as
 
 from __future__ import annotations
 
+import json
 import uuid
 
 from .core import Blocked, Invalid, Policy, Stale, iso
-from .store import Store
+from .store import Store, dumps
 
 DAY = 86_400
 
@@ -124,6 +125,39 @@ class Budget:
         return len(rows)
 
 
+# --- models outside the Claude plan ----------------------------------------------
+
+
+def outside_left(store: Store, pools: dict) -> dict[str, int]:
+    """Sessions each outside pool may still start. What counts is a start, at
+    the most one may cost, so neither a run that hides its usage nor eight at
+    once can pass the month's amount."""
+    now = store.clock.now()
+    began = started(store)
+    return {name: max(0, p["sessions"] - sum(1 for r in began if r["pool"] == name and now - r["at"] < p["hours"] * 3600)) for name, p in pools.items()}
+
+
+def started(store: Store) -> list[dict]:
+    row = store.control("outside_sessions")
+    return json.loads(row) if row != "unset" else []
+
+
+def grant_outside(store: Store, models: dict, wanted: int) -> list[str]:
+    """Up to `wanted` outside routes for one ticket, free pools first, each
+    written down before it is used. Models of a pool take turns."""
+    left, routes, now = outside_left(store, models.get("pools", {})), [], store.clock.now()
+    began = [r for r in started(store) if now - r["at"] < 32 * DAY]
+    for pool in models.get("pools", {}):
+        names = [n for n, r in models["routes"].items() if r.get("pool") == pool and r.get("enabled", True)]
+        while names and left[pool] > 0 and len(routes) < wanted:
+            routes.append(names[sum(1 for r in began if r["pool"] == pool) % len(names)])
+            began.append({"pool": pool, "at": now})
+            left[pool] -= 1
+    if routes:
+        store.set_control("outside_sessions", dumps(began), "scheduler")
+    return routes
+
+
 # --- usage read from a headless run ------------------------------------------
 
 
@@ -178,7 +212,8 @@ def reading(store: Store, name: str, fresh_seconds: float) -> dict:
         return {"name": name, "value": None, "label": "unknown"}
     now = store.clock.now()
     # Past its reset a window's percentage describes a window that ended.
-    stale = now - row["at"] > fresh_seconds or (row["resets_at"] is not None and now >= row["resets_at"])
+    over = row["resets_at"] is not None and now >= row["resets_at"]
+    stale = over or now - row["at"] > fresh_seconds and not (row["source"] == "throttled" and row["resets_at"] is not None)
     return {"name": name, "value": row["value"], "label": "stale" if stale else row["kind"], "source": row["source"],
             "scope": row["scope"], "at": iso(row["at"]), "resets_at": iso(row["resets_at"])}
 
@@ -200,6 +235,7 @@ def ingest_rate_event(store: Store, info: dict) -> None:
     recent optimistic percentage."""
     window = str(info.get("rateLimitType") or "unknown")
     if info.get("status") == "rejected":
+        # Binding until its reset, however old the reading gets.
         record(store, f"account:{window}", 0.0, "throttled", "account", resets_at=info.get("resetsAt"))
     elif isinstance(info.get("utilization"), (int, float)):
         used = info["utilization"] * (100 if info["utilization"] <= 1 else 1)
