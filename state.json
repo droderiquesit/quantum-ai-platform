@@ -130,6 +130,38 @@
 "outcome": "retained",
 "ref": "refs/heads/ai/feat/449-keep-every-version-of-a-value-with-the-t-413cae92",
 "step": "eligibility"
+},
+{
+"at": 1798903345.5154061,
+"detail": "the unit is Blocked; no pull request was recorded",
+"id": 17,
+"outcome": "retained",
+"ref": "refs/heads/ai/feat/405-define-the-proposal-decision-approval-en-dfe0d889",
+"step": "eligibility"
+},
+{
+"at": 1798903345.5157678,
+"detail": "the unit is Blocked; no pull request was recorded",
+"id": 18,
+"outcome": "retained",
+"ref": "refs/heads/ai/feat/432-extend-the-double-entry-engine-to-legal-5fb5c266",
+"step": "eligibility"
+},
+{
+"at": 1798903345.5160098,
+"detail": "the unit is Ready; no pull request was recorded",
+"id": 19,
+"outcome": "retained",
+"ref": "refs/heads/ai/feat/440-record-twelve-permissions-terms-reader-a-35a430f1",
+"step": "eligibility"
+},
+{
+"at": 1798903345.5162292,
+"detail": "the unit is Ready; no pull request was recorded",
+"id": 20,
+"outcome": "retained",
+"ref": "refs/heads/ai/feat/449-keep-every-version-of-a-value-with-the-t-413cae92",
+"step": "eligibility"
 }
 ],
 "controls": [
