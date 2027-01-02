@@ -103,10 +103,10 @@
 "controls": [
 {
 "actor": "droderiquesit",
-"at": 1798892852.7623017,
+"at": 1798894815.4627488,
 "key": "automation",
-"value": "running",
-"version": 1
+"value": "paused",
+"version": 2
 },
 {
 "actor": "droderiquesit",
