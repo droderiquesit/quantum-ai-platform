@@ -47,9 +47,14 @@ each one added later. From then on nobody has to do anything:
    and skipped; the others go on. **Every `eng:hold` label from before the
    start stops holding**, whoever put it there. One put on later does hold; if
    the old one is still there, take it off and put it on again.
-2. **Choose.** Each run takes one ticket: dependencies done, and no file or
-   shared asset in common with a ticket in work or in an open pull request. It
-   then wakes the next run, until `tickets_by_account` in the policy is reached.
+2. **Choose.** Each run takes `tickets_per_machine` tickets: dependencies done,
+   and no file or shared asset in common with a ticket in work or in an open
+   pull request. It then wakes the next run, until `tickets_by_account` or
+   `machines` in the policy is reached.
+   The tickets of one machine work side by side and apart (`lanes.sh`): each has
+   its own copy of the repository and its own record, and sees no file or
+   process of the other. Their heavy checks take turns. Both are handed over
+   when the slower one ends; if one fails, the other still goes on.
 3. **Write tests first.** Where the task names a test command the engine can
    run, one worker writes the tests. The engine runs them
    itself and sends them back if they pass before the code exists. A second
@@ -120,6 +125,7 @@ service returns to work without anyone. Your pauses and holds stay throughout.
 | scheduler `late` | Usually GitHub is busy. Run `cycle` to wake it now |
 | scheduler `failing` | Open the linked run. The state is unchanged; the next wake tries again |
 | a ticket is in work for over six hours | Its run died. The ticket is free again after 370 minutes, and the run is charged its whole limit |
+| `lane 1 failed` in a run | One of its tickets failed; the job is red and the other ticket went on. The engine settles both |
 | a ticket is put aside | Its run handed over something the engine refused. It is tried again a day later; three in a day pause everything |
 | the integration branch is broken | The full run of `main` is red. A repair ticket is at work; if that fails too, or the last change was a person's, a person mends it |
 | `BLOCKED` | The line says what it waits for. Other work continues |

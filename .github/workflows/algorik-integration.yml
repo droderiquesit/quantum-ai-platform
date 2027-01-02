@@ -1,4 +1,4 @@
-# What lands on main: validated again, then built once.
+# What lands on main: validated again, and built once beside it.
 #
 # The release folder is the only build a promotion may use. It holds the
 # binaries, their checksums, the dependency inventory, the supply-chain scan
@@ -27,8 +27,10 @@ jobs:
   validate:
     uses: ./.github/workflows/algorik-ci.yml
 
+  # Beside `validate`, not after it: together they took 26 minutes, and the
+  # engine merges only a few changes ahead of this run. A promotion reads the
+  # whole run's result, so a build whose checks failed is still no release.
   build:
-    needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -39,8 +41,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
-      - name: free disk for the build
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - name: free disk while the build starts
+        run: nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL > /dev/null 2>&1 &
       - name: install the pinned toolchain
         working-directory: backend
         run: rustup show active-toolchain || rustup toolchain install

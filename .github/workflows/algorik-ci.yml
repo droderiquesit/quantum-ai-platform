@@ -113,6 +113,8 @@ jobs:
       - name: install the pinned toolchain
         working-directory: backend
         run: rustup show active-toolchain || rustup toolchain install
+      # A change to a manifest or lockfile is scanned before it can merge.
+      - run: ./scripts/eng/ci-tools.sh cargo-deny
       - run: ./eng verify job policy
       # The description is asked for, not taken from the event, so a re-run after
       # an edit reads the new one. The script and its rules are the base's: a

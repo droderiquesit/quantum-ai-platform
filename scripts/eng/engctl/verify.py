@@ -6,6 +6,8 @@ less than the local command of the same name.
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import os
 import pathlib
 import re
@@ -36,14 +38,16 @@ TF = "infrastructure/terraform"
 # machine takes what: a wrong figure makes a run slower, never smaller.
 TEST_BINARY = 6  # to build and link one
 SLOW = {"qip-fastbrain": 1650, "qip-deepbrain": 500, "qip-kernel": 100}
-PARTS = {"rust_test": (5, 1000), "acceptance": (2, 500), "infra": (2, 300)}  # most machines, and the work worth one more
+PARTS = {"rust_test": (4, 1000), "acceptance": (2, 500), "infra": (2, 300)}  # most machines, and the work worth one more
 
 
 def units(root: pathlib.Path, job: str, plan: dict) -> dict[str, int]:
     """What a job can share out between machines, with its cost."""
     if job == "rust_test":
+        # qip-acceptance is the other job's. Its share here was one machine that
+        # compiled four minutes to run no test but its examples.
         graph = ciselect.crates(root)
-        return {c: TEST_BINARY * (1 + len(list((root / graph[c]["dir"] / "tests").glob("*.rs")))) + SLOW.get(c, 0) for c in (graph if plan["full"] else plan["crates"])}
+        return {c: TEST_BINARY * (1 + len(list((root / graph[c]["dir"] / "tests").glob("*.rs")))) + SLOW.get(c, 0) for c in (graph if plan["full"] else plan["crates"]) if c != "qip-acceptance"}
     if job == "acceptance":
         return dict.fromkeys(sorted(p.stem for p in (root / ciselect.SUITES).glob("*.rs")) if plan["full"] else plan["suites"], TEST_BINARY)
     out = {}
@@ -84,6 +88,20 @@ def share(costs: dict[str, int], part: str | None) -> list[str]:
     return sorted(held[i - 1])
 
 
+def scans(changed: list[str]) -> list[Step]:
+    """Known weaknesses, licences and sources of what a change brings in. Only
+    a change to a manifest is asked: a weakness published today would otherwise
+    stop every other change, and the nightly run finds that one."""
+    out = []
+    if any(ciselect.matches(p, ["backend/Cargo.lock", "backend/deny.toml", "backend/Cargo.toml", "backend/crates/**/Cargo.toml"]) for p in changed):
+        out.append(Step(["cargo", "deny", "check"], "backend", needs="cargo-deny"))
+    for folder in ("frontend/landing", "frontend"):
+        mine = [p for p in changed if p.startswith(f"{folder}/") and not (folder == "frontend" and p.startswith("frontend/landing/"))]
+        if any(p.endswith(("/package.json", "/package-lock.json")) for p in mine):
+            out.append(Step(["npm", "audit", "--package-lock-only", "--omit=dev", "--audit-level=high"], folder, needs="npm"))
+    return out
+
+
 def commands(root: pathlib.Path, job: str, plan: dict, part: str | None = None) -> list[Step]:
     """Every step of one job, or of one machine's part of it. A full plan
     names no crates, so it runs all."""
@@ -94,7 +112,7 @@ def commands(root: pathlib.Path, job: str, plan: dict, part: str | None = None) 
     graph = ciselect.crates(root)
     packages = [x for c in crates for x in ("-p", c)]
     if job == "policy":
-        return [Step(["./scripts/check-dependencies.sh"]), Step(["./scripts/check-secrets.sh"])]
+        return [Step(["./scripts/check-dependencies.sh"]), Step(["./scripts/check-secrets.sh"]), *scans(plan["paths"] or [])]
     if job == "eng":
         return [Step([sys.executable, "-m", "unittest", "discover", "-s", "scripts/eng/tests", "-t", "scripts/eng"]),
                 Step([sys.executable, ".claude/hooks/test_hooks.py"], env=IDENTITY),
@@ -116,7 +134,7 @@ def commands(root: pathlib.Path, job: str, plan: dict, part: str | None = None) 
                 Step(["cargo", "clippy", *(["--workspace"] if full else packages or ["-p", "qip-acceptance"]), "--all-targets", "--all-features"], "backend")]
     if job == "rust_test":
         mine = share(units(root, job, plan), part)
-        chosen = ["--workspace", "--exclude", "qip-acceptance"] if full and part is None else [x for c in mine if c != "qip-acceptance" for x in ("-p", c)]
+        chosen = ["--workspace", "--exclude", "qip-acceptance"] if full and part is None else [x for c in mine for x in ("-p", c)]
         libs = [c for c in sorted(mine) if (root / graph[c]["dir"] / "src/lib.rs").is_file()]
         steps = [Step(["cargo", "nextest", "run", *chosen, "--all-features", "--no-fail-fast", "--no-tests=pass"], "backend", needs="cargo-nextest")] if chosen else []
         if libs:
@@ -130,7 +148,8 @@ def commands(root: pathlib.Path, job: str, plan: dict, part: str | None = None) 
         chosen = [] if full and part is None else [*(["--lib"] if full and first else []), *[x for s in mine for x in ("--test", s)]]
         if part is not None and not chosen:
             return []
-        return [Step(["cargo", "nextest", "run", "-p", "qip-acceptance", *chosen, "--all-features", "--no-fail-fast"], "backend", needs="cargo-nextest")]
+        examples = [Step(["cargo", "test", "-p", "qip-acceptance", "--all-features", "--doc", "--no-fail-fast"], "backend")] if full and first else []
+        return [Step(["cargo", "nextest", "run", "-p", "qip-acceptance", *chosen, "--all-features", "--no-fail-fast"], "backend", needs="cargo-nextest"), *examples]
     if job == "portal":
         fast = [Step(["npm", "ci", "--no-audit", "--no-fund"], "frontend"), Step(["npm", "run", "tokens:check"], "frontend"),
                 Step(["npx", "tsc", "--noEmit"], "frontend/portal"), Step(["npm", "run", "lint", "--workspace", "portal"], "frontend")]
@@ -168,6 +187,20 @@ def isolation() -> list[str]:
     if os.environ.get("GITHUB_ACTIONS") == "true":
         raise Blocked("bubblewrap does not work here, and candidate code would run beside the model credential")
     return []
+
+
+@contextlib.contextmanager
+def turn():
+    """The checks of two tickets on one machine, one at a time. Side by side
+    they want more memory than it has, and the browser tests of both would
+    open the same port, so one ticket could be judged by the other's pages."""
+    path = os.environ.get("ALGORIK_TURN")
+    if not path:
+        yield
+        return
+    with open(path, "a", encoding="utf-8") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        yield
 
 
 def run_job(root: pathlib.Path, job: str, plan: dict, env: dict | None = None, log: pathlib.Path | None = None, strict: bool = False, prefix: list[str] = (), part: str | None = None) -> dict:
@@ -239,7 +272,7 @@ def prove(logs: pathlib.Path):
         if not cargo and "PLAYWRIGHT_BROWSERS_PATH" not in env:
             steps.append((["npx", "playwright", "install", "chromium"], "frontend/portal"))
         for step, cwd in [*steps, (words, "backend" if cargo else "frontend/portal")]:
-            with log.open("ab") as f:
+            with turn(), log.open("ab") as f:
                 try:
                     code = subprocess.run([*prefix, *step], cwd=worktree / cwd, env=env, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=1800).returncode
                 except (OSError, subprocess.TimeoutExpired) as error:
@@ -284,7 +317,8 @@ def candidate_checks(logs: pathlib.Path):
         results, failures, skipped = [], [], []
         for job in (j for j, on in plan["jobs"].items() if on):
             log = logs / f"{head[:12]}-{job}.log"
-            r = run_job(worktree, job, plan, scrubbed(home), log, prefix=prefix)
+            with turn():
+                r = run_job(worktree, job, plan, scrubbed(home), log, prefix=prefix)
             results.append(f"{job} {r['outcome']} in {r['seconds']}s")
             skipped += [f"{s['command']}: {s['reason']}" for s in r["steps"] if s["outcome"] == "not_run"]
             for s in r["steps"]:

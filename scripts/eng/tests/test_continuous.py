@@ -119,6 +119,8 @@ class Service(Lab):
     def setUp(self):
         super().setUp()
         self.runs, self.seals, self.reviews = 0, {}, True
+        # One lane, so a test of something else follows one ticket.
+        self.policy.limits["tickets_per_machine"] = 1
         StateRef(self.git, "origin").write(self.store.export(), "start")
         self.github.issues = {}
         self.github.issue = lambda n: self.github.issues[n]
@@ -159,7 +161,7 @@ class Service(Lab):
         with self.env(event, actor, number), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(said), **seal} if argv[:2] == ("cycle", "review") else seal), mock.patch("builtins.print") as out:
             args.fn(args, s)
         if argv[:2] == ("cycle", "review"):
-            self.seals[args.folder] = said.read_text().split("seal=")[1].strip()
+            self.seals[args.folder] = re.search(r"^seal\d=(\w+)$", said.read_text(), re.M)[1]
         if argv[:2] == ("cycle", "work") and self.reviews:
             self.call("cycle", "review", *argv[2:], event=event, actor=actor, run=run)
         return json.loads(out.call_args_list[-1].args[0])
@@ -642,6 +644,19 @@ class Installation(Service):
         for step in steps.values():
             self.recorded[step["run"]] = {"path": ".github/workflows/algorik-control.yml", "event": step["event"], "branch": "main", "oid": self.git.local_oid("HEAD"), "conclusion": "success"}
         return mock.patch.object(fixture, "read_evidence", lambda *a: {"digest": continuous.digest(ROOT), "steps": steps})
+
+    def test_an_edited_controller_goes_back_to_work_without_waiting_for_the_schedule(self):
+        for again in (False, True):
+            self.edit(lambda st: (st.set_control("installation", json.dumps({"digest": continuous.digest(ROOT), "again": again}), OWNER), st.set_control("continuous", "setup", OWNER)))
+            for step in ("picked_up", None):
+                self.github.dispatched.clear()
+                with mock.patch.object(fixture, "step", return_value={"step": step, "done": True, "again": False}):
+                    self.due("workflow_run", run=7)
+                self.assertEqual(bool(self.github.dispatched), again, (again, step))
+            self.github.dispatched.clear()
+            with mock.patch.object(fixture, "step", return_value={"step": "picked_up", "done": False, "again": False}):
+                self.due("workflow_dispatch", run=8)
+            self.assertEqual(self.github.dispatched, [], "a step that still waits asks for nothing")
 
     def test_a_record_github_does_not_confirm_leaves_the_guard_up(self):
         self.call("continuous", "install")
