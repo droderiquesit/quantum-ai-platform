@@ -283,6 +283,18 @@ def refused(store: Store, policy: Policy, unit: str | None, why: str) -> bool:
     return over
 
 
+def lost(store: Store, unit: str | None, why: str) -> None:
+    """A machine died with a ticket on it. The ticket goes again soon, and
+    after a second time within a day it waits for the next day: it may be what
+    kills them. Many in a row pause everything through `note_end`."""
+    now = store.clock.now()
+    with store.tx():
+        found = store.one("select * from units where id=?", unit) if unit else None
+        if found and found["state"] not in ("Blocked", "Done"):
+            again = store.one("select 1 from transitions where unit_id=? and dst='Blocked' and at>? and instr(evidence, ?)", unit, now - capacity.DAY, why)
+            move(store, unit, "Blocked", "reconciler", {"reason": why, "wake_condition": "a new machine", "wake_at": now + (capacity.DAY if again else 600)}, found["version"])
+
+
 def note_end(store: Store, policy: Policy, moved: bool) -> int:
     """How many tickets in a row ended with nothing to show. One says something
     about that ticket; many say that the engine or its runner is broken, and

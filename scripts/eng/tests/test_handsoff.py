@@ -121,6 +121,29 @@ class Backlog(Lab):
         self.assertEqual(self.take(ticket(1), ticket(2))["updated"], ["TOY-1"])
         self.assertNotEqual(self.unit("TOY-1")["spec_revision"], old)
 
+    def test_a_file_of_the_specification_is_followed_and_not_a_part_of_its_own(self):
+        """`contracts/decisions.md` gave a writer a part nobody could finish."""
+        backlog.begin(self.store, self.policy, self.owner)
+        self.text = self.text.replace("(new)", "(new), following `contracts/a.md`, and write `docs/product/b.md`", 1)
+        self.take(ticket(1))
+        self.assertIn("contracts/a.md", [x for p in scheduler.unit_parts(self.store, "TOY-1") for x in p["paths"]], "premise")
+        # One try that left no commit, then the same text read as it is meant.
+        unit = scheduler.claim_unit(self.store, self.policy, "TOY-1", "w")
+        self.assertEqual(self.unit("TOY-1")["attempts"], 1, unit)
+        with self.store.tx() as db:
+            db.execute("update units set state='Ready', branch='ai/feat/x', base_oid='b', head_oid='b' where id='TOY-1'")
+        known = self.read
+        self.read = lambda path: "the contract" if path == f"{SPEC}/contracts/a.md" else known(path)
+        self.assertEqual(self.take(ticket(1))["updated"], ["TOY-1"])
+        parts = scheduler.unit_parts(self.store, "TOY-1")
+        paths = [x for p in parts for x in p["paths"]]
+        self.assertTrue("docs/product/b.md" in paths and not [x for x in paths if "contracts" in x], paths)
+        self.assertIn(f"following `{SPEC}/contracts/a.md`", parts[0]["objective"])
+        with self.store.tx() as db:
+            db.execute("update units set head_oid='c' where id='TOY-1'")
+        self.text = self.text.replace("Write it", "Write it well")
+        self.assertEqual(self.take(ticket(1))["updated"], [], "something is written for it now")
+
     def test_a_ticket_that_waits_for_something_nobody_here_will_finish_is_named(self):
         self.text = tasks(2, needs="OWNER-DECISION-01")
         backlog.begin(self.store, self.policy, self.owner)

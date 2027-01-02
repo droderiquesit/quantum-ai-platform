@@ -158,15 +158,16 @@ def enroll(store: Store, policy: Policy, objective_id: str, spec: dict, scope: s
 
 
 def replan(store: Store, policy: Policy, unit_id: str, spec: dict, scope: str) -> bool:
-    """Give a ticket nobody has started the text its specification has now.
-    Without this one edit of a shared spec.md would stop every ticket under it."""
+    """Give a ticket the text its specification has now while nothing is
+    written for it, a try that left nothing included. Without this one edit of
+    a shared spec.md would stop every ticket under it."""
     parts = validate_parts(policy, spec["parts"], scope)
     with store.tx() as db:
         unit = store.one("select * from units where id=?", unit_id)
         # The paths can change without the text: a crate that exists by now no
         # longer needs the workspace manifest, which only one ticket can hold.
         same = unit["spec_revision"] == spec["spec_revision"] and [(p["id"], p["paths"]) for p in unit_parts(store, unit_id)] == sorted((p["id"], p["paths"]) for p in parts)
-        if unit["state"] != "Ready" or unit["attempts"] or unit["branch"] or same:
+        if unit["state"] != "Ready" or unit["head_oid"] != unit["base_oid"] or same:
             return False
         db.execute("update units set title=?, risk=?, depends=?, acceptance=?, spec_revision=? where id=?",
                    (spec["title"], policy.risk_floor(spec["risk"], [x for p in parts for x in p["paths"]]), dumps(sorted(spec["depends"])), dumps(spec["acceptance"]), spec["spec_revision"], unit_id))
@@ -477,10 +478,10 @@ def reopen(store: Store) -> list[str]:
     """Give tickets whose circuit opened another go, because the engine itself
     has changed since. That is the changed input they wait for, and nobody else
     would tell them. So do those whose files were looked for on the wrong
-    machine: what they made is saved on the remote. One with a pull request
-    still waits for a person."""
+    machine: what they made is saved on the remote. So do those whose cycle
+    left nothing usable. One with a pull request still waits for a person."""
     out = []
-    for u in store.all("select * from units where state='Blocked' and pr is null and (blocker like 'circuit open%' or blocker like '% is missing; it is not recreated %') order by id"):
+    for u in store.all("select * from units where state='Blocked' and pr is null and (blocker like 'circuit open%' or blocker like '% is missing; it is not recreated %' or blocker like 'its cycle was refused%' or blocker like 'its machine was lost%') order by id"):
         move(store, u["id"], "Ready", "scheduler", {"wake": "the engine changed since it failed"}, u["version"])
         with store.tx() as db:
             db.execute("delete from failures where unit_id=?", (u["id"],))

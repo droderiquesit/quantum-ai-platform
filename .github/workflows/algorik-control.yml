@@ -260,19 +260,14 @@ jobs:
           ./scripts/eng/worker-cli/install.sh
           ./scripts/eng/ci-tools.sh nextest actionlint shellcheck
           (cd backend && { rustup show active-toolchain || rustup toolchain install; })
-      # Root here could read any process, the runner's cache token included.
-      - name: give up root before any candidate code runs
-        run: |
-          sudo systemctl stop docker.socket docker containerd || true
-          sudo find /etc/sudoers.d -type f -exec truncate -s 0 {} +
-          sudo -k
-          if sudo -n true 2>/dev/null; then echo "this runner still has root" >&2; exit 1; fi
       # Root's folders first: candidate code can write to the others, and must
       # not replace a program that is handed a key.
       - id: work
         run: PATH="/usr/lib/algorik/bin:/usr/bin:/bin:$PATH" ./scripts/eng/lanes.sh work
         timeout-minutes: 160
         env:
+          # It builds the walls first and ends root before any candidate code.
+          ALGORIK_GIVE_UP_ROOT: "1"
           LANES: ${{ needs.due.outputs.lanes }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}

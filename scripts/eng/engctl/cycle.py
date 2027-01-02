@@ -170,6 +170,9 @@ class Engine:
                 if now - started > limit:
                     ended = "cycle time limit; checkpointed"
                     break
+                if self.stage != "review" and not self.branches.room({j["path"] for j in running.values() if "path" in j}):
+                    ended = "this machine's disk is nearly full; checkpointed"
+                    break
                 self._claim_more(objective_id)
                 before = self.progress
                 reason = self._dispatch(pool, running)
@@ -472,6 +475,7 @@ class Engine:
             self.budget.release_unused(job["rid"], job["generation"])
         else:
             self._account(job, run)
+        self.branches.drop_builds(job["path"])
         self._retire_child(job)
         self.note(job["unit"], "worker stopped", worker=job["worker"])
 
@@ -489,6 +493,7 @@ class Engine:
         error = future.exception()
         run = None if error else future.result()
         self._account(job, run)
+        self.branches.drop_builds(job["path"])
         try:
             scheduler.check_lease(self.store, unit_id, job["generation"])
             if self.held.get(unit_id) != job["generation"]:

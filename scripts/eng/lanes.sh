@@ -4,6 +4,9 @@
 #   LANES="1 2" scripts/eng/lanes.sh work|review|publish
 #   scripts/eng/lanes.sh wall FOLDER... -- COMMAND...
 #
+# With ALGORIK_GIVE_UP_ROOT=1, `work` ends this machine's root once the walls
+# stand, and only then lets a lane start.
+#
 # An agent mostly waits for its model, so a machine for each ticket stood idle
 # while checks queued for one. Each ticket has a lane: its own copy of the
 # repository, its own run state and its own folder to hand over. While it is
@@ -11,13 +14,16 @@
 # run code that a model wrote.
 set -euo pipefail
 
+# Beside the runner's own folder and not in it: a worker may not read that one.
+home="$(dirname "${RUNNER_TEMP:-/tmp/none}")/_lanes"
+
 fail() { echo "lanes: $*" >&2; exit 2; }
 
 # What one lane may not see: everything the others own.
 hidden() {
   local other
   for other in $2; do
-    [[ "${other}" == "$1" ]] || printf '%s\n' "${RUNNER_TEMP}/lanes/${other}" "${RUNNER_TEMP}/cycle/${other}"
+    [[ "${other}" == "$1" ]] || printf '%s\n' "${home}/${other}" "${RUNNER_TEMP}/cycle/${other}"
   done
 }
 
@@ -39,11 +45,15 @@ wall() {
 }
 
 lane() {
-  local action="$1" n="$2" all="$3" box="${RUNNER_TEMP}/lanes/$2" out="${RUNNER_TEMP}/cycle/$2" code=0 behind=()
-  export ALGORIK_LANE="${n}" ALGORIK_ENG_HOME="${box}/home" ALGORIK_TURN="${RUNNER_TEMP}/lanes/turn"
+  local action="$1" n="$2" all="$3" box="${home}/$2" out="${RUNNER_TEMP}/cycle/$2" code=0 behind=()
+  export ALGORIK_LANE="${n}" ALGORIK_ENG_HOME="${box}/home" ALGORIK_TURN="${home}/turn"
   if [[ "${action}" == work ]]; then
     mapfile -t behind < <(hidden "${n}" "${all}")
-    behind=(wall "${behind[@]}" --)
+    # shellcheck disable=SC2016 # expanded behind the wall
+    behind=(wall "${behind[@]}" -- bash -euc 'touch "$0/ready.$1"; shift
+      until [[ -e "$0/go" ]]; do sleep 0.2; done
+      [[ "$(< "$0/go")" == go ]] || exit 1
+      exec "$@"' "${home}" "${n}")
   fi
   (cd "${box}/repo" && "${behind[@]}" ./eng cycle "${action}" --folder "${out}") || code=$?
   if [[ "${action}" == review && -d "${out}/reviewed" ]]; then
@@ -53,20 +63,47 @@ lane() {
   return "${code}"
 }
 
+# Root could read any process, the runner's cache token included, and docker is
+# root by another name.
+give_up_root() {
+  [[ "${ALGORIK_GIVE_UP_ROOT:-}" == 1 ]] || return 0
+  # Two tickets build on this disk, and none uses these: half of it.
+  (sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL > /dev/null 2>&1 &)
+  sudo systemctl stop docker.socket docker containerd || true
+  sudo find /etc/sudoers.d -type f -exec truncate -s 0 {} + || return 1
+  sudo -k
+  if sudo -n true 2> /dev/null; then echo "this runner still has root" >&2; return 1; fi
+}
+
+# The walls need root and the lanes must not have it, so each lane waits
+# behind its wall until root is gone. Without that, none starts.
+open_gate() {
+  local n tries=300 say=go
+  for n in $1; do
+    until [[ -e "${home}/ready.${n}" ]] || ((--tries <= 0)); do sleep 0.2; done
+  done
+  if ((tries <= 0)); then echo "a wall did not stand in time" >&2; say=stop; fi
+  give_up_root || say=stop
+  echo "${say}" > "${home}/gate"
+  mv "${home}/gate" "${home}/go"
+}
+
 side_by_side() {
   local action="$1" all="$2" n done="" failed="" pids=()
   for n in ${all}; do
-    mkdir -p "${RUNNER_TEMP}/lanes/${n}" "${RUNNER_TEMP}/cycle/${n}"
-    cp -R "${GITHUB_WORKSPACE}" "${RUNNER_TEMP}/lanes/${n}/repo"
+    mkdir -p "${home}/${n}" "${RUNNER_TEMP}/cycle/${n}"
+    cp -R "${GITHUB_WORKSPACE}" "${home}/${n}/repo"
   done
   for n in ${all}; do
     (set -o pipefail; lane "${action}" "${n}" "${all}" 2>&1 | sed -u "s/^/[lane ${n}] /") &
     pids+=("$!")
   done
+  [[ "${action}" != work ]] || open_gate "${all}"
   for n in ${all}; do
     if wait "${pids[0]}"; then done="${done:+${done} }${n}"; else failed="${failed} ${n}"; fi
     pids=("${pids[@]:1}")
   done
+  df -h "${home}" | sed "s/^/[disk] /"
   # The next job takes the lanes that ended well. This one is still red.
   echo "done=${done}" >> "${GITHUB_OUTPUT}"
   [[ -z "${failed}" ]] || { echo "::error::lane${failed} failed in ${action}"; return 1; }

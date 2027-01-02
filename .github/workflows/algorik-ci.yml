@@ -97,6 +97,11 @@ jobs:
           echo /usr/lib/algorik/bin >> "$GITHUB_PATH"
           echo ALGORIK_REAL_WORKER=1 >> "$GITHUB_ENV"
       - run: ./eng verify job eng
+      # The last step, because it ends this machine's root, as a ticket's
+      # machine does: two real workers in their lanes.
+      - run: cd scripts/eng && python3 -m unittest tests.test_real_worker.OnARunner
+        env:
+          ALGORIK_ON_A_RUNNER: "1"
 
   policy:
     needs: select
