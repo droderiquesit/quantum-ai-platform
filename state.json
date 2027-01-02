@@ -166,11 +166,11 @@
 ],
 "controls": [
 {
-"actor": "droderiquesit",
-"at": 1798897595.6968374,
+"actor": "3 cycles were refused in a day",
+"at": 1798903437.5295093,
 "key": "automation",
-"value": "running",
-"version": 3
+"value": "paused",
+"version": 4
 },
 {
 "actor": "droderiquesit",
@@ -244,10 +244,10 @@
 },
 {
 "actor": "scheduler",
-"at": 1798903403.503094,
+"at": 1798903437.529259,
 "key": "refused_cycles",
-"value": "[1798902979.0496068,1798903403.5029786]",
-"version": 2
+"value": "[1798902979.0496068,1798903403.5029786,1798903437.5291579]",
+"version": 3
 },
 {
 "actor": "scheduler",
@@ -46627,6 +46627,16 @@
 "idem": "ALG-EVIDENCE-REGISTER-01:7:Ready>Blocked",
 "src": "Ready",
 "unit_id": "ALG-EVIDENCE-REGISTER-01"
+},
+{
+"actor": "reconciler",
+"at": 1798903437.5294392,
+"dst": "Blocked",
+"evidence": "{\"reason\":\"its cycle was refused: the cycle's snapshot does not load: [Errno 2] No such file or directory: '/home/runner/work/_temp/handed-over/state.json'\",\"wake_at\":1798989837.5291579,\"wake_condition\":\"a day has passed\"}",
+"id": 2297,
+"idem": "ALG-MEMORY-HISTORY-01:7:Ready>Blocked",
+"src": "Ready",
+"unit_id": "ALG-MEMORY-HISTORY-01"
 }
 ],
 "units": [
@@ -60427,9 +60437,9 @@
 "accepted": "[]",
 "attempts": 1,
 "base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
-"blocker": null,
+"blocker": "its cycle was refused: the cycle's snapshot does not load: [Errno 2] No such file or directory: '/home/runner/work/_temp/handed-over/state.json'",
 "branch": "ai/feat/449-keep-every-version-of-a-value-with-the-t-413cae92",
-"checkpoint_at": 1798899279.046863,
+"checkpoint_at": 1798903437.5294392,
 "checks": null,
 "created_at": 1798892886.5276117,
 "depends": "[]",
@@ -60448,10 +60458,10 @@
 "run_id": "413cae92",
 "slug": "keep-every-version-of-a-value-with-the-t",
 "spec_revision": "specs/005-institutional-memory#T001@a710f317adfd908f",
-"state": "Ready",
+"state": "Blocked",
 "title": "Keep every version of a value with the time it became available in `backend/crates/services/qip-world-model/src/features.rs`, replacing the test that expects an overwrite",
-"version": 7,
-"wake_at": null,
+"version": 8,
+"wake_at": 1798989837.5291579,
 "worktree": "/home/runner/.local/state/algorik-eng/worktrees/413cae92"
 },
 {
