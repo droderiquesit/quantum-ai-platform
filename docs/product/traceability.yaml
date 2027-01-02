@@ -9893,7 +9893,7 @@ work:
   blocked_by: [ALG-TREASURY-MOVES-01]
   risk: Restricted
   components: [EC-27]
-  issue: not published
+  issue: 1195
 - key: ALG-TREASURY-INVENTED-01
   feature: 029-global-treasury
   task: T058
@@ -9901,7 +9901,7 @@ work:
   blocked_by: [ALG-TREASURY-PLUG-01]
   risk: High
   components: [EC-27]
-  issue: not published
+  issue: 1196
 - key: ALG-TREASURY-ARRIVALS-01
   feature: 029-global-treasury
   task: T059
@@ -9909,7 +9909,7 @@ work:
   blocked_by: [ALG-TREASURY-PLUG-01]
   risk: High
   components: [EC-27]
-  issue: not published
+  issue: 1197
 - key: ALG-TREASURY-CONNECT-01
   feature: 029-global-treasury
   task: T060
@@ -9917,7 +9917,7 @@ work:
   blocked_by: [ALG-TREASURY-PLACES-01]
   risk: Restricted
   components: [EC-27]
-  issue: not published
+  issue: 1198
 - key: ALG-TREASURY-MOVEPROOF-01
   feature: 029-global-treasury
   task: T061
@@ -9925,7 +9925,7 @@ work:
   blocked_by: [ALG-TREASURY-ARRIVALS-01, ALG-TREASURY-CONNECT-01, ALG-TREASURY-GIVER-01, ALG-TREASURY-INVENTED-01]
   risk: Restricted
   components: [EC-27]
-  issue: not published
+  issue: 1199
 components:
 - id: AU-01
   name: Policy Decision Point
