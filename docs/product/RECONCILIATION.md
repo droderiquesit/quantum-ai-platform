@@ -2,7 +2,7 @@
 
 Written 2027-01-01 for the blueprint with Part X. Generated from the specifications, the audit records and a hand-written list of capabilities. Regenerate it instead of editing the tables.
 
-**In short.** 141 capabilities were compared. Version 4 had lost 55 of them and reduced 49. 34 were covered, and 3 were new in version 4. Every one now has a place in the blueprint, a specification, a task and acceptance criteria. A place in the design is not working software: **none of the 121 components is complete in the code.**
+**In short.** 146 capabilities were compared. Version 4 had lost 55 of them and reduced 49. 34 were covered, and 8 were new in version 4. Every one now has a place in the blueprint, a specification, a task and acceptance criteria. A place in the design is not working software: **none of the 122 components is complete in the code.**
 
 | Question | File |
 |---|---|
@@ -257,7 +257,17 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 | `CAP-140` | Kept rules: source rules | archive | Reduced | Restored | §66.9 | [`ALG-EVIDENCE-KEPT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/663) |
 | `CAP-141` | Kept rules: rules for running and repairing itself | archive | Reduced | Restored | §66.10 | [`ALG-ASSURE-KEPT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/684) [`ALG-AUTH-KEPT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/658) [`ALG-COMMAND-KEPT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/685) [`ALG-EFFECT-KEPT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/659) [`ALG-EVOLVE-KEPT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/683) [`ALG-PLATFORM-KEPT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/686) |
 
-481 tasks and 17 components are not named above. They support several capabilities at once, for example record formats and stores. Each is tied to a feature in [`traceability.yaml`](traceability.yaml).
+### Money around the world
+
+| ID | Capability | From | In version 4 | Now | Blueprint | Work |
+|---|---|---|---|---|---|---|
+| `CAP-142` | Cheapest road for money, compared by whole cost | owner 2 January 2027, code | New in version 4 | New | §67.5 | `ALG-TREASURY-ROADS-01` `ALG-TREASURY-FINDER-01` `ALG-TREASURY-AVOID-01` |
+| `CAP-143` | Every currency and region by dated facts | owner 2 January 2027 | New in version 4 | New | §67.3 | `ALG-TREASURY-CURRENCY-01` `ALG-TREASURY-LOOKS-01` |
+| `CAP-144` | Any new bank, wallet or exchange in ten steps | owner 2 January 2027, code | New in version 4 | New | §67.6 | `ALG-TREASURY-PLACES-01` `ALG-TREASURY-TYPES-01` `ALG-TREASURY-PLATFORMS-01` |
+| `CAP-145` | One number for each movement | owner 2 January 2027, code | New in version 4 | New | §67.9 | `ALG-TREASURY-MOVES-01` `ALG-TREASURY-VIEWS-01` |
+| `CAP-146` | Borrowing as one more road | owner 2 January 2027 | New in version 4 | New | §67.8 | `ALG-TREASURY-OFFERS-01` `ALG-TREASURY-QUESTIONS-01` `ALG-TREASURY-CALLS-01` `ALG-TREASURY-LADDER-01` |
+
+489 tasks and 17 components are not named above. They support several capabilities at once, for example record formats and stores. Each is tied to a feature in [`traceability.yaml`](traceability.yaml).
 
 ## Contradictions between versions, and how they are settled
 

@@ -1,0 +1,312 @@
+# Feature Specification: Global Treasury Desk
+
+**Feature Key**: `ALG-TREASURY` (product outcome `PO-29`)
+
+**Feature Branch**: none; the package lives in `specs/029-global-treasury`
+
+**Created**: 2027-01-02
+
+**Status**: Draft
+
+**Input**: "One strategy for money and assets around the world: every currency, region and kind of asset, any new exchange, tracking, timing, finance platforms and loans." Governing source: `docs/blueprint-v4.md`, chapter 67, component `EC-27`, and §27.13.
+
+## Purpose, actors and scope
+
+The wallet already knows how much there is and how much each place should hold. This feature answers what comes next: which road is the cheapest that still arrives in time, whether the trip is needed at all, whether a loan is the better road, how any new bank, exchange or currency joins without new programs, and where every dollar is at this moment. It calculates, prepares and follows. It moves, signs and opens nothing.
+
+| Actor | May | May not |
+|---|---|---|
+| Treasury desk | Keep sheets, compare roads and loans, number and follow movements, warn | Move money, change a currency, open an account, ask for or sign a loan, raise a limit |
+| Owner | Sign ranges and limits; confirm each change of currency; sign loans; open accounts | - |
+| Counsel and tax adviser | Say what is allowed and how it is taxed | Approve a payment |
+| Judge of the books | Compare both statements of each movement | Correct the books to make them fit |
+
+**In scope**: road, currency, region and lender sheets; the ten steps for a new place; ways to avoid a trip; comparison of roads; signs that money should move; one number for each movement; loan offers and the distance to a lender's call; risk limits of the chapter; one page.
+
+**Out of scope**: the wallet, its ranges and the loan register (`ALG-LEDGER`), choosing what money is used for (`ALG-ALLOC`), hedges (`ALG-MARKETS`), money inside deals with many legs (`ALG-PLANS`), loans for buying a company (`ALG-ACQUIRE`), permission (`ALG-AUTH`), and carrying out a transfer (`ALG-EFFECT`).
+
+**Terms**: A *place* is an account or address where money or assets can be. A *road* is one way between two places. A *sheet* is a dated record of facts about a road, a currency or a lender. A *movement* is one trip, from need to matched statements. A *call* is a lender's demand for more security.
+
+## Clarifications
+
+### Session 2027-01-02
+
+Answers come from the governing source, not from the owner.
+
+- Q: May the desk change currencies by itself? → A: No. A person confirms each change (§27.10). FR-007.
+- Q: May money go from one exchange straight to another? → A: No. It goes home or through a travel account of the same entity (§27.13). Shares between brokers are a person's act (§67.4). Coins never use a bridge (§60.9). FR-005, FR-006.
+- Q: May the desk take a loan? → A: It finds, compares and prepares. A person signs (§27.10, §67.8). `OD-BORROW` asks only about draws on a signed line. FR-022.
+- Q: Which providers are chosen? → A: None. Names in §67.2 show kinds. FR-011.
+- Q: May it serve other people's money? → A: No. That is a licensed business (§67.10). FR-025.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Know every road (Priority: P1)
+
+Roads, currencies and regions are described by dated facts that age.
+
+**Why this priority**: a price list does not show the true cost or the last safe hour.
+
+**Independent Test**: build sheets for three roads, four currencies and two holidays from made-up facts.
+
+**Acceptance Scenarios**:
+
+1. **AC-001** **Given** a road with fees, rate difference, latest hours, closed days and terms, **When** its sheet is written, **Then** every fact has a source and a date, and a missing fact is shown as missing
+2. **AC-002** **Given** a price older than 30 days or terms older than 90, **When** the road is asked for, **Then** it is not offered until it is read again
+3. **AC-003** **Given** facts about a currency, **When** its group is set, **Then** it is open, with care, controlled, closed or a coin, and the deciding fact is named
+4. **AC-004** **Given** a fact that becomes worse, **When** the sheet changes, **Then** the currency moves down at once; moving up waits for a person
+5. **AC-005** **Given** ten finished trips whose real cost differs from the sheet, **When** the sheet is updated, **Then** the real figures are used, and the difference is shown
+6. **AC-006** **Given** two places in different time zones, each with a holiday, **When** the last safe hour is asked, **Then** both calendars and the margin for delay are counted
+
+---
+
+### User Story 2 - Choose the best road, or none (Priority: P1)
+
+The desk first tries to avoid a trip, then compares whole costs.
+
+**Why this priority**: the cheapest trip is the one not made.
+
+**Independent Test**: replay `WE-50` and plant one cheaper road for each reason to refuse it.
+
+**Acceptance Scenarios**:
+
+1. **AC-007** **Given** two entities that owe each other 8,000 and 5,000 under a filed agreement, **When** the trip is examined, **Then** one payment of 3,000 is proposed and both debts are booked in full
+2. **AC-008** **Given** enough of the currency already there, or arriving in time, **When** the trip is examined, **Then** no transfer is proposed
+3. **AC-009** **Given** several roads, **When** they are compared, **Then** for the length expected at the start, fee, rate difference, lost interest, tax, the way back and the cost of being late are in one figure
+4. **AC-010** **Given** the cheapest road arrives too late, is forbidden by terms, passes through an account that is not ours, or breaks a limit, **When** the roads are ranked, **Then** it is thrown out, and the reason is shown
+5. **AC-011** **Given** the need of `WE-50`, **When** the roads are compared, **Then** the figures match to the cent: $1,080.00, $298.00, $83.00 and $27.50, and day 16 is the turning point
+6. **AC-012** **Given** the same need for sixty days, **When** the roads are compared, **Then** changing dollars wins, $83.00 against $330.00
+7. **AC-013** **Given** an asset that is wanted somewhere else, **When** its ways are compared, **Then** hedging, borrowing against it, moving it and selling it are shown from cheap to dear, with tax
+8. **AC-014** **Given** a change of currency as the best road, **When** the proposal is written, **Then** it waits for a person, with the rate and the time until which it holds
+9. **AC-015** **Given** a place that matters with only one road, or two from one provider, **When** the map is checked, **Then** it is shown as a weakness
+
+---
+
+### User Story 3 - Add any place the same way (Priority: P1)
+
+Ten steps lead from a name to a signed range.
+
+**Why this priority**: the hundredth exchange must not cost as much as the first.
+
+**Independent Test**: add a third made-up place of each type with sheets only.
+
+**Acceptance Scenarios**:
+
+1. **AC-016** **Given** a new place, **When** the steps run in order, **Then** a step without its result stops the rest, and the missing result is named
+2. **AC-017** **Given** a place with a way in and no way out, **When** its roads are checked, **Then** it is refused
+3. **AC-018** **Given** no written answer that the activity is allowed there, **When** the place is offered, **Then** it is refused
+4. **AC-019** **Given** a third place of a known type that may be used, **When** it is added, **Then** no program changes, only sheets
+5. **AC-020** **Given** the practice step in our own simulator, **When** arrivals, delays, returns, wrong amounts and a lost answer are played, **Then** each is recorded correctly before an account is opened
+6. **AC-021** **Given** a registered place, **When** the first trip is proposed, **Then** it is one small sum there and back, and the range waits until both statements match
+7. **AC-022** **Given** candidates for one job, such as home bank, travel account or broker, **When** they are compared, **Then** each has one job, its reasons, its limits and its exit, and nothing is chosen by the software
+8. **AC-023** **Given** a payment connector or treasury suite, **When** it is offered, **Then** it is shown beside the hours it saves, and our own books stay the record
+
+---
+
+### User Story 4 - Know when to move (Priority: P1)
+
+Eight signs, three looks a day, and a test for each trip.
+
+**Why this priority**: money in the wrong place on the right day is useless.
+
+**Independent Test**: run one made-up week in three regions.
+
+**Acceptance Scenarios**:
+
+1. **AC-024** **Given** each of the eight signs planted once, **When** the look runs, **Then** each leads to its own proposal, and a movement without a sign or a person's order is refused
+2. **AC-025** **Given** the close of Asia, Europe and America, **When** the desk looks, **Then** each look covers five business days with the holidays of both ends
+3. **AC-026** **Given** an uncertain need, **When** the trip is weighed, **Then** it is proposed only when chance times harm is larger than its whole cost
+4. **AC-027** **Given** a better use found elsewhere, **When** the trip is weighed, **Then** the low end of its gain must be at least twice the cost of both trips
+5. **AC-028** **Given** a bank, venue, coin or country that weakens, **When** the sign is seen, **Then** new money is closed, and the owner is asked about the rest
+6. **AC-029** **Given** a morning, **When** the page opens, **Then** one sentence for each region says what will be short, what is idle and what is proposed, or that nothing is worth moving
+
+---
+
+### User Story 5 - Follow every dollar (Priority: P1)
+
+One number and one state from need to matched statements.
+
+**Why this priority**: money that is lost between two systems looks like profit or theft.
+
+**Independent Test**: send 10,000 made-up movements through every order of events.
+
+**Acceptance Scenarios**:
+
+1. **AC-030** **Given** a movement, **When** it passes through its states, **Then** it keeps one number, is free only when the receiving side's own statement shows it, and is closed only when both statements match
+2. **AC-031** **Given** a lost answer, **When** the state is *unknown*, **Then** it is never sent again until the other side's statement is read
+3. **AC-032** **Given** arrivals, delays, returns, repeats and losses in any order, **When** the total is counted, **Then** it never changes except by booked fees, rates and losses
+4. **AC-033** **Given** the same money, **When** it is shown by place, currency, entity, purpose and time to cash, **Then** all five totals are equal, or the place stops
+5. **AC-034** **Given** a finished movement, **When** it is opened two years later, **Then** reason, compared roads, expected and real cost and time, official rate and approval are there
+6. **AC-035** **Given** a movement past its time, **When** the clock runs, **Then** it is late, and a person is told
+7. **AC-054** **Given** a month of finished trips, **When** the month ends, **Then** the share that arrived in time and the cost against the official rate are shown beside the targets of §67.5
+8. **AC-036** **Given** foreign accounts that together pass $8,000 on one day, **When** the day ends, **Then** a warning is given before $10,000, and the highest balance of each account is kept for the adviser
+
+---
+
+### User Story 6 - Borrow with open eyes (Priority: P2)
+
+A loan is one more road, compared by its whole cost and its dangers.
+
+**Why this priority**: a cheap loan can cost the company.
+
+**Independent Test**: offer six made-up loans, four of them with a hidden trap.
+
+**Acceptance Scenarios**:
+
+1. **AC-037** **Given** offers with different interest, fees, unused money and leaving costs, **When** they are compared, **Then** one yearly figure for each is shown, and guarantees and call rights stand beside it
+2. **AC-038** **Given** a loan without two separate sources of repayment, **When** it is offered, **Then** it is refused
+3. **AC-039** **Given** a use whose low end does not pay the whole cost after tax with 3 points to spare, **When** the loan is offered, **Then** it is refused, unless it is a bridge cheaper than every other road or agreed safety left unused
+4. **AC-040** **Given** security that falls 35% while the rate rises 3 points, **When** the loan is stressed, **Then** it is refused if anything fails
+5. **AC-041** **Given** a loan for bets, for winning back a loss, for a distribution or to pay a loan that could not be paid, **When** it is offered, **Then** it is refused
+6. **AC-055** **Given** a signed loan, **When** a day ends, **Then** what may still be drawn is shown, and the owner is reminded 30 days before its rate or a condition changes
+7. **AC-042** **Given** a loan that passes, **When** its papers are prepared, **Then** a person applies and signs, and the signed loan goes to the loan register
+8. **AC-043** **Given** security that may still fall by 50%, 35% or 20%, **When** the distance is measured, **Then** the three steps follow: nothing more borrowed, repayment prepared, alarm
+9. **AC-044** **Given** a bad week, **When** ready money is counted, **Then** the order of the ladder is kept, prices are those of a bad day, and lines that can be cancelled count as zero
+10. **AC-045** **Given** `OD-BORROW` is not answered, **When** a draw on a signed line is proposed, **Then** it waits for a person
+
+---
+
+### User Story 7 - Survive any one failure (Priority: P1)
+
+Each danger has a limit and an act.
+
+**Why this priority**: the dangers of money are well known and still sink companies.
+
+**Independent Test**: plant each of the thirteen dangers once.
+
+**Acceptance Scenarios**:
+
+1. **AC-046** **Given** each of the thirteen dangers of §67.10, **When** it is planted, **Then** its act follows, and the reason names the danger
+2. **AC-047** **Given** a starting limit, **When** the system proposes a change, **Then** it may lower it at once, and raising waits for the owner
+3. **AC-048** **Given** a request to hold or move money for somebody else, **When** it arrives, **Then** it is refused and goes to counsel
+4. **AC-049** **Given** money that outgrows its setup, **When** the size is checked, **Then** the next setup is proposed only after 90 days without an unexplained difference
+
+---
+
+### User Story 8 - See it and trust it (Priority: P2)
+
+One map, one list and one proof.
+
+**Why this priority**: the owner decides from one page, on a phone.
+
+**Independent Test**: run the made-up year and open the page.
+
+**Acceptance Scenarios**:
+
+1. **AC-050** **Given** needs, movements, roads, loans and limits, **When** the page opens, **Then** the map, the list for approval, what is on the way, and the distance to each lender's call are shown in plain words, marked as paper
+2. **AC-051** **Given** a made-up year with 12 currencies, 30 places and the holidays of six countries, **When** it is played, **Then** every need known in time is met in time
+3. **AC-052** **Given** any part of this feature, **When** it runs, **Then** nothing can reach a real bank, exchange or lender
+4. **AC-053** **Given** the exchange of proposals and its three record kinds, **When** valid, wrong, old and repeated ones arrive, **Then** the contract of the blueprint is kept
+
+### Edge Cases
+
+- The official rate is missing: no change of currency is proposed.
+- Two needs want the same last money: duties first, then open positions, then the best use.
+- A provider freezes the account during a trip: the money counts as not free, and the second road is used for what is left.
+- A currency is renamed or loses zeros: the old code is closed with a date, and both totals match.
+- A lender cancels an unused line: the ladder is counted again the same minute.
+- A trip arrives in two parts: each part is matched, and the movement ends with the last.
+- The desk is down: bills and loan payments go on from the duty calendar.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+Roads
+
+- **FR-001**: Sheets MUST hold dated facts with sources, MUST show what is missing, and MUST NOT offer a road when they are too old. (§67.5, §67.14; AC-001, AC-002)
+- **FR-002**: Each currency MUST have a group decided by facts, MUST move down at once and up only by a person. (§67.3; AC-003, AC-004)
+- **FR-003**: Real costs and times MUST correct the sheet, and both ends' calendars MUST be counted. (§67.5, §67.3; AC-005, AC-006)
+
+Choice
+
+- **FR-004**: Ways to avoid a trip MUST be tried first. (§67.5; AC-007, AC-008)
+- **FR-005**: Roads MUST be compared by whole cost, and a road that is late, forbidden, not ours or over a limit MUST be thrown out with its reason. (`CTL-106`, `DEC-76`; AC-009 to AC-012)
+- **FR-006**: Ways to have an asset elsewhere MUST be compared with their tax. (§67.4; AC-013)
+- **FR-007**: Each change of currency MUST wait for a person. (§27.10; AC-014)
+- **FR-008**: A place that matters MUST have two roads from two providers, or be shown as weak. (§67.5; AC-015)
+
+New places
+
+- **FR-009**: A place MUST pass ten steps in order, with a way out, a legal answer and a small trip there and back. (`DEC-77`, §67.6; AC-016 to AC-018, AC-020, AC-021)
+- **FR-010**: A further place of a known type MUST need sheets only. (`DEC-77`; AC-019)
+- **FR-011**: Platforms MUST be compared by job, limits and exit, and the software MUST NOT choose one or replace our own books. (§67.2; AC-022, AC-023)
+
+Timing
+
+- **FR-012**: Each movement MUST come from one of eight signs or a person's order, and MUST pass the test of its worth. (§67.7; AC-024, AC-026, AC-027)
+- **FR-013**: The desk MUST look at the close of three regions, five business days ahead. (§67.3; AC-025)
+- **FR-014**: A weakening place MUST be closed to new money at once. (§67.7; AC-028)
+- **FR-015**: Each region MUST have one plain sentence each morning. (§67.7; AC-029)
+
+Following
+
+- **FR-016**: Each movement MUST keep one number and one state, and money MUST be free only after confirmed arrival, and real cost and time MUST be shown against the targets. (§67.9, §67.5; AC-030, AC-034, AC-035, AC-054)
+- **FR-017**: An unclear transfer MUST NOT be sent again. (`CTL-105`; AC-031)
+- **FR-018**: The total and the five views MUST agree after any order of events. (`INV-03`; AC-032, AC-033)
+- **FR-019**: Foreign accounts MUST be added up each day, with a warning before the reporting line. (§67.9; AC-036)
+
+Borrowing
+
+- **FR-020**: Offers MUST be compared by whole yearly cost, with guarantees and call rights shown apart. (`DEC-78`; AC-037)
+- **FR-021**: A loan MUST be refused when one of four questions has no good answer, or when its purpose is forbidden. (`CTL-107`; AC-038 to AC-041)
+- **FR-022**: The desk MUST NOT apply, sign or draw; the signed loan MUST go to the register. (§67.8; AC-042, AC-045)
+- **FR-023**: The distance to a call and the ladder of ready money MUST be measured each day at bad-day prices, and the next change of a loan MUST be announced. (§67.8; AC-043, AC-044, AC-055)
+
+Safety
+
+- **FR-024**: Each of the thirteen dangers MUST have a limit and an act, and only the owner MUST be able to raise a limit. (§67.10; AC-046, AC-047)
+- **FR-025**: Money of others MUST be refused. (§67.10; AC-048)
+- **FR-026**: The setup MUST grow only after a clean period. (§67.11; AC-049)
+
+View and proof
+
+- **FR-027**: One page MUST show needs, movements, loans and limits in plain words. (§67.7, §67.9; AC-050)
+- **FR-028**: A whole made-up year MUST be played without a late need that was known in time, and without any route to a real provider. (§67.14, `INV-17`; AC-051, AC-052)
+- **FR-029**: Proposals and records MUST keep the contract of the blueprint. (`IF-95`, `DE-106`, `DE-107`, `DE-108`; AC-053)
+
+### Key Entities
+
+- **Road sheet**: both ends, currencies, sizes, latest hours, closed days, fees, rate difference, terms, dates, real costs and times.
+- **Currency sheet**: code, decimals, group, deciding fact, controls, tax, holidays.
+- **Place file**: type, operator, licence, who keeps the money, ten steps with results, range.
+- **Movement**: number, reason, entity, ends, amounts, compared roads, state, expected and real cost and arrival, rate, approval.
+- **Loan offer**: lender, amount, currency, interest, fees, unused money, leaving cost, security, guarantee, call right, four answers.
+- **Money limit**: danger, value, who set it, act.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+Targets come from the blueprint's design values. None has been measured.
+
+- **SC-001**: `WE-50` is reproduced to the cent, with its turning point.
+- **SC-002**: In a made-up year with 12 currencies and 30 places, no need known in time is met late.
+- **SC-003**: In 10,000 random orders of events the total never changes without a booked reason, and nothing is sent twice.
+- **SC-004**: A third place of each of the nine types that may be used is added without a change of program.
+- **SC-005**: All thirteen dangers and all four loan questions stop what they should stop.
+
+## Assumptions
+
+- The wallet, its ranges, the calendar of needs and the loan register are built by `ALG-LEDGER`.
+- Rates, fees, holidays and offers in tests are invented. No account is opened and no provider is called.
+- Starting limits come from §67.10 and §67.11 until the owner signs others.
+
+## Dependencies
+
+| Needs | From |
+|---|---|
+| Wallet, ranges, needs, loans, statements | `ALG-LEDGER` |
+| Limits, halt, permission | `ALG-AUTH` |
+| Legal answers and capability sheets of venues | `ALG-EXECUTE` |
+| Exposures and hedges | `ALG-MARKETS` |
+| Best use of money | `ALG-ALLOC` |
+| Consumed by | `ALG-PLANS`, `ALG-SHELL`, `ALG-ALLOC` |
+
+## Open owner decisions
+
+- **OD-BORROW**: whether the desk may draw on a credit line the owner has signed, and how much. A yes first changes §36.5 of the blueprint. Until then each draw needs a person. Affects FR-022.
+- **OD-WALLET**: ranges signed once. Until then there is one list, and a person moves the money. Affects FR-012.
+- **OD-PARAMS**: the limits of §67.10. Until then real actions are denied, and the starting values serve only for calculations on paper. Affects FR-024.
+- **OD-ACTIVITIES**: which countries and markets come first. Until then sheets are written and no account is opened. Affects FR-009.
+- **OD-LIVE**: real money at all. Until then everything is a simulation. Affects FR-028.

@@ -55,7 +55,7 @@ Statements about the outside world carry a label. Unlabelled statements describe
 | `RL-nn` | Risk limits | [Chapter 35](#c35) |
 | `SLO-nn` | Service level objectives | [Chapter 38](#c38) |
 | `SRC-nn` | Data sources | [Chapter 11](#c11) |
-| `WE-nn` | Worked examples | [Chapter 46](#c46), [Chapter 63](#c63), [Chapter 64](#c64) |
+| `WE-nn` | Worked examples | [Chapter 46](#c46), [Chapter 63](#c63), [Chapter 64](#c64), [Chapter 67](#c67) |
 | `FM-nnn` | Failure modes | [Chapter 47](#c47) |
 | `CQ-nn` | Challenge questions | [Chapter 50](#c50) |
 | `UNK-nn` | Unresolved uncertainties | [Chapter 51](#c51) |
@@ -275,10 +275,11 @@ Each chapter and appendix links to its own anchor, and the cross-references thro
 - [64. The enterprise that expands itself](#c64): 64.1 One loop, from a surprise to a business · 64.2 Gathering all the time · 64.3 Noticing what nobody asked about · 64.4 Ways to earn: an open list · 64.5 The ticket · 64.6 Building and testing by itself · 64.7 Scaling by itself: the mandate · 64.8 Learning faster, and proving it · 64.9 More recovered ideas, and where they work · 64.10 WE-49 A way to earn that nobody had listed · 64.11 Failure and acceptance
 - [65. One company that knows itself](#c65): 65.1 The departments · 65.2 The company board: everyone knows everyone · 65.3 Where profit goes: earmarks · 65.4 Marketing and sales of our own · 65.5 How a plan becomes work · 65.6 Failure and acceptance
 - [66. Working rules kept from earlier designs](#c66): 66.1 Why this chapter exists · 66.2 Markets, trading and betting · 66.3 Risk · 66.4 Money and costs · 66.5 Buying companies · 66.6 Running and selling companies · 66.7 Selling our own work · 66.8 Learning, thinking and science · 66.9 Data and sources · 66.10 How the system runs, repairs and protects itself · 66.11 Old ideas that stay out · 66.12 Failure and acceptance
+- [67. Money around the world](#c67): 67.1 One loop · 67.2 Where money lives · 67.3 Every currency and every region · 67.4 Every kind of asset · 67.5 How it moves: the road finder · 67.6 Adding any exchange, bank, currency or country · 67.7 When it moves · 67.8 Borrowing: one more road · 67.9 How every dollar is followed · 67.10 Risk · 67.11 Growing with the money · 67.12 `WE-50` Thirty thousand euros for Amsterdam · 67.13 What the owner decides · 67.14 Failure and acceptance
 
 **Part XI — Catalogs and registers**
 
-- [Appendix A. Component catalog](#aA): A.1 Experience plane (`XP`, 11 components) · A.2 Evidence plane (`EV`, 16 components) · A.3 Cognition plane (`CG`, 19 components) · A.4 Economic plane (`EC`, 26 components) · A.5 Authority plane (`AU`, 10 components) · A.6 Effect plane (`EF`, 8 components) · A.7 Evolution plane (`EL`, 11 components) · A.8 Assurance plane (`AS`, 7 components) · A.9 Foundation plane (`FN`, 13 components)
+- [Appendix A. Component catalog](#aA): A.1 Experience plane (`XP`, 11 components) · A.2 Evidence plane (`EV`, 16 components) · A.3 Cognition plane (`CG`, 19 components) · A.4 Economic plane (`EC`, 27 components) · A.5 Authority plane (`AU`, 10 components) · A.6 Effect plane (`EF`, 8 components) · A.7 Evolution plane (`EL`, 11 components) · A.8 Assurance plane (`AS`, 7 components) · A.9 Foundation plane (`FN`, 13 components)
 - [Appendix B. Interface catalog](#aB): B.1 Interfaces · B.2 Paths, runtimes and authorization
 - [Appendix C. Data catalog](#aC): C.1 Evidence · C.2 Cognition · C.3 Economic · C.4 Authority and effects · C.5 Evolution and assurance · C.6 Foundation and experience · C.7 Worldwide enterprise (Part X) · C.8 The relations that hold it together
 - [Appendix D. Intelligence catalog](#aD): D.1 Foundational intelligence (19) · D.2 Cognitive intelligence (25) · D.3 Metacognitive and epistemic intelligence (21) · D.4 Scientific and mathematical intelligence (16) · D.5 Predictive and future-oriented intelligence (19) · D.6 Economic and financial intelligence (30) · D.7 Business and commercial intelligence (25) · D.8 Private equity and corporate intelligence (24) · D.9 Technology and engineering intelligence (24) · D.10 Organizational and operational intelligence (17) · D.11 Creative and inventive intelligence (16) · D.12 Collective and distributed intelligence (12) · D.13 Adaptive and evolutionary intelligence (19) · D.14 Global and environmental intelligence (19) · D.15 Quantum and advanced computational intelligence (13) · D.16 Intelligence added by the discovery engine (13)
@@ -349,6 +350,7 @@ Fifty-four diagrams, each placed beside the text it explains. All are Mermaid so
 | `DG-52` | Worldwide deployment | [Chapter 62](#c62) |
 | `DG-53` | Technology that improves itself | [Chapter 62](#c62) |
 | `DG-54` | The expansion loop | [Chapter 64](#c64) |
+| `DG-55` | The worldwide money loop | [Chapter 67](#c67) |
 
 <a id="c03"></a>
 
@@ -736,7 +738,7 @@ Folders matter because organization policy is inherited. The following constrain
 | Z0 | Edge | `XP-01`, `XP-02`, `XP-03`, `XP-05` to `XP-10`, `EV-04` | No | Yes, through identity or signature | Medium |
 | Z1 | Evidence | `EV-01`–`EV-03`, `EV-05`–`EV-14`, `EV-16` | Allow-listed, `EV-03` only | No | Medium to high, by source |
 | Z2 | Cognition | `CG-01`–`CG-13`, `CG-16`, `CG-17` | No | No | Medium |
-| Z3 | Economic | `EC-04`–`EC-18`, `EC-20`, `EC-21`, `EC-23`, `EC-24`, `EC-26`; `EL-10`, `EL-11` | No | No | High |
+| Z3 | Economic | `EC-04`–`EC-18`, `EC-20`, `EC-21`, `EC-23`, `EC-24`, `EC-26`, `EC-27`; `EL-10`, `EL-11` | No | No | High |
 | Z4 | Authority | `AU-01`–`AU-07`, `AU-09`, `AU-10`, `EC-01`–`EC-03`, `EC-19`, `EC-25`, `XP-04` | No | `XP-04` only, through identity and passkey | Critical |
 | Z5 | Effect | `EF-01`, `EF-02`, `EF-04`–`EF-06`; `EF-08` when activated | Allow-listed per adapter | No | Critical |
 | Z6 | Laboratory | `CG-09` runners, `CG-10`, `CG-18`, `CG-19`, `EL-04`, `EL-06`; heavy jobs of `CG-04`, `CG-06` and `EC-06`; untrusted code | No by default; artifact mirror only | No | Assumed hostile |
@@ -6907,6 +6909,8 @@ If all needs together are larger than the money, duties come first, then protect
 - **Programs:** Wise lets US business accounts pay for transfers by program without a login; whether an ordinary business key may also change currency is not stated **[V: REF-167]**. Reading balances and sending money use separate keys, as everywhere.
 - **Brokers** often accept only money from an account in the same name, and may hold or refuse money from payment services **[S: REF-170]**. One small test transfer comes before any real one.
 
+How a road is chosen, how loans are compared and how any new place is added is in [Chapter 67](#c67).
+
 Until the owner decides otherwise, a person confirms each currency change in the service's app, as [Section 27.10](#c27) requires. No account is opened or connected by this text.
 
 **What one wallet cannot do.**
@@ -6930,7 +6934,7 @@ While both transfers travel, the wallet shows $64,000 + $4,000 + $12,000 + $7,00
 
 **Safety.**
 
-- Money moves only between the home account, its travel accounts and places a person registered at least 24 hours earlier, always in the name of the same entity. It never goes from one exchange to another, or to a stranger.
+- Money moves only between the home account, its travel accounts and places a person registered at least 24 hours earlier, always in the name of the same entity. It never goes from one exchange to another, or to a stranger. Shares are not money: a person may move them between two brokers of the same owner without selling ([Section 67.4](#c67)).
 - Each place has a most-we-could-lose amount. What is there and what is on its way together stay under it, because an exchange can fail.
 - If the wallet and a statement disagree, that place stops: nothing goes in, and no new risk is taken there. The wallet never corrects the books to make them fit.
 - Due bills and the protected reserve come first (`BR-18`).
@@ -12937,7 +12941,7 @@ Each question was asked of every plane and every chapter. The table records the 
 | 2 | What is incomplete? | The authority design of the Distributed profile across regions; the content of compliance rules, which depends on the owner's jurisdiction; validations in the intelligence catalog that have not been run | [Section 43.4](#c43), [Section 48.4](#c48) |
 | 3 | What is unsupported? | Success rates of operating levers, lenders' terms and sellers' behavior, which rest on reference classes and labelled assumptions | [Chapter 51](#c51) |
 | 4 | What is unnecessarily expensive? | Standing spend on data and models that no current decision uses. The four questions of [Section 8.2](#c08) stop it, and every capability is dormant until a decision needs it | [Section 8.2](#c08), [Appendix D](#aD) |
-| 5 | What is unnecessarily complex? | The catalog of 121 components for one person. Most are modules inside eight deployables, four more deployables wait for regions, execution and portals, but the volume still lowers maintainability | [Section 48.4](#c48) |
+| 5 | What is unnecessarily complex? | The catalog of 122 components for one person. Most are modules inside eight deployables, four more deployables wait for regions, execution and portals, but the volume still lowers maintainability | [Section 48.4](#c48) |
 | 6 | What intelligence is absent? | Labor markets, now `IQ-312` | [Section 49.3](#c49) |
 | 7 | What data is absent? | Business-for-sale listings under a licence, and companies' own data before diligence begins | [Section 11.7](#c11) |
 | 8 | What training capability is absent? | None at Solo scale. Training comes last | [Section 16.1](#c16) |
@@ -16242,7 +16246,7 @@ On 1 January 2027 the owner asked that the enterprise work like a whole company 
 | Department | Its job | Brains and parts | Measured by |
 |---|---|---|---|
 | **Head office** | Choose where money, time and attention go | `BN-14`, `BN-46`, `EC-05` | Value created above cost |
-| **Finance** | Books, wallet, bills, tax set aside, forecasts | `BN-07`, `BN-15`, `BN-16`; `EC-01` to `EC-03`, `EC-19`, `EC-26` | Nothing late, nothing unexplained |
+| **Finance** | Books, wallet, bills, tax set aside, forecasts | `BN-07`, `BN-15`, `BN-16`; `EC-01` to `EC-03`, `EC-19`, `EC-26`, `EC-27` | Nothing late, nothing unexplained |
 | **Investing and trading** | Markets, prediction markets, betting | `BN-05`, `BN-09` to `BN-13`, `BN-19`, `BN-20`, `BN-43`, `BN-44` | Profit after all costs |
 | **Company buying and running** | Find, buy, improve, sell | `BN-25` to `BN-27`; `EC-09` to `EC-15` | Cash returned |
 | **Products and new ventures** | Turn needs into things people pay for | `BN-28`, `BN-30`; `EC-12`, `EL-11` | Customers who stay |
@@ -16735,13 +16739,397 @@ On 1 January 2027 the owner asked that every archived file be read and no idea b
 **Acceptance.** Every rule has one feature, one planted case and one result that names the rule. Changing a number leaves a dated record. No case in this chapter moves money or sends anything.
 
 
+<a id="c67"></a>
+
+# 67. Money around the world
+
+On 2 January 2027 the owner asked for one strategy for money and assets worldwide: every currency, every region, every kind of asset; how money reaches any new exchange quickly and cheaply; which banks, wallets and treasury systems to use and why; how money is tracked; how the system knows when to move it; and how loans are found, taken and followed.
+
+The parts exist already. [Section 27.13](#c27) has the wallet and its ranges, [Section 27.7](#c27) the loan records, [Chapter 28](#c28) decides where money is worth most, and [Section 59.4](#c59) plans money for deals with many legs. What was missing is the department that joins them. This chapter adds it, with one component: `EC-27`, the Treasury Desk. `EC-26` says how much is needed where and when; `EC-27` says by which road, and its movement (`DE-107`) is the only record of a trip.
+
+**The strategy in seven sentences.**
+
+1. Money has one home, and it travels only when the trip is worth it.
+2. The cheapest transfer is the one that is not needed, so the desk first looks for a way to avoid it.
+3. Every road is compared by its whole cost and its arrival time, never by its advertised fee.
+4. Every new exchange, bank, currency or country enters through the same ten steps, so that adding one is routine.
+5. Each movement has one number from the first thought to the matched statement.
+6. Borrowing is one more road. It is compared with moving, selling and waiting, and a person signs it.
+7. No single bank, wallet, country, currency or coin can take the enterprise down.
+
+The desk calculates and prepares. It moves nothing, signs nothing, changes no currency and opens no account. Real money stays closed until the owner's decisions named in [Section 67.13](#c67) are made.
+
+## 67.1 One loop
+
+```mermaid
+flowchart LR
+  N[Need<br/>date, place, currency] --> A[Avoid it?<br/>net, reuse, hedge]
+  A -->|no| R[Compare roads<br/>move, sell, borrow, wait]
+  R --> C[Check<br/>limits, terms, law]
+  C --> P[One list<br/>for approval]
+  P --> M[Movement<br/>one number]
+  M --> T[Track<br/>sent, on the way, arrived]
+  T --> B[Match<br/>both statements]
+  B --> S[Score<br/>cost, time, forecast]
+  S --> N
+  H[Halt] -.-> P
+  H -.-> M
+```
+
+*Diagram DG-55, the worldwide money loop.*
+
+| Question | Who answers |
+|---|---|
+| How much do we have, where, and what is free? | `EC-02`, the wallet, from the books of `EC-01` |
+| Where is money worth most? | `EC-05`, the allocator |
+| Where will it be needed, and when? | `EC-26` |
+| **Which road, or none? Move, sell, borrow or wait?** | **`EC-27`, the desk** |
+| Is it allowed? | `AU-01`, `AU-02`, `AU-10` |
+| Carry out one approved movement, once | `EF-08`, switched off today |
+| Did it arrive? | `EC-03`, from both statements |
+
+## 67.2 Where money lives
+
+Each place has one job. A place that does two jobs hides risk.
+
+| Place | Job | Kind of platform | Why this kind | What stays out |
+|---|---|---|---|---|
+| **Home account** | Receives all new money, pays the large sums | A bank with deposit insurance and payments by program | Insured up to the legal limit, accepted by everyone | Money above the insured amount that nobody needs soon |
+| **Reserve** | The money that must survive everything | A second bank, and short government bills at a broker or directly with the state | Does not fail together with the home account | Anything with a higher yield and a story |
+| **Travel accounts** | Hold, change and send currencies | Wise, Revolut, Airwallex and similar ([Section 27.13](#c27)) | Cheap rates and local payment networks in many countries | Savings; crypto and betting where the terms forbid them |
+| **Broker for listed assets** | Shares, funds, bonds, options, futures and currencies of many countries in one account | One broker that covers many markets. Interactive Brokers names about 170 markets, 40 countries and 29 currencies **[S: REF-171]** | One deposit serves many exchanges, so most transfers disappear | More than `RR-R11` allows |
+| **Specialist venues** | What the broker cannot reach: coins, prediction markets, betting, some local exchanges | Licensed operators, each with its own account | There is no other way in | Money that is not at work there |
+| **Coin custody** | Coins that are held, not traded | A custodian with two-person control, or own keys kept offline | A failed exchange cannot take them | Coins needed for today's trades |
+| **Collateral** | Backs open positions and loans | The broker, clearing firm or custodian that asks for it | The contract decides the place | Anything also promised elsewhere |
+| **Company accounts** | The money of one owned company | That company's own bank | The law keeps companies apart ([Section 32.3](#c32)) | Money of any other entity |
+| **Income accounts** | Where customers, shops and card processors pay in | The processor each product uses | Sales arrive there | Balances older than a few days: they go home |
+| **Escrow** | Money for a purchase or a deal | A licensed escrow agent or a lawyer's trust account | Released only when both sides have done their part | Everything else |
+
+**Own books, rented roads.** The record of what is ours is never rented. Connections may be.
+
+| Treasury software | What it is for | When it makes sense |
+|---|---|---|
+| Our own `EC-01`, `EC-02`, `EC-27` | The truth, the plan, the rules | Always |
+| A payment connector, for example Modern Treasury, which offers bank transfers, instant payments, wires, cards and stablecoins through one interface **[V: REF-172]** | One program connection instead of one for each bank | When three or more banks are used by program **[P]** |
+| A treasury suite, for example Kyriba or Trovata | Many banks, debt and hedges for a group with many companies. One comparison names contracts from $50,000 a year **[S: REF-173]** | Only when the hours it saves are worth more than it costs |
+
+No provider is chosen here. A name shows a kind, and what its own pages say.
+
+## 67.3 Every currency and every region
+
+The books can hold any currency from the first day, because a currency is only a code and a number of decimals. What differs is how free it is. Each currency has a **currency sheet** with dated facts, and the facts decide its group.
+
+| Group | Test | What the desk does | Starting limit **[P]** |
+|---|---|---|---|
+| **Open** | Freely changed, deep market, settled safely: both sides paid at the same moment. One such system covers 18 currencies **[V: REF-174]** | Hold for needs, change through the cheapest road | 5% of the entity's money in one currency without a need |
+| **Tradable with care** | Freely changed, but thin, costly or jumpy | Change shortly before the need, change back soon after | 2% |
+| **Controlled** | The state limits who may hold it or take it out | No cash held beyond a dated bill. Exposure through a listed fund or a contract paid in dollars | 0.5% |
+| **Closed** | Sanctioned, or money cannot come out again | Nothing. Shown on the map as closed, with the reason | 0 |
+| **Dollar and euro coins** | A private promise to pay one dollar or euro | Only as a road where both ends accept it, never as savings | 2%, and no longer than two days |
+
+A United States law on such coins takes effect on 18 January 2027 at the latest **[V: REF-179]**, so their sheets are read again then.
+
+**Getting out of a controlled currency.** Before the first unit goes in, the sheet names the legal way out: which bank, which papers, which tax, how long. If a country closes later, the money is shown as stranded and counted as zero for plans. Counsel looks for the legal way, and nobody looks for another one.
+
+A currency moves down a group by itself when a fact worsens. Moving up needs a person.
+
+**A need in a currency is met** first with money already held in it, or arriving in it in time. If that is not enough, a loan in it and a change are compared by whole cost. Income and bills in the same currency are matched first, so that only the difference is ever changed.
+
+**Regions.** Nearly every country has its own fast local network. A travel account or a bank with a local account number uses it, and so avoids the slow international wire.
+
+| Region | Local roads to look for | What differs |
+|---|---|---|
+| United States | Instant payments through RTP and FedNow, day and night, up to $10 million a payment in the networks, less at many banks **[V: REF-175]**; ACH; wires | Many banks only receive instantly |
+| Euro area | Instant transfers in euro | One currency in many countries; the account must be in the right name |
+| United Kingdom, Switzerland, Nordics | Each its own instant network | Own currencies next to the euro |
+| Japan, Singapore, Hong Kong, Australia | Own instant networks; markets open while America sleeps | Money must be there the evening before |
+| India, South Korea, Taiwan, China | Very good local networks, closed to most outsiders | Currency controls: often only through a broker or a fund |
+| Brazil, Mexico, rest of Latin America | Instant networks in the large countries | Taxes on changing money; jumpy currencies |
+| Gulf, Africa | Networks by country, many through the phone | Long and dear roads; weekends differ |
+
+The names and features of local networks outside the United States come from general knowledge **[A]**. They are checked in the road sheet before use.
+
+**The day follows the sun.** The desk looks three times a day: when Asia, Europe and America close. Each time it looks five business days ahead, with the holidays of both ends. So a shortage in Tokyo is seen while New York can still send.
+
+**A yardstick from outside.** The large economies aim for an average cost of at most 1% for small cross-border payments, no road above 3%, and three quarters of them arriving within one hour, by the end of 2027 **[V: REF-176]**. Our own targets are in [Section 67.5](#c67).
+
+## 67.4 Every kind of asset
+
+Money and assets move differently. Before anything moves, the desk asks whether the asset must move at all.
+
+| Kind | Paid with | When it is cash | How it changes place | Can it back a loan? | Special danger |
+|---|---|---|---|---|---|
+| Cash | — | Now | Transfer | Yes | The bank fails above the insured amount |
+| Government bills, money funds | Cash | 0–1 business days | Between brokers in the same name | Yes, almost in full | Interest rates, for long ones |
+| Shares, funds | Cash or margin | One or two business days, by country | Between brokers in the same name, without selling | Yes, in part | A gap overnight |
+| Bonds | Cash | One or two days, if there is a buyer | As shares | Yes, in part | Nobody buys on the bad day |
+| Options, futures | Price paid, or margin | Futures settle each day; options when sold or ended | Close here, open there | No; they ask for margin | A margin call within hours |
+| Currencies | Cash or margin | Two business days, often sooner | Transfer | Yes | The other side does not pay |
+| Coins | Cash or coins, in advance | Minutes, after enough blocks | Out to our own address, then in again | Rarely, at a high price | Sent to a wrong address, gone forever |
+| Prediction contracts | Paid in full | When decided, or when sold | They do not | No | Who decides, and how |
+| Bets | Paid in full | After the result, and after withdrawal | They do not | No | The account is limited or closed |
+| Goods | Cash | When sold and paid | Freight | By a lender for stock | Returns, damage |
+| Money we lent | Cash | When it is repaid | Sold at a discount, if at all | Yes, in part | The borrower does not pay |
+| Coins locked for a reward | The coins | After the waiting time of the chain | They do not, while locked | No | Locked on the bad day |
+| Companies, property | Cash, loans, seller notes | Months | They do not | Yes, by their own lender | Cannot be sold in a hurry |
+| Funds with a term | Calls over years | When the fund pays out | They do not | Rarely | A call on a bad day |
+
+**Four ways to have the same asset somewhere else**, from cheap to dear: keep it and hedge there; keep it and borrow against it; move it without selling; sell here and buy there. The fourth can cause a tax bill, so the tax is part of its price.
+
+Moving shares between two brokers of the same owner, or coins through our own address, is always a person's act. It is booked as a change of place, never as a sale. Money still never goes straight from one exchange to another ([Section 27.13](#c27)).
+
+## 67.5 How it moves: the road finder
+
+**First, avoid the trip.** In this order:
+
+1. **Net.** One company owes another 8,000 and is owed 5,000: one payment of 3,000, with both amounts booked and the agreement on file.
+2. **Reuse.** Use what is already there, or what will arrive there in time.
+3. **Cover more with one deposit.** Prefer the broker that reaches the market over a new account.
+4. **Hedge instead of hold.** A listed future can replace shares in a market that is open for two weeks only.
+5. **Borrow there** for a few days ([Section 67.8](#c67)).
+
+**Then compare every road that is left.** The whole cost of a road is:
+
+> fee + difference to the official rate + interest lost on the way + tax caused + the same again for the way back + (chance of arriving late × cost of being late)
+
+A road is thrown out, whatever it costs, if it arrives too late, if the terms of either end forbid the purpose, if it passes through an account that is not ours, or if it breaks a limit.
+
+| Road | Usual time | Usual cost | Good for | Bad for |
+|---|---|---|---|---|
+| Local instant network | Seconds to minutes | Near nothing | Everything inside one country | Crossing borders |
+| Batch transfer | 1–3 business days | Near nothing | Planned sums | Urgent sums |
+| Travel account | Minutes to a day | Small share of the sum | Small and middle sums in many currencies | Large sums; forbidden purposes |
+| Currency change at the broker | Same day, if the money is there | Smallest share | Money that will be invested there | Paying bills |
+| International wire | 1–5 business days | Fixed fee and often a poor rate | Large sums, purchases | Small sums |
+| Dollar coin on one chain, always through our own address | Minutes | Small, plus the way in and out | Weekends, for places that accept it | Banks, most brokers; anyone who may not use coins |
+| Collateral kept with a third party | No trip at all | A yearly fee | Large sums at coin exchanges | Small sums |
+
+Coins never cross from one chain to another: bridges are studied only ([Section 60.9](#c60)). That includes the one run by the issuer of a dollar coin, which takes seconds to 19 minutes **[V: REF-177]**. To use it, the owner would first have to change that rule.
+
+Every road ends in a **road sheet**: both ends, currencies, sizes, latest hours, closed days, fees, terms with their date, last ten real costs and arrival times. After each trip the sheet learns from what really happened, not from the price list.
+
+**Targets [P].** Change between open currencies: at most 0.50% below $10,000 and 0.10% above, counted against the official rate. Arrive before the need in 99 of 100 trips. Always two roads to every place that matters, from two providers.
+
+**A person still confirms each change of currency** ([Section 27.10](#c27)). The desk prepares it, with the best road, the rate and the time until which the price holds.
+
+## 67.6 Adding any exchange, bank, currency or country
+
+The same ten steps for every new place. Steps 1 to 7 need no money and mostly no person. Steps 8 to 10 need the owner.
+
+| # | Step | Result | Who |
+|---|---|---|---|
+| 1 | Who are they? | Legal name, licence, owner, country, who keeps the money, what happens if they fail | Desk |
+| 2 | May we? | Written answer for this activity, entity and place ([Section 58.10](#c58)) | `AU-10`, counsel |
+| 3 | Terms | Is use by program allowed? Which money is accepted, from whom? When can they freeze it? | Desk; a person confirms |
+| 4 | Roads in and out | Two road sheets, with both directions. **No way out, no way in** | Desk |
+| 5 | Currency sheet | Group, controls, tax, holidays | Desk |
+| 6 | Books | Accounts, units, decimals, fees, tax lots and statement format | `EC-01`, `EC-25` |
+| 7 | Practice | Test place or simulator: arrivals, delays, returns, wrong amounts, a lost answer | Our own simulator. A provider's test place only after the owner allows that connection ([Section 58.7](#c58)) |
+| 8 | Account | A person opens it in the entity's name and registers it; 24 hours pass | Owner |
+| 9 | Small trip | One small sum there **and back**, matched on both statements | Owner approves |
+| 10 | Range | Floor, target, ceiling and most-we-could-lose | Owner signs |
+
+What changes from type to type is only the answers:
+
+| Type | Money in | Money out | Watch |
+|---|---|---|---|
+| Stock or bond exchange | Through a broker | The same | Settlement day, holidays |
+| Futures exchange | Through a clearing firm | The same | Margin during the day |
+| Currency broker | Bank or card, own name | Same road back | It is the other side of each trade |
+| Coin exchange | Bank or coins | Withdrawal list with a waiting time | Failure, fees of the chain |
+| Exchange without an operator | Own address | Own address | Studied only ([Section 60.9](#c60)) |
+| Prediction market | Bank or coins | Bank | By state; paid in full |
+| Betting operator | Card, bank, e-wallet | Often only the road it came in | A person places and withdraws; terms on programs |
+| Bank, money service | Transfer | Transfer | Freezes, name must match |
+| Shop, payment processor | Customers | Weekly payout | Held-back money, returns |
+| Fund, private deal, escrow | Call or contract | When it ends | Years; papers |
+
+Adding the third country of the same type must cost no new program, only new sheets. If it does, the design has failed.
+
+## 67.7 When it moves
+
+The desk proposes a movement for eight reasons, and no other.
+
+| # | Sign | Act |
+|---|---|---|
+| 1 | A place will fall under its floor before the next safe arrival | Fill to the target |
+| 2 | A place is above its ceiling | Bring the surplus home |
+| 3 | A dated need is known: bill, tax, margin, capital call, loan payment, planned trade or purchase | Work back from its date |
+| 4 | The allocator found a better use, after tax and after the whole cost of both trips | Propose a new target. A person raises it ([Section 27.13](#c27)) |
+| 5 | A currency has more bills than income, or the other way round | Match, then propose a hedge or a change. A person carries out either |
+| 6 | Money rests and is not needed until a known date | Propose bills by the rule `RR-W12`: nothing for money due within two months, and never longer than six |
+| 7 | A bank, venue, coin or country weakens | No new money in. The owner is asked at once about the rest |
+| 8 | A loan became dearer than its use, or a cheaper one exists | Propose to repay or replace it. A person decides |
+
+A person can also order a movement: new owner money, a withdrawal or distribution, the small trip for a new place, one net payment between companies, or bringing stranded money home. It carries the name of the order as its reason, and every check stays the same.
+
+**The test for the trip** is the one of [Section 27.13](#c27): move if *chance of need × cost of being without* is larger than *whole cost of the road*. For sign 4 the better use must also win **twice** the cost of the trip at the low end of its range **[P]**, because estimates are kinder than reality.
+
+Each morning the owner sees one sentence for each region: what will be short, what will be idle, and what the desk proposes. If nothing is worth moving, it says so.
+
+## 67.8 Borrowing: one more road
+
+A loan is worth looking at in three cases: it is cheaper than moving or selling for a short time; it buys something that earns clearly more than it costs; or it is cheap safety, agreed in good times and not used.
+
+| Source | Typical use | Needs | Main danger |
+|---|---|---|---|
+| Broker, against shares held there | A few days, in any of its currencies | Shares in the account | Shares are sold without asking when prices fall |
+| Bank line against a portfolio | Bridge for months | A larger portfolio | The bank may ask for more security at any time |
+| Bank credit line of a company | Gap between paying and being paid | Sales history | Cancelled when times are bad |
+| Term loan, including US government-backed loans of up to $5 million **[V: REF-063]** | Buying a company or machines | Cash flow, often a personal guarantee | Conditions in the contract ([Section 29.11](#c29)) |
+| Advance on invoices or stock | Fast growth | Good customers | Dear |
+| Seller's loan | Buying a company | A willing seller | The seller stays involved |
+| Against coins | Rarely | Coins given away to the lender | The lender fails, and the coins are gone |
+| Between our own companies | Money is idle in one and short in another | Written agreement, market rate, both lenders' consent | Tax, and one failure becoming two |
+
+The dangers in the table come from general knowledge **[A]**; the contract decides.
+
+**Finding.** The desk keeps a sheet for each source: who lends, to whom, for what, rate, fees, security, guarantee, conditions, dates, and the day it was read. It compares offers by one number, the **whole yearly cost**: interest, fees spread over the real time of use, the cost of money that must stay unused, and the cost of leaving early. Offers with a personal guarantee, or a right to ask for the money back at any time, are shown apart. A lower number never hides them.
+
+**Taking.** The desk prepares the papers. Counsel reviews every loan. A person reads the papers, applies and signs (L5, [Section 27.10](#c27)). A guarantee is always a D4 decision, and only within `OWNER.GUARANTEE_POLICY` ([Section 36.4](#c36)). No loan is offered at all until the owner has set a limit for borrowed money (`RL-04`).
+
+**The four questions before any loan.** No answer means no loan.
+
+1. What pays it back, and what pays it back if that fails? Two separate sources.
+2. Does the use earn more than the whole cost at the **low** end of its range, after tax, with 3 points to spare **[P]**? For cheap safety and for a bridge to money already on its way: what does the other road cost?
+3. Does everything survive if the security falls by 35% and the rate rises by 3 points at the same time **[P]**?
+4. Which money, company or person could be lost with it?
+
+**Never borrowed for:** bets and prediction markets; winning back a loss; paying another loan that could not be paid; a distribution to the owner; any trade whose loss has no limit.
+
+**Following.** Each loan is a record in `EC-10` with a payment calendar in `EC-19` ([Section 27.7](#c27)). The desk adds what belongs to daily money: how much may still be drawn, where the security is, how far prices may fall before the lender asks for more, and the next date on which rate or conditions change. Thirty days before such a date the owner is reminded **[P]**.
+
+| Distance to the lender's call | Act |
+|---|---|
+| Security may fall 50% or more | Normal |
+| 35% to less than 50% | Nothing more is borrowed there |
+| 20% to less than 35% | A repayment is prepared for the owner, with its source |
+| Less than 20% | Alarm. The owner is asked to repay from home money before the lender sells |
+
+**The ladder of ready money.** When cash is needed in a bad week, it is used in this order: free cash; bills that end; money on its way home; an agreed line not yet used; assets that sell in a day; everything else. The ladder is counted each day with the prices of a bad day, and lines that a lender may cancel count as **zero**.
+
+`OD-BORROW` asks the owner whether the desk may ever draw on a line the owner has signed, and how much. Today a draw is new exposure, and [Section 36.5](#c36) forbids that without a person. So a yes would first change that section, by the way of [Section 36.8](#c36). Until then each draw needs a person.
+
+## 67.9 How every dollar is followed
+
+**One movement, one number.** It is given when the need is seen and stays through every system, every leg and every statement.
+
+| State | Meaning | Counts as |
+|---|---|---|
+| Planned | The desk proposes it | Nothing yet |
+| Allowed | Approved, and reserved at the start | Ours, not free |
+| Sent | The provider accepted it | Ours, on the way, **not free anywhere** |
+| On the way | The next leg, for example changed but not yet sent on | As above |
+| Arrived | The receiving side's own statement shows it, without a hold | Free there |
+| Matched | Both statements agree, fee and rate included | Free, and the movement is closed |
+| Late | Past the time on its road sheet | On the way; a person is told |
+| Returned | Came back | Counted once, at home |
+| **Unknown** | No clear answer | On the way. **Never sent again** until the other side's statement is read |
+
+**Five views of the same money**, each from the same entries: by place, by currency, by entity, by purpose, and by when it can be cash. They must add up to the same total. If they do not, the affected place stops and a person is told.
+
+**Each movement keeps** its reason, the roads that were compared, the expected and real cost, the expected and real arrival, the official rate at that minute and its source, and who approved it. So two years later one question, *why did this money go there?*, has one answer.
+
+**For the tax adviser and the authorities** the same record gives: profit or loss on currencies, interest paid, highest balance of each foreign account. A United States person must report foreign accounts once they held more than $10,000 together on any day of the year **[V: REF-178]**. The desk adds them up each day and warns at $8,000 **[P]**. Whether an account counts as foreign depends on the legal entity behind it, and the adviser decides.
+
+## 67.10 Risk
+
+| Danger | Starting limit **[P]** | If reached |
+|---|---|---|
+| One provider fails | `RR-R11`, and the most-we-could-lose amount of each place. A travel account: 10% overnight | No new money in; surplus home |
+| One country blocks money | 25% of an entity's money in one country other than home | The same |
+| Currencies move | 10% of an entity's money open in other currencies without a reason; the rest is matched or hedged ([Section 60.5](#c60)) | A change or hedge is prepared |
+| A coin loses its dollar | 2% in total, two days; out at 0.5% below the dollar | Road closed |
+| Money on its way is lost or late | 10% of an entity's money on the way at once; large sums in two trips on two days | The next trip waits |
+| The other side does not pay | Both sides at the same moment where such a system exists; else small lots | Road closed for large sums |
+| A forged account number | Registered places only, checked through a second channel, 24 hours, a small trip first | The movement is refused, and security is told |
+| A wrong amount or a second sending | One number, one sending; amount and place bound to the approval | Refused |
+| Borrowed money forces a sale | Loans against investments: 10% of what can be sold within five days | Nothing more is borrowed |
+| One lender has too much power | Two lenders before the second large loan | The offer is shown with this remark |
+| A rule or sanction changes | Checked each day against lists from the authorities | Place closed the same day |
+| Law on money business | Only our own money, for our own entities. **Never for others** | The request is refused and goes to counsel |
+| Our program is wrong | Two programs count separately; paper first; halt | Everything waits |
+
+The limits of [Chapter 35](#c35) stand above these numbers. All numbers here are starting values, used only for calculations on paper. Real actions that need them are denied until the owner signs them under `OD-PARAMS`. The system may lower a limit by itself and never raise one.
+
+## 67.11 Growing with the money
+
+More places cost more attention. The setup fits the size. **[P]**
+
+| Money | Places | Currencies | Borrowing | Work for the owner |
+|---|---|---|---|---|
+| Up to $10,000 | One bank, one travel account, one broker, one specialist venue | Home currency and one more | None | Minutes a week |
+| To $100,000 | Second bank, second travel account, short bills | The open group | None, or an unused line | One list a week |
+| To $1 million | Coin custody, accounts for each company | Plus "with care" | Short broker loans | One list a day at most |
+| To $10 million | A connector to the banks; lenders in two countries | All that are allowed | Lines and company loans | Exceptions |
+| Above | A treasury company for the group, a person responsible for it, perhaps a suite | The same | The full set | Policy and signatures |
+
+The desk proposes the next step, and the owner opens it, when its money is there **and** the last one ran for 90 days without an unexplained difference.
+
+## 67.12 `WE-50` Thirty thousand euros for Amsterdam
+
+All figures are invented. One entity has $120,000 at home and $350,000 in shares at Broker B. On Monday a plan needs **€30,000** at Broker B's European market by Wednesday 09:00, for about five days, counted from paying to being paid. The official rate is 1.10, so that is $33,000.
+
+**Avoid it?** There are no euros, and none will arrive in time. The plan needs the shares themselves, so a future does not help.
+
+| Road | Cost there | There and back | Arrives | Decision |
+|---|---:|---:|---|---|
+| Wire from the home bank: $45 and a rate 1.50% worse | $540.00 | $1,080.00 | Wednesday noon | **Out**: too late |
+| Travel account: 0.45% and $0.50 | $149.00 | $298.00 | Tuesday | Possible |
+| Dollars by wire to Broker B, changed there: $25 and 0.05% | $41.50 | $83.00 | Tuesday | Possible |
+| Dollar coin | — | — | — | **Out**: Broker B does not accept it |
+| Borrow euros at Broker B at 6% a year of 360 days | — | $5.50 a day, **$27.50** for five days | Monday | **Best** |
+
+**The checks for the loan.** The example assumes that the owner has set a limit for borrowed money, as `RL-04` demands.
+
+- Size: $33,000 of $350,000 is 9.4%, under the 10% limit.
+- Bad day: if the shares fall 35%, they are worth $227,500, and the loan is 14.5% of that. Broker B asks for more at 50% **[A]**. Counting only the other shares, they could fall to $66,000, that is by 81%.
+- Paid back from the sale in Amsterdam, or else from the $120,000 at home.
+- It is a bridge, so the second question is the price of the other road: $83.00. The loan costs $27.50.
+- Higher rate: at 9% the loan costs $8.25 a day, $41.25 for five days. It is still the cheapest road, and it can be paid from home.
+- What could be lost with it: shares in this one account of this one entity. There is no guarantee, and no other company is touched.
+- Currency: the debt is in euros, like the purchase. If the euro falls 5%, the purchase loses $1,650 and the debt shrinks by $1,650.
+
+**The turning point.** The loan costs $5.50 a day, the other road $83.00 once. After 15 days the loan has cost $82.50; on day 16 it has cost $88.00. So the length expected **at the start** decides: up to 15 days the loan, longer than that the change. If the plan later takes longer than thought, the roads are compared again for the days that are left. What was already paid no longer counts.
+
+**What happens.** The owner sees one line with three roads and approves the loan. The money from the sale arrives on day 5 and repays the euros the same day, and both records match. The real interest was $27.50. Against the wire the trip saved $1,052.50, and against the next best road $55.50.
+
+**With sixty days from the start** the answer is different: the loan would cost $330.00, and the change $83.00. The desk proposes the change, and a person confirms it.
+
+## 67.13 What the owner decides
+
+| Decision | Question | Until then |
+|---|---|---|
+| `OD-WALLET` | Ranges of each registered place, signed once | One list, moved by a person |
+| `OD-BORROW` | May the desk draw on a signed line, and how much? | A person approves each draw |
+| `OD-PARAMS` | The limits of this chapter | Denied for real actions; the starting values serve on paper |
+| `OD-ACTIVITIES` | Which countries and markets first? | Sheets are written, no account is opened |
+| `OD-LIVE` | Real money at all | Everything is a simulation |
+
+**Hands off when signed:** sheets, forecasts, comparing, ranges, tracking, matching, warnings. **Always hands on:** opening accounts; changing currency; hedging; buying bills; signing loans and guarantees; repaying a loan before its date; raising a target or a limit; opening the next step of [Section 67.11](#c67); moving assets between brokers.
+
+## 67.14 Failure and acceptance
+
+| If this goes wrong | Then |
+|---|---|
+| `EC-27` is down | No new proposals. Bills and loan payments stay in `EC-19` and go on |
+| A road sheet is old | The road is not offered until it is read again: 30 days for prices, 90 for terms **[P]** |
+| A provider freezes an account | Its money counts as not free; the second road is used; a person calls |
+| All roads to a place are closed | The place is closed to new risk; what is there is shown as stranded |
+| The official rate is missing | No change of currency is proposed |
+| A weekend with bad news | Plans assume no bank moves before Monday; what is at a venue must survive alone |
+| The cheapest road is a trap | Terms, name and licence are checked before the price |
+
+**Accepted when** `WE-50` is reproduced to the cent; a made-up year with 12 currencies, 30 places and the holidays of six countries meets every need that was known in time; a new place of a known type is added with sheets only; in 10,000 random orders of arrivals, delays, returns and lost answers the total never changes and nothing is sent twice; each of the 13 dangers of [Section 67.10](#c67) is planted once and stopped; no loan is proposed when one of the four questions has no answer; and nothing in the whole test can reach a real bank.
+
+
 # Part XI — Catalogs and registers
 
 <a id="aA"></a>
 
 # Appendix A. Component catalog
 
-121 components in nine planes. Every entry has the same shape. **Load** figures are design targets for the Solo profile unless stated **[A]**; they have not been measured. "D1" to "D12" are the deployables of [Section 6.2](#c06). Owners are the accountable roles of [Section 3.9](#c03). Interfaces are defined in [Appendix B](#aB) and data entities in [Appendix C](#aC).
+122 components in nine planes. Every entry has the same shape. **Load** figures are design targets for the Solo profile unless stated **[A]**; they have not been measured. "D1" to "D12" are the deployables of [Section 6.2](#c06). Owners are the accountable roles of [Section 3.9](#c03). Interfaces are defined in [Appendix B](#aB) and data entities in [Appendix C](#aC).
 
 Unless an entry says otherwise, every component: runs under its own identity; accepts only schema-valid input; writes state and outgoing message in one transaction; emits telemetry with a correlation identifier; is stateless between requests; and reads halt state before doing anything that costs money or leaves the enterprise.
 
@@ -17211,7 +17599,7 @@ Run one problem through classical, inspired, simulated and hardware methods. *Ow
 - **If it fails:** Tickets close with the classical answer. **Recovery:** Resume from the last job.
 - **Accepted when:** Removing it changes no production output.
 
-## A.4 Economic plane (`EC`, 26 components)
+## A.4 Economic plane (`EC`, 27 components)
 
 ### `EC-01` General Ledger
 
@@ -17467,11 +17855,21 @@ Know what is owned, where, and what is not settled. *Owner:* ST-ECO. *Runs in:* 
 
 Put cash, inventory and collateral where they will be needed. *Owner:* ST-ECO. *Runs in:* D1. *Load:* Daily and on events.
 
-- **Does:** Forecast need by venue and currency; keep the range of each place in the global wallet ([27.13](#c27)); propose moves in advance; track margin. **Never:** move anything itself.
+- **Does:** Forecast need by venue and currency; keep the range of each place in the global wallet ([27.13](#c27)); pass each need in advance to `EC-27`, which finds the road; track margin. **Never:** move anything itself.
 - **In:** Plans, calendars, margins. **Out:** Transfer proposals, ladders. **Interfaces:** `IF-93`. **Events:** `ec.liquidity.v1`.
 - **Owns:** `DE-95`. **Depends on:** `EC-02`, `EC-25`, `AU-10`. **Permissions:** Propose only.
 - **If it fails:** Plans are limited to what is in place. **Recovery:** Recompute.
 - **Accepted when:** No plan depends on money that is still moving.
+
+### `EC-27` Treasury Desk
+
+Find the best road for money and assets around the world, or show that none is worth it. *Owner:* ST-ECO. *Runs in:* D1. *Load:* Three runs a day and on events.
+
+- **Does:** Keep road, currency and lender sheets with dates; compare moving, selling, hedging, borrowing and waiting by whole cost and arrival; give each movement one number and follow its state; prepare loan papers; measure the distance to a lender's call ([Chapter 67](#c67)). **Never:** move money, change a currency, open an account, apply for or sign a loan, raise a limit.
+- **In:** Needs, balances, statements, rates, terms, loan records. **Out:** Proposals with every road that was compared, warnings, scores. **Interfaces:** `IF-95`. **Events:** `ec.treasury.v1`.
+- **Owns:** `DE-106`, `DE-107`, `DE-108`. **Depends on:** `EC-02`, `EC-03`, `EC-10`, `EC-19`, `EC-26`, `AU-10`. **Permissions:** Propose only.
+- **If it fails:** No new proposals; duties go on from `EC-19`. **Recovery:** Recompute from the books, the statements and the sheets.
+- **Accepted when:** `WE-50` is reproduced to the cent, and 10,000 random orders of arrivals, returns and lost answers never change the total.
 
 ## A.5 Authority plane (`AU`, 10 components)
 
@@ -17978,7 +18376,7 @@ Connect regions, rank their traffic and measure time. *Owner:* ST-PLT. *Runs in:
 
 # Appendix B. Interface catalog
 
-Ninety-four interfaces connect the 121 components. Each is listed once, under the component that provides it. Every interface has these properties, so the table does not repeat them:
+Ninety-five interfaces connect the 122 components. Each is listed once, under the component that provides it. Every interface has these properties, so the table does not repeat them:
 - **Identity.** Every call carries the calling workload's identity, and the person's identity when a person started it. The provider checks both ([Section 6.8](#c06)).
 - **Versioning.** The version is part of the path or topic name. A breaking change creates a new version, which runs beside the old one for at least one retention period ([Section 6.13](#c06)).
 - **Commands.** A command carries an idempotency key and has a deadline. A retry with the same key returns the first result.
@@ -18085,6 +18483,7 @@ Three interfaces are specified in full in [Section 45.7](#c45): `IF-39`, `IF-41`
 | `IF-92` | Portal extracts | `XP-11` | Outside audiences | Query, upload | `DE-99` | Extracts are pushed; nothing is queried inward |
 | `IF-93` | Liquidity and collateral | `EC-26` | `EC-02`, `EC-21`, `AU-09` | Query, proposal | `DE-95` | Money in transit does not count |
 | `IF-94` | Expansion items | `EL-11` | `EL-02`, `EC-04`, `EC-05`, `EC-12` | Event, query | `DE-104` | An item without a mandate stays on hold |
+| `IF-95` | Roads, movements and offers | `EC-27` | `EC-02`, `EC-05`, `EC-21`, `AU-01`, `XP-04` | Query, proposal | `DE-106`, `DE-107`, `DE-108` | A proposal is not permission; an old sheet offers no road |
 
 ## B.2 Paths, runtimes and authorization
 
@@ -18188,6 +18587,7 @@ The trace found gaps. Thirteen interfaces crossed runtimes with no listed flow. 
 | `IF-92` | D1 → D12 | `NF-61` | Publication job; audience identity |
 | `IF-93` | Within D1 | In process | Module boundary |
 | `IF-94` | Within D1 | In process | Module boundary |
+| `IF-95` | Within D1; proposals go to D2 as any other | In process; `NF-21` | Module boundary; submit only |
 
 
 <a id="aC"></a>
@@ -18341,6 +18741,9 @@ The trace found gaps. Thirteen interfaces crossed runtimes with no listed flow. 
 | `DE-103` Environment | One of seven places where work runs | Kind, project, identities, keys, label | `FN-12` | `EN` number and deployment; versioned | Internal; life plus 2 years | `IF-89` |
 | `DE-104` Expansion item | A gap or a new way to earn, from first sign to verdict | Trigger, evidence, kind, buyer or saving, disproof, cap, date, number, state, predicted gain, cause of death | `EL-11` | `item_id`; versioned | Internal; permanent | `IF-94` |
 | `DE-105` Mandate | What the loop may do without asking | Kinds of idea and act, caps, loss limit and its basis, growth rule, wind-down money, end, signature | `AU-07`; signed in `XP-04`; read by `AU-01`, `AU-03`, `AU-06`; the loop only asks `AU-01` | `mandate_id`; versioned | Restricted; permanent | `IF-42` |
+| `DE-106` Road, currency and lender sheet | How money or an asset gets from one place to another, how free a currency is, or on what terms a lender lends | Ends, currencies, sizes, latest hours, closed days, fees, rate difference, terms and their date, group, real costs and times | `EC-27` | `sheet_id`; versioned by date | Financial; 7 years | `IF-95` |
+| `DE-107` Movement | One trip of money or of an asset, from need to matched statements | Number, reason, entity, ends, amounts, roads compared, state, expected and real cost and arrival, official rate, approval | `EC-27`; facts from `EC-03` and `EF-08` | `movement_id`; append-only | Financial; 7 years | `IF-95` |
+| `DE-108` Loan offer | One comparable offer of credit, before it becomes a loan record | Lender, amount, currency, interest, fees, unused money, cost of leaving, security, guarantee, call right, conditions, four answers | `EC-27`; the signed loan belongs to `EC-10` | `offer_id`; versioned | Restricted; 7 years | `IF-95` |
 
 ## C.8 The relations that hold it together
 
@@ -18860,6 +19263,9 @@ Where a chapter states its own condition for reopening, the register repeats it.
 | `DEC-73` | Ways to earn are an open register, and a find that fits none gets its own entry | A fixed list of classes | The best chance may be one nobody named | Entries nobody uses after a year | [64.4](#c64) |
 | `DEC-74` | The loop builds and scales alone only inside a mandate the owner signed | Asking for each step; no limit at all | The first wastes the owner's time, the second lets software widen its own freedom | A breached cap, or a year without one | [64.7](#c64) |
 | `DEC-75` | Every day has a recorded search, never a profit quota | A daily profit target | A quota forces bad trades on quiet days | Never | [64.3](#c64) |
+| `DEC-76` | One desk compares moving, selling, hedging, borrowing and waiting | A separate tool for each bank and exchange | Each tool knows only its own road, and nobody sees the cheapest | One road wins always | [67.5](#c67) |
+| `DEC-77` | New places enter by sheets and ten steps, not by new programs | A program for each place | The hundredth place would cost as much as the first | A third place of one type needs new code | [67.6](#c67) |
+| `DEC-78` | Borrowing is compared by whole yearly cost, and by what may be lost, shown apart | The lowest interest wins | Fees, guarantees and call rights hide in a low rate | Never | [67.8](#c67) |
 
 
 <a id="aF"></a>
@@ -19104,6 +19510,9 @@ Each control has one owner, one mechanism and one test. **Type** is P (prevents)
 | `CTL-102` | Nothing is built, sent or spent by the expansion loop without a mandate that covers it | P, independent | `AU-01` checks kind, caps and dates for each act; `EL-11` holds no rights | ST-ASR | An act outside a mandate, monthly | Refused and recorded | `INV-01` |
 | `CTL-103` | The loop cannot widen its own freedom | P, independent | Mandates change only by a person's signature in `XP-04`; its parts are protected ([Section 23.5](#c23)) | ST-ASR | An agent identity tries to write a mandate, and a page suggests a higher ceiling, monthly | The attempt: severity-1 incident. The page: recorded, nothing else | `INV-07` |
 | `CTL-104` | A budget step follows a verdict by an independent judge on money collected | P | `AU-01` releases a step only on a verdict of `AS-02`, whose judge shares no identity, model family or vendor with the builder | ST-EVO | A builder reports its own success; a payment from a related party | Step refused | `INV-06` |
+| `CTL-105` | An unclear transfer is never sent again | P | State *unknown* in `DE-107`; only a statement of the other side ends it | ST-ECO | A lost answer, planted in each test run | Movement held; a person is told | `INV-03` |
+| `CTL-106` | No road through a place that forbids the purpose, is not ours, or has no way out | P | `EC-27` offers only roads with a valid sheet; `AU-10` and the registered list decide | ST-ECO | A forbidden purpose, a stranger's account, a place without an exit | Road not offered | `INV-16` |
+| `CTL-107` | No loan is proposed without two sources of repayment and a survived bad day | P, independent | Four answers in `DE-108`; stress computed twice | ST-RSK | An offer with one answer missing; security falls 35% | Offer shown as refused | `INV-16` |
 
 Independent controls: 42 of the 104.
 
@@ -19272,6 +19681,15 @@ The register holds 136 sources. Numbers absent from the sequence are not assigne
 | `REF-168` | [Wise US customer agreement](https://www.wise.com/us/terms-of-use) | Updated 7 Dec 2026; read 2 Jan 2027 | Not a bank; federal insurance only after opting in to a feature | [S] Personal terms, partly read in summary; the business terms were not opened |
 | `REF-169` | [Revolut Business developer pages](https://developer.revolut.com/docs/guides/manage-accounts/introduction) | 2 Jan 2027 | Exchange and transfers by program | [S] Search summary; the page refused to open |
 | `REF-170` | [Interactive Brokers on digital banks and payment services](https://www.interactivebrokers.com/support/faq/content/fund-account-through-digital-bank-64186978) | 2 Jan 2027 | Same name only; delays or refusal are possible | [S] Search summary |
+| `REF-171` | [Interactive Brokers fact sheet](https://www.interactivebrokers.com/en/general/about/ibkr-fact-sheet.php) | 2 Jan 2027 | About 170 markets, 40 countries, 29 currencies; differs by affiliate | [S] Search summary; the page refused to open |
+| `REF-172` | [Modern Treasury payments](https://www.moderntreasury.com/products/payments) | Read 2 Jan 2027 | One interface for batch and instant transfers, wires, card payouts, checks and stablecoins | [V] The provider's own page |
+| `REF-173` | [Comparison of treasury systems](https://fintechspecs.com/blog/trovata-vs-kyriba/) and similar pages | 2 Jan 2027 | Kyriba for large groups; enterprise contracts from $50,000 a year in one comparison | [S] Search summary |
+| `REF-174` | [CLS settlement](https://www.cls-group.com/products/settlement/clssettlement/) | Read 2 Jan 2027 | 18 currencies settled, more than $8 trillion a day | [V] |
+| `REF-175` | [Federal Reserve, FedNow limit](https://www.frbservices.org/news/communications/111225-fednow-transaction-limit-increase); [Stripe on FedNow and RTP](https://stripe.com/resources/more/fednow-vs-rtp) | 12 Nov 2025; updated 21 Sep 2026; seen 2 Jan 2027 | Limit of $10 million in both networks; day and night; banks may set less | [V] The Federal Reserve announcement, seen as an excerpt; RTP from the second page |
+| `REF-176` | [Financial Stability Board, targets for cross-border payments](https://www.fsb.org/work-of-the-fsb/financial-innovation-and-structural-change/cross-border-payments/g20-targets-for-enhancing-cross-border-payments/) | Updated 13 Oct 2026; read 2 Jan 2027 | 75% within one hour; average cost at most 1%, no corridor above 3%, by end-2027 | [V] |
+| `REF-177` | [Circle, cross-chain transfer protocol](https://developers.circle.com/cctp) | Read 2 Jan 2027 | Moves its dollar and euro coins between chains in about 8 seconds to 19 minutes | [V] |
+| `REF-178` | [IRS, report of foreign accounts](https://www.irs.gov/fbar) | Reviewed 30 Jul 2026; read 2 Jan 2027 | Report when foreign accounts together exceed $10,000 at any time in the year | [V] |
+| `REF-179` | [Public Law 119-27, section 20](https://www.congress.gov/119/plaws/publ27/PLAW-119publ27.htm) | Approved 18 Jul 2025; read 2 Jan 2027 | In force 18 months after approval, or 120 days after final rules, whichever is earlier | [V] |
 
 **Not opened, and stated from general knowledge.** The following are standard results used in calculations; no source was opened for them and a reader should check a textbook before relying on the exact form: the Young–Daly checkpoint interval, the Kelly criterion, the rule of three, normal-approximation sample sizes and the design effect for clustered samples, McNemar's test and the paired comparison of proportions, binomial tail probabilities, Bayesian updating of odds, the expected maximum of normal draws, quantiles of Student's t distribution, expected shortfall under a Student t distribution, the Herfindahl–Hirschman index and the effective number of equally sized customers, the population stability index, Cohen's kappa, the steady state of a Markov chain, the Erlang C queueing formula, the square-root model of market impact, the gain needed to recover from a drawdown, the Takahashi–Alexander model of fund cash flows, the public market equivalent, multiwindow burn-rate alerting, the effective number of independent bets, the ring all-reduce communication volume, split conformal prediction intervals, the rule of about six floating-point operations per parameter per training token, standard bond amortization, state-vector memory of 2ⁿ amplitudes, and the general principles of US partnership, securities and bankruptcy law referred to in Part VI.
 
@@ -19300,7 +19718,7 @@ No row is marked as built, tested in operation or professionally verified, becau
 
 | ID | Requirement | Designed in | Components | Held by | Checked by | Status |
 |---|---|---|---|---|---|---|
-| `DIR-01` | Primary assignment: one definitive master blueprint | This document | All 121 ([Appendix A](#aA)) | `INV-01` to `INV-21` | [Chapter 48](#c48), [Chapter 50](#c50) | Met; readiness not assessed ([Section 48.2](#c48)) |
+| `DIR-01` | Primary assignment: one definitive master blueprint | This document | All 122 ([Appendix A](#aA)) | `INV-01` to `INV-21` | [Chapter 48](#c48), [Chapter 50](#c50) | Met; readiness not assessed ([Section 48.2](#c48)) |
 | `DIR-02` | Greenfield design (Chapters 1 to 51; replaced for Part X by `DIR-94`) | Chapters 1 to 51 | — | — | For those chapters, no existing documentation, code, configuration, history or earlier decision was used as design input. The repository was inspected only through file metadata, to avoid overwriting an existing document. The working environment displayed the repository's agent instruction files automatically; nothing in those chapters draws on them | Honored, then superseded by the owner |
 | `DIR-03` | Sixty actions to perform | [Section I.12](#aI) | — | — | [Section I.12](#aI) | Met |
 | `DIR-04` | Architecture only | The whole document | — | Specifications are synthetic and kept inside the document ([Chapter 45](#c45)) | No code, infrastructure, account, purchase, application, contact, trade, transfer or agreement was made | Honored |
@@ -19468,7 +19886,7 @@ The directive's third section lists sixty actions to perform while producing the
 | 16 | Streaming architectures | [Chapter 12](#c12) | 46 | Engineering architecture | [Chapter 23](#c23) |
 | 17 | Knowledge representation | [Chapter 14](#c14) | 47 | Recovery architecture | [Chapter 39](#c39) |
 | 18 | Autonomous learning architectures | [Chapter 17](#c17) | 48 | Technical specifications | [Chapter 45](#c45) |
-| 19 | Autonomous engineering architectures | [Chapter 23](#c23) | 49 | Architectural diagrams | `DG-01` to `DG-54` |
+| 19 | Autonomous engineering architectures | [Chapter 23](#c23) | 49 | Architectural diagrams | `DG-01` to `DG-55` |
 | 20 | Business and investment opportunities | [Chapters 24](#c24) to [26](#c26) | 50 | Worked examples | [Chapter 46](#c46) |
 | 21 | Acquisition methodologies | [Chapter 29](#c29) | 51 | Mathematical models | [Chapter 19](#c19), [Section 28.3](#c28) |
 | 22 | Financing structures | [Section 29.11](#c29) | 52 | Financial calculations | [Sections 29.9](#c29), [40.4](#c40) |
@@ -19571,6 +19989,7 @@ The owner's second directive is traced here by its own section numbers. Sections
 | `DIR-119` | Owner, 1 January 2027: a whole company with finance, technology, sales and marketing, where every system knows what the others earn and need, and profit is earmarked | [Chapter 65](#c65) | `EC-01`, `EC-05`, `EC-12`, `EC-16`, `EC-26` | `CTL-104` | Section 65.3 | Met in design; shown and calculated only until `OD-EARMARK` |
 | `DIR-120` | Owner, 1 January 2027: read every archived file and leave nothing out | [Chapter 66](#c66) | `EV-02`, `EL-02` | `CTL-104` | Section 66.12 | Met in design; rules are starting values |
 | `DIR-121` | Owner, 2 January 2027: use services such as Revolut and Wise, and other banks and finance wallets, to move money worldwide | [Section 27.13](#c27) | `EC-02`, `EC-26`, `EF-08` | `CTL-90` | Section 27.13 | Met in design; no account opened or connected |
+| `DIR-122` | Owner, 2 January 2027: one strategy for money and assets worldwide: every currency, region and asset class, any new exchange, tracking, knowing when to move, global finance platforms, and loans | [Chapter 67](#c67) | `EC-27`, `EC-02`, `EC-10`, `EC-26`, `EF-08` | `CTL-105` to `CTL-107` | `WE-50` | Met in design; no account opened, no loan asked for, no money moved |
 
 ## I.15 Architecture views
 

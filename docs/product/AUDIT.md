@@ -1,15 +1,15 @@
 # Product audit
 
-What exists at commit `95a323da`, measured against `docs/blueprint-v4.md`. Written 2027-01-01 and extended the same day, when the blueprint gained Part X with 30 more components. The code has not changed since the baseline. Nothing was changed, deployed or switched on to write it.
+What exists at commit `95a323da`, measured against `docs/blueprint-v4.md`. Written 2027-01-01 and extended that day and the next, when the blueprint gained Part X with 31 more components. The code has not changed since the baseline. Nothing was changed, deployed or switched on to write it.
 
-**In short.** The repository is a well-tested research system for paper trading. The blueprint describes a whole enterprise. Of its 121 components, none is complete, 102 exist in part, 1 exists but is not connected, and 18 are missing. No component can be called complete, because none meets every duty the blueprint gives it.
+**In short.** The repository is a well-tested research system for paper trading. The blueprint describes a whole enterprise. Of its 122 components, none is complete, 103 exist in part, 1 exists but is not connected, and 18 are missing. No component can be called complete, because none meets every duty the blueprint gives it.
 
 ## The most important findings
 
-1. **There is no single place that says yes or no.** Limits, approvals and stops exist as separate parts for a trading book. Nothing decides about every action of an enterprise. `ALG-AUTH` builds it, and 364 of 697 tasks wait for its first task.
+1. **There is no single place that says yes or no.** Limits, approvals and stops exist as separate parts for a trading book. Nothing decides about every action of an enterprise. `ALG-AUTH` builds it, and 381 of 719 tasks wait for its first task.
 2. **History can be overwritten.** When a figure is corrected, the store for calculated inputs keeps only the new value, and its own tests expect that. A study of the past can then use knowledge nobody had. `F-EV-08`, `ALG-MEMORY-HISTORY-01`.
 3. **Originals are not kept.** What a source sends is converted and then discarded, so a figure cannot be traced back to what was received. `F-EV-03`, `ALG-EVIDENCE-RAW-01`.
-4. **Companies, ventures and purchases have almost no code.** 7 of the 26 economy components are missing.
+4. **Companies, ventures and purchases have almost no code.** 7 of the 27 economy components are missing.
 5. **Some tests prove little.** 75 test files named `arch_…` hold 298 tests. 55 of these files only read source text, and 46 accept that a file is missing. `ALG-EVOLVE-GATES-01`.
 6. **Some working rules point to files that are gone.** `.claude/rules` names `deploy.yml`, `infra.yml` and `drift.yml`, which are in the archive, and `docs/claude`, which does not exist. `ALG-EVOLVE-RULES-01`.
 
@@ -26,7 +26,7 @@ Evidence is code and tests read at the baseline, not a promise in a document. Pa
 
 **Second look**: another reader checked 29 of the first 91 components against the code, among them every repair and every duplicate. 25 states held, none was plainly wrong, and 3 were doubtful. One of these, `FN-11`, was raised from missing to partial. `EF-02` and `EC-18` stay missing: only a small script and a record of permissions touch them. The same reader searched again for callers of everything listed under duplicates and removals, and the results agree.
 
-**The 30 components of Part X** were judged by one reader from module descriptions, public types and named tests. Each cited file and test was checked to exist; the tests were not run again. Most of them already have working parts in the regional code, which an earlier version of the blueprint had left out.
+**The 31 components of Part X** were judged by one reader from module descriptions, public types and named tests. Each cited file and test was checked to exist; the tests were not run again. Most of them already have working parts in the regional code, which an earlier version of the blueprint had left out.
 
 **Tests**: the full Rust suite ran here on this code: 13,208 tests run, 13,208 passed, 0 skipped. The portal, landing page and infrastructure tests were not run for this audit; main CI passed (run 53073146498), but skipped those jobs because that change did not touch them. A passing test shows that the code does what its author expected. It does not show that a component does what the blueprint asks, which is why no component is called proven.
 
@@ -167,6 +167,7 @@ These parts are sound. The plans build on them and name them as things that must
 | `F-EC-24` | Commerce Engine | Partial | Extend | Value uses single figures | Slow or returned goods surprise | Standard | medium | [`ALG-MARKETS-LOTS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/616) [`ALG-MARKETS-DESIGN-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/617) |
 | `F-EC-25` | Position and Settlement Ledger | Partial | Extend | Two views instead of four | A wrong position can be built on | High | medium | [`ALG-EXECUTE-VIEWS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/602) |
 | `F-EC-26` | Liquidity and Collateral Manager | Partial | Extend | Money on its way is not told apart | A plan can wait for money it thinks it has | High | medium | [`ALG-PLANS-MONEY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/607) [`ALG-LEDGER-WALLET-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/655) [`ALG-LEDGER-SUPPLY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/656) [`ALG-LEDGER-TIMING-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/660) |
+| `F-EC-27` | Treasury Desk | Partial | Extend | One way is priced at a time; roads, currencies, lenders and new places are not compared | Money takes a dear or late road, and a loan is judged alone | High | medium | `ALG-TREASURY-ROADS-01` `ALG-TREASURY-CURRENCY-01` `ALG-TREASURY-LOOKS-01` `ALG-TREASURY-AVOID-01` `ALG-TREASURY-FINDER-01` `ALG-TREASURY-ASSETS-01` `ALG-TREASURY-PLACES-01` `ALG-TREASURY-TYPES-01` `ALG-TREASURY-PLATFORMS-01` `ALG-TREASURY-SIGNS-01` `ALG-TREASURY-MORNING-01` `ALG-TREASURY-MOVES-01` `ALG-TREASURY-VIEWS-01` `ALG-TREASURY-FOREIGN-01` `ALG-TREASURY-OFFERS-01` `ALG-TREASURY-QUESTIONS-01` `ALG-TREASURY-CALLS-01` `ALG-TREASURY-LADDER-01` `ALG-TREASURY-DANGERS-01` `ALG-TREASURY-YEAR-01` `ALG-TREASURY-FORMS-01` `ALG-TREASURY-PAGE-01` |
 
 ### Authority
 
