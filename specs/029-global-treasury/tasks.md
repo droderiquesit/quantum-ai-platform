@@ -1,4 +1,4 @@
-# Tasks: Global Treasury Desk
+# Tasks: Capital Manager and Global Treasury
 
 **Input**: Design documents from `specs/029-global-treasury/`
 
@@ -346,7 +346,169 @@ None.
   - Proof: `npx playwright test tests/treasury-flow.spec.ts`; phone and desk, a quiet day, a busy day, a halt, missing data; the words PAPER TRADING on every screen
   - Break: hide the cost of the day
 
-## Phase 13: Polish & Cross-Cutting Concerns
+## Phase 13: User Story 11 - Decide how much and from where (Priority: P1)
+
+**Goal**: each idea gets the right size, from the place that misses it least.
+
+**Independent Test**: replay `WE-52` with made-up calls.
+
+- [ ] T035 [US11] Take calls for money from strategies and refuse incomplete ones, in `backend/crates/services/qip-capital/src/money_calls.rs` (new)
+  - Key: ALG-TREASURY-ASK-01
+  - Covers: AC-079
+  - Fields: data-model.md `Call for money.loss`, `Call for money.ends`
+  - Needs: T012
+  - Risk: High
+  - Proof: `cargo test -p qip-capital money_calls`; a full call, one without proof, loss or end, one from a stopped strategy
+  - Break: accept a call without an end
+- [ ] T036 [US11] Set each size to the smallest of six caps and name the one that won, in `backend/crates/services/qip-capital/src/six_caps.rs` (new)
+  - Key: ALG-TREASURY-SIZE-01
+  - Covers: AC-080
+  - Fields: data-model.md `Size decision.caps`, `Size decision.winner`
+  - Needs: T035, T040, T023
+  - Risk: High
+  - Proof: `cargo test -p qip-capital six_caps`; each cap as the smallest one, a stated loss of zero and a chance of 100%, a tenth of the real loss, a chance with no gain, two ideas that fall together, exact money and never fractions of a cent
+  - Break: take the average of the caps
+- [ ] T037 [US11] Choose the place that misses the money least and reserve it once, in `backend/crates/services/qip-capital/src/giver.rs` (new)
+  - Key: ALG-TREASURY-GIVER-01
+  - Covers: AC-081, AC-082
+  - Fields: data-model.md `Size decision.reserved_until`
+  - Needs: T036, T024, T005, T043, T023
+  - Risk: High
+  - Proof: `cargo test -p qip-capital giver`; 10,000 random orders of calls, a place at its floor, several givers, small cases against every possible answer
+  - Break: forget to reserve
+- [ ] T038 [US11] Divide an idea over places and bring the money back, in `backend/crates/services/qip-capital/src/spread_and_return.rs` (new)
+  - Key: ALG-TREASURY-SPREAD-01
+  - Covers: AC-084
+  - Needs: T037
+  - Risk: High
+  - Proof: `cargo test -p qip-capital spread_and_return`; three places with different room, a step that fails, an idea that ends early, a winning position left alone
+  - Break: send everything to the best place
+- [ ] T039 [US11] Answer each event within a second and join all parts in `backend/crates/runtime/qip-kernel/src/capital_clock.rs` (new)
+  - Key: ALG-TREASURY-CLOCK-01
+  - Covers: AC-083, AC-086
+  - Needs: T037, T026, T043
+  - Risk: High
+  - Proof: `cargo test -p qip-kernel capital_clock`; 1,000 calls in a simulated day with measured times, a stop in the middle, a second copy, balances of 4, 6, 59 and 61 seconds, an old reservation number
+  - Break: let the older copy go on proposing
+
+## Phase 14: User Story 12 - Grow by the owner's risk setting (Priority: P1)
+
+**Goal**: the owner's risk setting rules, and size follows real money.
+
+**Independent Test**: change the setting and play a good and a bad month.
+
+- [ ] T040 [P] [US12] Keep the three risk settings and their limits in `backend/crates/services/qip-capital/src/risk_setting.rs` (new)
+  - Key: ALG-TREASURY-SETTING-01
+  - Covers: AC-087, AC-088, AC-089
+  - Fields: data-model.md `Risk setting.chosen_by`, `Risk setting.stop_at`
+  - Needs: ALG-AUTH-LIMITS-01, ALG-AUTH-SERVICE-01
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-capital risk_setting`; no choice, each limit passed by one cent, software asking for more, 23 and 24 hours
+  - Break: treat no choice as Balanced
+- [ ] T041 [US12] Let size follow money that has arrived, in `backend/crates/services/qip-capital/src/grow_steps.rs` (new)
+  - Key: ALG-TREASURY-GROW-01
+  - Covers: AC-090, AC-091
+  - Needs: T040, ALG-LEDGER-BOOKS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-capital grow_steps`; profit that has not arrived, tax set aside, a month of 9% and 30%, the signed sum reached, a loss, each step in size
+  - Break: count profit before it arrives
+
+## Phase 15: User Story 13 - Keep cost and tax low (Priority: P1)
+
+**Goal**: more remains after cost and tax.
+
+**Independent Test**: compare made-up owners in two countries.
+
+- [ ] T042 [P] [US13] Keep tax sheets by owner, country, asset and account, in `backend/crates/services/qip-money-engine/src/tax_sheets.rs` (new)
+  - Key: ALG-TREASURY-TAXES-01
+  - Covers: AC-093, AC-095, AC-096
+  - Fields: data-model.md `Tax sheet.adviser`, `Tax sheet.read_on`
+  - Needs: T033
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-money-engine tax_sheets`; a made-up US owner at two exchanges, a made-up UK owner, an old sheet, no adviser, a hidden way; rates are test values, not advice
+  - Break: use the country of the exchange as the country of the owner
+- [ ] T043 [US13] Compare ways by what remains after every cost and tax, in `backend/crates/services/qip-money-engine/src/what_remains.rs` (new)
+  - Key: ALG-TREASURY-REMAINS-01
+  - Covers: AC-092, AC-094
+  - Needs: T042, T002
+  - Risk: High
+  - Proof: `cargo test -p qip-money-engine what_remains`; 365 and 366 days, three lots, a loss to use, a weak coin that must leave at once, a cheap fee with high tax
+  - Break: wait for a lower tax while a coin is failing
+
+## Phase 16: User Story 14 - Learn and explain (Priority: P2)
+
+**Goal**: the service learns, explains itself and cannot raise its own limits.
+
+**Independent Test**: replay a made-up year with one dishonest strategy.
+
+- [ ] T044 [US14] Score each move, correct hopeful callers and try new versions on paper, in `backend/crates/services/qip-capital/src/manager_lessons.rs` (new)
+  - Key: ALG-TREASURY-LESSONS-01
+  - Covers: AC-097, AC-098, AC-099, AC-100
+  - Needs: T039, ALG-EVOLVE-PROMOTE-01
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-capital manager_lessons`; a flattering strategy, 29 and 30 days, a step back, an attempt on each limit
+  - Break: let the learner write the risk setting
+- [ ] T045 [US14] Replay the worked calls and twelve months against three simple rules, in `backend/crates/tests/qip-acceptance/tests/capital_manager.rs` (new)
+  - Key: ALG-TREASURY-CAPDAY-01
+  - Covers: AC-085, AC-101, AC-109
+  - Needs: T039, T038, T041, T044, T027, T048, T050
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test capital_manager`; `WE-52` and both endings of `WE-53` to the cent, equal shares, no moves, fixed ranges, no way to the network
+  - Break: compare results before cost
+- [ ] T046 [US14] Show each dollar, its reason and the risk setting, in `frontend/portal/src/apps/treasury/capital/` (new)
+  - Key: ALG-TREASURY-WHYPAGE-01
+  - Covers: AC-102
+  - Needs: T045, T034
+  - Risk: Standard
+  - Proof: `npx playwright test tests/capital-manager.spec.ts`; phone and desk, a busy second, a refusal, a difference of one cent, missing data; the words PAPER TRADING on every screen
+  - Break: show a total that differs from the books
+
+## Phase 17: User Story 15 - Catch short chances (Priority: P1)
+
+**Goal**: short chances are caught without waiting for a trip.
+
+**Independent Test**: replay `WE-53` in both endings.
+
+- [ ] T047 [P] [US15] Keep ready purses, check the time and refill them, in `backend/crates/services/qip-capital/src/ready_purse.rs` (new)
+  - Key: ALG-TREASURY-PURSE-01
+  - Covers: AC-103, AC-104
+  - Fields: data-model.md `Ready purse.size`
+  - Needs: T037, T024
+  - Risk: High
+  - Proof: `cargo test -p qip-capital ready_purse`; two minutes left with trips of one and ten minutes, an empty purse, a busy evening, a refill that fails
+  - Break: wait for money that cannot arrive in time
+- [ ] T048 [US15] Link chances so that each stands alone and one loss budget holds, in `backend/crates/services/qip-capital/src/chance_chain.rs` (new)
+  - Key: ALG-TREASURY-CHAIN-01
+  - Covers: AC-105, AC-106, AC-107
+  - Fields: data-model.md `Chain.worst_case`
+  - Needs: T047, T039
+  - Risk: High
+  - Proof: `cargo test -p qip-capital chance_chain`; four links with a failure at each, a win that has not been paid, a venue for a person, a forbidden place
+  - Break: count a win before it is paid
+- [ ] T049 [P] [US15] Size collectibles by real buyers, in `backend/crates/services/qip-capital/src/collectible_size.rs` (new)
+  - Key: ALG-TREASURY-RARE-01
+  - Covers: AC-108
+  - Needs: T036, T030
+  - Risk: High
+  - Proof: `cargo test -p qip-capital collectible_size`; a funded offer, an offer without money, forty real sales, three sales between two wallets, a thing that cannot be sold again
+  - Break: take the asked price as the value
+
+## Phase 18: User Story 16 - Bank a share for good (Priority: P1)
+
+**Goal**: a share of each profit is kept for good.
+
+**Independent Test**: say "bank 20%" and play a good and a bad month.
+
+- [ ] T050 [P] [US16] Keep the banked share out of reach of every program, in `backend/crates/services/qip-money-engine/src/vault_share.rs` (new)
+  - Key: ALG-TREASURY-BANKED-01
+  - Covers: AC-110, AC-111, AC-112
+  - Fields: data-model.md `Vault.opened_by`, `Vault.share`
+  - Needs: ALG-ALLOC-EARMARK-01, T031
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-money-engine vault_share`; wins and losses in one month, each program identity trying to spend, 23 and 24 hours, the month of section 65.3; simulated keys only
+  - Break: let a loss take money back from the vault
+
+## Phase 19: Polish & Cross-Cutting Concerns
 
 None. Each task documents its own behavior.
 

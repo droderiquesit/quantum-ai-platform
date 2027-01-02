@@ -1,4 +1,4 @@
-# Money that moves and borrows Checklist: Global Treasury Desk
+# Money that moves and borrows Checklist: Capital Manager and Global Treasury
 
 **Purpose**: Test whether the requirements are complete, clear and consistent before delivery starts
 **Created**: 2027-01-02

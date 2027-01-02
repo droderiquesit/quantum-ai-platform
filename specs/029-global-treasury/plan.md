@@ -1,10 +1,10 @@
-# Implementation Plan: Global Treasury Desk
+# Implementation Plan: Capital Manager and Global Treasury
 
 **Branch**: none (package `029-global-treasury`) | **Date**: 2027-01-02 | **Spec**: [spec.md](./spec.md)
 
 ## Summary
 
-The code already prices a transfer, keeps settlement calendars, signed corridors and a registry of destinations, and refuses what is not registered. It knows one way at a time. This plan puts a desk on top: dated sheets, a comparison of all roads, ten steps for a new place, eight signs, one number for each movement, and loans as one more road. A flow engine then plans working money all day across simulated wallets, exchanges and a multi-asset bank, inside one mandate, with a second guard that signs or refuses. No part of it can reach a real place.
+The code already prices a transfer, keeps settlement calendars, signed corridors and a registry of destinations, and refuses what is not registered. It knows one way at a time. This plan puts a desk on top: dated sheets, a comparison of all roads, ten steps for a new place, eight signs, one number for each movement, and loans as one more road. A flow engine then plans working money all day across simulated wallets, exchanges and a multi-asset bank, inside one mandate, with a second guard that signs or refuses. Above them the Capital Manager judges each call for money: six caps for its size, the place that misses it least, what remains after cost and tax, and what was learned. No part of it can reach a real place.
 
 ## Technical Context
 
@@ -84,6 +84,21 @@ backend/crates/services/qip-capital-fabric/src/chain_state.rs     # new
 backend/crates/services/qip-capital-fabric/src/coin_health.rs     # new
 backend/crates/services/qip-capital-fabric/src/pool_checks.rs     # new
 backend/crates/services/qip-capital-fabric/src/flow_failures.rs   # new
+backend/crates/services/qip-capital/src/money_calls.rs            # new
+backend/crates/services/qip-capital/src/six_caps.rs               # new, over allocation.rs and capacity.rs
+backend/crates/services/qip-capital/src/giver.rs                  # new, over reservation.rs
+backend/crates/services/qip-capital/src/spread_and_return.rs      # new
+backend/crates/services/qip-capital/src/risk_setting.rs           # new
+backend/crates/services/qip-capital/src/grow_steps.rs             # new, over compounding.rs
+backend/crates/services/qip-capital/src/manager_lessons.rs        # new
+backend/crates/services/qip-capital/src/ready_purse.rs            # new
+backend/crates/services/qip-capital/src/chance_chain.rs           # new
+backend/crates/services/qip-capital/src/collectible_size.rs       # new
+backend/crates/services/qip-money-engine/src/vault_share.rs       # new, over earmarks.rs
+backend/crates/services/qip-money-engine/src/tax_sheets.rs        # new
+backend/crates/services/qip-money-engine/src/what_remains.rs      # new
+backend/crates/runtime/qip-kernel/src/capital_clock.rs            # new, the only place where the parts meet
+backend/crates/tests/qip-acceptance/tests/capital_manager.rs      # new
 backend/crates/services/qip-risk-engine/src/wallet_rules.rs       # new, the second guard, written apart
 backend/crates/services/qip-money-engine/src/flow_lots.rs         # new
 backend/crates/tests/qip-acceptance/tests/treasury_flow.rs        # new
@@ -111,6 +126,7 @@ backend/crates/tests/qip-acceptance/tests/forms_treasury.rs       # new
 4. Loans (story 6) beside roads, compared there as one more road.
 5. Dangers (story 7), then the page and the year (story 8).
 6. The flow (story 9) after roads and movements; its guard (story 10) is written by another builder.
+7. The Capital Manager (stories 11 to 14) uses the flow and is proved last.
 
 ## Observability
 

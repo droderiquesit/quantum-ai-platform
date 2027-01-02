@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Global Treasury Desk
+# Specification Quality Checklist: Capital Manager and Global Treasury
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2027-01-02

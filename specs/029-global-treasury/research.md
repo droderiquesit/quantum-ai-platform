@@ -1,4 +1,4 @@
-# Research: Global Treasury Desk
+# Research: Capital Manager and Global Treasury
 
 Sources: blueprint chapter 67 and §27.13, the code named below, and the owner's instruction of 2 January 2027.
 
@@ -43,3 +43,33 @@ Sources: blueprint chapter 67 and §27.13, the code named below, and the owner's
 - **Decision**: One signed mandate, two guards
 - **Rationale**: Nobody can approve two hundred transfers a day
 - **Alternatives**: Approval of each; no limit at all
+
+### R8. Who sets the size
+
+- **Decision**: One service with six caps
+- **Rationale**: A strategy is no fair judge of itself
+- **Alternatives**: Each strategy; equal shares
+
+### R9. How fast
+
+- **Decision**: Events, answered within a second
+- **Rationale**: Needs change by the second; asking again and again costs money
+- **Alternatives**: A plan each minute; a language model
+
+### R10. Tax
+
+- **Decision**: Compared per owner, not per place
+- **Rationale**: Tax usually follows the owner
+- **Alternatives**: Send every swap to the country with the lowest rate
+
+### R11. Chances of minutes
+
+- **Decision**: Ready purses, refilled afterwards
+- **Rationale**: Trips can take longer than the chance
+- **Alternatives**: Send money each time
+
+### R12. Kept profit
+
+- **Decision**: A vault with keys no program holds
+- **Rationale**: A label can be overruled by software
+- **Alternatives**: A label in the books

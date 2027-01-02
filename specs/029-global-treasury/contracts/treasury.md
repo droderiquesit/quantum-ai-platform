@@ -11,4 +11,6 @@ Descriptive. The code written later is the authority on exact types. Names follo
 | `compare_offers` | offers, use | yearly cost, dangers, four answers | a forbidden purpose; a missing answer |
 | `plan_flow` | mandate, balances, needs, sheets, time | one flow plan | an ended mandate; a stale balance; a place outside the mandate |
 | `may_sign` | transfer, wallet rules | yes, or no with the rule | anything the rules do not name |
+| `answer_call` | call, balances, sheets, setting, time | size, giver and reason, or refusal | no proof; no loss; no end; a balance older than 60 seconds |
+| `what_remains` | way, tax sheet, lots | money left after every cost | a way that hides or reports falsely |
 | `distance_to_call` | loan, security, bad-day prices | share the security may still fall, and the act | a missing price |

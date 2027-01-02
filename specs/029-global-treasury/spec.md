@@ -1,4 +1,4 @@
-# Feature Specification: Global Treasury Desk
+# Feature Specification: Capital Manager and Global Treasury
 
 **Feature Key**: `ALG-TREASURY` (product outcome `PO-29`)
 
@@ -8,7 +8,7 @@
 
 **Status**: Draft
 
-**Input**: "One strategy for money and assets around the world: every currency, region and kind of asset, any new exchange, tracking, timing, finance platforms and loans. Money flows through wallets, centralized and decentralized exchanges and multi-asset banks, many times a day." Governing source: `docs/blueprint-v4.md`, chapters 67 and 68, component `EC-27`, and §27.13.
+**Input**: "One strategy for money and assets around the world: every currency, region and kind of asset, any new exchange, tracking, timing, finance platforms and loans. Money flows through wallets, centralized and decentralized exchanges and multi-asset banks, many times a day. One service knows each strategy, decides to the second how much goes where and which place gives, learns, grows by the owner's risk setting, and keeps cost and tax low." Governing source: `docs/blueprint-v4.md`, chapters 67, 68 and 69, component `EC-27`, and §27.13.
 
 ## Purpose, actors and scope
 
@@ -21,7 +21,7 @@ The wallet already knows how much there is and how much each place should hold. 
 | Counsel and tax adviser | Say what is allowed and how it is taxed | Approve a payment |
 | Judge of the books | Compare both statements of each movement | Correct the books to make them fit |
 
-**In scope**: road, currency, region and lender sheets; the ten steps for a new place; ways to avoid a trip; comparison of roads; signs that money should move; one number for each movement; loan offers and the distance to a lender's call; risk limits of the chapter; one page; the network of wallets, exchanges and multi-asset banks; the flow mandate; the engine that plans flows all day; the second guard in the wallet; pools, coins and chains.
+**In scope**: road, currency, region and lender sheets; the ten steps for a new place; ways to avoid a trip; comparison of roads; signs that money should move; one number for each movement; loan offers and the distance to a lender's call; risk limits of the chapter; one page; the network of wallets, exchanges and multi-asset banks; the flow mandate; the engine that plans flows all day; the second guard in the wallet; pools, coins and chains; the Capital Manager that judges each call for money, its size, its giver, its cost and its tax, and learns.
 
 **Out of scope**: the wallet, its ranges and the loan register (`ALG-LEDGER`), choosing what money is used for (`ALG-ALLOC`), hedges (`ALG-MARKETS`), money inside deals with many legs (`ALG-PLANS`), loans for buying a company (`ALG-ACQUIRE`), permission (`ALG-AUTH`), and carrying out a transfer (`ALG-EFFECT`).
 
@@ -247,6 +247,118 @@ One program decides, another signs, and neither trusts the other.
 13. **AC-074** **Given** the four stages from simulation to the signed mandate, **When** the time of a stage has passed, **Then** the next stage is proposed only without an unexplained difference, and only the owner opens it
 14. **AC-075** **Given** the flow page on a phone, **When** it is opened, **Then** it shows where money is, what moves now, today's cost and gain, what is left of each limit, and one button that stops everything
 
+---
+
+### User Story 11 - Decide how much and from where (Priority: P1)
+
+Strategies ask and say why. One service decides the size and the giver, by the second.
+
+**Why this priority**: money lies idle in Vienna while a chance in Asia passes.
+
+**Independent Test**: replay `WE-52` with made-up calls.
+
+**Acceptance Scenarios**:
+
+1. **AC-079** **Given** a call for money, **When** it has no proven strategy, no loss estimate or no end, **Then** it is refused with the reason
+2. **AC-080** **Given** a call, its own numbers and an independent estimate, **When** its size is set, **Then** the worse of the two counts, impossible numbers are refused, and it is the smallest of evidence, loss, room, place, togetherness and money, and the cap that won is named
+3. **AC-081** **Given** several places with free money, **When** a giver is chosen, **Then** in replays no place falls below its floor on more than 1 day in 100, and in 1,000 cases with up to 6 places and 4 calls the choice equals the best of all
+4. **AC-082** **Given** two calls for the same dollar, in any order, **When** they are judged, **Then** only one gets it, and the reservation ends by itself
+5. **AC-083** **Given** an event or a call, **When** it arrives, **Then** 99 of 100 get an answer within one second, and balances, risk and money on the way are checked every second
+6. **AC-084** **Given** an idea that is good at several places, or one that is over, **When** it is carried out, **Then** its size is divided by result after cost, and the money comes back to its next best use
+7. **AC-085** **Given** the two calls of `WE-52`, **When** they are replayed, **Then** sizes of $25,000 and $12,500, transfers of $18,000 and $9,500, and a total of $199,989.30 match to the cent
+8. **AC-086** **Given** a stopped service, an old balance or everyone calling at once, **When** it happens, **Then** no dollar is sent twice, old places rest, and protection goes first
+
+---
+
+### User Story 12 - Grow by the owner's risk setting (Priority: P1)
+
+The owner picks Careful, Balanced or Bold. Size follows money that has really arrived.
+
+**Why this priority**: a size that was right at $10,000 can ruin at $1 million.
+
+**Independent Test**: change the setting and play a good and a bad month.
+
+**Acceptance Scenarios**:
+
+1. **AC-087** **Given** no choice by the owner, **When** real money is asked for, **Then** the answer is zero, and paper uses Careful
+2. **AC-088** **Given** a chosen setting, **When** ideas lose together, a day goes badly or money falls from its highest point, **Then** each limit of the setting stops or halves new ideas, and a stricter limit of chapter 35 wins
+3. **AC-089** **Given** software that wants a bolder setting, **When** it asks, **Then** it is refused; only the owner goes up, after 24 hours, and software may go down at once
+4. **AC-090** **Given** profit that has arrived, **When** its tax and earmarks are set aside, **Then** working money grows by at most 10% a month and never above the sum the owner signed, and shrinks at once after a loss
+5. **AC-091** **Given** a new step in size, **When** it is reached, **Then** the owner sees the setting in dollars and is asked whether it still fits, and growth stops until the answer
+
+---
+
+### User Story 13 - Keep cost and tax low (Priority: P1)
+
+It compares what remains, and only in lawful ways.
+
+**Why this priority**: a gain that goes to fees and tax is no gain.
+
+**Independent Test**: compare made-up owners in two countries.
+
+**Acceptance Scenarios**:
+
+1. **AC-092** **Given** two ways to the same goal, **When** they are compared, **Then** fees, price moved, currency, borrowing and tax are all counted, and the one that leaves more wins
+2. **AC-093** **Given** a made-up US owner and a swap, **When** it is done at a US or a UK exchange, **Then** the US tax is the same, and the page says why
+3. **AC-094** **Given** assets near one year, several lots, or real losses, **When** a sale is planned, **Then** waiting, lots and losses are shown with saving and risk, and safety is never delayed for tax
+4. **AC-095** **Given** a tax rule without an adviser's answer, or an old one, **When** it is needed, **Then** the cautious rate counts and the sheet is marked
+5. **AC-096** **Given** a way that hides, reports a false place or masks a connection, **When** it is proposed, **Then** it is refused
+
+---
+
+### User Story 14 - Learn and explain (Priority: P2)
+
+It compares what it expected with what came, and can show why every dollar is where it is.
+
+**Why this priority**: a manager that never looks back repeats its mistakes.
+
+**Independent Test**: replay a made-up year with one dishonest strategy.
+
+**Acceptance Scenarios**:
+
+1. **AC-097** **Given** a finished move, **When** the day is closed, **Then** size, arrival, cost, tax, gain and the result of staying are compared with what was expected
+2. **AC-098** **Given** a strategy that flatters itself, **When** it calls again, **Then** its estimates are lowered at once, and it never gets more than an honest copy of itself
+3. **AC-099** **Given** a new version, **When** it has been better on 30 later days on paper and passed independent tests, **Then** it may be proposed; it can go back in one step
+4. **AC-100** **Given** the learning part, **When** it tries to change a limit, the setting, the mandate, a guard or its own score, **Then** it is refused and reported
+5. **AC-101** **Given** twelve simulated months, **When** it is compared with equal shares, no moves and fixed ranges, **Then** it stays in use only if it leaves more in at least 8, with no larger fall from the highest point
+6. **AC-102** **Given** any dollar, **When** the owner taps it, **Then** where, why, since when, what it earns and risks, who asked and where it goes next are shown, and it agrees with the books to the cent
+
+---
+
+### User Story 15 - Catch short chances (Priority: P1)
+
+Money already waits where chances come quickly. It is refilled afterwards.
+
+**Why this priority**: a game ends in two minutes and money travels for ten.
+
+**Independent Test**: replay `WE-53` in both endings.
+
+**Acceptance Scenarios**:
+
+1. **AC-103** **Given** a chance that ends before money could arrive, **When** it is judged, **Then** only the ready purse pays, or the chance is let go
+2. **AC-104** **Given** a purse that was used, **When** the chance is over, **Then** it is refilled from the place that misses the money least, and both carry one chain number
+3. **AC-105** **Given** a chain of chances, **When** it is planned, **Then** each link is worth it alone, money that has not arrived counts as zero, and the worst case of all links fits one loss budget
+4. **AC-106** **Given** a link that fails, **When** the next one is due, **Then** it does not start, and each open piece has its own way out
+5. **AC-107** **Given** a venue that wants a person, or one the owner may not use, **When** a bet is ready, **Then** a finished card waits for the owner's tap, or nothing happens
+6. **AC-108** **Given** a collectible with a firm funded offer, with many real sales, or with only a story, **When** its size is set, **Then** the six caps, at most 0.25%, or zero count, and sales between the same hands are ignored
+7. **AC-109** **Given** the evening of `WE-53`, **When** it is replayed with a won and a lost game, **Then** $276.72 and $0.00 are banked, and every figure matches to the cent
+
+---
+
+### User Story 16 - Bank a share for good (Priority: P1)
+
+The owner's share to keep leaves the game and never comes back by software.
+
+**Why this priority**: what was won once should not be lost later.
+
+**Independent Test**: say "bank 20%" and play a good and a bad month.
+
+**Acceptance Scenarios**:
+
+1. **AC-110** **Given** a share the owner has set, **When** profit has arrived and tax is set aside, **Then** the share goes to the vault before anything is invested again, counted over the month
+2. **AC-111** **Given** money in the vault, **When** a strategy, a loan, a loss or any program reaches for it, **Then** nothing moves, and it never counts as free money; only the owner takes it out, in two steps 24 hours apart
+3. **AC-112** **Given** a change of the share, **When** the owner makes it, **Then** more starts at once and less after 24 hours
+
 ### Edge Cases
 
 - Fees of a chain are paid in its own coin and that coin runs out: the move waits, and the store is filled first.
@@ -334,8 +446,54 @@ Guard
 - **FR-040**: A simulated year MUST hold every term in every minute. (§68.11; AC-073)
 - **FR-041**: One page MUST show the flow, its limits and the stop. (§68.3; AC-075)
 
+Judgment
+
+- **FR-042**: Strategies MUST only ask; one service MUST set size and giver. (`DEC-81`, §69.1, §69.2; AC-079)
+- **FR-043**: No idea MUST get more than its smallest cap, and no dollar MUST be promised twice. (`CTL-110`, §69.4, §69.5; AC-080 to AC-082)
+- **FR-044**: Calls MUST be answered within one second, and everything MUST be checked every second. (§69.3; AC-083)
+- **FR-045**: Money MUST be spread by result after cost and brought back when the idea is over. (§69.6; AC-084)
+- **FR-046**: The worked calls MUST be reproduced to the cent. (`WE-52`, §69.11; AC-085)
+- **FR-047**: A stopped service, old data or many calls MUST NOT send money twice. (§69.15; AC-086)
+
+Risk setting
+
+- **FR-048**: Only the owner MUST be able to raise the risk setting, and every limit of it MUST be able to stop an idea. (`DEC-82`, §69.7; AC-087 to AC-089)
+- **FR-049**: Size MUST grow only from money that has arrived. (§69.7; AC-090, AC-091)
+
+Cost and tax
+
+- **FR-050**: Ways MUST be compared by what remains after cost and tax, for the real owner. (§69.8; AC-092, AC-093)
+- **FR-051**: Lawful savings MUST be shown with their risk, and the unknown MUST count at the cautious rate. (§69.8; AC-094, AC-095)
+- **FR-052**: Hiding or false reports MUST be refused. (§69.8; AC-096)
+
+Learning
+
+- **FR-053**: Each move MUST be compared with what was expected, and hopeful callers MUST be corrected. (§69.9; AC-097, AC-098)
+- **FR-054**: A new version MUST prove itself on paper first, and learning MUST NOT touch limits. (`CTL-111`, §69.9; AC-099, AC-100)
+- **FR-055**: The service MUST beat simple rules or step aside. (§69.17; AC-101)
+- **FR-056**: Each dollar MUST be explained on one page that agrees with the books. (§69.10; AC-102)
+
+Short chances
+
+- **FR-057**: Chances shorter than the trip MUST be paid from a ready purse or let go. (`DEC-83`, §69.12; AC-103, AC-104)
+- **FR-058**: Each link of a chain MUST stand alone, and the whole chain MUST share one loss budget. (§69.12; AC-105, AC-106)
+- **FR-059**: Venue rules and the law of the owner's place MUST be kept at any speed. (§69.12; AC-107)
+- **FR-060**: Collectibles MUST be sized by real buyers, never by stories. (§69.12; AC-108)
+- **FR-061**: The worked evening MUST be reproduced to the cent. (`WE-53`, §69.14; AC-109)
+
+Banked share
+
+- **FR-062**: The banked share MUST leave before anything is invested again, and no program MUST be able to take it back. (`DEC-84`, `CTL-112`, §69.13; AC-110 to AC-112)
+
 ### Key Entities
 
+- **Ready purse**: place, size, reason, last use, refill.
+- **Chain**: number, links, worst case, state of each link, way out of each.
+- **Vault**: share by business, what it holds, sum banked, who may open it.
+- **Call for money**: strategy, why, place, by when, end, cautious chance, gain and loss, room.
+- **Size decision**: six caps, the one that won, giver, reservation, cost, tax.
+- **Risk setting**: name, loss per idea and day, two falls, money kept free, who chose it.
+- **Tax sheet**: owner, country, asset, account type, rate, source, date, adviser's answer.
 - **Flow mandate**: sum, places, coins, chains, limits, cost budget, start, end, signature.
 - **Flow plan**: moment, needs of four windows, moves, moves refused, cost, gain.
 - **Coin and chain sheet**: issuer, price, health, blocks to wait, fee store, readers.
@@ -359,6 +517,7 @@ Targets come from the blueprint's design values. None has been measured.
 - **SC-004**: A third place of each of the nine types that may be used is added without a change of program.
 - **SC-005**: All thirteen dangers and all four loan questions stop what they should stop.
 - **SC-006**: `WE-51` is reproduced to the cent, and in a simulated year no term of the mandate is broken for a single minute.
+- **SC-007**: `WE-52` is reproduced to the cent, 99 of 100 calls are answered within one second, and no size passes a cap.
 
 ## Assumptions
 
@@ -380,7 +539,9 @@ Targets come from the blueprint's design values. None has been measured.
 ## Open owner decisions
 
 - **OD-BORROW**: whether the desk may draw on a credit line the owner has signed, and how much. A yes first changes §36.5 of the blueprint. Until then each draw needs a person. Affects FR-022.
+- **OD-EARMARK**: the banked share and what the vault holds. Until then 20% is shown on paper. Affects FR-062.
+- **OD-ACTIVITIES**: the tax home, companies and an adviser. Until then the cautious rate. Affects FR-051.
 - **OD-WALLET**: the flow mandate, signed once: the sum of working money, places, coins, chains and limits. Until then the engine plans on paper. Affects FR-012, FR-030.
-- **OD-PARAMS**: the limits of §67.10. Until then real actions are denied, and the starting values serve only for calculations on paper. Affects FR-024.
+- **OD-PARAMS**: one of Careful, Balanced or Bold, and the limits of §67.10. Until then real actions are denied, and the starting values serve only for calculations on paper, with Careful. Affects FR-024, FR-048.
 - **OD-ACTIVITIES**: which countries and markets come first. Until then sheets are written and no account is opened. Affects FR-009.
 - **OD-LIVE**: real money at all. Until then everything is a simulation. Affects FR-028.

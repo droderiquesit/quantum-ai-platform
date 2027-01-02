@@ -1,4 +1,4 @@
-# Quickstart: proving Global Treasury Desk
+# Quickstart: proving Capital Manager and Global Treasury
 
 Commands for the finished feature. None has been run; the paths do not exist until the tasks are done.
 

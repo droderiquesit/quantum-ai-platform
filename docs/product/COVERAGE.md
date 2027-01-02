@@ -2,7 +2,7 @@
 
 On 2027-01-01 every chapter of the blueprint was read line by line against the backlog. This page shows where each chapter and each of its lists ended up. Its figures were counted from the [specifications](README.md) and the [blueprint](../blueprint-v4.md).
 
-**Result.** 731 tasks, all on hold. 431 of them were added by this reading: 173 for things no task covered, and the rest from lists that had an owner but no task of their own, such as the brains, the applications and the daily routines. The next day chapters 67 and 68 were added with 34 tasks of their own.
+**Result.** 747 tasks, all on hold. 431 of them were added by this reading: 173 for things no task covered, and the rest from lists that had an owner but no task of their own, such as the brains, the applications and the daily routines. The next day chapters 67, 68 and 69 were added with 50 tasks of their own.
 
 **What this does not prove.** A section counts as named when a requirement or task points to it. That shows nothing was forgotten as a whole. It does not show that every sentence became a test. Nothing here has been built.
 
@@ -18,17 +18,17 @@ On 2027-01-01 every chapter of the blueprint was read line by line against the b
 | [6. Application architecture](../blueprint-v4.md#c06) | 5 of 15 | 4 | `ALG-PLATFORM`, `ALG-EVIDENCE` |  |
 | [7. Mission, objective and economic logic](../blueprint-v4.md#c07) | 5 of 10 | 6 | `ALG-AUTH`, `ALG-ALLOC`, `ALG-ASSURE` |  |
 | [8. Enterprise operating cycle](../blueprint-v4.md#c08) | 3 of 3 | 3 | `ALG-ALLOC`, `ALG-INQUIRY` |  |
-| [9. Intelligence architecture](../blueprint-v4.md#c09) | 4 of 6 | 3 | `ALG-INQUIRY`, `ALG-LAB`, `ALG-BELIEF` |  |
-| [10. Metacognition and epistemic control](../blueprint-v4.md#c10) | 4 of 12 | 3 | `ALG-LAB`, `ALG-BELIEF`, `ALG-ALLOC` |  |
+| [9. Intelligence architecture](../blueprint-v4.md#c09) | 4 of 6 | 3 | `ALG-BELIEF`, `ALG-INQUIRY`, `ALG-LAB` |  |
+| [10. Metacognition and epistemic control](../blueprint-v4.md#c10) | 4 of 12 | 3 | `ALG-BELIEF`, `ALG-LAB`, `ALG-ALLOC` |  |
 | [11. Global information acquisition and source economics](../blueprint-v4.md#c11) | 5 of 10 | 22 | `ALG-EVIDENCE` |  |
-| [12. Streaming architecture](../blueprint-v4.md#c12) | 6 of 15 | 6 | `ALG-EVIDENCE`, `ALG-PLATFORM`, `ALG-EFFECT`, `ALG-MEMORY` |  |
+| [12. Streaming architecture](../blueprint-v4.md#c12) | 6 of 15 | 6 | `ALG-EVIDENCE`, `ALG-PLATFORM`, `ALG-MEMORY`, `ALG-EFFECT` |  |
 | [13. Data lifecycle, lakehouse and time semantics](../blueprint-v4.md#c13) | 5 of 11 | 3 | `ALG-MEMORY`, `ALG-ALLOC` |  |
 | [14. Knowledge graph and institutional memory](../blueprint-v4.md#c14) | 2 of 10 | 1 | `ALG-MEMORY` |  |
 | [15. AI models, agents and inference](../blueprint-v4.md#c15) | 6 of 11 | 4 | `ALG-EVOLVE`, `ALG-INQUIRY` |  |
 | [16. Model training](../blueprint-v4.md#c16) | 5 of 9 | 3 | `ALG-EVOLVE` |  |
 | [17. Continuous learning and model improvement](../blueprint-v4.md#c17) | 3 of 8 | 5 | `ALG-EVOLVE`, `ALG-LEARN` |  |
 | [18. Quantum research](../blueprint-v4.md#c18) | 4 of 9 | 4 | `ALG-QUANTUM`, `ALG-PLATFORM` |  |
-| [19. Mathematical foundations](../blueprint-v4.md#c19) | 4 of 6 | 6 | `ALG-INQUIRY`, `ALG-LAB`, `ALG-ASSURE`, `ALG-ACQUIRE`, `ALG-AUTH` |  |
+| [19. Mathematical foundations](../blueprint-v4.md#c19) | 4 of 6 | 6 | `ALG-INQUIRY`, `ALG-ACQUIRE`, `ALG-ASSURE`, `ALG-AUTH`, `ALG-LAB` |  |
 | [20. Scientific discovery engine](../blueprint-v4.md#c20) | 8 of 12 | 5 | `ALG-LAB` |  |
 | [21. Simulation and digital twins](../blueprint-v4.md#c21) | 6 of 7 | 6 | `ALG-LAB` |  |
 | [22. Self-evolution, capability registry and technology radar](../blueprint-v4.md#c22) | 4 of 9 | 4 | `ALG-EVOLVE`, `ALG-PLATFORM` |  |
@@ -37,9 +37,9 @@ On 2027-01-01 every chapter of the blueprint was read line by line against the b
 | [25. Business creation and monetization](../blueprint-v4.md#c25) | 2 of 10 | 1 | `ALG-VENTURE` |  |
 | [26. Investment research and testing](../blueprint-v4.md#c26) | 3 of 8 | 3 | `ALG-INVEST` |  |
 | [27. Financial management](../blueprint-v4.md#c27) | 7 of 13 | 11 | `ALG-LEDGER`, `ALG-TREASURY` |  |
-| [28. Unified capital allocation](../blueprint-v4.md#c28) | 4 of 10 | 3 | `ALG-AUTH`, `ALG-ALLOC`, `ALG-INQUIRY` |  |
+| [28. Unified capital allocation](../blueprint-v4.md#c28) | 4 of 10 | 3 | `ALG-INQUIRY`, `ALG-ALLOC`, `ALG-AUTH` |  |
 | [29. Business acquisition engine](../blueprint-v4.md#c29) | 5 of 14 | 6 | `ALG-ACQUIRE`, `ALG-INQUIRY` |  |
-| [30. Transformation and the portfolio operating system](../blueprint-v4.md#c30) | 2 of 9 | 2 | `ALG-LEDGER`, `ALG-OPERATE` |  |
+| [30. Transformation and the portfolio operating system](../blueprint-v4.md#c30) | 2 of 9 | 2 | `ALG-OPERATE`, `ALG-LEDGER` |  |
 | [31. Private funds](../blueprint-v4.md#c31) | 4 of 8 | 1 | `ALG-INVEST` |  |
 | [32. Holding company, exit and capital recycling](../blueprint-v4.md#c32) | 5 of 9 | 3 | `ALG-OPERATE`, `ALG-ACQUIRE` |  |
 | [33. Security](../blueprint-v4.md#c33) | 5 of 10 | 4 | `ALG-ASSURE`, `ALG-PLATFORM`, `ALG-EVIDENCE` |  |
@@ -48,36 +48,37 @@ On 2027-01-01 every chapter of the blueprint was read line by line against the b
 | [36. Authorization and warrants](../blueprint-v4.md#c36) | 5 of 10 | 8 | `ALG-AUTH`, `ALG-COMMAND` |  |
 | [37. Continuous operations](../blueprint-v4.md#c37) | 3 of 5 | 11 | `ALG-PLATFORM`, `ALG-COMMAND` |  |
 | [38. Observability and reliability](../blueprint-v4.md#c38) | 7 of 8 | 7 | `ALG-PLATFORM` |  |
-| [39. Recovery and disaster recovery](../blueprint-v4.md#c39) | 4 of 9 | 20 | `ALG-ASSURE`, `ALG-TREASURY`, `ALG-AUTH` |  |
-| [40. FinOps and economic sustainability](../blueprint-v4.md#c40) | 7 of 8 | 4 | `ALG-ALLOC`, `ALG-PLATFORM`, `ALG-AUTH` |  |
+| [39. Recovery and disaster recovery](../blueprint-v4.md#c39) | 4 of 9 | 23 | `ALG-ASSURE`, `ALG-TREASURY`, `ALG-AUTH` |  |
+| [40. FinOps and economic sustainability](../blueprint-v4.md#c40) | 7 of 8 | 4 | `ALG-ALLOC`, `ALG-AUTH`, `ALG-PLATFORM` |  |
 | [41. Mobile executive command center](../blueprint-v4.md#c41) | 2 of 9 | 1 | `ALG-COMMAND` |  |
 | [42. Mobile engineering with Claude Code](../blueprint-v4.md#c42) | 6 of 10 | 3 | `ALG-EVOLVE` | How the software is written. The engine that does it exists already. |
 | [43. Three deployment profiles](../blueprint-v4.md#c43) | 2 of 7 | 1 | `ALG-PLATFORM` | Three sizes of the same setup. |
 | [44. Architectural decomposition](../blueprint-v4.md#c44) | 0 of 8 | 0 |  | The same parts in other groupings: eighteen levels, fourteen applications. It adds no part of its own. |
-| [45. Specification standard and contracts](../blueprint-v4.md#c45) | 5 of 10 | 6 | `ALG-PLATFORM`, `ALG-EXECUTE`, `ALG-ALLOC`, `ALG-EVOLVE` |  |
-| [46. Worked examples](../blueprint-v4.md#c46) | 33 of 41 | 14 | `ALG-INQUIRY`, `ALG-LAB`, `ALG-VENTURE`, `ALG-ACQUIRE`, `ALG-OPERATE` and others | Thirty-three examples; each is now a planned test. |
-| [47. Failure mode register](../blueprint-v4.md#c47) | 20 of 20 | 25 | `ALG-ASSURE`, `ALG-EXECUTE`, `ALG-INQUIRY`, `ALG-PLATFORM`, `ALG-LEDGER` and others | 219 failures; each is now in a planned drill. |
+| [45. Specification standard and contracts](../blueprint-v4.md#c45) | 5 of 10 | 6 | `ALG-PLATFORM`, `ALG-ALLOC`, `ALG-EVOLVE`, `ALG-EXECUTE` |  |
+| [46. Worked examples](../blueprint-v4.md#c46) | 33 of 41 | 14 | `ALG-VENTURE`, `ALG-QUANTUM`, `ALG-EFFECT`, `ALG-ACQUIRE`, `ALG-INVEST` and others | Thirty-three examples; each is now a planned test. |
+| [47. Failure mode register](../blueprint-v4.md#c47) | 20 of 20 | 25 | `ALG-ASSURE`, `ALG-EXECUTE`, `ALG-LEDGER`, `ALG-PLATFORM`, `ALG-EVIDENCE` and others | 219 failures; each is now in a planned drill. |
 | [48. Architecture scorecard](../blueprint-v4.md#c48) | 4 of 6 | 2 | `ALG-ASSURE`, `ALG-PLATFORM` | Scores of the design itself. The one piece to build is the scoring method. |
 | [49. Recursive architecture discovery](../blueprint-v4.md#c49) | 0 of 6 | 0 |  | How the design was searched for missing parts. What it found is in the other chapters. |
 | [50. Repeated review and final challenge](../blueprint-v4.md#c50) | 1 of 4 | 3 | `ALG-LEDGER`, `ALG-ACQUIRE` | Questions and answers about the design. The reader turned open promises into tasks. |
 | [51. Unknowns and missing evidence](../blueprint-v4.md#c51) | 1 of 9 | 1 | `ALG-EVOLVE` | 45 open questions; one task keeps them alive. |
-| [52. The full enterprise, restored](../blueprint-v4.md#c52) | 3 of 6 | 2 | `ALG-EVOLVE`, `ALG-ALLOC` |  |
-| [53. Distributed intelligence](../blueprint-v4.md#c53) | 2 of 10 | 47 | `ALG-MARKETS`, `ALG-INVEST`, `ALG-BELIEF`, `ALG-VENTURE`, `ALG-TOURNEY` and others |  |
+| [52. The full enterprise, restored](../blueprint-v4.md#c52) | 3 of 6 | 2 | `ALG-ALLOC`, `ALG-EVOLVE` |  |
+| [53. Distributed intelligence](../blueprint-v4.md#c53) | 2 of 10 | 47 | `ALG-MARKETS`, `ALG-INVEST`, `ALG-ALLOC`, `ALG-TOURNEY`, `ALG-VENTURE` and others |  |
 | [54. Competing and collective intelligence](../blueprint-v4.md#c54) | 4 of 7 | 2 | `ALG-TOURNEY` |  |
 | [55. Speeds of intelligence](../blueprint-v4.md#c55) | 4 of 8 | 3 | `ALG-REFLEX` |  |
 | [56. Artificial intelligence and Google Quantum AI](../blueprint-v4.md#c56) | 5 of 11 | 4 | `ALG-LEARN`, `ALG-QUANTUM`, `ALG-REFLEX`, `ALG-EVOLVE` |  |
-| [57. The agent enterprise](../blueprint-v4.md#c57) | 3 of 6 | 47 | `ALG-MARKETS`, `ALG-INVEST`, `ALG-BELIEF`, `ALG-VENTURE`, `ALG-TOURNEY` and others |  |
+| [57. The agent enterprise](../blueprint-v4.md#c57) | 3 of 6 | 47 | `ALG-MARKETS`, `ALG-INVEST`, `ALG-ALLOC`, `ALG-TOURNEY`, `ALG-VENTURE` and others |  |
 | [58. Production financial execution](../blueprint-v4.md#c58) | 6 of 11 | 15 | `ALG-MARKETS`, `ALG-EXECUTE` |  |
 | [59. Opportunities with many legs](../blueprint-v4.md#c59) | 6 of 8 | 3 | `ALG-PLANS` |  |
 | [60. Markets, market services, hedging and commerce](../blueprint-v4.md#c60) | 8 of 9 | 34 | `ALG-MARKETS`, `ALG-REFLEX`, `ALG-VENTURE` |  |
 | [61. The financial operating system](../blueprint-v4.md#c61) | 9 of 13 | 67 | `ALG-SHELL`, `ALG-MOBILE` |  |
-| [62. Worldwide deployment and self-managing technology](../blueprint-v4.md#c62) | 8 of 9 | 16 | `ALG-PLATFORM`, `ALG-REGION`, `ALG-EVOLVE`, `ALG-ASSURE`, `ALG-ALLOC` |  |
-| [63. Fifteen examples from end to end](../blueprint-v4.md#c63) | 15 of 17 | 12 | `ALG-LEARN`, `ALG-REGION`, `ALG-ACQUIRE`, `ALG-VENTURE`, `ALG-PLANS` and others | Fifteen examples; each is now a planned test. |
-| [64. The enterprise that expands itself](../blueprint-v4.md#c64) | 8 of 11 | 38 | `ALG-ACQUIRE`, `ALG-ALLOC`, `ALG-OPERATE`, `ALG-VENTURE`, `ALG-EVOLVE` and others |  |
+| [62. Worldwide deployment and self-managing technology](../blueprint-v4.md#c62) | 8 of 9 | 16 | `ALG-PLATFORM`, `ALG-REGION`, `ALG-ASSURE`, `ALG-EVOLVE`, `ALG-ALLOC` |  |
+| [63. Fifteen examples from end to end](../blueprint-v4.md#c63) | 15 of 17 | 12 | `ALG-LEARN`, `ALG-QUANTUM`, `ALG-VENTURE`, `ALG-MOBILE`, `ALG-PLANS` and others | Fifteen examples; each is now a planned test. |
+| [64. The enterprise that expands itself](../blueprint-v4.md#c64) | 8 of 11 | 38 | `ALG-ACQUIRE`, `ALG-ALLOC`, `ALG-OPERATE`, `ALG-INVEST`, `ALG-EVOLVE` and others |  |
 | [65. One company that knows itself](../blueprint-v4.md#c65) | 6 of 6 | 5 | `ALG-ALLOC`, `ALG-VENTURE` |  |
-| [66. Working rules kept from earlier designs](../blueprint-v4.md#c66) | 12 of 12 | 40 | `ALG-EXECUTE`, `ALG-MARKETS`, `ALG-EVIDENCE`, `ALG-LEARN`, `ALG-ACQUIRE` and others | 324 rules from older designs. Each has its own made-up case in one of these tasks. |
+| [66. Working rules kept from earlier designs](../blueprint-v4.md#c66) | 12 of 12 | 40 | `ALG-EXECUTE`, `ALG-MARKETS`, `ALG-PLATFORM`, `ALG-EVIDENCE`, `ALG-BELIEF` and others | 324 rules from older designs. Each has its own made-up case in one of these tasks. |
 | [67. Money around the world](../blueprint-v4.md#c67) | 11 of 14 | 17 | `ALG-TREASURY` |  |
 | [68. Money that flows all day](../blueprint-v4.md#c68) | 10 of 11 | 12 | `ALG-TREASURY` |  |
+| [69. The Capital Manager](../blueprint-v4.md#c69) | 16 of 17 | 16 | `ALG-TREASURY` |  |
 
 ## The lists
 
@@ -90,9 +91,9 @@ On 2027-01-01 every chapter of the blueprint was read line by line against the b
 | `NP` Forbidden paths | 29 | 2 | [`ALG-ASSURE-PATH-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/916), [`ALG-ASSURE-PROBES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/520) |
 | `SRC` Sources of information | 74 | 18 | [`ALG-EVIDENCE-FEED-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/743), [`ALG-EVIDENCE-FEED-02`](https://github.com/droderiquesit/quantum-ai-platform/issues/744), [`ALG-EVIDENCE-FEED-03`](https://github.com/droderiquesit/quantum-ai-platform/issues/745) and 15 more |
 | `FM` Ways to fail | 219 | 24 | [`ALG-ACQUIRE-DRILL-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/842), [`ALG-ALLOC-DRILL-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/831), [`ALG-ASSURE-DRILL-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/917) and 21 more |
-| `CTL` Controls | 109 | 18 | [`ALG-ASSURE-SEEDED-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/903), [`ALG-ASSURE-SEEDED-02`](https://github.com/droderiquesit/quantum-ai-platform/issues/904), [`ALG-ASSURE-SEEDED-03`](https://github.com/droderiquesit/quantum-ai-platform/issues/905) and 15 more |
+| `CTL` Controls | 112 | 21 | [`ALG-ASSURE-SEEDED-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/903), [`ALG-ASSURE-SEEDED-02`](https://github.com/droderiquesit/quantum-ai-platform/issues/904), [`ALG-ASSURE-SEEDED-03`](https://github.com/droderiquesit/quantum-ai-platform/issues/905) and 18 more |
 | `SLO` Service promises | 27 | 4 | [`ALG-PLATFORM-PROMISE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/965), [`ALG-PLATFORM-PROMISE-02`](https://github.com/droderiquesit/quantum-ai-platform/issues/966), [`ALG-PLATFORM-PROMISE-03`](https://github.com/droderiquesit/quantum-ai-platform/issues/967) and 1 more |
-| `WE` Worked examples | 51 | 24 | [`ALG-ACQUIRE-EXAMPLES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/844), [`ALG-ALLOC-EXAMPLES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/833), [`ALG-AUTH-EXAMPLES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/716) and 21 more |
+| `WE` Worked examples | 53 | 25 | [`ALG-ACQUIRE-EXAMPLES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/844), [`ALG-ALLOC-EXAMPLES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/833), [`ALG-AUTH-EXAMPLES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/716) and 22 more |
 | `IF` Interfaces | 95 | 29 | [`ALG-ACQUIRE-FORMS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/843), [`ALG-ALLOC-FORMS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/832), [`ALG-ASSURE-FORMS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/922) and 26 more |
 | `DE` Kinds of record | 108 | 29 | [`ALG-ACQUIRE-FORMS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/843), [`ALG-ALLOC-FORMS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/832), [`ALG-ASSURE-FORMS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/922) and 26 more |
 | `IQ` Kinds of intelligence | 312 | 1 | [`ALG-EVOLVE-KINDS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/885) |
@@ -170,3 +171,4 @@ Not named is not the same as forgotten. The readers went through these sections 
 - Chapter 64: 64.1, 64.10, 64.11
 - Chapter 67: 67.1, 67.12, 67.13
 - Chapter 68: 68.10
+- Chapter 69: 69.16

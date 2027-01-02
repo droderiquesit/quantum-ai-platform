@@ -2,7 +2,7 @@
 
 Done on 2027-01-01, on documents only. It answers two questions: is the design complete and consistent, and can continuous development start?
 
-**In short.** Three readers who had not written the documents found 76 points, 32 of them material. Later readings of chapters 64, 67 and 68 found 15, 15 and 12 more. All were corrected. The design covers every area of the directive. **It is not proof that anything works**: none of the 122 components is complete in the code, no speed or return has been measured, and the readers were AI agents of one family and not outside experts.
+**In short.** Three readers who had not written the documents found 76 points, 32 of them material. Later readings of chapters 64, 67 and 68 found 15, 15 and 12 more, and chapter 69 ten more. All were corrected. The design covers every area of the directive. **It is not proof that anything works**: none of the 122 components is complete in the code, no speed or return has been measured, and the readers were AI agents of one family and not outside experts.
 
 ## What was done
 
@@ -77,9 +77,9 @@ The corrections of round 2 were checked by the author and by the structure scrip
 | Security | Designed | An outside security review |
 | Reliability | Designed | No recovery drill has run |
 | Cost | Limits designed | Prices of regions, data and venues |
-| Requirements | 642, each with a criterion and a task | Draft constitution (`OD-CONSTITUTION`) |
+| Requirements | 663, each with a criterion and a task | Draft constitution (`OD-CONSTITUTION`) |
 | Specifications | 29 packages, structure checked | Checklists wait for a reviewer |
-| Engineering backlog | 731 tasks, no cycle | All on hold |
+| Engineering backlog | 747 tasks, no cycle | All on hold |
 
 ## Is the product ready for continuous development?
 
@@ -88,7 +88,7 @@ The corrections of round 2 were checked by the author and by the structure scrip
 | Condition | State |
 |---|---|
 | A first task that nothing blocks | Yes: [`ALG-AUTH-TYPES-01`](DELIVERY-PLAN.md#the-first-two-tasks), with `ALG-MEMORY-HISTORY-01` |
-| Every task has files, criteria, a proof and a way to fail | Yes, 731 of 731 |
+| Every task has files, criteria, a proof and a way to fail | Yes, 747 of 747 |
 | Every task has an issue on hold | See the links in the [delivery plan](DELIVERY-PLAN.md) |
 | The engine | Installed and paused. It starts only by the owner's command |
 | Automatic merging, deployment, real money | Off. Nothing here changes that |

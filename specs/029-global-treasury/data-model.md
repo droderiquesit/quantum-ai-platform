@@ -1,4 +1,4 @@
-# Data model: Global Treasury Desk
+# Data model: Capital Manager and Global Treasury
 
 Common fields are in `SD-05`. Retention: sheets, movements and offers are kept for 7 years.
 
@@ -14,10 +14,19 @@ Common fields are in `SD-05`. Retention: sheets, movements and offers are kept f
 | **Flow plan** | `moment`, `windows[]`, `moves[]`, `refused[]`, `cost`, `gain` | each of `moves[]` has its own movement number; `refused[]` keeps its reasons |
 | **Coin and chain sheet** (`DE-106`) | `issuer`, `price`, `health`, `blocks_to_wait`, `fee_store`, `readers[]` | two `readers[]` must agree; an empty `fee_store` closes the chain |
 | **Pool sheet** (`DE-106`) | `address`, `changeable_by`, `size`, `examined_by[]`, `failures[]` | not listed means not used |
+| **Call for money** | `strategy`, `why`, `place`, `by_when`, `ends`, `chance`, `gain`, `loss`, `room` | refused without proof, `loss` or `ends`; part of the movement record `DE-107` |
+| **Size decision** | `caps[6]`, `winner`, `giver`, `reserved_until`, `cost`, `tax` | never above the smallest of `caps[6]`; one dollar has one reservation until `reserved_until` |
+| **Risk setting** | `name`, `per_idea`, `per_day`, `halve_at`, `stop_at`, `kept_free`, `chosen_by` | upward only if `chosen_by` is the owner, after 24 hours; empty means zero real money |
+| **Tax sheet** | `owner`, `country`, `asset`, `account_type`, `rate`, `source`, `read_on`, `adviser` | an empty `adviser` or an old `read_on` means the cautious rate |
+| **Ready purse** | `place`, `size`, `last_use`, `refill_from` | part of working money; `size` never above the cap of its `place` |
+| **Chain** | `number`, `links[]`, `worst_case`, `state` | `worst_case` adds all `links[]` as lost |
+| **Vault** | `share`, `holds`, `banked`, `opened_by` | `opened_by` can only be the owner; `share` from 0% to 100% |
 
-Constrained fields, each cited by the task that enforces it: `Coin and chain sheet.fee_store`, `Coin and chain sheet.readers`, `Currency sheet.deciding_fact`, `Currency sheet.group`, `Flow mandate.cost_budget`, `Flow mandate.ends_on`, `Flow mandate.limits`, `Flow mandate.signed_by`, `Flow plan.moves`, `Flow plan.refused`, `Flow plan.windows`, `Loan offer.answers`, `Loan offer.call_right`, `Loan offer.guarantee`, `Loan offer.purpose`, `Loan offer.yearly_cost`, `Money limit.act`, `Money limit.set_by`, `Money limit.value`, `Movement.approval`, `Movement.number`, `Movement.reason`, `Movement.roads`, `Movement.state`, `Place file.custodian`, `Place file.exit_road`, `Place file.legal_answer`, `Place file.steps`, `Place file.type`, `Pool sheet.address`, `Pool sheet.changeable_by`, `Road sheet.closed_days`, `Road sheet.cutoffs`, `Road sheet.fee`, `Road sheet.rate_gap`, `Road sheet.read_on`, `Road sheet.real_costs`.
+Constrained fields, each cited by the task that enforces it: `Call for money.ends`, `Call for money.loss`, `Chain.worst_case`, `Coin and chain sheet.fee_store`, `Coin and chain sheet.readers`, `Currency sheet.deciding_fact`, `Currency sheet.group`, `Flow mandate.cost_budget`, `Flow mandate.ends_on`, `Flow mandate.limits`, `Flow mandate.signed_by`, `Flow plan.moves`, `Flow plan.refused`, `Flow plan.windows`, `Loan offer.answers`, `Loan offer.call_right`, `Loan offer.guarantee`, `Loan offer.purpose`, `Loan offer.yearly_cost`, `Money limit.act`, `Money limit.set_by`, `Money limit.value`, `Movement.approval`, `Movement.number`, `Movement.reason`, `Movement.roads`, `Movement.state`, `Place file.custodian`, `Place file.exit_road`, `Place file.legal_answer`, `Place file.steps`, `Place file.type`, `Pool sheet.address`, `Pool sheet.changeable_by`, `Ready purse.size`, `Risk setting.chosen_by`, `Risk setting.stop_at`, `Road sheet.closed_days`, `Road sheet.cutoffs`, `Road sheet.fee`, `Road sheet.rate_gap`, `Road sheet.read_on`, `Road sheet.real_costs`, `Size decision.caps`, `Size decision.reserved_until`, `Size decision.winner`, `Tax sheet.adviser`, `Tax sheet.read_on`, `Vault.opened_by`, `Vault.share`.
 
 ## State changes
+
+**Call for money**: asked → refused, or sized → reserved → moving → in use → returned → scored.
 
 **Flow mandate**: drafted → signed → running → narrowed or stopped → ended. It never goes back to running by software.
 
