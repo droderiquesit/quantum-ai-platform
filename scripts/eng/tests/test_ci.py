@@ -5,11 +5,13 @@ import os
 import pathlib
 import subprocess
 import tempfile
+import types
 import unittest
+from unittest import mock
 
 import yaml
 
-from engctl import ciselect, doctor, verify
+from engctl import ciselect, cli, doctor, verify
 from engctl.core import ROOT, Invalid
 from engctl.git import Git
 from tests.support import write
@@ -120,6 +122,19 @@ class Bases(unittest.TestCase):
         self.assertIsNone(ciselect.changed_for(self.git, gone, "push")[0])
         self.assertIn("not in this clone", ciselect.changed_for(self.git, gone, "push")[1])
         self.assertIsNone(ciselect.changed_for(self.git, {}, "schedule")[0])
+
+    def test_the_nightly_comparison_reads_every_recent_commit(self):
+        # It once handed git a parent's nickname where a full id is asked for,
+        # so every night ended red before anything was compared.
+        github = types.SimpleNamespace(repo="o/r", call=lambda path: {"jobs": [{"name": "validate / rust_test (1)", "conclusion": "failure"}]})
+        session = types.SimpleNamespace(git=self.git, github=github)
+        picked = []
+        real = ciselect.select
+        with mock.patch.object(cli.ciselect, "select", lambda root, paths, head=None: picked.append((paths, head)) or real(root, paths, head=head)), \
+             mock.patch.object(self.git, "out", lambda *a, out=self.git.out: self.main if a[0] == "log" else out(*a)):
+            code = cli._compare(types.SimpleNamespace(run_id="1", json=True), session)
+        self.assertEqual(picked, [(["main-only.txt"], self.main)])
+        self.assertEqual(code, cli.OK if real(ROOT, ["main-only.txt"])["jobs"]["rust_test"] else cli.FAILED)
 
 
 class Escapes(unittest.TestCase):
