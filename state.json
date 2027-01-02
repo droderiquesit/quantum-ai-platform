@@ -98,6 +98,38 @@
 "outcome": "REMOVED",
 "ref": "refs/heads/reimagined-disco",
 "step": "named"
+},
+{
+"at": 1798899162.8791752,
+"detail": "the unit is Blocked; no pull request was recorded",
+"id": 13,
+"outcome": "retained",
+"ref": "refs/heads/ai/feat/405-define-the-proposal-decision-approval-en-dfe0d889",
+"step": "eligibility"
+},
+{
+"at": 1798899162.8798606,
+"detail": "the unit is Blocked; no pull request was recorded",
+"id": 14,
+"outcome": "retained",
+"ref": "refs/heads/ai/feat/432-extend-the-double-entry-engine-to-legal-5fb5c266",
+"step": "eligibility"
+},
+{
+"at": 1798899162.8804982,
+"detail": "the unit is Blocked; no pull request was recorded",
+"id": 15,
+"outcome": "retained",
+"ref": "refs/heads/ai/feat/440-record-twelve-permissions-terms-reader-a-35a430f1",
+"step": "eligibility"
+},
+{
+"at": 1798899162.8809938,
+"detail": "the unit is Blocked; no pull request was recorded",
+"id": 16,
+"outcome": "retained",
+"ref": "refs/heads/ai/feat/449-keep-every-version-of-a-value-with-the-t-413cae92",
+"step": "eligibility"
 }
 ],
 "controls": [
