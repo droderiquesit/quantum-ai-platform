@@ -102,6 +102,20 @@
 ],
 "controls": [
 {
+"actor": "droderiquesit",
+"at": 1798870756.6573942,
+"key": "continuous",
+"value": "setup",
+"version": 1
+},
+{
+"actor": "droderiquesit",
+"at": 1798870756.657351,
+"key": "installation",
+"value": "{\"baseline\":{\"attempts\":0,\"automation\":\"paused\",\"cleanup\":\"preview\",\"leases\":0,\"ledger\":4,\"objectives\":1,\"units\":1},\"digest\":\"2116b399bab6113a\",\"revision\":\"19d77a478c9119d873845cbcb977bea9acb28724\",\"started_at\":\"2027-01-02T06:19:16Z\",\"started_by\":\"droderiquesit\"}",
+"version": 1
+},
+{
 "actor": "qualification",
 "at": 1798749224.7317498,
 "key": "qualified:claude-haiku-5-5",
