@@ -41,6 +41,7 @@ class CommittedNumbers(Lab):
         flow = (ROOT / ".github/workflows/algorik-control.yml").read_text()
         job = lambda name: int(re.search(rf"\n  {name}:\n(?:.*\n)*?    timeout-minutes: (\d+)", flow)[1])
         self.assertGreater(job("work"), limits["cycle_minutes"] + 10)
+        self.assertGreater(int(re.search(r"eng cycle review .*\n +timeout-minutes: (\d+)", flow)[1]), limits["review_minutes"] + 5, "it ends by itself and says what it spent")
         self.assertGreater(continuous.LEASE_SECONDS, 60 * (job("work") + job("review") + job("publish") + 60), "only a dead run may lose its ticket")
 
     def test_a_role_may_edit_what_its_tickets_need_and_nothing_protected(self):
@@ -271,10 +272,21 @@ class Swarm(Service):
         self.assertEqual(roles(), ["one"])
         self.call("cycle", "publish", "--folder", folder, run=771)
         self.assertEqual((self.state().one("select state from units")["state"], self.github.opened), ("Review", 0))
+        self.assertNotIn("unreadable:run-771-review", [r["id"] for r in self.state().all("select id from ledger")])
         self.reviews = True
         self.assertTrue(self.due(run=772)["work"])
         self.call("cycle", "publish", "--folder", self.work(772), run=772)
         self.assertEqual((roles(), self.github.opened), (["one", "reviewer"], 1))
+
+    def test_a_review_that_died_without_a_word_is_charged(self):
+        self.active()
+        self.many(1)
+        self.reviews = False
+        self.due(run=778)
+        folder = self.work(778)
+        with mock.patch.object(self, "env", lambda *a, real=self.env: self.also(real(*a), ALGORIK_REVIEW="failure")):
+            self.call("cycle", "publish", "--folder", folder, run=778)
+        self.assertIn("unreadable:run-778-review", [r["id"] for r in self.state().all("select id from ledger")])
 
     def test_work_put_on_hold_while_it_ran_is_saved_and_not_published(self):
         self.active()
@@ -313,6 +325,7 @@ class Swarm(Service):
         store.set_control("trunk", "broken at x", "t")
         self.assertEqual(continuous.ready(store, self.policy)[0], ["repair-x"])
         continuous.take_ticket(store, "run-1", "u1")
+        self.policy.limits["issues_in_progress"] = 1
         self.assertEqual(continuous.ready(store, self.policy)[0], ["repair-x"], "it does not wait for the files of what waits for it")
 
     def test_a_ticket_sent_back_still_holds_the_files_of_its_open_pull_request(self):
@@ -613,6 +626,15 @@ class Landing(Lab):
 
 
 class Edges(Lab):
+    def test_an_edit_that_makes_a_ticket_risky_is_not_published_as_less(self):
+        manifest = "frontend/portal/package.json"
+        self.policy.data["shared_assets"].pop("npm-manifests")
+        self.worker.on("one", lambda p, r, c: write(r, manifest, "{}"))
+        self.start(self.objective(toy("u1", [part("one", ["frontend/portal/**"], function="implementer-frontend")])))
+        report = self.engine().run()
+        self.assertEqual((self.unit("u1")["risk"], self.github.opened), ("Standard", 0))
+        self.assertIn("makes it High risk", json.dumps(report["events"]))
+
     def test_a_check_counts_only_from_our_own_workflows(self):
         from engctl.github import GitHub
         row = lambda app, result: {"name": "algorik-verify", "head_sha": "a", "status": "completed", "conclusion": result, "app": {"slug": app}, "started_at": "1", "completed_at": "1", "id": 1}

@@ -375,7 +375,7 @@ def ready(store: Store, policy: Policy, free: list[dict] | None = None) -> tuple
             continue
         if u["state"] == "Ready" and store.control("trunk").startswith("broken") and not u["id"].startswith(scheduler.REPAIR):
             fits, limit = False, "the repair of the integration branch"
-        elif u["state"] == "Ready" and busy >= policy.limits["issues_in_progress"]:
+        elif u["state"] == "Ready" and busy >= policy.limits["issues_in_progress"] and not u["id"].startswith(scheduler.REPAIR):
             fits, limit = False, f"a merge: {busy} tickets are in progress, the limit"
         elif u["state"] == "Ready":
             slot = scheduler.slots(store, policy, 1, 0, 0, False, "next", u["objective_id"], 1)

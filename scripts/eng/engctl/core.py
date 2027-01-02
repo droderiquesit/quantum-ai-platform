@@ -201,8 +201,8 @@ class Policy:
         """Files where a small change can do great harm are never small work,
         whatever the ticket says: Claude writes them and security reviews."""
         globs = self.data["high_risk_paths"]["globs"]
-        # A folder that merely has a manifest somewhere in it is no reason: an
-        # edit of one that the ticket does not name is refused anyway.
+        # A folder that merely has a manifest somewhere in it is no reason yet;
+        # `_publish` asks again with the files that were really changed.
         risky = any(matches(p, globs) or any(scopes_overlap(p, g) for g in globs if "/**/" not in g) for p in paths)
         return "High" if risky and risk in ("Low", "Standard") else risk
 

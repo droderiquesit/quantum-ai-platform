@@ -218,9 +218,10 @@ class Workflows(unittest.TestCase):
             line = next(x for x in text.splitlines() if "./eng cycle" in x)
             self.assertTrue(line.startswith(f'PATH="/usr/lib/algorik/bin:/usr/bin:/bin:$PATH" ./eng cycle {name} '), line)
             self.assertIn("worker-cli/install.sh", text)
+            self.assertIn("bubblewrap", text)
         self.assertNotIn("ci-tools.sh", runs["review"], "it runs no checks, so it needs no tools for them")
         publish = jobs["publish"]
-        self.assertEqual([s["env"] for s in publish["steps"] if "./eng cycle publish" in s.get("run", "")], [{"ALGORIK_SEAL": "${{ needs.review.outputs.seal }}"}])
+        self.assertEqual([s["env"] for s in publish["steps"] if "./eng cycle publish" in s.get("run", "")], [{"ALGORIK_SEAL": "${{ needs.review.outputs.seal }}", "ALGORIK_REVIEW": "${{ needs.review.result }}"}])
         self.assertIn("needs.due.outputs.work == 'true'", publish["if"])
         self.assertNotIn("result", publish["if"], "a cycle that died is settled too")
 

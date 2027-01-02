@@ -80,13 +80,13 @@ def merge_spend(trusted: Store, folder: pathlib.Path) -> int:
     return len(new)
 
 
-def charge_unknown(trusted: Store, policy: Policy, cycle: str) -> int:
-    """The cycle left no readable record, so it is billed its whole limit, and
-    once however often this is tried."""
+def charge_unknown(trusted: Store, policy: Policy, cycle: str, most: int | None = None) -> int:
+    """The cycle left no readable record, so it is billed its whole limit, or
+    `most`, and once however often this is tried."""
     now = trusted.clock.now()
     with trusted.tx() as db:
         return db.execute("insert or ignore into ledger(id, provider, model, input, cache_read, cache_create, output, measured, at) values(?,'claude','unknown',?,0,0,0,0,?)",
-                   (f"unreadable:{cycle}", policy.limits["cycle_tokens"], now)).rowcount
+                   (f"unreadable:{cycle}", most or policy.limits["cycle_tokens"], now)).rowcount
 
 
 def _load(folder: pathlib.Path) -> Store:
@@ -143,7 +143,12 @@ def accept_ticket(trusted: Store, policy: Policy, git: Git, folder: pathlib.Path
 
 
 def digest_of(folder: pathlib.Path) -> str:
-    return hashlib.sha256((folder / "state.json").read_bytes()).hexdigest()
+    """One name for everything a job hands over."""
+    h = hashlib.sha256()
+    for name in ("base", "state.json", "commits.bundle"):
+        data = (folder / name).read_bytes() if (folder / name).is_file() else b""
+        h.update(f"{name} {len(data)}\n".encode() + data)
+    return h.hexdigest()
 
 
 def for_review(trusted: Store, policy: Policy, git: Git, folder: pathlib.Path, unit: str, at: str | None, path: pathlib.Path) -> Store:

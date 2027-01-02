@@ -308,7 +308,8 @@ def claim_unit(store: Store, policy: Policy, unit_id: str, owner: str) -> int:
         if lease and lease["active"] and lease["expires_at"] > now:
             raise Blocked(f"{unit_id} is held by another worker until its lease expires")
         active = store.one(f"select count(*) c from units where state in ({','.join('?' * len(ACTIVE))})", *ACTIVE)["c"]
-        if not resuming and active >= policy.limits["issues_in_progress"]:
+        # The others may all be waiting for the repair.
+        if not resuming and active >= policy.limits["issues_in_progress"] and not unit_id.startswith(REPAIR):
             raise Blocked(f"{active} issues are in progress, the limit is {policy.limits['issues_in_progress']}")
         generation = (lease["generation"] if lease else 0) + 1
         db.execute("insert or replace into leases values(?,?,?,?,?,?,1)",

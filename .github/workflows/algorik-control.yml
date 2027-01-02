@@ -304,7 +304,12 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      - run: ./scripts/eng/worker-cli/install.sh
+      # Bubblewrap keeps the credential out of the commands the reviewer runs.
+      - name: install the reviewer's runtime
+        run: |
+          ./scripts/eng/worker-cli/install.sh
+          sudo apt-get install -y -qq bubblewrap
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: cycle
@@ -355,9 +360,12 @@ jobs:
           LEFT: ${{ needs.review.outputs.seal != '' && 'reviewed' || 'cycle' }}
         run: |
           mkdir -p "$RUNNER_TEMP/handed-over"
-          if ! gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$LEFT" --dir "$RUNNER_TEMP/handed-over"; then
-            echo "the cycle left nothing; the next step charges it its whole limit"
-          fi
+          for wait in 5 20 60 0; do
+            if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$LEFT" --dir "$RUNNER_TEMP/handed-over"; then exit 0; fi
+            sleep "$wait"
+          done
+          echo "the cycle left nothing; the next step charges it its whole limit"
       - run: ./eng cycle publish --folder "$RUNNER_TEMP/handed-over" | tee -a "$GITHUB_STEP_SUMMARY"
         env:
           ALGORIK_SEAL: ${{ needs.review.outputs.seal }}
+          ALGORIK_REVIEW: ${{ needs.review.result }}

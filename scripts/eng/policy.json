@@ -36,6 +36,7 @@
     "heartbeat_seconds": 60,
     "lease_seconds": 300,
     "cycle_minutes": 150,
+    "review_minutes": 40,
     "worker_turns": 100,
     "worker_minutes": 45,
     "repair_attempts": 2,
@@ -80,7 +81,7 @@
   "high_risk_paths": {
     "comment": "A ticket that may touch one of these is High risk whatever it says: Claude writes it and a security reviewer reads it. They hold the paper-trading boundary, or bring in code nobody here wrote.",
     "globs": ["backend/crates/apps/qip-api/src/main.rs", "backend/crates/apps/qip-fastbrain/src/main.rs", "backend/crates/apps/qip-deepbrain/src/main.rs",
-      "backend/crates/services/qip-risk-engine/src/autonomy.rs", "backend/crates/edge/qip-edge/src/**", "backend/crates/services/qip-cost-router/src/**",
+      "backend/crates/services/qip-risk-engine/src/autonomy.rs", "backend/crates/runtime/qip-kernel/src/config.rs", "backend/crates/edge/qip-edge/src/**", "backend/crates/services/qip-cost-router/src/**",
       "frontend/**/package.json", "frontend/**/package-lock.json"]
   },
   "docs_scopes": {

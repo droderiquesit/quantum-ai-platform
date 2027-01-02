@@ -154,7 +154,7 @@ class Engine:
         if self.publishing:
             self.follow_up()
         started = self.store.clock.now()
-        limit = self.policy.limits["cycle_minutes"] * 60
+        limit = self.policy.limits["review_minutes" if self.stage == "review" else "cycle_minutes"] * 60
         running: dict[futures.Future, dict] = {}
         ended = "no eligible work"
         beating = threading.Event()
@@ -749,7 +749,9 @@ class Engine:
         message = f"Merge {target.rsplit('/', 1)[1]} into {unit['branch']}"
         merged = canonical.run("merge", "--no-commit", "--no-ff", tip, check=False).returncode == 0
         if not merged:
-            merged = set(canonical.out("diff", "--name-only", "--diff-filter=U").splitlines()) <= set(GENERATED) and locked
+            conflicts = set(canonical.out("diff", "--name-only", "--diff-filter=U").splitlines())
+            # None at all means that the merge never began.
+            merged = bool(conflicts) and conflicts <= set(GENERATED) and locked
         if merged and locked and self.relock:
             # Two lists of packages merged line by line can be wrong without a
             # conflict. Theirs, then the tool adds what this ticket needs.
@@ -800,6 +802,9 @@ class Engine:
             review = json.loads(unit["review"] or "{}").get("reviews", [])
             if any(r["candidate"] != head for r in review) or not set(reviews_needed(unit)) <= {r["function"] for r in review}:
                 raise Denied("no review of this exact candidate")
+            touched = self.git.changed_paths(self._merge_base(unit), head)
+            if self.policy.risk_floor(unit["risk"], touched) != unit["risk"]:
+                raise Denied("it changes a file that makes it High risk, and was written and reviewed as less")
             generation = self._may_write(unit_id)
             ref = self.branches.publish(unit_id, generation, head)
             branch = ref.removeprefix("refs/heads/")

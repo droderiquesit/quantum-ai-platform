@@ -558,6 +558,9 @@ def _settle_cycle(s: Session, folder: pathlib.Path) -> None:
             mine = continuous.cycles(s.store).get(_owner())
             try:
                 changed = handoff.merge_spend(s.store, folder)
+                if os.environ.get("ALGORIK_REVIEW") == "failure" and not os.environ.get("ALGORIK_SEAL"):
+                    # It may have paid a model before it died without a word.
+                    changed += handoff.charge_unknown(s.store, s.policy, f"{_owner()}-review", 2 * s.policy.limits["review_tokens"])
             except (Denied, Invalid) as error:
                 changed = handoff.charge_unknown(s.store, s.policy, _owner())
                 if changed:
