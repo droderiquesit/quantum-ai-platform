@@ -177,17 +177,17 @@
 },
 {
 "actor": "scheduler",
-"at": 1798897620.8793736,
+"at": 1798899279.0399597,
 "key": "continuous",
-"value": "setup",
-"version": 4
+"value": "active",
+"version": 5
 },
 {
 "actor": "scheduler",
-"at": 1798897620.8793306,
+"at": 1798899279.0399103,
 "key": "installation",
-"value": "{\"after\":{\"attempts\":0,\"automation\":\"paused\",\"cleanup\":\"preview\",\"leases\":0,\"ledger\":4,\"objectives\":1,\"units\":1},\"again\":true,\"baseline\":{\"attempts\":4,\"automation\":\"running\",\"cleanup\":\"owned-merged-only\",\"leases\":4,\"ledger\":36,\"objectives\":2,\"units\":760},\"completed_at\":\"2027-01-02T11:59:23Z\",\"completed_by\":\"droderiquesit\",\"digest\":\"6fb33d1e443f7360\",\"revision\":\"e1f4b87817d13f8bff477be5011895b325272d16\",\"started_at\":\"2027-01-02T13:47:00Z\",\"started_by\":\"droderiquesit\"}",
-"version": 4
+"value": "{\"after\":{\"attempts\":4,\"automation\":\"running\",\"cleanup\":\"owned-merged-only\",\"leases\":4,\"ledger\":36,\"objectives\":2,\"units\":760},\"baseline\":{\"attempts\":4,\"automation\":\"running\",\"cleanup\":\"owned-merged-only\",\"leases\":4,\"ledger\":36,\"objectives\":2,\"units\":760},\"completed_at\":\"2027-01-02T14:14:39Z\",\"completed_by\":\"scheduler\",\"digest\":\"6fb33d1e443f7360\",\"revision\":\"e1f4b87817d13f8bff477be5011895b325272d16\",\"started_at\":\"2027-01-02T13:47:00Z\",\"started_by\":\"droderiquesit\"}",
+"version": 5
 },
 {
 "actor": "qualification",
@@ -219,6 +219,13 @@
 },
 {
 "actor": "scheduler",
+"at": 1798899279.0411582,
+"key": "stuck",
+"value": "0",
+"version": 1
+},
+{
+"actor": "scheduler",
 "at": 1798892874.33225,
 "key": "trunk",
 "value": "ok",
@@ -232,168 +239,7 @@
 "version": 1
 }
 ],
-"failures": [
-{
-"at": 1798893621.7037961,
-"count": 1,
-"last": "result claims acceptance it was not given: [\"AC-001: 4 tests, including debits and credits that only match across currencies (the task's Break) and refusals that change nothing. Not run.\", 'AC-002: 2 tests: re-posting an event cannot replace an entry; an entry removed from storage is not reported as verified. Not run.', 'AC-003: 1 test: a repeat, before or after a serialize and reload, adds no sec",
-"open_until": null,
-"signature": "0e94f2f776103e6c",
-"unit_id": "ALG-LEDGER-BOOKS-01"
-},
-{
-"at": 1798894544.0176566,
-"count": 4,
-"last": "changed outside the assigned scope: .env, .env.development, .env.development.local, .env.local, .env.production",
-"open_until": 1798980944.0176885,
-"signature": "21e08c44178c8c29",
-"unit_id": "ALG-AUTH-TYPES-01"
-},
-{
-"at": 1798893166.2069151,
-"count": 1,
-"last": "result claims acceptance it was not given: ['AC-003: test written (proposal.rs, baseline missing or blank is refused as incomplete); not run', 'AC-016: tests written (every field alters the digest; an approval stops covering a one-character change); not run', 'AC-018: tests written (warrant.rs: forged, moved signature, altered, consumed, revoked, expired, not yet valid); recording the refusal belo",
-"open_until": null,
-"signature": "239ba19d2620c6ed",
-"unit_id": "ALG-AUTH-TYPES-01"
-},
-{
-"at": 1798894059.3920987,
-"count": 4,
-"last": "changed outside the assigned scope: .env, .env.development, .env.development.local, .env.local, .env.production",
-"open_until": 1798980459.3921394,
-"signature": "2e9c082a45bc65ca",
-"unit_id": "ALG-MEMORY-HISTORY-01"
-},
-{
-"at": 1798894234.8591201,
-"count": 1,
-"last": "result claims acceptance it was not given: ['AC-001: tests written, not run. Balance in each currency, one-unit difference, 64-bit overflow, missing fields, unknown entity/account/month, account active time', 'AC-002: test written, not run. Source scan: no open field on Books, no mutable reference returned by a pub fn; changes and removals in storage are covered under AC-007', 'AC-003: tests writt",
-"open_until": null,
-"signature": "322cbc912513cf9c",
-"unit_id": "ALG-LEDGER-BOOKS-01"
-},
-{
-"at": 1798893554.0631537,
-"count": 1,
-"last": "result claims acceptance it was not given: ['AC-001: tests written (believed value and later-corrected mark); not run', 'AC-002: tests written (as published); not run', 'AC-003: tests written (best known); not run', 'AC-004: tests written (identical past answers, removal marker exception); not run', 'AC-005: tests written (refuse or original, never a neighbour); not run']",
-"open_until": null,
-"signature": "391bbc9b07563286",
-"unit_id": "ALG-MEMORY-HISTORY-01"
-},
-{
-"at": 1798893542.9352043,
-"count": 1,
-"last": "result claims acceptance it was not given: ['AC-003: tests written for refusal of a proposal with no do-nothing baseline; not run', 'AC-016: tests written for digest coverage of each proposal field and approval mismatch after a change; not run', 'AC-018: tests written for forged, altered, expired, consumed and revoked warrants; recording the reason belongs to the consumer and is not tested here; n",
-"open_until": null,
-"signature": "5840b68e69349f64",
-"unit_id": "ALG-AUTH-TYPES-01"
-},
-{
-"at": 1798893343.5837886,
-"count": 1,
-"last": "result claims acceptance it was not given: ['AC-001: tests written, not run (includes the case where totals agree only across currencies)', 'AC-002: tests written, not run (refused re-post; entries exposed read-only)', 'AC-003: tests written, not run (repeat delivery, and after a serialize/restore)', 'AC-004: tests written, not run', 'AC-005: tests written, not run (also soft-closed and no-period ",
-"open_until": null,
-"signature": "5ae4a08e3649576c",
-"unit_id": "ALG-LEDGER-BOOKS-01"
-},
-{
-"at": 1798893162.476265,
-"count": 1,
-"last": "result claims acceptance it was not given: ['AC-001: tests written, not run (exact host match; proposed or approved sources open nothing; signed list works without the register; altered list or wrong key refused)', 'AC-002: tests written, not run (unread terms; unanswered permission; restricted answers; blank reader; reading dated later than the use)', 'AC-003: tests written, not run (a list issue",
-"open_until": null,
-"signature": "5f2342af255e5b64",
-"unit_id": "ALG-EVIDENCE-REGISTER-01"
-},
-{
-"at": 1798893131.1909761,
-"count": 1,
-"last": "result claims acceptance it was not given: [\"AC-001: partly tested (the misread figure is returned as of 1 May); the 'later corrected' mark is not tested\", \"AC-002: not tested; needs a publication time and a way to tell our repair from the source's restatement\", 'AC-003: tested, not run', 'AC-004: tested, not run', 'AC-005: tested as true value or Truncated, not run']",
-"open_until": null,
-"signature": "6e89d77ef82b167e",
-"unit_id": "ALG-MEMORY-HISTORY-01"
-},
-{
-"at": 1798893332.2069938,
-"count": 1,
-"last": "result claims acceptance it was not given: ['AC-001: tests written, not run (believed-at-1-May in feature_history.rs; later-corrected mark in feature_history_contract.rs)', 'AC-002: tests written, not run (published reading; no publication time means no answer)', 'AC-003: tests written, not run (latest-known version wins, including out-of-order and batch recording)', 'AC-004: tests written, not ru",
-"open_until": null,
-"signature": "6fd7d94230c9567e",
-"unit_id": "ALG-MEMORY-HISTORY-01"
-},
-{
-"at": 1798893672.5576806,
-"count": 1,
-"last": "result claims acceptance it was not given: [\"AC-001: tests written (outbound list holds only active records' hosts; unnamed hosts and subdomains refused; altered or wrongly signed list refused; last list survives an outage). Not run.\", 'AC-002: tests written (unread and unclear terms refuse every use; twelve defaults; a named reader is required). Not run.', 'AC-003: tests written (a lapse stops an",
-"open_until": null,
-"signature": "8ad1db524032f928",
-"unit_id": "ALG-EVIDENCE-REGISTER-01"
-},
-{
-"at": 1798893101.21256,
-"count": 1,
-"last": "result claims acceptance it was not given: ['AC-001: tests written, not run (balance in each currency, account currency and ownership, positive amounts, rule, source event, active time)', 'AC-002: tests written, not run (original unchanged after reversal; storage alteration in AC-007). Refusal at the store, including for an administrator, belongs to T002', 'AC-003: test written, not run (same even",
-"open_until": null,
-"signature": "8d5531dd5e8c579c",
-"unit_id": "ALG-LEDGER-BOOKS-01"
-},
-{
-"at": 1798893909.231261,
-"count": 1,
-"last": "result claims acceptance it was not given: ['AC-003: tests written for refusing a proposal without a do-nothing alternative; not run', 'AC-016: tests written showing a one-character change alters the digest, the approval stops covering it and the warrant refuses changed parameters; not run', 'AC-018: tests written for forged, altered, replayed, expired and revoked warrants, each with a distinct re",
-"open_until": null,
-"signature": "8e6799803d558029",
-"unit_id": "ALG-AUTH-TYPES-01"
-},
-{
-"at": 1798894398.1024935,
-"count": 4,
-"last": "changed outside the assigned scope: .env, .env.development, .env.development.local, .env.local, .env.production",
-"open_until": 1798980798.1025238,
-"signature": "c0a58c2e537af5ff",
-"unit_id": "ALG-LEDGER-BOOKS-01"
-},
-{
-"at": 1798894303.5602727,
-"count": 4,
-"last": "changed outside the assigned scope: .env, .env.development, .env.development.local, .env.local, .env.production",
-"open_until": 1798980703.5603058,
-"signature": "c9d1ef59c4992859",
-"unit_id": "ALG-EVIDENCE-REGISTER-01"
-},
-{
-"at": 1798894171.4259276,
-"count": 1,
-"last": "result claims acceptance it was not given: ['AC-001: tests written, not run. Hosts that are unregistered, only proposed, or look-alikes are refused through a guarded probe, and the recording probe underneath must see no calls. Only an active source is listed.', 'AC-002: tests written, not run. Unread, omitted, not-stated and unclear terms each prohibit the use they decide. All shipped sources star",
-"open_until": null,
-"signature": "d2f14e9a65dffa59",
-"unit_id": "ALG-EVIDENCE-REGISTER-01"
-},
-{
-"at": 1798894400.7177136,
-"count": 1,
-"last": "result claims acceptance it was not given: ['AC-003: tests written, not run', 'AC-016: tests written, not run', 'AC-018: tests written, not run (checks a presented warrant against a given state; recording the reason belongs to the service)']",
-"open_until": null,
-"signature": "d4b41f9226acc507",
-"unit_id": "ALG-AUTH-TYPES-01"
-},
-{
-"at": 1798893940.3334916,
-"count": 1,
-"last": "result claims acceptance it was not given: [\"AC-001: test written, not run. The 1 May answer stays 1,204,000 after both corrections. 'Marked as later corrected' is only checked by comparing with today's answer, not by an explicit mark\", 'AC-002: partly covered, not run. The published figure 1,187,500 must stay held and readable after the restatement. Asking by publication time needs published_at, ",
-"open_until": null,
-"signature": "deda845cb7cb2752",
-"unit_id": "ALG-MEMORY-HISTORY-01"
-},
-{
-"at": 1798893402.5805063,
-"count": 1,
-"last": "result claims acceptance it was not given: [\"AC-001: tests written, not run. Asserted at the OutboundGate and list; no fetch is attempted, because the collector is outside this task's paths\", 'AC-002: tests written, not run', 'AC-003: tests written, not run, including a right lapsing while only the last signed list is available', 'AC-030: tests written, not run. The weekly scheduling of the check ",
-"open_until": null,
-"signature": "e2ab200711bcaf2a",
-"unit_id": "ALG-EVIDENCE-REGISTER-01"
-}
-],
+"failures": [],
 "journal": [],
 "leases": [
 {
@@ -4562,7 +4408,7 @@
 "resources": "[\"cargo-manifests\"]",
 "result_oid": null,
 "session": null,
-"state": "running",
+"state": "pending",
 "unit_id": "ALG-AUTH-TYPES-01"
 },
 {
@@ -6994,7 +6840,7 @@
 "resources": "[]",
 "result_oid": null,
 "session": null,
-"state": "running",
+"state": "pending",
 "unit_id": "ALG-EVIDENCE-REGISTER-01"
 },
 {
@@ -11442,7 +11288,7 @@
 "resources": "[]",
 "result_oid": null,
 "session": null,
-"state": "running",
+"state": "pending",
 "unit_id": "ALG-LEDGER-BOOKS-01"
 },
 {
@@ -13522,7 +13368,7 @@
 "resources": "[]",
 "result_oid": null,
 "session": null,
-"state": "running",
+"state": "pending",
 "unit_id": "ALG-MEMORY-HISTORY-01"
 },
 {
@@ -46515,6 +46361,46 @@
 "idem": "ALG-AUTH-TYPES-01:5:In Progress>Blocked",
 "src": "In Progress",
 "unit_id": "ALG-AUTH-TYPES-01"
+},
+{
+"actor": "scheduler",
+"at": 1798899279.0430825,
+"dst": "Ready",
+"evidence": "{\"wake\":\"the engine changed since it failed\"}",
+"id": 2288,
+"idem": "ALG-AUTH-TYPES-01:6:Blocked>Ready",
+"src": "Blocked",
+"unit_id": "ALG-AUTH-TYPES-01"
+},
+{
+"actor": "scheduler",
+"at": 1798899279.0443306,
+"dst": "Ready",
+"evidence": "{\"wake\":\"the engine changed since it failed\"}",
+"id": 2289,
+"idem": "ALG-EVIDENCE-REGISTER-01:6:Blocked>Ready",
+"src": "Blocked",
+"unit_id": "ALG-EVIDENCE-REGISTER-01"
+},
+{
+"actor": "scheduler",
+"at": 1798899279.0456662,
+"dst": "Ready",
+"evidence": "{\"wake\":\"the engine changed since it failed\"}",
+"id": 2290,
+"idem": "ALG-LEDGER-BOOKS-01:6:Blocked>Ready",
+"src": "Blocked",
+"unit_id": "ALG-LEDGER-BOOKS-01"
+},
+{
+"actor": "scheduler",
+"at": 1798899279.046863,
+"dst": "Ready",
+"evidence": "{\"wake\":\"the engine changed since it failed\"}",
+"id": 2291,
+"idem": "ALG-MEMORY-HISTORY-01:6:Blocked>Ready",
+"src": "Blocked",
+"unit_id": "ALG-MEMORY-HISTORY-01"
 }
 ],
 "units": [
@@ -50331,9 +50217,9 @@
 "accepted": "[]",
 "attempts": 1,
 "base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
-"blocker": "circuit open after repeated failure 21e08c44178c8c29: changed outside the assigned scope: .env, .env.development, .env.development.local, .env.local, .env.production",
+"blocker": null,
 "branch": "ai/feat/405-define-the-proposal-decision-approval-en-dfe0d889",
-"checkpoint_at": 1798894544.0182645,
+"checkpoint_at": 1798899279.0430825,
 "checks": null,
 "created_at": 1798892885.960597,
 "depends": "[]",
@@ -50352,9 +50238,9 @@
 "run_id": "dfe0d889",
 "slug": "define-the-proposal-decision-approval-en",
 "spec_revision": "specs/001-authority-and-halt#T001@310a5c6e20277d1a",
-"state": "Blocked",
+"state": "Ready",
 "title": "Define the proposal, decision, approval, envelope, warrant and halt types with their digest in `backend/crates/libs/qip-warrant/` (new), following `contracts/decisions.md`",
-"version": 6,
+"version": 7,
 "wake_at": null,
 "worktree": "/home/runner/.local/state/algorik-eng/worktrees/dfe0d889"
 },
@@ -52891,9 +52777,9 @@
 "accepted": "[]",
 "attempts": 1,
 "base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
-"blocker": "circuit open after repeated failure c9d1ef59c4992859: changed outside the assigned scope: .env, .env.development, .env.development.local, .env.local, .env.production",
+"blocker": null,
 "branch": "ai/feat/440-record-twelve-permissions-terms-reader-a-35a430f1",
-"checkpoint_at": 1798894303.5614452,
+"checkpoint_at": 1798899279.0443306,
 "checks": null,
 "created_at": 1798892886.4176748,
 "depends": "[]",
@@ -52912,9 +52798,9 @@
 "run_id": "35a430f1",
 "slug": "record-twelve-permissions-terms-reader-a",
 "spec_revision": "specs/004-evidence-acquisition#T001@c522337576b7f811",
-"state": "Blocked",
+"state": "Ready",
 "title": "Record twelve permissions, terms, reader and expiry for each source, default prohibited, and generate the signed outbound list from active records in `backend/crates/services/qip-data-finder/src/legal",
-"version": 6,
+"version": 7,
 "wake_at": null,
 "worktree": "/home/runner/.local/state/algorik-eng/worktrees/35a430f1"
 },
@@ -57819,9 +57705,9 @@
 "accepted": "[]",
 "attempts": 1,
 "base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
-"blocker": "circuit open after repeated failure c0a58c2e537af5ff: changed outside the assigned scope: .env, .env.development, .env.development.local, .env.local, .env.production",
+"blocker": null,
 "branch": "ai/feat/432-extend-the-double-entry-engine-to-legal-5fb5c266",
-"checkpoint_at": 1798894398.1033926,
+"checkpoint_at": 1798899279.0456662,
 "checks": null,
 "created_at": 1798892886.3438196,
 "depends": "[]",
@@ -57840,9 +57726,9 @@
 "run_id": "5fb5c266",
 "slug": "extend-the-double-entry-engine-to-legal",
 "spec_revision": "specs/003-enterprise-ledger#T001@f1a7f6ed867e2898",
-"state": "Blocked",
+"state": "Ready",
 "title": "Extend the double-entry engine to legal entities, currencies, periods, reversals and a chain for each entity in `backend/crates/services/qip-money-engine/src/books.rs` (new)",
-"version": 6,
+"version": 7,
 "wake_at": null,
 "worktree": "/home/runner/.local/state/algorik-eng/worktrees/5fb5c266"
 },
@@ -60315,9 +60201,9 @@
 "accepted": "[]",
 "attempts": 1,
 "base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
-"blocker": "circuit open after repeated failure 2e9c082a45bc65ca: changed outside the assigned scope: .env, .env.development, .env.development.local, .env.local, .env.production",
+"blocker": null,
 "branch": "ai/feat/449-keep-every-version-of-a-value-with-the-t-413cae92",
-"checkpoint_at": 1798894059.3933518,
+"checkpoint_at": 1798899279.046863,
 "checks": null,
 "created_at": 1798892886.5276117,
 "depends": "[]",
@@ -60336,9 +60222,9 @@
 "run_id": "413cae92",
 "slug": "keep-every-version-of-a-value-with-the-t",
 "spec_revision": "specs/005-institutional-memory#T001@a710f317adfd908f",
-"state": "Blocked",
+"state": "Ready",
 "title": "Keep every version of a value with the time it became available in `backend/crates/services/qip-world-model/src/features.rs`, replacing the test that expects an overwrite",
-"version": 6,
+"version": 7,
 "wake_at": null,
 "worktree": "/home/runner/.local/state/algorik-eng/worktrees/413cae92"
 },
