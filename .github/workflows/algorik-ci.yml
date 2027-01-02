@@ -7,6 +7,9 @@
 # cannot mean different things by "tested". `./eng verify gate` fails on a
 # failed, cancelled or missing result, and on a plan for another commit.
 #
+# The three longest jobs are shared between machines. `select` says how many,
+# each takes its part of `verify job`, and the job passes when every part did.
+#
 # Read-only, with no secret. A pull request's code runs here and nowhere that
 # holds one.
 name: algorik-ci
@@ -52,6 +55,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       plan: ${{ steps.select.outputs.plan }}
+      parts: ${{ steps.select.outputs.parts }}
       eng: ${{ steps.select.outputs.eng }}
       policy: ${{ steps.select.outputs.policy }}
       rust_lint: ${{ steps.select.outputs.rust_lint }}
@@ -149,23 +153,28 @@ jobs:
   rust_test:
     needs: select
     if: needs.select.outputs.rust_test == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.select.outputs.parts).rust_test }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       ALGORIK_PLAN: ${{ needs.select.outputs.plan }}
+      ALGORIK_PART: ${{ matrix.part }}/${{ strategy.job-total }}
       RUSTFLAGS: "-D warnings"
       CARGO_TERM_COLOR: always
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_TEST_OPT_LEVEL: "1"
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "none"
+      CARGO_PROFILE_TEST_DEBUG: "none"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: free disk for the build
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - name: free disk while the build starts
+        run: nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL > /dev/null 2>&1 &
       - name: install the pinned toolchain
         working-directory: backend
         run: rustup show active-toolchain || rustup toolchain install
@@ -174,6 +183,7 @@ jobs:
         with:
           workspaces: backend
           cache-on-failure: true
+          key: part-${{ matrix.part }}
       - run: ./scripts/eng/ci-tools.sh nextest
       - run: ./eng verify job rust_test
         env:
@@ -182,23 +192,28 @@ jobs:
   acceptance:
     needs: select
     if: needs.select.outputs.acceptance == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.select.outputs.parts).acceptance }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       ALGORIK_PLAN: ${{ needs.select.outputs.plan }}
+      ALGORIK_PART: ${{ matrix.part }}/${{ strategy.job-total }}
       RUSTFLAGS: "-D warnings"
       CARGO_TERM_COLOR: always
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_TEST_OPT_LEVEL: "1"
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "none"
+      CARGO_PROFILE_TEST_DEBUG: "none"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: free disk for the build
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - name: free disk while the build starts
+        run: nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL > /dev/null 2>&1 &
       - name: install the pinned toolchain
         working-directory: backend
         run: rustup show active-toolchain || rustup toolchain install
@@ -207,6 +222,7 @@ jobs:
         with:
           workspaces: backend
           cache-on-failure: true
+          key: part-${{ matrix.part }}
       - run: ./scripts/eng/ci-tools.sh nextest
       - run: ./eng verify job acceptance
         env:
@@ -261,10 +277,15 @@ jobs:
   infra:
     needs: select
     if: needs.select.outputs.infra == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.select.outputs.parts).infra }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
       ALGORIK_PLAN: ${{ needs.select.outputs.plan }}
+      ALGORIK_PART: ${{ matrix.part }}/${{ strategy.job-total }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

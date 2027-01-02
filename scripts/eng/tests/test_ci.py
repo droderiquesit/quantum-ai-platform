@@ -10,7 +10,7 @@ import unittest
 import yaml
 
 from engctl import ciselect, doctor, verify
-from engctl.core import ROOT
+from engctl.core import ROOT, Invalid
 from engctl.git import Git
 from tests.support import write
 
@@ -221,6 +221,49 @@ class Workflows(unittest.TestCase):
             self.assertTrue(os.access(ROOT / script, os.X_OK), script)
             self.assertTrue(ciselect.select(ROOT, [script])["jobs"][job], f"{script} does not select {job}")
         self.assertTrue(ciselect.select(ROOT, ["scripts/eng/engctl/verify.py"])["full"])
+
+    def test_the_machines_of_a_shared_job_run_together_exactly_what_one_would(self):
+        """A crate, suite or file no machine holds is a test that stopped
+        running with every check green."""
+        full = {"full": True, "crates": [], "suites": [], "paths": None}
+        names = lambda steps, flag: [b for s in steps if "nextest" in s.command for a, b in zip(s.command, s.command[1:]) if a == flag]
+        for job, parts in (("rust_test", 5), ("acceptance", 2), ("infra", 2)):
+            self.assertEqual(verify.machines(ROOT, job, full), parts)
+            held = [verify.commands(ROOT, job, full, f"{i}/{parts}") for i in range(1, parts + 1)]
+            steps = [s for h in held for s in h]
+            self.assertTrue(all(held), "premise: no idle machine")
+            if job == "rust_test":
+                self.assertEqual(sorted(names(steps, "-p")), sorted(set(ciselect.crates(ROOT)) - {"qip-acceptance"}))
+                doc = lambda ss: sorted(b for s in ss if "--doc" in s.command for a, b in zip(s.command, s.command[1:]) if a == "-p")
+                self.assertEqual(doc(steps), doc(verify.commands(ROOT, job, full)))
+                self.assertEqual(sum(s.command == ["./scripts/eng/schema-gate.sh"] for s in steps), 1)
+            elif job == "acceptance":
+                self.assertEqual(sorted(names(steps, "--test")), sorted(p.stem for p in (ROOT / ciselect.SUITES).glob("*.rs")))
+                self.assertEqual(sum("--lib" in s.command for s in steps), 1)
+            else:
+                root = f"-chdir={ROOT / verify.TF}"
+                filters = [a.removeprefix("-filter=") for s in steps if root in s.command for a in s.command if a.startswith("-filter=")]
+                self.assertEqual(sorted(filters), sorted(f"tests/{p.name}" for p in (ROOT / verify.TF / "tests").glob("*.tftest.hcl")))
+                rest = lambda ss: sorted(s.command for s in ss if root not in s.command)
+                self.assertEqual(rest(steps), rest(verify.commands(ROOT, job, full)))
+
+    def test_a_small_change_takes_one_machine_and_an_impossible_part_is_refused(self):
+        plan = pick("backend/crates/apps/qip-cli/src/main.rs")
+        self.assertEqual((verify.machines(ROOT, "rust_test", plan), verify.machines(ROOT, "acceptance", pick("docs/product/x.md"))), (1, 1))
+        self.assertEqual([s.command for s in verify.commands(ROOT, "rust_test", plan, "1/1")], [s.command for s in verify.commands(ROOT, "rust_test", plan)])
+        for job, part in (("rust_test", "3/2"), ("rust_test", "0/2"), ("rust_test", "/2"), ("policy", "1/2")):
+            with self.assertRaises(Invalid, msg=part):
+                verify.commands(ROOT, job, plan, part)
+
+    def test_a_shared_job_counts_its_machines_itself_and_shows_every_failure(self):
+        """A count written by hand, and then changed in one place, drops the
+        tests of the parts nobody starts."""
+        jobs = self.files["algorik-ci.yml"]["jobs"]
+        self.assertEqual({n for n, j in jobs.items() if "strategy" in j}, set(verify.PARTS))
+        for name in verify.PARTS:
+            self.assertEqual(jobs[name]["strategy"], {"fail-fast": False, "matrix": {"part": "${{ fromJSON(needs.select.outputs.parts).%s }}" % name}})
+            self.assertEqual(jobs[name]["env"]["ALGORIK_PART"], "${{ matrix.part }}/${{ strategy.job-total }}")
+        self.assertEqual(jobs["select"]["outputs"]["parts"], "${{ steps.select.outputs.parts }}")
 
     def test_a_newer_run_ends_the_older_checks_and_nothing_that_writes(self):
         """Three merges in half an hour queued on main, and the one that held

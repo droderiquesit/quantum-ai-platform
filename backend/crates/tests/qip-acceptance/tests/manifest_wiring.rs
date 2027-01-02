@@ -2777,6 +2777,9 @@ fn only_the_deep_brain_reads_the_language_model_variables() {
 fn every_read_but_not_set_entry_is_still_read_and_still_unset() {
     let constants = variables_by_constant();
     let deployed = deployments();
+    // Reading a binary's sources once per binary, and not once per entry,
+    // which took this test over three minutes.
+    let mut read_by: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
     for (binary, variable, reason) in READ_BUT_NOT_SET {
         assert!(
             reason.len() > 120,
@@ -2789,7 +2792,9 @@ fn every_read_but_not_set_entry_is_still_read_and_still_unset() {
                 continue;
             }
             found = true;
-            let read = variables_read_by(deployed_binary, &constants).all();
+            let read = read_by
+                .entry(deployed_binary)
+                .or_insert_with(|| variables_read_by(deployed_binary, &constants).all());
             assert!(
                 read.contains(*variable),
                 "{binary} no longer reads {variable}, so its allowlist entry \

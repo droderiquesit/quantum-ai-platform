@@ -189,10 +189,11 @@ def cmd_verify(args, s: Session) -> int:
         plan = json.loads(os.environ["ALGORIK_PLAN"]) if os.environ.get("ALGORIK_PLAN") else ciselect.select(ROOT, None, "asked for one job in full")
         if not args.name:
             raise Invalid(f"name a job: {', '.join(ciselect.JOBS)}")
-        r = verify.run_job(ROOT, args.name, plan, strict=os.environ.get("GITHUB_ACTIONS") == "true")
+        part = os.environ.get("ALGORIK_PART")
+        r = verify.run_job(ROOT, args.name, plan, strict=os.environ.get("GITHUB_ACTIONS") == "true", part=part)
         text = "\n".join(f"{x['outcome']:<8} {x['seconds']:>7}s  {x['command'][:140]}" + (f"  ({x['reason']})" if x.get("reason") else "") for x in r["steps"])
         cache = {None: "", "": "; no cache was restored", "true": "; cache: exact", "false": "; cache: partial"}.get(os.environ.get("ALGORIK_CACHE"), "")
-        _summary(f"### {args.name}: {r['outcome']} in {r['seconds']}s{cache}\n\n```\n{text}\n```")
+        _summary(f"### {args.name}{f' part {part}' if part else ''}: {r['outcome']} in {r['seconds']}s{cache}\n\n```\n{text}\n```")
         emit(args, r, f"{text}\n{args.name}: {r['outcome']} in {r['seconds']}s")
         return OK if r["outcome"] == "passed" else FAILED if r["outcome"] == "failed" else Blocked.code
     if args.what == "affected":
@@ -239,6 +240,8 @@ def _select(args, s: Session) -> int:
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
             f.write(f"plan={json.dumps(plan, separators=(',', ':'))}\n")
             f.writelines(f"{job}={str(on).lower()}\n" for job, on in plan["jobs"].items())
+            parts = {job: list(range(1, verify.machines(ROOT, job, plan) + 1)) for job in verify.PARTS}
+            f.write(f"parts={json.dumps(parts)}\n")
     _summary(f"Selection for `{head}` ({name}), {plan['changed'] if plan['changed'] is not None else 'unknown'} changed paths\n\n"
              + "\n".join(f"- **{'run' if on else 'skip'}** {job}: {'; '.join(plan['reasons'][job])}" for job, on in plan["jobs"].items())
              + (f"\n\ncrates: {', '.join(plan['crates'])}" if plan["crates"] else "") + (f"\n\nsuites: {', '.join(plan['suites'])}" if plan["suites"] else ""))
@@ -249,7 +252,7 @@ def _select(args, s: Session) -> int:
 def _compare(args, s: Session) -> int:
     """The full run beside what each of the last day's commits would have run."""
     jobs = s.github.call(f"repos/{s.github.repo}/actions/runs/{int(args.run_id)}/jobs?per_page=100")["jobs"]
-    failed = {j["name"].rsplit(" / ", 1)[-1] for j in jobs if j["conclusion"] in ("failure", "timed_out")}
+    failed = {j["name"].rsplit(" / ", 1)[-1].split(" (")[0] for j in jobs if j["conclusion"] in ("failure", "timed_out")}
     recent = s.git.out("log", "--first-parent", "--since=26 hours ago", "--format=%H", "HEAD").split()
     picked = [ciselect.select(ROOT, s.git.changed_paths(f"{c}^1", c), head=c) for c in recent]
     missed = ciselect.escapes(picked, failed)
