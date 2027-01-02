@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "comment": "Which existing agent and skills perform each controller function. `./eng agents list` resolves every name against .claude/ and fails on a missing agent, a missing skill, or a user-only skill bound to an unattended step. `route` names a tier in models.json.",
+  "worker_instruction": "algorik-deliver-next",
   "functions": {
     "coordinator": {
       "agent": null, "skills": [], "route": "deterministic", "writes": false, "model_fallback": "standard",

@@ -721,8 +721,12 @@ class Hosted(Lab):
 
     def test_starting_a_cycle_by_hand_needs_a_trusted_person(self):
         session = mock.Mock(store=self.store, policy=self.policy, shared=False, actor=lambda: intake.Actor("someone", "actions"))
-        with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": "workflow_dispatch"}), self.assertRaises(Denied):
-            cli.cmd_cycle(mock.Mock(action="due"), session)
+        # Both places are set in full: CI runs this as a trusted person's run,
+        # and that person would be let through.
+        hosted = {"GITHUB_ACTIONS": "true", "GITHUB_RUN_ID": "1", "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_ACTOR": "someone", "GITHUB_TRIGGERING_ACTOR": "someone"}
+        for where in (hosted, dict.fromkeys(hosted, "")):
+            with self.subTest(hosted=where is hosted), mock.patch.dict(os.environ, where), self.assertRaisesRegex(Denied, "someone may not"):
+                cli.cmd_cycle(mock.Mock(action="due"), session)
 
 
 class Recovery(Lab):

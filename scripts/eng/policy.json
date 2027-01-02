@@ -55,6 +55,7 @@
     "event-schemas": ["backend/crates/libs/qip-events/schemas.lock.json", "backend/crates/libs/qip-events/**"],
     "shared-contracts": ["backend/crates/libs/qip-contracts/**", "frontend/packages/shared-types/**", "frontend/packages/api-client/**"],
     "adr-numbers": ["docs/adr/**"],
+    "spec-progress": ["specs/*/tasks.md"],
     "terraform-state": ["infrastructure/terraform/**", "infrastructure/environments/**"],
     "gitops": ["infrastructure/gitops/**"]
   },

@@ -187,14 +187,15 @@ def set_mode(store: Store, policy: Policy, actor: Actor, mode: str) -> dict:
     return {"automation": mode}
 
 
-def resume(store: Store, policy: Policy, actor: Actor, objective_id: str, preflight) -> dict:
-    """Clear a pause or a stop, only after the world is checked again."""
+def resume(store: Store, policy: Policy, actor: Actor, objective_id: str | None, preflight) -> dict:
+    """Clear a pause or a stop, only after the world is checked again. Without
+    an objective it lifts the hold alone: nothing is authorized by it."""
     actor.require(policy, "resume work")
     problems = preflight()
     if problems:
         raise Denied("not resumed: " + "; ".join(problems))
     with store.tx() as db:
-        if not db.execute("update objectives set status='active' where id=? and status in ('paused','active','submitted')", (objective_id,)).rowcount:
+        if objective_id and not db.execute("update objectives set status='active' where id=? and status in ('paused','active','submitted')", (objective_id,)).rowcount:
             raise Invalid(f"no unfinished objective {objective_id}")
         store.set_control("automation", "running", actor.login)
     return {"automation": "running", "objective": objective_id}

@@ -5,6 +5,12 @@
 # Automation is paused until someone submits an objective and starts it. While
 # it is paused or idle the schedule reads one ref and stops; no model runs.
 #
+# This is the only thing that wakes the continuous service, and no chat or
+# computer has to be open for it: the schedule is the recovery scan, and a
+# finished check, a finished merge, a review or a finished cycle wakes it
+# sooner. A wake carries no authority. `due` decides from the shared state what
+# it is for, and scripts/eng/CONTINUOUS.md says how to watch and switch it.
+#
 # One cycle is two jobs. `work` runs the model and the candidate's code and can
 # write nothing. `publish` runs neither: it checks what `work` handed over
 # against the state on GitHub, then pushes the branch and opens the pull
@@ -22,9 +28,9 @@ on:
       command:
         type: choice
         default: status
-        options: [status, doctor, submit, withdraw, start, pause, drain, resume, stop, cycle, cleanup-enable, cleanup-disable, branches-preview, branches-remove, project-preview, project-apply]
+        options: [status, continuous-status, continuous-check, continuous-install, continuous-disable, doctor, submit, withdraw, start, pause, drain, resume, stop, cycle, cleanup-enable, cleanup-disable, branches-preview, branches-remove, project-preview, project-apply]
       objective:
-        description: objective id (withdraw, start, resume; optional for pause)
+        description: objective id (withdraw, start; optional for pause, resume)
         type: string
       issue:
         description: issue number (submit)
@@ -47,6 +53,14 @@ on:
         default: false
   schedule:
     - cron: "11 */2 * * *"
+  # Checks on a branch the engine made; and after a merge, once maintenance has
+  # recorded it, so work that waited for that merge can start.
+  workflow_run:
+    workflows: [algorik-ci, algorik-maintenance]
+    types: [completed]
+    branches: [main, "ai/**"]
+  pull_request_review:
+    types: [submitted, dismissed]
 
 permissions: {}
 
@@ -57,6 +71,23 @@ defaults:
     shell: bash
 
 jobs:
+  # A review runs on the pull request's ref, where nothing here may act. It
+  # only asks for a wake on the default branch.
+  review:
+    if: >-
+      github.event_name == 'pull_request_review' && github.event.pull_request.head.repo.full_name == github.repository
+      && startsWith(github.event.pull_request.head.ref, 'ai/') && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.review.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - run: gh api -X POST "repos/${REPOSITORY}/actions/workflows/algorik-control.yml/dispatches" -f "ref=${BRANCH}" -f "inputs[command]=cycle"
+
   # First, alone and in no queue: a stop does not wait for what it stops.
   stop:
     if: github.ref_name == github.event.repository.default_branch && github.event_name == 'workflow_dispatch' && inputs.command == 'stop'
@@ -87,6 +118,9 @@ jobs:
       contents: write
       pull-requests: read
       checks: read
+      issues: read
+      # When the service last woke, from GitHub's own record.
+      actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       ALGORIK_ENG_SHARED: "1"
@@ -135,11 +169,22 @@ jobs:
     needs: command
     if: >-
       !cancelled() && github.ref_name == github.event.repository.default_branch && (github.event_name == 'schedule' || inputs.command == 'cycle'
+      || (github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name == github.repository)
       || (contains(fromJSON('["start", "resume"]'), inputs.command) && needs.command.result == 'success'))
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    # Two wakes at once are one wake: the second waits, a third replaces it.
+    concurrency:
+      group: algorik-due
+      cancel-in-progress: false
+    # No model and no candidate's code runs here. It writes the run state, and
+    # asks for a check or a follow-up wake.
     permissions:
-      contents: read
+      contents: write
+      pull-requests: read
+      checks: read
+      issues: read
+      actions: write
     outputs:
       work: ${{ steps.due.outputs.work }}
     env:
@@ -150,7 +195,7 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
-          persist-credentials: false
+          persist-credentials: true
       - id: due
         run: ./eng cycle due
 
@@ -218,9 +263,11 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      # To start algorik-ci.yml on the branch it opened.
+      # To start algorik-ci.yml on the branch it opened, and the next wake.
       actions: write
       checks: read
+      # The hold label, read again before anything is published.
+      issues: read
     env:
       GH_TOKEN: ${{ github.token }}
       ALGORIK_ENG_SHARED: "1"

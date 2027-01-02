@@ -231,9 +231,16 @@ def waiting(store: Store) -> list[dict]:
     """What a cycle could take up now: work stopped at or after its review,
     then what is Ready. Draining finishes the first and starts none of the
     second."""
+    held = on_hold(store)
     resumable = store.all("select u.* from units u join objectives o on o.id=u.objective_id where o.status='active' and "
                           "(u.state='Review' or (u.state='Validation' and u.pr is null)) order by u.priority, u.id")
-    return resumable + (eligible(store) if store.control("automation") == "running" else [])
+    return [u for u in resumable + (eligible(store) if store.control("automation") == "running" else []) if u["id"] not in held]
+
+
+def on_hold(store: Store) -> list[str]:
+    """Units a person holds by a label on their ticket, as last read."""
+    row = store.control("held_units")
+    return json.loads(row) if row != "unset" else []
 
 
 # --- leases and claims ------------------------------------------------------------------
@@ -246,6 +253,12 @@ def claim_unit(store: Store, policy: Policy, unit_id: str, owner: str) -> int:
         # Work already past review, or reviewed and not yet published, is picked
         # up where it stopped; everything else starts from Ready.
         resuming = bool(unit) and (unit["state"] == "Review" or unit["state"] == "Validation" and not unit["pr"])
+        # The setup guard and a disabled service refuse here, where every path
+        # to a worker passes, so no event, restart or command gets round them.
+        if store.control("continuous") in ("setup", "disabled"):
+            raise Denied(f"continuous development is {store.control('continuous')}; nothing may be claimed")
+        if unit_id in on_hold(store):
+            raise Denied(f"{unit_id} is on hold by the label on its ticket")
         if mode != "running" and not (mode == "draining" and resuming):
             raise Denied(f"automation is {mode}; nothing may be claimed")
         if not unit or not (unit["state"] == "Ready" or resuming):

@@ -6,6 +6,7 @@ review whose skill silently went missing is a review that did not happen.
 
 from __future__ import annotations
 
+import hashlib
 import pathlib
 import re
 
@@ -26,8 +27,8 @@ def frontmatter(path: pathlib.Path) -> dict:
 class Registry:
     def __init__(self, root: pathlib.Path = ROOT, registry: dict | None = None, models: dict | None = None):
         self.root = root
-        self.functions = (registry or load_json(HERE / "registry.json"))["functions"]
-        self.paths = (registry or load_json(HERE / "registry.json"))["path_functions"]
+        data = registry or load_json(HERE / "registry.json")
+        self.functions, self.paths, self.instruction_name = data["functions"], data["path_functions"], data["worker_instruction"]
         self.models = models or load_json(HERE / "models.json")
         self.roles = load_json(root / "scripts/agent-policy.json")["roles"]
 
@@ -72,6 +73,19 @@ class Registry:
         return {"function": name, "agent": agent, "agent_name": f["agent"], "skills": skills, "route": f["route"], "writes": f["writes"],
                 "turns": f["turns"], "escalation": f["escalation"], "trigger": f["trigger"], "not_for": f["not_for"],
                 "checker": f["checker"], "output": f["output"], "problems": problems}
+
+    def instruction(self) -> tuple[str, str]:
+        """The recurring instruction every worker starts from, and its digest.
+        Only the launcher loads it: the skill is closed to model invocation, so
+        an ordinary chat cannot pick it up and take itself for a worker."""
+        path = self.root / f".claude/skills/{self.instruction_name}/SKILL.md"
+        try:
+            meta, text = frontmatter(path), path.read_text(encoding="utf-8").split("\n---\n", 1)[1].strip()
+        except (OSError, IndexError) as error:
+            raise Blocked(f"the worker instruction {self.instruction_name} is missing or has no frontmatter") from error
+        if meta.get("disable-model-invocation") != "true":
+            raise Blocked(f"{self.instruction_name} must set disable-model-invocation, or any chat could start it")
+        return text, hashlib.sha256(text.encode()).hexdigest()[:16]
 
     def may_edit(self, function: str) -> list[str]:
         """The role's globs, with the bare crate names agent-policy.json uses

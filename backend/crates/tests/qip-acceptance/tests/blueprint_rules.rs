@@ -300,7 +300,7 @@ const ACCEPTED_NON_RUST_TOOLING: [&str; 59] = [
 /// Those patches edit the list above and carry its length in their context,
 /// so an entry added there makes them stale: #379's did, and the release step
 /// would have stopped. New tooling goes here until the release lands.
-const TOOLING_SINCE_THE_RELEASE_PATCHES: [&str; 32] = [
+const TOOLING_SINCE_THE_RELEASE_PATCHES: [&str; 37] = [
     // Keeps graphify's knowledge graph current (2026-12-31). A Claude Code
     // hook, run at session start and whenever a turn ends, under a 30-second
     // timeout, in containers where nothing in the workspace has been built
@@ -351,6 +351,17 @@ const TOOLING_SINCE_THE_RELEASE_PATCHES: [&str; 32] = [
     "scripts/eng/tests/test_cycle.py",
     "scripts/eng/tests/test_edges.py",
     "scripts/eng/tests/test_queue.py",
+    // The continuous service (2027-01-02): what a scheduled wake may do, the
+    // assignment a worker gets, and the isolated queue that proves an
+    // installation. Parts of the engine above and in Python for its reasons:
+    // every wake runs them, and a wake that finds nothing to do must end in
+    // seconds rather than after a workspace build. `fixture_worker.py` stands
+    // in for the model and calls none. They owe the same ADR as the engine.
+    "scripts/eng/engctl/assignment.py",
+    "scripts/eng/engctl/continuous.py",
+    "scripts/eng/engctl/fixture.py",
+    "scripts/eng/engctl/fixture_worker.py",
+    "scripts/eng/tests/test_continuous.py",
 ];
 
 #[test]

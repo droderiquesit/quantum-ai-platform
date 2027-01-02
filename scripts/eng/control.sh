@@ -16,9 +16,13 @@ case "${COMMAND}" in
     set -- start --objective "${OBJECTIVE}" --record-only
     if [[ "${UNTIL_COMPLETE}" == "true" ]]; then set -- "$@" --until-complete; else set -- "$@" --once; fi
     [[ "${HOLD_CLEANUP}" != "true" ]] || set -- "$@" --hold-cleanup ;;
-  resume) need objective "${OBJECTIVE}"; set -- resume --objective "${OBJECTIVE}" ;;
+  resume) set -- resume; [[ -z "${OBJECTIVE}" ]] || set -- "$@" --objective "${OBJECTIVE}" ;;
   pause) set -- pause; [[ -z "${OBJECTIVE}" ]] || set -- "$@" --objective "${OBJECTIVE}" ;;
   drain) set -- drain ;;
+  continuous-status) set -- continuous status ;;
+  continuous-check) set -- continuous install --check ;;
+  continuous-install) set -- continuous install ;;
+  continuous-disable) set -- continuous disable ;;
   cleanup-enable) set -- cleanup enable --owned-merged-only ;;
   cleanup-disable) set -- cleanup disable ;;
   branches-preview) set -- branches merged ;;

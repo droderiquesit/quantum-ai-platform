@@ -48,10 +48,18 @@ class StateRef:
         self.git.run("fetch", "--no-tags", "--no-write-fetch-head", self.remote, self.ref)
         return self.git.run("show", f"{valid_oid(self.seen)}:state.json").stdout
 
-    def write(self, text: str, message: str) -> str:
+    def read_more(self, name: str) -> str | None:
+        """Another file of the commit `read` saw."""
+        done = self.git.run("show", f"{valid_oid(self.seen)}:{name}", check=False)
+        return done.stdout if done.returncode == 0 else None
+
+    def write(self, text: str, message: str, more: dict[str, str] | None = None) -> str:
         """Replace the document read by `read`, or refuse because it changed."""
-        blob = self.git.run("hash-object", "-w", "--stdin", stdin=guard(text)).stdout.strip()
-        tree = self.git.run("mktree", stdin=f"100644 blob {blob}\tstate.json\n").stdout.strip()
+        entries = ""
+        for name, body in sorted({**(more or {}), "state.json": text}.items()):
+            blob = self.git.run("hash-object", "-w", "--stdin", stdin=guard(body)).stdout.strip()
+            entries += f"100644 blob {blob}\t{name}\n"
+        tree = self.git.run("mktree", stdin=entries).stdout.strip()
         parent = ["-p", self.seen] if self.seen else []
         current = self.git.remote_oid(self.remote, self.ref)
         if current != self.seen:
