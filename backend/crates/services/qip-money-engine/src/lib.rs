@@ -6,9 +6,12 @@
 //!
 //! The modules are deliberately pure: no I/O, no environment reads, no clock
 //! other than the `Timestamp` a caller passes in. Every refusal names the
-//! failure it prevents. The ledger is double-entry and every cent is a
-//! [`qip_core::Decimal`]; gross figures are never treated as a result.
+//! failure it prevents. The profit-centre ledger is double-entry and every cent
+//! is a [`qip_core::Decimal`]; gross figures are never treated as a result.
+//! The enterprise books in [`books`] are separate from it: one double-entry
+//! chain for each legal entity, in integer minor units of each currency.
 
+pub mod books;
 pub mod close;
 pub mod compounding;
 pub mod conduct;
