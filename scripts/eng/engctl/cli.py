@@ -541,10 +541,35 @@ def cmd_cycle(args, s: Session) -> int:
             _output(f"seal={handoff.digest_of(out)}\n")
         emit(args, {"cycle": report, **packed})
         return OK
+    unit, report = mine["unit"] if mine else None, {}
     try:
-        return _publish(args, s, mine["unit"] if mine else None, folder)
+        code = _publish(args, s, unit, folder, report)
     finally:
         _settle_cycle(s, folder)
+        report["follow_up"] = _next_ticket(s, unit, report.pop("moved", False))
+    emit(args, report)
+    return code
+
+
+def _next_ticket(s: Session, unit: str | None, moved: bool) -> bool:
+    """A machine is free: ask for the next ticket at once, however this one
+    ended. The first four tickets all got stuck, and because a cycle asked for
+    more only after progress, 756 others waited two hours for the schedule."""
+    def remote():
+        return syncstate.remote_control(s.git, REMOTE) if s.shared else None
+    try:
+        if unit is None or continuous.dormant(s.store, remote()) is not None:
+            return False
+        stuck = _commit(s, "a ticket ended", lambda: continuous.note_end(s.store, s.policy, moved))
+        # The same ticket again at once, with nothing new, would be a hot loop.
+        more = [u for u in continuous.ready(s.store, s.policy)[0] if moved or u != unit]
+        if not more or stuck >= s.policy.limits["stuck_then_wait"] or continuous.dormant(s.store, remote()) is not None:
+            return False
+    except EngError as error:
+        print(f"no follow-up wake ({error}); the schedule takes it up", file=sys.stderr)
+        return False
+    _wake_again(s)
+    return True
 
 
 def _settle_cycle(s: Session, folder: pathlib.Path) -> None:
@@ -757,7 +782,7 @@ def _wake_again(s: Session) -> None:
         print(f"no follow-up wake ({error}); the schedule takes it up", file=sys.stderr)
 
 
-def _publish(args, s: Session, unit: str | None, folder: pathlib.Path) -> int:
+def _publish(args, s: Session, unit: str | None, folder: pathlib.Path, out: dict) -> int:
     """Take over this run's one ticket and publish it if it was approved."""
     if unit is None:
         raise Denied("this run has no ticket any more; what it spent still counts")
@@ -771,7 +796,7 @@ def _publish(args, s: Session, unit: str | None, folder: pathlib.Path) -> int:
                 raise
             s.share("cycle spend")
             if (state := s.engine(publishing=False).control()) in ("paused", "stopped"):
-                emit(args, {"ended": f"automation is {state}"})
+                out.update(ended=f"automation is {state}")
                 return PAUSED
             refs = handoff.accept_ticket(s.store, s.policy, s.git, folder, unit, s.ref.seen, os.environ.get("ALGORIK_SEAL", ""))
             s.share("accept cycle")
@@ -803,12 +828,7 @@ def _publish(args, s: Session, unit: str | None, folder: pathlib.Path) -> int:
             continuous.free_scheduler(s.store, _owner())
 
     _commit(s, "cycle ended", end)
-    # Only after progress: a cycle that moved nothing would ask for itself
-    # again until the allowance was gone.
-    follow = moved and continuous.dormant(s.store, syncstate.remote_control(s.git, REMOTE) if s.shared else None) is None and bool(continuous.ready(s.store, s.policy)[0])
-    if follow:
-        _wake_again(s)
-    emit(args, {"accepted": refs, "cycle": report, "follow_up": follow})
+    out.update(accepted=refs, cycle=report, moved=moved)
     return OK
 
 

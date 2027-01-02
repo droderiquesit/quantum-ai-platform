@@ -10,7 +10,7 @@ import re
 from unittest import mock
 
 from engctl import assignment, backlog, capacity, cli, continuous, handoff, intake, project, scheduler, verify, worker
-from engctl.core import ROOT, Blocked, Denied, EngError, Policy, matches
+from engctl.core import ROOT, Blocked, Denied, EngError, Invalid, Policy, matches
 from engctl.registry import Registry
 from tests.support import A, B, OWNER, Lab, part, toy, write
 from tests.test_continuous import Service, planned
@@ -287,6 +287,62 @@ class Swarm(Service):
         with mock.patch.object(self, "env", lambda *a, real=self.env: self.also(real(*a), ALGORIK_REVIEW="failure")):
             self.call("cycle", "publish", "--folder", folder, run=778)
         self.assertIn("unreadable:run-778-review", [r["id"] for r in self.state().all("select id from ledger")])
+
+    def stuck(self, run):
+        """One ticket whose worker never hands over anything usable."""
+        self.github.dispatched.clear()
+        self.assertTrue(self.due(run=run)["work"])
+        self.github.dispatched.clear()
+        self.call("cycle", "publish", "--folder", self.work(run), run=run)
+        return ("algorik-control.yml", "main") in self.github.dispatched
+
+    def test_a_stuck_ticket_gives_its_machine_to_the_next_at_once(self):
+        self.active()
+        self.many(6)
+        self.worker.on("one", lambda p, r, c: write(r, "elsewhere.txt", "x"))
+        self.policy.limits.update(stuck_then_wait=3, stuck_then_pause=5)
+        self.assertEqual([self.stuck(700), self.stuck(701)], [True, True], "756 tickets once waited two hours here")
+        self.assertEqual(self.state().one("select count(*) c from units where state='Blocked'")["c"], 2)
+        self.assertEqual([self.stuck(702), self.stuck(703)], [False, False], "a fault of our own is not repeated at full speed")
+        self.assertEqual(self.state().control("automation"), "running")
+        self.assertFalse(self.stuck(704))
+        self.assertEqual(self.state().control("automation"), "paused")
+
+    def test_a_refused_cycle_gives_its_machine_to_the_next_at_once(self):
+        self.active()
+        self.many(2)
+        self.reviews = False
+        self.due(run=710)
+        folder = self.work(710)
+        self.github.dispatched.clear()
+        (pathlib.Path(folder) / "state.json").write_text("{")
+        with self.assertRaises(Denied):
+            self.call("cycle", "publish", "--folder", folder, run=710)
+        self.assertIn(("algorik-control.yml", "main"), self.github.dispatched)
+
+    def test_progress_ends_the_count_of_stuck_tickets(self):
+        self.assertEqual([continuous.note_end(self.store, self.policy, m) for m in (False, False, True, False)], [1, 2, 0, 1])
+
+    def test_an_edited_engine_tries_its_stuck_tickets_again(self):
+        self.active()
+        self.many(2)
+        self.worker.on("one", lambda p, r, c: write(r, "elsewhere.txt", "x"))
+        self.stuck(720)
+        self.assertIn("circuit open", self.state().one("select blocker from units where state='Blocked'")["blocker"])
+
+        def proven(st):
+            st.set_control("installation", json.dumps({"digest": continuous.digest(ROOT), "again": True}), OWNER)
+            st.set_control("continuous", "setup", OWNER)
+            self.assertTrue(continuous.finish_again(st, []))
+        self.edit(proven)
+        st = self.state()
+        self.assertEqual([u["state"] for u in st.all("select state from units")], ["Ready"] * 2)
+        self.assertEqual(st.all("select * from failures"), [])
+        self.assertTrue(self.due(run=721)["work"])
+        self.assertEqual(continuous.cycles(self.state())["run-721"]["unit"], "u0")
+        self.worker.on("one")
+        self.call("cycle", "publish", "--folder", self.work(721), run=721)
+        self.assertEqual(self.github.opened, 1, "it goes all the way this time")
 
     def test_work_put_on_hold_while_it_ran_is_saved_and_not_published(self):
         self.active()
@@ -626,6 +682,48 @@ class Landing(Lab):
 
 
 class Edges(Lab):
+    def test_what_the_sandbox_left_is_not_the_workers_work(self):
+        def leave(p, r, c):
+            write(r, f"{A}/x.txt", "x")
+            write(r, f"{A}/empty.txt", "")
+            for name in (".env", ".env.local", "frontend/.env.production"):
+                write(r, name, "")
+            write(r, ".npmrc", "# placeholder")
+            return {"changed_paths": [f"{A}/x.txt", f"{A}/empty.txt", ".env"]}
+        self.worker.on("one", leave)
+        self.worker.on("reviewer", lambda p, r, c: (write(r, ".env", ""), {})[1])
+        self.start(self.objective(toy()))
+        report = self.engine().run()
+        u = self.unit("u1")
+        self.assertEqual(u["state"], "Validation", report)
+        self.assertEqual(self.git.changed_paths(u["base_oid"], u["head_oid"]), [f"{A}/empty.txt", f"{A}/x.txt"])
+
+    def test_a_lockfile_that_cargo_wrote_need_not_be_declared(self):
+        def lock(p, r, c):
+            write(r, f"{A}/x.txt", "x")
+            write(r, "backend/Cargo.lock", "# new\n")
+            return {"changed_paths": [f"{A}/x.txt"]}
+        self.worker.on("one", lock)
+        self.start(self.objective(toy("u1", [part("one", [f"{A}/**", "backend/Cargo.lock"])])))
+        report = self.engine().run()
+        u = self.unit("u1")
+        self.assertEqual(u["state"], "Validation", report)
+        self.assertIn("backend/Cargo.lock", self.git.changed_paths(u["base_oid"], u["head_oid"]))
+
+    def test_a_remark_after_an_acceptance_id_costs_nothing_and_an_unknown_id_is_refused(self):
+        from engctl.worker import RESULT_SCHEMA, check_schema, schema_for
+        ids = ["AC-1", "AC-2"]
+        held = schema_for({"acceptance_ids": ids}, RESULT_SCHEMA)["properties"]["acceptance"]
+        check_schema(["AC-2"], held)
+        with self.assertRaises(Invalid):
+            check_schema(["AC-2: tests written, not run"], held)
+        self.assertNotIn("enum", RESULT_SCHEMA["properties"]["acceptance"]["items"], "the shared one stays as it is")
+        mine = toy()["acceptance"][0]
+        self.worker.on("one", lambda p, r, c: (write(r, f"{A}/x.txt", "x"), {"acceptance": [f"{mine}: not run"]})[1])
+        self.start(self.objective(toy()))
+        self.engine().run()
+        self.assertEqual(self.unit("u1")["state"], "Validation")
+
     def test_an_edit_that_makes_a_ticket_risky_is_not_published_as_less(self):
         manifest = "frontend/portal/package.json"
         self.policy.data["shared_assets"].pop("npm-manifests")

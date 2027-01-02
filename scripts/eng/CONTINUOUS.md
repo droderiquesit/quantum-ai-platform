@@ -5,7 +5,7 @@ computer open. It lives on GitHub:
 
 | What | Where |
 |---|---|
-| What wakes it | `.github/workflows/algorik-control.yml`: every two hours at minute 11 UTC, and after a check on one of its branches, a recorded merge, a review, or its own finished cycle. GitHub can start the two-hour scan hours late |
+| What wakes it | `.github/workflows/algorik-control.yml`: every two hours at minute 11 UTC, and after a check on one of its branches, a recorded merge, a review, or its own finished cycle, however that ended. GitHub can start the two-hour scan hours late |
 | Controller | `./eng`, in `scripts/eng/engctl/` (`continuous.py` decides what a wake is for) |
 | Instruction each worker gets | `.claude/skills/algorik-deliver-next/SKILL.md` |
 | What it remembers | `refs/algorik/state`, and the stop switch in `refs/algorik/control` |
@@ -123,7 +123,8 @@ service returns to work without anyone. Your pauses and holds stay throughout.
 | a ticket is put aside | Its run handed over something the engine refused. It is tried again a day later; three in a day pause everything |
 | the integration branch is broken | The full run of `main` is red. A repair ticket is at work; if that fails too, or the last change was a person's, a person mends it |
 | `BLOCKED` | The line says what it waits for. Other work continues |
-| circuit open | The same failure came back four times. It waits for a person |
+| circuit open | The same failure came back four times. Its machine goes to the next ticket at once. The ticket returns by itself after the engine is next edited and proven; with a pull request open it waits for a person |
+| many tickets end with nothing | After four in a row the service stops asking for the next one at once and waits for its schedule; after twelve it pauses itself. That is a fault of the engine or its runner, not of the tickets |
 
 **Undo.** `continuous-disable`, then revert the pull request that installed it.
 The queue and its records stay.

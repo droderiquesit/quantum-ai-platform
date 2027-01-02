@@ -22,7 +22,7 @@ from .git import Git, GitError
 from .registry import Registry
 from .states import move
 from .store import Store, dumps
-from .worker import DENIED, READ_TOOLS, RESULT_SCHEMA, REVIEW_SCHEMA, SPEC_TOOLS, WRITE_TOOLS, accept_part, check_model, check_schema, in_scope
+from .worker import DENIED, READ_TOOLS, RESULT_SCHEMA, REVIEW_SCHEMA, SPEC_TOOLS, WRITE_TOOLS, accept_part, check_model, check_schema, in_scope, sweep
 
 
 ASSERTS = re.compile(r"assert|expect\(|#\[(?:[a-z_]+::)*test|^\s*(?:async )?fn \w+\(\)|should_panic|\btest\(")
@@ -708,6 +708,7 @@ class Engine:
         authors = {p["session"] for p in scheduler.unit_parts(self.store, unit["id"])}
         if not session or session in authors:
             raise Denied("an author's session cannot review its own work")
+        sweep(self.git.at(job["path"]), [])
         if self.git.at(job["path"]).status():
             raise Denied("the reviewer changed the candidate's files")
         self._retire_child(job)

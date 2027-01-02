@@ -16,4 +16,10 @@ sudo chown -R root:root "${to}"
 sudo chmod -R go-w "${to}"
 # A runner image opens some of root's folders to everybody.
 sudo chmod go-w /usr /usr/bin /usr/lib
+# Claude Code runs a worker's commands in a sandbox made of these two, and runs
+# none at all when one is missing.
+sudo apt-get install -y -qq bubblewrap socat
+sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+# Said here it costs nothing; a worker finds out after it has spent its tokens.
+bwrap --unshare-user --unshare-pid --unshare-net --ro-bind / / --proc /proc true
 "${to}/bin/claude" --version

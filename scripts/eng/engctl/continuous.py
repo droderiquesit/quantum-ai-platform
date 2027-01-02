@@ -210,6 +210,8 @@ def finish_again(store: Store, missing: list[str]) -> bool:
     if missing or store.control("continuous") != "setup" or not now.get("again"):
         return False
     _complete(store, {**now, "baseline": None}, "scheduler")
+    store.set_control("stuck", "0", "scheduler")
+    scheduler.reopen(store)
     return True
 
 
@@ -274,6 +276,21 @@ def refused(store: Store, policy: Policy, unit: str | None, why: str) -> bool:
         if over:
             store.set_control("automation", "paused", f"{len(recent)} cycles were refused in a day")
     return over
+
+
+def note_end(store: Store, policy: Policy, moved: bool) -> int:
+    """How many tickets in a row ended with nothing to show. One says something
+    about that ticket; many say that the engine or its runner is broken, and
+    every further one would spend the plan on the same fault."""
+    with store.tx():
+        last = store.control("stuck")
+        count = 0 if moved else (int(last) if last != "unset" else 0) + 1
+        if str(count) != last:
+            store.set_control("stuck", str(count), "scheduler")
+        if count >= policy.limits["stuck_then_pause"]:
+            store.set_control("automation", "paused", f"{count} tickets in a row ended with nothing to show")
+            store.set_control("stuck", "0", "scheduler")
+    return count
 
 
 # --- what a wake may do --------------------------------------------------------------

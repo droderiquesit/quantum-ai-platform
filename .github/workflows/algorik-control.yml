@@ -252,8 +252,6 @@ jobs:
       - name: install the worker runtime and the tools its checks use
         run: |
           ./scripts/eng/worker-cli/install.sh
-          sudo apt-get install -y -qq bubblewrap
-          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           ./scripts/eng/ci-tools.sh nextest actionlint shellcheck
           (cd backend && { rustup show active-toolchain || rustup toolchain install; })
       # Root here could read any process, the runner's cache token included.
@@ -304,12 +302,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      # Bubblewrap keeps the credential out of the commands the reviewer runs.
-      - name: install the reviewer's runtime
-        run: |
-          ./scripts/eng/worker-cli/install.sh
-          sudo apt-get install -y -qq bubblewrap
-          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: ./scripts/eng/worker-cli/install.sh
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: cycle
