@@ -362,17 +362,17 @@ None.
   - Break: accept a call without an end
 - [ ] T036 [US11] Set each size to the smallest of six caps and name the one that won, in `backend/crates/services/qip-capital/src/six_caps.rs` (new)
   - Key: ALG-TREASURY-SIZE-01
-  - Covers: AC-080
+  - Covers: AC-080, AC-113
   - Fields: data-model.md `Size decision.caps`, `Size decision.winner`
-  - Needs: T035, T040, T023
+  - Needs: T035, T040, T023, T051
   - Risk: High
-  - Proof: `cargo test -p qip-capital six_caps`; each cap as the smallest one, a stated loss of zero and a chance of 100%, a tenth of the real loss, a chance with no gain, two ideas that fall together, exact money and never fractions of a cent
+  - Proof: `cargo test -p qip-capital six_caps`; each cap as the smallest one, a stated loss of zero and a chance of 100%, a tenth of the real loss, the twelve sizes of section 69.15, a chance with no gain, two ideas that fall together, exact money and never fractions of a cent
   - Break: take the average of the caps
-- [ ] T037 [US11] Choose the place that misses the money least and reserve it once, in `backend/crates/services/qip-capital/src/giver.rs` (new)
+- [ ] T037 [US11] Choose the place that misses the money least and reserve it once under a rising number, in `backend/crates/services/qip-capital/src/giver.rs` (new) and `backend/crates/services/qip-capital/src/lead_number.rs` (new)
   - Key: ALG-TREASURY-GIVER-01
   - Covers: AC-081, AC-082
-  - Fields: data-model.md `Size decision.reserved_until`
-  - Needs: T036, T024, T005, T043, T023
+  - Fields: data-model.md `Size decision.reserved_until`, `Lead.number`
+  - Needs: T036, T024, T005, T043, T023, T052
   - Risk: High
   - Proof: `cargo test -p qip-capital giver`; 10,000 random orders of calls, a place at its floor, several givers, small cases against every possible answer
   - Break: forget to reserve
@@ -451,7 +451,7 @@ None.
 - [ ] T045 [US14] Replay the worked calls and twelve months against three simple rules, in `backend/crates/tests/qip-acceptance/tests/capital_manager.rs` (new)
   - Key: ALG-TREASURY-CAPDAY-01
   - Covers: AC-085, AC-101, AC-109
-  - Needs: T039, T038, T041, T044, T027, T048, T050
+  - Needs: T039, T038, T041, T044, T027, T048, T050, T053
   - Risk: High
   - Proof: `cargo test -p qip-acceptance --test capital_manager`; `WE-52` and both endings of `WE-53` to the cent, equal shares, no moves, fixed ranges, no way to the network
   - Break: compare results before cost
@@ -475,7 +475,7 @@ None.
   - Fields: data-model.md `Ready purse.size`
   - Needs: T037, T024
   - Risk: High
-  - Proof: `cargo test -p qip-capital ready_purse`; two minutes left with trips of one and ten minutes, an empty purse, a busy evening, a refill that fails
+  - Proof: `cargo test -p qip-capital ready_purse`; two minutes left with trips of one and ten minutes, eleven purses used in the same second, an old envelope, an empty purse, a busy evening, a refill that fails
   - Break: wait for money that cannot arrive in time
 - [ ] T048 [US15] Link chances so that each stands alone and one loss budget holds, in `backend/crates/services/qip-capital/src/chance_chain.rs` (new)
   - Key: ALG-TREASURY-CHAIN-01
@@ -483,7 +483,7 @@ None.
   - Fields: data-model.md `Chain.worst_case`
   - Needs: T047, T039
   - Risk: High
-  - Proof: `cargo test -p qip-capital chance_chain`; four links with a failure at each, a win that has not been paid, a venue for a person, a forbidden place
+  - Proof: `cargo test -p qip-capital chance_chain`; four links with a failure at each, one chain that a strategy calls four ideas, a win that has not been paid, a venue for a person, a forbidden place
   - Break: count a win before it is paid
 - [ ] T049 [P] [US15] Size collectibles by real buyers, in `backend/crates/services/qip-capital/src/collectible_size.rs` (new)
   - Key: ALG-TREASURY-RARE-01
@@ -516,20 +516,64 @@ None.
 
 - [ ] T051 [P] [US17] Judge every kind of asset by one profile and one measure, in `backend/crates/services/qip-capital/src/asset_profiles.rs` (new)
   - Key: ALG-TREASURY-EVERY-01
-  - Covers: AC-113, AC-114, AC-115
+  - Covers: AC-114
   - Fields: data-model.md `Asset profile.stress_loss`, `Asset profile.free_after`
-  - Needs: T036, T048, T006, T007
+  - Needs: T006, T007
   - Risk: High
-  - Proof: `cargo test -p qip-capital asset_profiles`; the twelve sizes of section 69.15, a sold option without cover, an empty profile, a made-up thirteenth kind, a share with its option, a weekend
+  - Proof: `cargo test -p qip-capital asset_profiles`; twelve full profiles, a sold option without cover, an empty profile, a made-up thirteenth kind, a weekend
   - Break: treat an unknown stress loss as zero
 
-## Phase 20: Polish & Cross-Cutting Concerns
+## Phase 20: User Story 18 - Run it as one service that never sleeps (Priority: P1)
+
+**Goal**: one service runs without sleeping and never promises a dollar twice.
+
+**Independent Test**: kill the active copy at each step of a move.
+
+- [ ] T052 [P] [US18] Keep one live picture of all money, trips and reservations, built from the books, in `backend/crates/services/qip-capital/src/live_picture.rs` (new)
+  - Key: ALG-TREASURY-PICTURE-01
+  - Covers: AC-116
+  - Fields: data-model.md `Live picture.age`
+  - Needs: T012, ALG-LEDGER-BOOKS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-capital live_picture`; rebuilt after 10,000 events, doubles, events out of order, one cent of difference, limits on memory
+  - Break: keep the old sum when a newer statement differs
+- [ ] T053 [US18] Solve all calls together with a deadline and a simple rival, in `backend/crates/services/qip-optimization-engine/src/money_solver.rs` (new)
+  - Key: ALG-TREASURY-SOLVER-01
+  - Covers: AC-117
+  - Needs: T037
+  - Risk: High
+  - Proof: `cargo test -p qip-optimization-engine money_solver`; 1,000 small cases against every answer, 200 places, a deadline that passes, no possible answer, the same answer on replay
+  - Break: return an unchecked answer when time runs out
+- [ ] T054 [US18] Run the service with one active and one warm copy, in `backend/crates/apps/qip-capitald/src/main.rs` (new) and `backend/crates/services/qip-capital/src/lead_number.rs` (new)
+  - Key: ALG-TREASURY-LEADER-01
+  - Covers: AC-118, AC-119
+  - Needs: T039, T053, ALG-AUTH-SERVICE-01
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-capitald`; a kill at each of nine steps, two leaders, a second region with old books, a late message, a live ceiling that stops the start, timings with 1,000 calls an hour; no route to a venue
+  - Break: accept the older number
+- [ ] T055 [US18] Prove the eight patterns with two kinds of assets each, in `backend/crates/tests/qip-acceptance/tests/capital_patterns.rs` (new)
+  - Key: ALG-TREASURY-PATTERNS-01
+  - Covers: AC-115, AC-120
+  - Needs: T051, T039, T048
+  - Risk: High
+  - Proof: `cargo test -p qip-acceptance --test capital_patterns`; a share with its option, a pair in two countries with different hours, sixteen made-up chances, one that fits no pattern, a search for names of places in the program
+  - Break: add a rule for one exchange
+- [ ] T056 [US18] Replay each day, find the causes of the gap and show eight measures, in `backend/crates/services/qip-capital/src/regret.rs` (new)
+  - Key: ALG-TREASURY-REGRET-01
+  - Covers: AC-121, AC-122
+  - Needs: T044, T053
+  - Risk: High
+  - Proof: `cargo test -p qip-capital regret`; a good result of a bad decision, a refused chance that would have won, a day with later knowledge hidden, a month that costs more than it brings
+  - Break: use knowledge of the next day
+
+## Phase 21: Polish & Cross-Cutting Concerns
 
 None. Each task documents its own behavior.
 
 ## Dependencies & Execution Order
 
 - T023 needs T012. T024 and T025 come before T026. T031 is written by another builder than T023. T027 closes the flow.
+- Build order of the Capital Manager, which crosses the stories: T052, T051, T035 and T040; then T036, T042 and T043; then T037, T053, T038 and T047; then T039, T048, T049 and T050; then T041, T044 and T056; then T055, T054, T045 and T046. Each story is accepted when its last task is done.
 - T001 and T002 first, then T003 and T004, then T005.
 - T012 can start beside them; T007 needs it. T015 is free, T016 and T017 need the loan register.
 - T010 needs T005. T019 joins roads, views and calls. T020 closes, T022 follows.

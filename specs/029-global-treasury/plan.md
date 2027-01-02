@@ -92,6 +92,12 @@ backend/crates/services/qip-capital/src/risk_setting.rs           # new
 backend/crates/services/qip-capital/src/grow_steps.rs             # new, over compounding.rs
 backend/crates/services/qip-capital/src/manager_lessons.rs        # new
 backend/crates/services/qip-capital/src/asset_profiles.rs         # new
+backend/crates/services/qip-capital/src/live_picture.rs           # new
+backend/crates/services/qip-capital/src/lead_number.rs            # new
+backend/crates/services/qip-capital/src/regret.rs                 # new
+backend/crates/services/qip-optimization-engine/src/money_solver.rs # new, over problem.rs
+backend/crates/apps/qip-capitald/src/main.rs                      # new program, started by hand in simulation only
+backend/crates/tests/qip-acceptance/tests/capital_patterns.rs     # new
 backend/crates/services/qip-capital/src/ready_purse.rs            # new
 backend/crates/services/qip-capital/src/chance_chain.rs           # new
 backend/crates/services/qip-capital/src/collectible_size.rs       # new

@@ -73,3 +73,15 @@ Sources: blueprint chapter 67 and §27.13, the code named below, and the owner's
 - **Decision**: A vault with keys no program holds
 - **Rationale**: A label can be overruled by software
 - **Alternatives**: A label in the books
+
+### R13. Home of the service
+
+- **Decision**: Its own program, one active copy
+- **Rationale**: The core may sleep; two deciders double money
+- **Alternatives**: A module in the core; one decider per region
+
+### R14. Solver
+
+- **Decision**: Cheapest-flow calculation with a deadline and a simple rival
+- **Rationale**: It can be checked by hand on small cases
+- **Alternatives**: A learned model that decides alone

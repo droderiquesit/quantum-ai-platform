@@ -8,7 +8,7 @@
 
 **Status**: Draft
 
-**Input**: "One strategy for money and assets around the world: every currency, region and kind of asset, any new exchange, tracking, timing, finance platforms and loans. Money flows through wallets, centralized and decentralized exchanges and multi-asset banks, many times a day. One service knows each strategy, decides to the second how much goes where and which place gives, learns, grows by the owner's risk setting, and keeps cost and tax low." Governing source: `docs/blueprint-v4.md`, chapters 67, 68 and 69, component `EC-27`, and §27.13.
+**Input**: "One strategy for money and assets around the world: every currency, region and kind of asset, any new exchange, tracking, timing, finance platforms and loans. Money flows through wallets, centralized and decentralized exchanges and multi-asset banks, many times a day. One service knows each strategy, decides to the second how much goes where and which place gives, learns, grows by the owner's risk setting, and keeps cost and tax low." Governing source: `docs/blueprint-v4.md`, chapters 67 to 70, component `EC-27`, and §27.13.
 
 ## Purpose, actors and scope
 
@@ -320,7 +320,7 @@ It compares what it expected with what came, and can show why every dollar is wh
 2. **AC-098** **Given** a strategy that flatters itself, **When** it calls again, **Then** its estimates are lowered at once, and it never gets more than an honest copy of itself
 3. **AC-099** **Given** a new version, **When** it has been better on 30 later days on paper and passed independent tests, **Then** it may be proposed; it can go back in one step
 4. **AC-100** **Given** the learning part, **When** it tries to change a limit, the setting, the mandate, a guard or its own score, **Then** it is refused and reported
-5. **AC-101** **Given** twelve simulated months, **When** it is compared with equal shares, no moves and fixed ranges, **Then** it stays in use only if it leaves more in at least 8, with no larger fall from the highest point
+5. **AC-101** **Given** twelve simulated months, **When** it is compared with the best of equal shares, no moves and fixed ranges, **Then** it stays in use only if it leaves more in at least 8, with no larger fall from the highest point
 6. **AC-102** **Given** any dollar, **When** the owner taps it, **Then** where, why, since when, what it earns and risks, who asked and where it goes next are shown, and it agrees with the books to the cent
 
 ---
@@ -335,13 +335,13 @@ Money already waits where chances come quickly. It is refilled afterwards.
 
 **Acceptance Scenarios**:
 
-1. **AC-103** **Given** a chance that ends before money could arrive, **When** it is judged, **Then** only the ready purse pays, or the chance is let go
+1. **AC-103** **Given** a chance that ends before money could arrive, **When** it is judged, **Then** only the ready purse pays, or the chance is let go; a purse never holds more than three times what one idea may lose, and all purses used in the same second stay inside the day's budget
 2. **AC-104** **Given** a purse that was used, **When** the chance is over, **Then** it is refilled from the place that misses the money least, and both carry one chain number
-3. **AC-105** **Given** a chain of chances, **When** it is planned, **Then** each link is worth it alone, money that has not arrived counts as zero, and the worst case of all links fits one loss budget
+3. **AC-105** **Given** a chain of chances, **When** it is planned, **Then** each link is worth it alone, money that has not arrived counts as zero, and the worst case of all links fits one loss budget, also when a strategy calls them separate
 4. **AC-106** **Given** a link that fails, **When** the next one is due, **Then** it does not start, and each open piece has its own way out
-5. **AC-107** **Given** a venue that wants a person, or one the owner may not use, **When** a bet is ready, **Then** a finished card waits for the owner's tap, or nothing happens
+5. **AC-107** **Given** a venue that wants a person, or one the owner may not use, **When** a bet is ready, **Then** without the five keys and counsel's answer it stays paper; otherwise a finished card waits for the owner's tap, or nothing happens
 6. **AC-108** **Given** a collectible with a firm funded offer, with many real sales, or with only a story, **When** its size is set, **Then** the six caps, at most 0.25%, or zero count, and sales between the same hands are ignored
-7. **AC-109** **Given** the evening of `WE-53`, **When** it is replayed with a won and a lost game, **Then** $276.72 and $0.00 are banked, and every figure matches to the cent
+7. **AC-109** **Given** the evening of `WE-53`, **When** it is replayed with a won and a lost game, **Then** the banked share is provisional until everything is paid and matched, and then $276.72 and $0.00, and every figure matches to the cent
 
 ---
 
@@ -374,6 +374,26 @@ Shares, bonds, currencies, options, futures, coins, collectibles, bets, metals, 
 1. **AC-113** **Given** twelve kinds of assets, **When** each asks for money, **Then** all are measured in dollars that can be lost, per day, after cost and tax, and the sizes of the table in §69.15 come out
 2. **AC-114** **Given** a new kind or place, **When** its profile and sheet are complete, **Then** it takes part without a change to the service; while they are not, everything counts as lost and unsellable
 3. **AC-115** **Given** a chance with legs in two kinds or two countries, **When** it is planned, **Then** it is one chain, the opening hours of both places count, and both laws count
+
+---
+
+### User Story 18 - Run it as one service that never sleeps (Priority: P1)
+
+Nine parts, one live picture, one decision maker, a second copy ready.
+
+**Why this priority**: a manager that sleeps or doubles itself loses money.
+
+**Independent Test**: kill the active copy at each step of a move.
+
+**Acceptance Scenarios**:
+
+1. **AC-116** **Given** the books and the live picture, **When** the picture is thrown away and built again, **Then** both agree to the cent
+2. **AC-117** **Given** many calls and places, **When** they are solved together, **Then** the answer comes within its deadline, is at least as good as serving each call by itself, and the best checked answer or the simple rule serves if time runs out
+3. **AC-118** **Given** an active copy that dies at any step, or two copies that both believe they lead, **When** moves are on the way, **Then** no dollar is doubled or lost, the older number is refused, and a second region moves nothing before it has compared all balances
+4. **AC-119** **Given** 1,000 calls an hour, first from simulated regions and later from each running one, **When** each step is timed, **Then** 99 of 100 end within one second and each step is shown with its time
+5. **AC-120** **Given** the eight patterns of §70.5, **When** each is played with two different kinds of assets, **Then** the same program serves them, and no name from the sheets and profiles is found in it
+6. **AC-121** **Given** a finished day, **When** it is replayed at night, **Then** the gap to the best possible plan is shown by cause, refused chances included, and luck is kept apart from skill
+7. **AC-122** **Given** the eight measures of §70.7, **When** a month ends, **Then** they stand on one page beside the cost of the service, and the simple rules take over if it costs more than it brings
 
 ### Edge Cases
 
@@ -506,8 +526,19 @@ Every asset
 - **FR-063**: Every kind of asset and every place MUST be judged by the same service and measure. (§69.15; AC-113, AC-115)
 - **FR-064**: A new kind or place MUST need only a profile and a sheet, and unknown MUST mean the worst case. (§69.15; AC-114)
 
+One service
+
+- **FR-065**: One live picture MUST agree with the books and MUST be rebuilt from them. (§70.1; AC-116)
+- **FR-066**: All calls MUST be solved together before a deadline, beside a simple rule. (§70.4; AC-117)
+- **FR-067**: Only one copy MUST decide, and a second MUST be able to take over. (`DEC-85`, §70.2; AC-118, AC-119)
+- **FR-068**: The same program MUST serve every pattern and every kind without naming a place. (§70.5; AC-120)
+- **FR-069**: Each day MUST be replayed, and the service MUST show what it brings and costs. (§70.6, §70.7; AC-121, AC-122)
+
 ### Key Entities
 
+- **Live picture**: places, sums, trips, risks, reservations, age of each fact.
+- **Lead**: which copy decides, its number, its end.
+- **Regret**: day, gap to the best plan, cause.
 - **Asset profile**: kind, open hours, when sale money is free, stress loss, trap, owner of the source.
 - **Ready purse**: place, size, reason, last use, refill.
 - **Chain**: number, links, worst case, state of each link, way out of each.

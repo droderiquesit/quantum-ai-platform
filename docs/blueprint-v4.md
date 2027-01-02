@@ -278,6 +278,7 @@ Each chapter and appendix links to its own anchor, and the cross-references thro
 - [67. Money around the world](#c67): 67.1 One loop · 67.2 Where money lives · 67.3 Every currency and every region · 67.4 Every kind of asset · 67.5 How it moves: the road finder · 67.6 Adding any exchange, bank, currency or country · 67.7 When it moves · 67.8 Borrowing: one more road · 67.9 How every dollar is followed · 67.10 Risk · 67.11 Growing with the money · 67.12 `WE-50` Thirty thousand euros for Amsterdam · 67.13 What the owner decides · 67.14 Failure and acceptance
 - [68. Money that flows all day](#c68): 68.1 The network · 68.2 Three speeds · 68.3 The flow engine · 68.4 The flow mandate · 68.5 The guard inside the wallet · 68.6 Decentralized exchanges · 68.7 When something breaks · 68.8 Dollars at rest, tax and truth · 68.9 `WE-51` One day, seven transfers · 68.10 What the owner decides · 68.11 Acceptance
 - [69. The Capital Manager](#c69): 69.1 One manager, and who asks it · 69.2 The call for money · 69.3 The clock · 69.4 How much · 69.5 From where · 69.6 Spread out and bring back · 69.7 The owner's risk setting · 69.8 Cost and tax · 69.9 Learning · 69.10 Everything in one book · 69.11 `WE-52` Asia, London, Vienna · 69.12 Short chances and chains · 69.13 The banked share · 69.14 `WE-53` Three chances in one evening · 69.15 Every asset, every market, every country · 69.16 When something breaks · 69.17 What the owner decides · 69.18 Acceptance
+- [70. How the Capital Manager does it](#c70): 70.1 Nine parts · 70.2 Where it lives · 70.3 One decision, from event to answer · 70.4 Which method answers which question · 70.5 How it knows the whole world · 70.6 How it gets smarter · 70.7 How we see that it works · 70.8 In which order it is built · 70.9 Failure and acceptance
 
 **Part XI — Catalogs and registers**
 
@@ -355,6 +356,7 @@ Fifty-four diagrams, each placed beside the text it explains. All are Mermaid so
 | `DG-55` | The worldwide money loop | [Chapter 67](#c67) |
 | `DG-56` | The fluid network | [Chapter 68](#c68) |
 | `DG-57` | The Capital Manager | [Chapter 69](#c69) |
+| `DG-58` | Inside the Capital Manager | [Chapter 70](#c70) |
 
 <a id="c03"></a>
 
@@ -1550,6 +1552,7 @@ The rule produces eight deployables in Solo. The same modules produce about 25 i
 | D10 | `market-gate` | `AU-08` | Z16 | Independent of every strategy |
 | D11 | `market-gateway` | `EF-03`, `EF-07` | Z16 | Holds venue credentials; not provisioned until activated |
 | D12 | `portals` | `XP-11` | Z17, one per audience | Outside users |
+| D13 | `capital` | `EC-27` | Z3, main region; a regional part in D9 | Must never sleep, and only one copy may decide ([Section 70.2](#c70)); not provisioned until its step is reached |
 
 The other new components are modules of existing deployables, in the zone that [Section 4.4](#c04) gives them.
 
@@ -12945,7 +12948,7 @@ Each question was asked of every plane and every chapter. The table records the 
 | 2 | What is incomplete? | The authority design of the Distributed profile across regions; the content of compliance rules, which depends on the owner's jurisdiction; validations in the intelligence catalog that have not been run | [Section 43.4](#c43), [Section 48.4](#c48) |
 | 3 | What is unsupported? | Success rates of operating levers, lenders' terms and sellers' behavior, which rest on reference classes and labelled assumptions | [Chapter 51](#c51) |
 | 4 | What is unnecessarily expensive? | Standing spend on data and models that no current decision uses. The four questions of [Section 8.2](#c08) stop it, and every capability is dormant until a decision needs it | [Section 8.2](#c08), [Appendix D](#aD) |
-| 5 | What is unnecessarily complex? | The catalog of 122 components for one person. Most are modules inside eight deployables, four more deployables wait for regions, execution and portals, but the volume still lowers maintainability | [Section 48.4](#c48) |
+| 5 | What is unnecessarily complex? | The catalog of 122 components for one person. Most are modules inside eight deployables, five more deployables wait for regions, execution, portals and the Capital Manager, but the volume still lowers maintainability | [Section 48.4](#c48) |
 | 6 | What intelligence is absent? | Labor markets, now `IQ-312` | [Section 49.3](#c49) |
 | 7 | What data is absent? | Business-for-sale listings under a licence, and companies' own data before diligence begins | [Section 11.7](#c11) |
 | 8 | What training capability is absent? | None at Solo scale. Training comes last | [Section 16.1](#c16) |
@@ -17527,7 +17530,7 @@ For every dollar one tap shows where it is, why, since when, what it earns, what
 
 All figures are invented. Working money is $200,000 and the setting is *Balanced*: one idea may lose $1,000, one day $2,000.
 
-**02:10:00.** Two calls arrive. The Asian chance is open for six hours, and the trip takes two minutes. The fund in London trades at 08:00.
+**02:10:00.** Two calls arrive. The Asian chance is open for six hours, and the trip takes two minutes. It holds both sides of a price gap, so its independent stress loss is 4%. The fund in London trades at 08:00 and is bought with a protective option, so its stress loss is 8%.
 
 | | Asia: a price gap | London: a fund before opening |
 |---|---:|---:|
@@ -17568,7 +17571,7 @@ Some chances last two minutes. Money often needs longer to travel: a chain takes
 
 | Tool | How it works |
 |---|---|
-| **Ready purse** | A small sum waits at each place where chances appear quickly: prediction markets, betting sites, an exchange per region, a trading wallet. Its size comes from past chances, the opening hours and the games of the day |
+| **Ready purse** | A small sum waits at each place where chances appear quickly: prediction markets, betting sites, an exchange per region, a trading wallet. Its size comes from past chances, the opening hours and the games of the day, but never above three times what one idea may lose; all purses together stay under 10% of working money **[P]**. A purse is part of the region's envelope ([Section 53.5](#c53)): its loss budget is taken out of the day's budget **beforehand**, and it shrinks as the envelope ages. So many purses used at the same second cannot pass the day's limit |
 | **Pay here, earn there** | A sale in India and a bet elsewhere need no trip between them. The purse pays at once; the sale refills the company later. The books show both with one chain number |
 | **Time check** | Time left − deciding − the slowest usual arrival − placing the order. If that is not more than zero, only the purse may pay. Otherwise the chance is let go |
 | **Ready answer** | For expected moments the size and the limit price are computed before. When the signal comes, only the last check remains |
@@ -17578,10 +17581,10 @@ Some chances last two minutes. Money often needs longer to travel: a chain takes
 
 1. **Each link must be worth it alone.** No link may depend on a win that has not happened.
 2. Money that has not arrived counts as zero.
-3. The whole chain shares one loss budget, and its worst case is counted as if everything fails.
+3. What belongs together is found by the Capital Manager from the money, the event and the common risk, never from a label of the strategy. The whole chain shares one loss budget, and its worst case is counted as if everything fails.
 4. If a link fails, the next ones stop, and each open piece has its own way out.
 
-**Betting on a game that is almost over.** The price already knows what everyone sees. A bet is made only if our cautious chance is better than the price after fees, the market still takes orders, and no picture or score reaches us later than others. Where a venue allows programs, the order goes by itself. Where its rules want a person, as at the sportsbooks of [Section 58.10](#c58), the phone shows a finished bet card, and the owner taps within the time left. A place that the owner may not use is never used through a detour.
+**Betting on a game that is almost over.** The price already knows what everyone sees. A bet is made only if our cautious chance is better than the price after fees, the market still takes orders, and no picture or score reaches us later than others. All of this waits for the five keys of [Section 58.3](#c58), counsel's answer for the place ([Section 58.10](#c58)), `OD-ACTIVITIES` and `OD-LIVE`; until then it is paper. After that, where a venue allows programs, the order goes by itself. Where its rules want a person, as at the sportsbooks of [Section 58.10](#c58), the phone shows a finished bet card, and the owner taps within the time left. A place that the owner may not use is never used through a detour.
 
 **Collectibles such as NFTs.** "It will sell for ten times as much" is a hope until somebody pays. Therefore:
 
@@ -17600,24 +17603,24 @@ All collectibles together stay under 2% of working money. Sales between the same
 The owner says one sentence: *"Bank 20% of what we earn."* From then on that share is taken out of every profit and **never invested again by the system**.
 
 - It is taken from profit that has arrived, after shared costs and tax, and **before** anything is reinvested. It is a step of its own in [Section 65.3](#c65).
-- It goes to the **vault**: a separate wallet or account with its own keys, outside the flow mandate. No strategy sees it, and it is never counted as free money, as security for a loan or as room for a larger size.
+- It goes to the **vault**: a separate wallet or account with its own keys, outside working money. Its address is registered like any other place, known for 24 hours and tested with a small trip. No strategy sees it, and it is never counted as free money, as security for a loan or as room for a larger size.
 - The owner chooses what the vault holds: digital or ordinary dollars, government bills, gold, Bitcoin or property. The default is the calmest: dollars and bills **[P]**. A purchase of anything else is asked first.
 - Losses do not take it back. If the day after is bad, the vault stays as it is.
-- **The way in is automatic under the mandate; the way out is only the owner**, with two confirmations 24 hours apart.
+- **The way in is automatic once `OD-EARMARK` is signed; the way out is only the owner**, with two confirmations 24 hours apart.
 - More can be banked at once. Less starts after 24 hours, so that no hot moment empties the plan.
 - The share can differ by business: 20% of trading, 50% of betting wins.
-- It is counted over the month, so that wins and losses of the same month meet first. Each evening it is set aside provisionally; on the last day it is made exact. In a month without profit nothing is banked.
+- It is counted over the month, so that wins and losses of the same month meet first. "For good" holds against our own programs, not against the law: creditors of the company that owns the vault can still reach it. Where it should be held is a question for the adviser. Each evening it is set aside provisionally; on the last day it is made exact. In a month without profit nothing is banked.
 
 The page shows one number that only grows by earning: *banked so far*.
 
 ## 69.14 `WE-53` Three chances in one evening
 
-All figures are invented. Working money is $200,000, the setting is *Balanced*. The evening is one settled period here.
+All figures are invented. Working money is $200,000, the setting is *Balanced*. The sums below are the exact ones, when everything has been paid and matched with statements. On the evening itself the banked share is only marked as provisional.
 
 | Time | What | With which money |
 |---|---|---|
 | 20:57:30 | **India.** The plan says sell: Bitcoin for $5,000, bought for $4,200. Fee $5 | Stays in India |
-| 20:58:00 | **A game ends in two minutes.** A contract costs $0.60; our cautious chance is 66%. Evidence allows $7,500, the loss cap $1,000. So 1,633 contracts: $979.80 and a $20.00 fee | The ready purse of $4,000 at that market |
+| 20:58:00 | **A game ends in two minutes.** A contract costs $0.60; our cautious chance is 66%. Evidence allows $7,500, the loss cap $1,000. So 1,633 contracts: $979.80 and a $20.00 fee | The ready purse of $3,000 at that market |
 | 21:03:00 | **A collectible** costs $900 in one market. In another, a funded offer of $1,500 stands | The trading wallet |
 
 Nothing was sent from India to the game: that trip would have come too late. After the evening the purses are filled again from the place that misses the money least.
@@ -17628,7 +17631,7 @@ Nothing was sent from India to the game: that trip would have come too late. Aft
 | Bet: $1,633.00 − $999.80, or all lost | $633.20 | −$999.80 |
 | Collectible: $1,500 − $900 − 2.5% fee − $12 chain fees | $550.50 | $550.50 |
 | **Before tax** | **$1,978.70** | **$345.70** |
-| Tax set aside: 30% of $800 in India | −$240.00 | −$240.00 |
+| Tax set aside: 30% of $800 in India; the $50 held back at the sale is a first part of it | −$240.00 | −$240.00 |
 | Tax set aside: 30% of the other gains **[A]** | −$355.11 | −$165.15 |
 | **After tax** | **$1,383.59** | **−$59.45** |
 | **Banked, 20%** | **$276.72** | **$0.00** |
@@ -17642,22 +17645,22 @@ The right column is the lesson. One lost bet can eat the gains of two good trade
 
 India, a game and a collectible are only one example. The same service judges **everything that can be bought, sold, lent, bet on or built**, in any country the owner may use. It does this with one common measure: **dollars that can be lost, per day of waiting, after cost and tax**. A share in Tokyo, a currency in London and a house in Ohio can then stand in one list.
 
-The last column shows how far $1,000 of permitted loss goes, if the stress loss in the middle is assumed **[A]**. The other five caps can make it smaller.
+The last column shows how far $1,000 of permitted loss goes with $200,000 of working money, for a holding **without protection**. The stress losses are deliberately harsh assumptions **[A]** until they are measured from the worst days on record. Both sides of a price gap held together, or a bought protective option, lower the stress loss. A stop order does not, because prices can jump over it. The other five caps can make the size smaller.
 
 | Kind | Open | When sale money can be used again **[A]** | Stress loss **[A]** | Trap to check | $1,000 allows |
 |---|---|---|---:|---|---:|
-| Shares and funds | Exchange hours, by country | At many brokers at once for a new purchase; to send away after settlement, often one or two days | 20% | Gap overnight; tax on buying | $5,000 |
+| Shares and funds | Exchange hours, by country | At many brokers at once for a new purchase; to send away after settlement, often one or two days | 40% | Gap overnight; tax on buying | $2,500 |
 | Government bonds, short | Working days | One or two days | 5% | Rates; few buyers | $20,000 |
-| Currencies (forex) | Sunday evening to Friday evening | Usually two days; at a broker at once | 4% | Borrowed size; weekend gaps | $25,000 |
+| Currencies (forex) | Sunday evening to Friday evening | Usually two days; at a broker at once | 20% | Borrowed size; a currency set free overnight | $5,000 |
 | Options, bought | Exchange hours | One day | 100% | Time eats the price | $1,000 |
-| Options, sold | Exchange hours | Security stays locked | By calculation | Loss without end: only if fully covered | By calculation |
-| Futures and endless futures | Nearly round the clock | Security is freed on closing | 10% of the full value | More than the deposit can be lost | $10,000 full value |
-| Large coins | Always | Minutes | 30% | Weekend falls; a venue that stops paying out | $3,333.33 |
-| Collectibles, NFTs included | Always | When a buyer pays | 100% | No buyer | $500 by the 0.25% rule |
+| Options, sold | Exchange hours | Security stays locked | The whole cover | Loss without end: only if fully covered | $1,000 of cover |
+| Futures and endless futures | Nearly round the clock | Security is freed on closing | 25% of the full value | More than the deposit can be lost | $4,000 full value |
+| Large coins | Always | Minutes | 50% | Weekend falls; a venue that stops paying out | $2,000 |
+| Collectibles, NFTs included | Always | When a buyer pays | 100% | No buyer | $500 by the 0.25% rule; $1,000 with a firm offer |
 | Prediction contracts and bets | By event | After the result; payout may take days | 100% | Unclear rules of the result | $1,000 |
-| Gold and raw materials | By exchange | As the form: fund, future or metal | 15% | Storage; delivery | $6,666.67 |
+| Gold and raw materials | By exchange | As the form: fund, future or metal | 25% | Storage; delivery | $4,000 |
 | Private loans | By contract | At maturity | 100% of the unsecured part | Cannot be sold | $1,000 |
-| Property and companies | Any day, slowly | Months | By valuation | Cannot be sold quickly | A case for [Chapter 28](#c28) |
+| Property and companies | Any day, slowly | Months | 100% of the equity | Cannot be sold quickly | Nothing here: always a case for [Chapter 28](#c28) |
 
 **One profile per kind, one sheet per place.** A kind of asset has a profile with these columns; an exchange, bank, chain or country has the sheets of [Section 67.6](#c67). A new kind or a new place is **added by filling in a profile and a sheet and passing the tests**, not by rewriting the Capital Manager. When the expansion engine finds something nobody listed ([Chapter 64](#c64)), it drafts the profile itself. Until a profile is complete, the worst case counts: everything can be lost and nothing can be sold.
 
@@ -17694,7 +17697,189 @@ The last column shows how far $1,000 of permitted loss goes, if the stress loss 
 
 ## 69.18 Acceptance
 
-`WE-52` is reproduced to the cent. In a simulated day with 1,000 calls, 99 of 100 answers come within one second **[P]**, no dollar is promised twice, and no size is above any of its six caps. Calls in any order never pass the daily loss budget. In 1,000 cases with up to 6 places and 4 calls the chosen giver equals the one found by trying every answer. In replays no place falls below its floor on more than 1 day in 100. In 12 simulated months it must leave more after cost and tax than three simple rules (equal shares, no moves at all, and the fixed ranges of [Section 27.13](#c27)) in at least 8, with no larger fall from the highest point; otherwise the simple rule stays in use. A planted strategy that states twice its real chance and a tenth of its real loss never gets more than an honest copy of itself. Where `RL-08` or `RL-12` is stricter than the setting, it wins. `WE-53` is reproduced to the cent in both endings, no chain counts money that has not arrived, and no program can take one cent from the vault. All twelve kinds of [Section 69.15](#c69) pass the same test set, and a thirteenth, made-up kind is added with a profile and a sheet only, without a change to the Capital Manager. Each attempt of the learning part to touch a limit is refused. For a made-up US owner, a swap shows the same US tax at a UK exchange as at a US exchange.
+`WE-52` is reproduced to the cent. In a simulated day with 1,000 calls, 99 of 100 answers come within one second **[P]**, no dollar is promised twice, and no size is above any of its six caps. Calls in any order never pass the daily loss budget. In 1,000 cases with up to 6 places and 4 calls the chosen giver equals the one found by trying every answer. In replays no place falls below its floor on more than 1 day in 100. In 12 simulated months it must leave more after cost and tax than the best of three simple rules (equal shares, no moves at all, and the fixed ranges of [Section 27.13](#c27)) in at least 8, with no larger fall from the highest point; otherwise the simple rule stays in use. A planted strategy that states twice its real chance and a tenth of its real loss never gets more than an honest copy of itself. Where `RL-08` or `RL-12` is stricter than the setting, it wins. `WE-53` is reproduced to the cent in both endings, no chain counts money that has not arrived, and no program can take one cent from the vault. All twelve kinds of [Section 69.15](#c69) pass the same test set, and a thirteenth, made-up kind is added with a profile and a sheet only, without a change to the Capital Manager. Each attempt of the learning part to touch a limit is refused. For a made-up US owner, a swap shows the same US tax at a UK exchange as at a US exchange.
+
+
+<a id="c70"></a>
+
+# 70. How the Capital Manager does it
+
+**Purpose.** [Chapter 69](#c69) says what the Capital Manager must achieve. Its examples (India, a game, a collectible, Vienna) show the *way it must perform*, not the list of what it does. This chapter is the strategy for the service itself: its parts, its home, how one decision is made, which method answers which question, how it learns, and in which order it is built.
+
+**In eight sentences.**
+
+1. It is one service with nine parts, always awake, with a second copy ready to take over.
+2. It keeps one live picture of all money, all chances and all rules in the world.
+3. Everything that changes is pushed to it; it does not go around asking.
+4. Each question has its own proven method; no single clever model decides everything.
+5. Language models and agents prepare knowledge in the background and never stand between a chance and a decision.
+6. Places near the markets act with money already given to them; the center decides who gets it.
+7. It practices on the past every night and on paper beside itself every day.
+8. It is built in six steps, and each step must earn the next.
+
+Nothing in this chapter is running or paid for.
+
+**Contents.** [70.1 Nine parts](#c70) · [70.2 Where it lives](#c70) · [70.3 One decision, from event to answer](#c70) · [70.4 Which method answers which question](#c70) · [70.5 How it knows the whole world](#c70) · [70.6 How it gets smarter](#c70) · [70.7 How we see that it works](#c70) · [70.8 In which order it is built](#c70) · [70.9 Failure and acceptance](#c70)
+
+## 70.1 Nine parts
+
+```mermaid
+flowchart TB
+  LIS["1 Listener<br/>all events"] --> PIC["2 World picture<br/>money, chances, rules"]
+  PIC --> NEED["3 Need forecaster<br/>who needs what, when"]
+  PIC --> JUDGE["4 Judge<br/>how much"]
+  NEED --> SOLVE["5 Solver<br/>from where, which way"]
+  JUDGE --> SOLVE
+  COST["6 Cost and tax"] --> SOLVE
+  PURSE["7 Purse keeper<br/>short chances"] --> SOLVE
+  SOLVE --> PROP["8 Proposer and follower"]
+  PROP --> AUTH["Authority and<br/>second guard"]
+  PROP --> LRN["9 Learner<br/>on paper first"]
+  LRN -->|"tested versions only"| NEED
+  LRN -->|"tested versions only"| JUDGE
+```
+
+*Figure `DG-58`: Inside the Capital Manager.*
+
+| Part | Does | Made from |
+|---|---|---|
+| 1. Listener | Takes calls, balances, fills, prices, arrivals, results, calendars and rule changes; drops doubles; notes the age of each | The event stream; one adapter for each venue type |
+| 2. World picture | Holds every place, sum, trip, open risk, reservation, asset profile and place sheet in memory; can be rebuilt from the books | Ledger, positions, `DE-106`, `DE-107` |
+| 3. Need forecaster | Says how much each place will need in 15 minutes, 4 hours, 24 hours and over the weekend, with a range | `CG-05`, own past, calendar |
+| 4. Judge | Compares a call with the independent estimate and applies the six caps | [Section 69.4](#c69), `AS-02` |
+| 5. Solver | Chooses givers, sizes and ways for all calls together | [Section 70.4](#c70) |
+| 6. Cost and tax | Gives each way one number: what remains | [Section 69.8](#c69) |
+| 7. Purse keeper | Sets, fills and empties the ready purses | [Section 69.12](#c69) |
+| 8. Proposer and follower | Reserves money, asks for permission, follows the trip, releases or returns | `AU-01`, `AU-03`, `EF-08` |
+| 9. Learner | Scores every move, finds causes, trains and tests new versions | [Section 70.6](#c70) |
+
+It holds no wallet key, no venue password and no right to approve. If someone breaks into it, they can ask for bad moves, and the two guards still refuse them ([Section 68.5](#c68)).
+
+## 70.2 Where it lives
+
+The core program `D1` may sleep when nobody uses it. A service that watches by the second may not. So it gets its own home, `D13`.
+
+| Place | What runs there | Why |
+|---|---|---|
+| **Center, `D13`** | One active copy and one warm copy of all nine parts, in two zones of the main region | One decision maker, so no dollar is promised twice |
+| **Second region** | The same program, asleep, with a fresh copy of the books | Takes over if the whole main region fails: it watches within 15 minutes **[P]** and moves money only after the comparison below |
+| **Beside each market node, `D9`** | The regional list of envelope, purses and ready answers | Acts in milliseconds without asking the center |
+| **Laboratory, `D7`** | Nightly replays, training, competition | Heavy work never slows decisions |
+| **Assurance, `D8`** | Independent estimates and exams | The learner cannot grade itself |
+
+**One decision maker.** The active copy holds a lease in the database of the authority (`D2`) that it renews every 3 seconds. If it misses 10 seconds, the warm copy takes the lease with a higher number. Every reservation and permission carries this number, and the authority refuses an older one. Purses in the regions spend under the number of their envelope, which the center has already counted as used. **A takeover by the second region is different**, because its copy of the books can lack the last minutes: there nothing moves until every balance and every open trip has been compared with the statements of the venues and chains, and a person has confirmed that the first region is really down. The world is large, but the arithmetic is small: 10,000 places and 1,000 calls an hour fit in the memory of one computer **[A]**. If that is ever not enough, money is divided by legal entity first, because entities never share money anyway.
+
+**What it would cost.** At the list price of [Section 5.4](#c05), one processor and 1 GiB that never sleep cost about $70 a month of 730 hours, two copies about $139 **[E]**. That uses the price for time spent on requests; the price for machines that are always on is usually lower **[A]**. Database, event stream and market data come on top. During the paper stage one copy that runs only during tests is enough. No machine is started by this text.
+
+## 70.3 One decision, from event to answer
+
+| Step | Time **[P]** | What happens |
+|---|---:|---|
+| The event reaches the center from anywhere | 250 ms | Pushed through the event stream |
+| The picture is updated | 10 ms | In memory; the age of each fact is checked |
+| The call is checked and compared with the independent estimate | 40 ms | Prepared earlier, only looked up |
+| The size is set | 10 ms | Six caps |
+| Givers and ways are found | 150 ms | Solver with a deadline; otherwise the best answer found so far |
+| Cost and tax of the ways | 40 ms | From prepared tables |
+| Money is reserved and the reason written down | 50 ms | Database, exactly once |
+| The authority decides | 150 ms | Permission or refusal |
+| The answer goes back | 200 ms | To the strategy and the effector |
+| **Together** | **900 ms** | 100 ms in reserve |
+
+If one step is late, the move does not happen; it is never guessed. For chances shorter than a second the local node uses its purse and its ready answer, and the center learns of it afterwards. The trip of the money comes on top of this table and depends on the road.
+
+## 70.4 Which method answers which question
+
+| Question | First method | Better method, if it proves itself | Always compared with |
+|---|---|---|---|
+| How much will a place need? | The highest of 99 in 100 past days of this kind | Statistical forecasts with a range; learned models | The same hour last week |
+| How good is a chance? | Past results of this strategy and kind, pulled toward the average while there are few | Several independent models that are weighed by their past accuracy | The price in the market |
+| How much? | Six caps | The same caps; only their inputs improve | Equal shares |
+| From where, and which way? | Cheapest-flow calculation over all places (linear and whole-number programs) | The same calculation over several hours ahead, repeated each minute | Each call by itself, nearest free money first |
+| When to send ahead? | Calendar and usual hours | Learned starting times | Never sending ahead |
+| What falls together? | Shock tables | Learned groups, stricter at once | All ideas fall together |
+| What remains after tax? | Written rules from the tax sheet | The same rules; never a guess by a model | The cautious rate |
+
+**Exact where it can be, learned where it must be.** Limits, tax, books and reservations are fixed rules. Forecasts and estimates learn. **Quantum methods** may compete for the solver's hardest cases in the laboratory, always beside the ordinary calculation, and they come into use only after a measured win ([Section 56.5](#c56)). Today none is claimed.
+
+## 70.5 How it knows the whole world
+
+**Three files describe everything.** The *profile* of the kind of asset ([Section 69.15](#c69)), the *sheet* of the place ([Section 67.6](#c67)) and the *tax sheet* of the owner. The program itself contains no name of a country, coin or exchange. That is why the same program serves forex in London, options in New York, shares in Tokyo, coins anywhere, bets and property.
+
+**Three ways in.** A place with a good interface gets an adapter of its type. A place that allows only people gets a card for the owner's tap. A place that only publishes statements is read by the day. Each adapter type is built once and reused.
+
+**Agents prepare, they do not decide.** In the background, agents from [Chapter 57](#c57) read new terms, fees, tax changes, outages and news, and draft changes to the three files with the source beside each line. A second agent from another model family checks the draft, tests run, and sensitive lines wait for a person or an adviser. Only then does the picture change.
+
+**Patterns instead of examples.** Every chance is an instance of one of eight patterns. A new example is almost never a new program.
+
+| Pattern | Instances around the world | What the service does |
+|---|---|---|
+| The same thing has two prices | Coin on two exchanges; share and its foreign twin; a bet in two markets | Money on both sides in advance; both legs as one chain |
+| A price is wrong for a moment | Options, funds below their contents, thin markets | Ready answer, small size, quick return |
+| Something ends soon | Games, auctions, expiring options, offers | Purse only; time check |
+| A buyer already exists | Collectibles, goods, domains, used machines | Firm offer first, then buy |
+| Money is paid for waiting | Bills, lending, funding payments, dividends | Idle money above the floor; out at once if needed |
+| A trend or an event | Shares, currencies, raw materials | Steps in and out; stress loss counts |
+| Something must be protected | Hedge, weak venue, falling coin | Always first in line |
+| Something is built over years | Companies, property, own products | Named, dated money outside the fast flow |
+
+If something fits no pattern, the expansion engine opens a ticket ([Section 64.5](#c64)) and it stays on paper.
+
+## 70.6 How it gets smarter
+
+| When | What |
+|---|---|
+| After each move | Expected against real, and the cause of the difference: late, dear, wrong size, wrong giver, or only bad luck |
+| Every night | The day is replayed with the knowledge of that moment. What would the best possible plan have earned? The gap is the *regret*, divided by cause |
+| Every night | Rivals with other forecasts and settings decide the same day on paper |
+| Every week | The largest cause of regret becomes one experiment with a written forecast |
+| Every month | An exam with hidden days by `AS-02`; the winner may be proposed |
+| After a shock | The day joins the permanent set of hard days that every later version must pass |
+
+Three things keep the learning honest. It sees only what was knowable then. Chances it refused are followed too, otherwise it would never learn from a "no". And luck is separated from skill: a good result of a bad decision counts as a bad decision.
+
+## 70.7 How we see that it works
+
+| Measure | Target **[P]** |
+|---|---|
+| Left after cost and tax, against the best simple rule | Better in 8 of 12 months |
+| Regret against the best possible plan in hindsight | Falls from quarter to quarter |
+| Calls answered within one second | 99 in 100 |
+| Short chances that passed every cap except "money is there" | Under 10 in 100 |
+| Money lying idle above the floors, not even in bills | Under 5 in 100 |
+| Money sent and returned unused | Under 10 in 100 trips |
+| Difference between its picture and the books | Zero cents |
+| Limits broken | Zero |
+
+They stand on one page beside the cost of the service. A Capital Manager that costs more than it brings is switched to the simple rules.
+
+## 70.8 In which order it is built
+
+| Step | Built | Proof before the next step |
+|---|---|---|
+| **1. See** | Listener, world picture, one page | Picture and books agree for 30 simulated days |
+| **2. Advise** | Judge, need forecaster, cost and tax | `WE-52`; sizes never above a cap |
+| **3. Plan on paper** | Solver, purses, chains, all twelve kinds | `WE-53`; better than three simple rules in simulation |
+| **4. Compete** | Learner, rivals, nightly replay | A planted bad version never wins |
+| **5. Survive** | Second copy, regional parts, drills | Copy killed in the middle of 1,000 moves: no dollar twice |
+| **6. Real, in small steps** | The way of [Section 68.10](#c68): smallest sums, then up to $1,000, then the mandate | The owner opens each step; `OD-LIVE` and legal answers come first |
+
+Steps 1 to 5 use invented or paper money only. The kinds of assets join in the order in which a place is open to the owner and its data is free: first paper shares, coins and currencies, then prediction contracts and options, then the rest. That order is a proposal **[P]**.
+
+## 70.9 Failure and acceptance
+
+| Failure | Behavior |
+|---|---|
+| Active copy dies | Warm copy continues with a higher number; trips on the way are found again by their number |
+| Two copies both believe they lead | The authority accepts only the higher number |
+| The main region is cut off but still runs | It still holds the authority database and goes on; the second region may only watch |
+| Event stream is late or doubled | Ages rise, places rest; doubles change nothing |
+| Solver finds no answer in time | The best checked answer so far, or the simple rule |
+| Learned forecast drifts | Back to the first method for that question |
+| An agent writes a wrong fee or tax rule | The second check and the tests stop it; otherwise the first real cost that differs by 20% closes the sheet **[P]** |
+| The center is unreachable | Regions live from their envelope, which shrinks with time |
+
+**Accepted when** the nine parts can each be replaced by their simple method while the service keeps working; the steps of [Section 70.3](#c70) are measured under 1,000 calls an hour, first with simulated regions and in step 5 with real messages from every region that is running; a copy killed at any step leaves no doubled and no lost dollar; the picture rebuilt from the books equals the old one to the cent; the eight patterns of [Section 70.5](#c70) pass with at least two different kinds of assets each; and a search of the program for every name that appears in the sheets and profiles finds none.
 
 
 # Part XI — Catalogs and registers
@@ -17703,7 +17888,7 @@ The last column shows how far $1,000 of permitted loss goes, if the stress loss 
 
 # Appendix A. Component catalog
 
-122 components in nine planes. Every entry has the same shape. **Load** figures are design targets for the Solo profile unless stated **[A]**; they have not been measured. "D1" to "D12" are the deployables of [Section 6.2](#c06). Owners are the accountable roles of [Section 3.9](#c03). Interfaces are defined in [Appendix B](#aB) and data entities in [Appendix C](#aC).
+122 components in nine planes. Every entry has the same shape. **Load** figures are design targets for the Solo profile unless stated **[A]**; they have not been measured. "D1" to "D13" are the deployables of [Section 6.2](#c06). Owners are the accountable roles of [Section 3.9](#c03). Interfaces are defined in [Appendix B](#aB) and data entities in [Appendix C](#aC).
 
 Unless an entry says otherwise, every component: runs under its own identity; accepts only schema-valid input; writes state and outgoing message in one transaction; emits telemetry with a correlation identifier; is stateless between requests; and reads halt state before doing anything that costs money or leaves the enterprise.
 
@@ -18437,13 +18622,13 @@ Put cash, inventory and collateral where they will be needed. *Owner:* ST-ECO. *
 
 ### `EC-27` Capital Manager
 
-Decide how much each idea gets now and which place gives it, and find the best road, or show that none is worth it. *Owner:* ST-ECO. *Runs in:* D1. *Load:* Each event within a second; all places together every minute. A warm part beside each `CG-14`.
+Decide how much each idea gets now and which place gives it, and find the best road, or show that none is worth it. *Owner:* ST-ECO. *Runs in:* D13, with a regional part in D9. *Load:* Each event within a second; all places together every minute. A warm part beside each `CG-14`.
 
 - **Does:** Keep road, currency and lender sheets with dates; compare moving, selling, hedging, borrowing and waiting by whole cost and arrival; give each movement one number and follow its state; prepare loan papers; measure the distance to a lender's call ([Chapter 67](#c67)); plan the flow of working money ([Chapter 68](#c68)); size each call, choose the giver, compare what remains after cost and tax, and learn from each move ([Chapter 69](#c69)). **Never:** move money, change a currency, open an account, apply for or sign a loan, raise a limit or the risk setting.
 - **In:** Calls for money, needs, balances, statements, rates, tax sheets, terms, loan records. **Out:** Proposals with every road that was compared, warnings, scores. **Interfaces:** `IF-95`. **Events:** `ec.treasury.v1`.
 - **Owns:** `DE-106`, `DE-107`, `DE-108`. **Depends on:** `EC-02`, `EC-03`, `EC-10`, `EC-19`, `EC-26`, `AU-10`. **Permissions:** Propose only.
 - **If it fails:** No new proposals; duties go on from `EC-19`. **Recovery:** Recompute from the books, the statements and the sheets.
-- **Accepted when:** `WE-50` to `WE-53` are reproduced to the cent, no dollar is promised twice, and 10,000 random orders of arrivals, returns and lost answers never change the total.
+- **Accepted when:** `WE-50` to `WE-53` are reproduced to the cent, no dollar is promised twice even if a copy is killed, and 10,000 random orders of arrivals, returns and lost answers never change the total.
 
 ## A.5 Authority plane (`AU`, 10 components)
 
@@ -19161,7 +19346,7 @@ The trace found gaps. Thirteen interfaces crossed runtimes with no listed flow. 
 | `IF-92` | D1 → D12 | `NF-61` | Publication job; audience identity |
 | `IF-93` | Within D1 | In process | Module boundary |
 | `IF-94` | Within D1 | In process | Module boundary |
-| `IF-95` | Within D1; proposals go to D2 as any other | In process; `NF-21` | Module boundary; submit only |
+| `IF-95` | D13, called from D1 and D9; proposals go to D2 as any other | In process; `NF-21` | Module boundary; submit only |
 
 
 <a id="aC"></a>
@@ -19846,6 +20031,7 @@ Where a chapter states its own condition for reopening, the register repeats it.
 | `DEC-82` | The owner picks one of three risk settings; software may only go lower | Free numbers; a setting chosen by software | A person can judge three choices on a phone | The owner needs finer control | [69.7](#c69) |
 | `DEC-83` | Short chances are paid from ready purses and refilled afterwards | Send money for each chance | Two minutes are shorter than many trips | Every venue pays in and out within seconds | [69.12](#c69) |
 | `DEC-84` | A banked share leaves the system's reach | Reinvest everything; a label only | What was won once should not be lost later | The owner wants all profit to work | [69.13](#c69) |
+| `DEC-85` | The Capital Manager gets its own always-on home with one active copy | A module that sleeps in the core; one decision maker per region | A sleeping service cannot watch by the second, and two deciders promise one dollar twice | Simple rules, run by the hour, leave as much | [70.2](#c70) |
 
 
 <a id="aF"></a>
@@ -20484,7 +20670,7 @@ The directive's third section lists sixty actions to perform while producing the
 | 16 | Streaming architectures | [Chapter 12](#c12) | 46 | Engineering architecture | [Chapter 23](#c23) |
 | 17 | Knowledge representation | [Chapter 14](#c14) | 47 | Recovery architecture | [Chapter 39](#c39) |
 | 18 | Autonomous learning architectures | [Chapter 17](#c17) | 48 | Technical specifications | [Chapter 45](#c45) |
-| 19 | Autonomous engineering architectures | [Chapter 23](#c23) | 49 | Architectural diagrams | `DG-01` to `DG-57` |
+| 19 | Autonomous engineering architectures | [Chapter 23](#c23) | 49 | Architectural diagrams | `DG-01` to `DG-58` |
 | 20 | Business and investment opportunities | [Chapters 24](#c24) to [26](#c26) | 50 | Worked examples | [Chapter 46](#c46) |
 | 21 | Acquisition methodologies | [Chapter 29](#c29) | 51 | Mathematical models | [Chapter 19](#c19), [Section 28.3](#c28) |
 | 22 | Financing structures | [Section 29.11](#c29) | 52 | Financial calculations | [Sections 29.9](#c29), [40.4](#c40) |
@@ -20592,6 +20778,7 @@ The owner's second directive is traced here by its own section numbers. Sections
 | `DIR-124` | Owner, 2 January 2027: one service that knows each strategy, manages money to the second, decides how much goes where and which place gives, learns, tracks everything, grows by chosen risk tolerance, and keeps cost and tax low | [Chapter 69](#c69); [68.3](#c68) | `EC-27`, `EC-05`, `EC-22`, `EC-26`, `AU-02` | `CTL-110`, `CTL-111` | `WE-52` | Met in design; no money moved, no tax advice given |
 | `DIR-125` | Owner, 2 January 2027: move fast between chances that last minutes, from a coin sale to a bet to a collectible and back, and bank 20% of what is earned instead of investing it again | [69.12](#c69), [69.13](#c69); [65.3](#c65) | `EC-27`, `EC-02`, `EC-22`, `EC-03` | `CTL-112` | `WE-53` | Met in design; no purse or vault exists |
 | `DIR-126` | Owner, 2 January 2027: this way of working is global: every market, every exchange and every type of asset, from stocks, forex and options to NFTs, crypto and anything else | [69.15](#c69); [67.4](#c67), [67.6](#c67) | `EC-27`, `EC-22` | `CTL-110` | Section 69.15 | Met in design; no account opened |
+| `DIR-127` | Owner, 2 January 2027: the examples show how the Capital Manager must perform; the blueprint must hold the strategy of the service and how it will accomplish this | [Chapter 70](#c70) | `EC-27`, `CG-05`, `AS-02`, `EL-11` | `CTL-110`, `CTL-111` | `WE-52`, `WE-53` | Met in design; nothing provisioned |
 
 ## I.15 Architecture views
 

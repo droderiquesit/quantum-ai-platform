@@ -2,11 +2,11 @@
 
 The order of the work, and why. Live status is on the [board](https://github.com/users/droderiquesit/projects/1) and in the issues, not here. Nothing starts from this page: the engine stays paused until the owner starts it.
 
-**Size**: 748 tasks in 29 features. 36 are restricted and need the owner's review before merging.
+**Size**: 753 tasks in 29 features. 37 are restricted and need the owner's review before merging.
 
 ## The longest chain
 
-14 steps. Nothing shortens delivery more than keeping this chain moving.
+16 steps. Nothing shortens delivery more than keeping this chain moving.
 
 1. [`ALG-LEDGER-BOOKS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/432)
 2. [`ALG-LEDGER-BUCKETS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/434)
@@ -16,14 +16,16 @@ The order of the work, and why. Live status is on the [board](https://github.com
 6. [`ALG-LEDGER-TIMING-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/660)
 7. [`ALG-TREASURY-AVOID-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1141)
 8. [`ALG-TREASURY-FINDER-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1142)
-9. [`ALG-TREASURY-SIGNS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1147)
-10. [`ALG-TREASURY-MORNING-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1148)
-11. [`ALG-TREASURY-YEAR-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1157)
-12. [`ALG-TREASURY-PAGE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1159)
-13. [`ALG-TREASURY-FLOWPAGE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1172)
-14. `ALG-TREASURY-WHYPAGE-01`
+9. [`ALG-TREASURY-ASSETS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1143)
+10. [`ALG-TREASURY-EVERY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1189)
+11. [`ALG-TREASURY-SIZE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1174)
+12. [`ALG-TREASURY-GIVER-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1175)
+13. [`ALG-TREASURY-CLOCK-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1177)
+14. [`ALG-TREASURY-LESSONS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1182)
+15. [`ALG-TREASURY-CAPDAY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1183)
+16. [`ALG-TREASURY-WHYPAGE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1184)
 
-Work that most other tasks wait for: `ALG-AUTH-TYPES-01` (408), `ALG-AUTH-LIMITS-01` (318), `ALG-AUTH-POLICY-01` (246), `ALG-AUTH-HALT-01` (228), `ALG-LEDGER-BOOKS-01` (222), `ALG-AUTH-WARRANT-01` (215), `ALG-LEDGER-BUCKETS-01` (207), `ALG-AUTH-SERVICE-01` (190).
+Work that most other tasks wait for: `ALG-AUTH-TYPES-01` (413), `ALG-AUTH-LIMITS-01` (323), `ALG-AUTH-POLICY-01` (249), `ALG-AUTH-HALT-01` (229), `ALG-LEDGER-BOOKS-01` (227), `ALG-AUTH-WARRANT-01` (216), `ALG-LEDGER-BUCKETS-01` (212), `ALG-AUTH-SERVICE-01` (193).
 
 ## How Part X joins
 
@@ -43,14 +45,14 @@ It needs [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platf
 | | First | Companion |
 |---|---|---|
 | Work | [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/405) | [`ALG-MEMORY-HISTORY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/449) |
-| Why | 408 tasks wait for it | It repairs a proven fault, `F-EV-08`, and shares no file with the first |
+| Why | 413 tasks wait for it | It repairs a proven fault, `F-EV-08`, and shares no file with the first |
 | Package | `specs/001-authority-and-halt`, T001 | `specs/005-institutional-memory`, T001 |
 | Proves | AC-003, AC-016, AC-018 | AC-001 to AC-005 |
 | Files | `backend/crates/libs/qip-warrant/` (new), `backend/Cargo.toml` and lockfile | `backend/crates/services/qip-world-model/src/features.rs` and its tests |
 | Must not change | The three layers that refuse live trading; `qip-compliance` approvals; the signing key classes | Point-in-time reads; the hash-chained log |
 | Role | `backend-engineer`; review by `security-engineer` | `data-ai-engineer`; review by `code-reviewer` |
 | Skills | `implement-slice`, `test-change`, `security-review` | `implement-slice`, `test-change` |
-| Model class | Strongest available, high effort: a mistake here is copied by 408 tasks | Standard, high effort |
+| Model class | Strongest available, high effort: a mistake here is copied by 413 tasks | Standard, high effort |
 | Blocked by | Nothing | Nothing |
 | Proof | `cargo test -p qip-warrant`; published canonical-form vectors, every altered field, forged signature, expired and not-yet-valid warrant; no value names a live financial effect | `cargo test -p qip-world-model`; the three questions before and after each correction, the same answer a year later, a question older than the window |
 | Must fail when | leave one field out of the digest | keep only the latest version for an instant |
@@ -73,14 +75,16 @@ A step can start when every task it needs is merged. Tasks in one step do not ne
 | 4 | **AUTH** HALTREAD, APPROVE, ENVELOPE, CHANGE, OBJECTIVES, MODEL, STANDING, BALANCES, ABSENCE, EXAMPLES; **LEDGER** CASH, WALLET, PAYLIST, RECEIVE, LOANS, CONTRACTS; **EVIDENCE** CONVERT, TRUST; **MEMORY** IDENTITY, MEMORY, SEARCH, RESAMPLE; **INVEST** RETIRE, FUNDS, KEPT, CRISES, BRAIN; **ACQUIRE** KEPT, TERMS, BROKERS, FIT; **OPERATE** GROWTH, KEPT; **VENTURE** ROUTES, MARKETING, SALES, MARKET, BRAIN, BRAIN; **ASSURE** RESTORE, TAILS, PLAYBOOKS, ACTORS, SEEDED, SEEDED, SEEDED, DRILL; **COMMAND** HOME, KEPT; **PLATFORM** ACCOUNTS, ROUTINE; **REGION** RETURN, ELEVENREG; **TOURNEY** WEIGHT; **REFLEX** SHED, FAIRVALUE, BRAIN, FORMS, EXAMPLES; **QUANTUM** CALIBRATE, WATCH, DRILL, EXAMPLES; **EXECUTE** ORDERS, KEPT, STAGES, DEDUCT; **PLANS** BRAIN; **MARKETS** PERSONAL, DESIGN, KEPT, RARELOSS, BRAIN, BRAIN, BRAIN, CLASS, CLASS, CLASS; **LEARN** CAUSES, KEPT, REVIEWS; **EXPAND** WAYS, TICKET; **TREASURY** SETTING |
 | 5 | **AUTH** HALTJOIN, CONSOLE, BUDGET, FREEZE, TENSTRESS, HINDSIGHT; **EFFECT** GATE; **LEDGER** CLOSE, SUPPLY, IDLE; **EVIDENCE** STREAMS, DELETE, ADAPTERS, TRAPS, FEED, FEED, FEED, FEED, FEED, FEED, FEED, FEED, FEED, FEED, FEED, FEED, FEED, FEED, FEED, FEED, FEED, FEED; **MEMORY** WORTH, FORMS; **INVEST** PACING, EXAMPLES; **ACQUIRE** BRAIN; **OPERATE** EXAMPLES; **VENTURE** TRANCHE, RIGHTS, LEAVING; **EVOLVE** PROMOTE; **ASSURE** ORDERED, SEEDED, DRILL; **COMMAND** SEARCH; **PLATFORM** SECRETS, DRIFT, THIRTEEN, SUCCESSOR, ROUTINE; **REGION** REBUILD, FORMS, EXAMPLES; **TOURNEY** SPREAD, RIVALS, BRAIN; **EXECUTE** VIEWS, KEPT, EXITPLAN, EXAMPLES; **PLANS** EXITS; **MARKETS** BETS, KEPT, CRYPTO, CRYPTO, CLASS, CLASS; **MOBILE** OFFLINE; **LEARN** KEPT, PACE, BRAIN; **TREASURY** QUESTIONS, CALLS, GROW |
 | 6 | **AUTH** STORE; **EFFECT** SERVICE, RECON, REPLAY; **LEDGER** TIMING, AUDIT, ACTIONS, DRILL, DRILL; **EVIDENCE** COMPLETE, REBUILT, DRILL, DRILL, FORMS; **MEMORY** ERASED; **INQUIRY** GATEWAY; **BELIEF** CORRECT; **LAB** SIMULATE; **ALLOC** SUNSET, SHARES, FUNNEL, LOWMONEY; **ACQUIRE** ROOM; **OPERATE** GROUP; **VENTURE** BRAIN, FORMS, EXAMPLES; **EVOLVE** CLASSIFY, CAPS, ITEMS, BUILD, KEPT, SOAK; **ASSURE** JUDGE, KEYLIFE, SEEDED; **COMMAND** BRAKE; **PLATFORM** CLASSES, CRYPTOLIST, TENFOLD, ROUTINE, FLOW; **TOURNEY** WORTH, GROUPRECORD; **EXECUTE** JOURNEY, KEPT, SETTLE; **PLANS** TWO, COURSES; **MARKETS** FIVEEDGES, BRAIN, CRYPTO, CRYPTO, CRYPTO, CLASS, CLASS, FORMS; **SHELL** OBJECTS; **LEARN** LESSONS; **EXPAND** MANDATE; **TREASURY** MOVES, CHAINS |
-| 7 | **AUTH** ROLES, FORMS; **EFFECT** MESSAGE, NOTICE, BUY, ABSENCE, EXAMPLES; **LEDGER** BRAIN, FORMS; **INQUIRY** ONEDOOR, RUN, ANSWERS; **BELIEF** DRILL, FORMS; **LAB** CHALLENGE, ECONOMY, DRIVERS, CHURN, QUEUES, COSTMODEL, PATHS, BRAIN; **ALLOC** BOARD; **ACQUIRE** STRESS, BRIEF, CLAIMS; **OPERATE** IMPROVE, KEEP, COVENANTS; **EVOLVE** MODELS, IMPROVER, MEASURES, STATES, UNKNOWNS, KINDS, BRAIN; **ASSURE** ATTEST, SCORES, SEEDED, SEEDED, SEEDED, SEEDED; **COMMAND** ASK, SUMMARY; **PLATFORM** TRACE, ROUTINE, ROUTINE, FLOW; **TOURNEY** FORMS, EXAMPLES; **EXECUTE** DRILL, DRILL, FORMS; **PLANS** COMPARE; **MARKETS** CRYPTO, CRYPTO, CRYPTO; **SHELL** MONEY, APPLIST; **MOBILE** STOP; **LEARN** EXAMPLES; **EXPAND** HOLD, ROUNDS, EARNED, FORBIDDEN; **TREASURY** AVOID, PLACES, VIEWS, MANDATE, POOLS, LOTS, ASK |
-| 8 | **EFFECT** DEPLOY; **INQUIRY** METHOD, DRILL, DRILL, FORMS; **LAB** OBJECTORS, FORMS; **INVEST** WALL; **ALLOC** EARMARK; **ACQUIRE** DRILL, FORMS, EXAMPLES; **OPERATE** FOURTEEN, CLOSING, BRAIN, BRAIN, DRILL, FORMS; **EVOLVE** TRAIN, DAILYQ, ELEVEN, COMMANDS, BRAIN; **ASSURE** TWOSIGNS, BRAIN, SEEDED, FORMS; **COMMAND** NOTICES, SPLIT; **PLATFORM** SILENCE, BREAKGLASS, TWONAMES, REFUSALS, BRAIN, ROUTINE, ROUTINE; **QUANTUM** METHODS; **PLANS** SURPRISE, FORMS; **MARKETS** CRYPTO, CLASS; **SHELL** SUITES, PANEL, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP; **LEARN** CONTRACTS; **EXPAND** APART; **TREASURY** FINDER, TYPES, FOREIGN, LADDER, WORTH, COINS, RULES, SIZE, TAXES |
-| 9 | **EFFECT** FORMS; **INVEST** FORMS; **ALLOC** FORMS; **EVOLVE** RETURN, LABELS, REPEAT, RENT, TOGETHER, PREDICT; **ASSURE** TENRISKS, SEEDED; **COMMAND** LABEL, LADDER, HOURWORTH, BRAIN, DRILL; **PLATFORM** UPKEEP, ONEDOWN, SPLIT, SAMPLES, BURN, ROUTINE, PROMISE, PROMISE, PROMISE, PROMISE, DRILL, DRILL; **QUANTUM** SEVEN, BRAIN, FORMS; **SHELL** PICTURES, VOICE, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, EXAMPLES; **MOBILE** LOST, ROOMS, FIRSTHOUR; **LEARN** FAMILIES, TEAMS; **EXPAND** PAGE; **TREASURY** ASSETS, SIGNS, FORMS, NETWORK, REMAINS, RARE, BANKED |
-| 10 | **EVOLVE** DRIFT, DRILL, FORMS, EXAMPLES; **COMMAND** FORMS; **PLATFORM** FORMS; **SHELL** APP, FORMS; **MOBILE** NOTICES, INVESTOR, DOORS; **LEARN** MONTH; **EXPAND** FORMS; **TREASURY** MORNING, DANGERS, ENGINE, GIVER |
-| 11 | **SHELL** APP; **MOBILE** NATIVE; **LEARN** FORMS; **TREASURY** YEAR, BREAKS, SPREAD, CLOCK, PURSE |
-| 12 | **MOBILE** FORMS; **TREASURY** PAGE, FLOWDAY, LESSONS, CHAIN |
-| 13 | **TREASURY** FLOWPAGE, CAPDAY, EVERY |
-| 14 | **TREASURY** WHYPAGE |
+| 7 | **AUTH** ROLES, FORMS; **EFFECT** MESSAGE, NOTICE, BUY, ABSENCE, EXAMPLES; **LEDGER** BRAIN, FORMS; **INQUIRY** ONEDOOR, RUN, ANSWERS; **BELIEF** DRILL, FORMS; **LAB** CHALLENGE, ECONOMY, DRIVERS, CHURN, QUEUES, COSTMODEL, PATHS, BRAIN; **ALLOC** BOARD; **ACQUIRE** STRESS, BRIEF, CLAIMS; **OPERATE** IMPROVE, KEEP, COVENANTS; **EVOLVE** MODELS, IMPROVER, MEASURES, STATES, UNKNOWNS, KINDS, BRAIN; **ASSURE** ATTEST, SCORES, SEEDED, SEEDED, SEEDED, SEEDED; **COMMAND** ASK, SUMMARY; **PLATFORM** TRACE, ROUTINE, ROUTINE, FLOW; **TOURNEY** FORMS, EXAMPLES; **EXECUTE** DRILL, DRILL, FORMS; **PLANS** COMPARE; **MARKETS** CRYPTO, CRYPTO, CRYPTO; **SHELL** MONEY, APPLIST; **MOBILE** STOP; **LEARN** EXAMPLES; **EXPAND** HOLD, ROUNDS, EARNED, FORBIDDEN; **TREASURY** AVOID, PLACES, VIEWS, MANDATE, POOLS, LOTS, ASK, PICTURE |
+| 8 | **EFFECT** DEPLOY; **INQUIRY** METHOD, DRILL, DRILL, FORMS; **LAB** OBJECTORS, FORMS; **INVEST** WALL; **ALLOC** EARMARK; **ACQUIRE** DRILL, FORMS, EXAMPLES; **OPERATE** FOURTEEN, CLOSING, BRAIN, BRAIN, DRILL, FORMS; **EVOLVE** TRAIN, DAILYQ, ELEVEN, COMMANDS, BRAIN; **ASSURE** TWOSIGNS, BRAIN, SEEDED, FORMS; **COMMAND** NOTICES, SPLIT; **PLATFORM** SILENCE, BREAKGLASS, TWONAMES, REFUSALS, BRAIN, ROUTINE, ROUTINE; **QUANTUM** METHODS; **PLANS** SURPRISE, FORMS; **MARKETS** CRYPTO, CLASS; **SHELL** SUITES, PANEL, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP; **LEARN** CONTRACTS; **EXPAND** APART; **TREASURY** FINDER, TYPES, FOREIGN, LADDER, WORTH, COINS, RULES, TAXES |
+| 9 | **EFFECT** FORMS; **INVEST** FORMS; **ALLOC** FORMS; **EVOLVE** RETURN, LABELS, REPEAT, RENT, TOGETHER, PREDICT; **ASSURE** TENRISKS, SEEDED; **COMMAND** LABEL, LADDER, HOURWORTH, BRAIN, DRILL; **PLATFORM** UPKEEP, ONEDOWN, SPLIT, SAMPLES, BURN, ROUTINE, PROMISE, PROMISE, PROMISE, PROMISE, DRILL, DRILL; **QUANTUM** SEVEN, BRAIN, FORMS; **SHELL** PICTURES, VOICE, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, EXAMPLES; **MOBILE** LOST, ROOMS, FIRSTHOUR; **LEARN** FAMILIES, TEAMS; **EXPAND** PAGE; **TREASURY** ASSETS, SIGNS, FORMS, NETWORK, REMAINS, BANKED |
+| 10 | **EVOLVE** DRIFT, DRILL, FORMS, EXAMPLES; **COMMAND** FORMS; **PLATFORM** FORMS; **SHELL** APP, FORMS; **MOBILE** NOTICES, INVESTOR, DOORS; **LEARN** MONTH; **EXPAND** FORMS; **TREASURY** MORNING, DANGERS, ENGINE, EVERY |
+| 11 | **SHELL** APP; **MOBILE** NATIVE; **LEARN** FORMS; **TREASURY** YEAR, BREAKS, SIZE |
+| 12 | **MOBILE** FORMS; **TREASURY** PAGE, FLOWDAY, GIVER, RARE |
+| 13 | **TREASURY** FLOWPAGE, SPREAD, CLOCK, PURSE, SOLVER |
+| 14 | **TREASURY** LESSONS, CHAIN, LEADER |
+| 15 | **TREASURY** CAPDAY, PATTERNS, REGRET |
+| 16 | **TREASURY** WHYPAGE |
 
 Names are short: **AUTH** TYPES is `ALG-AUTH-TYPES-01`. What each task needs is in its `tasks.md` and in `traceability.yaml`.
 
