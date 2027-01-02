@@ -273,17 +273,17 @@
 },
 {
 "actor": "scheduler",
-"at": 1798906201.4991214,
+"at": 1798908893.6266637,
 "key": "continuous",
-"value": "setup",
-"version": 6
+"value": "active",
+"version": 7
 },
 {
 "actor": "scheduler",
-"at": 1798906201.49909,
+"at": 1798908893.6265736,
 "key": "installation",
-"value": "{\"after\":{\"attempts\":4,\"automation\":\"running\",\"cleanup\":\"owned-merged-only\",\"leases\":4,\"ledger\":36,\"objectives\":2,\"units\":760},\"again\":true,\"baseline\":{\"attempts\":5,\"automation\":\"running\",\"cleanup\":\"owned-merged-only\",\"leases\":6,\"ledger\":42,\"objectives\":2,\"units\":760},\"completed_at\":\"2027-01-02T14:14:39Z\",\"completed_by\":\"scheduler\",\"digest\":\"413fa150d01364b7\",\"revision\":\"8beeb7a9e6626a8533aa672d0896c047ff3c0c8e\",\"started_at\":\"2027-01-02T16:10:01Z\",\"started_by\":\"droderiquesit\"}",
-"version": 6
+"value": "{\"after\":{\"attempts\":5,\"automation\":\"running\",\"cleanup\":\"owned-merged-only\",\"leases\":6,\"ledger\":42,\"objectives\":2,\"units\":760},\"baseline\":{\"attempts\":5,\"automation\":\"running\",\"cleanup\":\"owned-merged-only\",\"leases\":6,\"ledger\":42,\"objectives\":2,\"units\":760},\"completed_at\":\"2027-01-02T16:54:53Z\",\"completed_by\":\"scheduler\",\"digest\":\"413fa150d01364b7\",\"revision\":\"8beeb7a9e6626a8533aa672d0896c047ff3c0c8e\",\"started_at\":\"2027-01-02T16:10:01Z\",\"started_by\":\"droderiquesit\"}",
+"version": 7
 },
 {
 "actor": "qualification",
@@ -322,10 +322,10 @@
 },
 {
 "actor": "scheduler",
-"at": 1798903407.9640698,
+"at": 1798908893.6276605,
 "key": "stuck",
-"value": "2",
-"version": 3
+"value": "0",
+"version": 4
 },
 {
 "actor": "scheduler",
@@ -46730,6 +46730,56 @@
 "idem": "ALG-INQUIRY-QUESTIONS-01:4:Ready>Blocked",
 "src": "Ready",
 "unit_id": "ALG-INQUIRY-QUESTIONS-01"
+},
+{
+"actor": "scheduler",
+"at": 1798908893.6284206,
+"dst": "Ready",
+"evidence": "{\"wake\":\"the engine changed since it failed\"}",
+"id": 2299,
+"idem": "ALG-AUTH-TYPES-01:8:Blocked>Ready",
+"src": "Blocked",
+"unit_id": "ALG-AUTH-TYPES-01"
+},
+{
+"actor": "scheduler",
+"at": 1798908893.629178,
+"dst": "Ready",
+"evidence": "{\"wake\":\"the engine changed since it failed\"}",
+"id": 2300,
+"idem": "ALG-EVIDENCE-REGISTER-01:8:Blocked>Ready",
+"src": "Blocked",
+"unit_id": "ALG-EVIDENCE-REGISTER-01"
+},
+{
+"actor": "scheduler",
+"at": 1798908893.6296422,
+"dst": "Ready",
+"evidence": "{\"wake\":\"the engine changed since it failed\"}",
+"id": 2301,
+"idem": "ALG-INQUIRY-QUESTIONS-01:5:Blocked>Ready",
+"src": "Blocked",
+"unit_id": "ALG-INQUIRY-QUESTIONS-01"
+},
+{
+"actor": "scheduler",
+"at": 1798908893.6300805,
+"dst": "Ready",
+"evidence": "{\"wake\":\"the engine changed since it failed\"}",
+"id": 2302,
+"idem": "ALG-LEDGER-BOOKS-01:10:Blocked>Ready",
+"src": "Blocked",
+"unit_id": "ALG-LEDGER-BOOKS-01"
+},
+{
+"actor": "scheduler",
+"at": 1798908893.6305203,
+"dst": "Ready",
+"evidence": "{\"wake\":\"the engine changed since it failed\"}",
+"id": 2303,
+"idem": "ALG-MEMORY-HISTORY-01:8:Blocked>Ready",
+"src": "Blocked",
+"unit_id": "ALG-MEMORY-HISTORY-01"
 }
 ],
 "units": [
@@ -50546,9 +50596,9 @@
 "accepted": "[]",
 "attempts": 1,
 "base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
-"blocker": "its cycle was refused: the cycle's snapshot does not load: Expecting value: line 1 column 1 (char 0)",
+"blocker": null,
 "branch": "ai/feat/405-define-the-proposal-decision-approval-en-dfe0d889",
-"checkpoint_at": 1798902979.0498261,
+"checkpoint_at": 1798908893.6284206,
 "checks": null,
 "created_at": 1798892885.960597,
 "depends": "[]",
@@ -50567,10 +50617,10 @@
 "run_id": "dfe0d889",
 "slug": "define-the-proposal-decision-approval-en",
 "spec_revision": "specs/001-authority-and-halt#T001@310a5c6e20277d1a",
-"state": "Blocked",
+"state": "Ready",
 "title": "Define the proposal, decision, approval, envelope, warrant and halt types with their digest in `backend/crates/libs/qip-warrant/` (new), following `contracts/decisions.md`",
-"version": 8,
-"wake_at": 1798989379.0496068,
+"version": 9,
+"wake_at": null,
 "worktree": "/home/runner/.local/state/algorik-eng/worktrees/dfe0d889"
 },
 {
@@ -53106,9 +53156,9 @@
 "accepted": "[]",
 "attempts": 1,
 "base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
-"blocker": "its cycle was refused: the cycle's snapshot does not load: [Errno 2] No such file or directory: '/home/runner/work/_temp/handed-over/state.json'",
+"blocker": null,
 "branch": "ai/feat/440-record-twelve-permissions-terms-reader-a-35a430f1",
-"checkpoint_at": 1798903403.5033317,
+"checkpoint_at": 1798908893.629178,
 "checks": null,
 "created_at": 1798892886.4176748,
 "depends": "[]",
@@ -53127,10 +53177,10 @@
 "run_id": "35a430f1",
 "slug": "record-twelve-permissions-terms-reader-a",
 "spec_revision": "specs/004-evidence-acquisition#T001@c522337576b7f811",
-"state": "Blocked",
+"state": "Ready",
 "title": "Record twelve permissions, terms, reader and expiry for each source, default prohibited, and generate the signed outbound list from active records in `backend/crates/services/qip-data-finder/src/legal",
-"version": 8,
-"wake_at": 1798989803.5029786,
+"version": 9,
+"wake_at": null,
 "worktree": "/home/runner/.local/state/algorik-eng/worktrees/35a430f1"
 },
 {
@@ -56018,9 +56068,9 @@
 "accepted": "[]",
 "attempts": 0,
 "base_oid": null,
-"blocker": "its cycle was refused: the cycle's snapshot does not load: [Errno 2] No such file or directory: '/home/runner/work/_temp/handed-over/state.json'",
+"blocker": null,
 "branch": null,
-"checkpoint_at": 1798904666.59709,
+"checkpoint_at": 1798908893.6296422,
 "checks": null,
 "created_at": 1798892886.6517131,
 "depends": "[]",
@@ -56039,10 +56089,10 @@
 "run_id": "2a84098e",
 "slug": "take-candidates-from-nine-origins-merge",
 "spec_revision": "specs/006-inquiry#T005@51a30c9449751b60",
-"state": "Blocked",
+"state": "Ready",
 "title": "Take candidates from nine origins, merge, rank, admit, keep the rejected and retire the stale in `backend/crates/services/qip-expansion/src/curriculum.rs`",
-"version": 5,
-"wake_at": 1798991066.5967212,
+"version": 6,
+"wake_at": null,
 "worktree": null
 },
 {
@@ -58034,9 +58084,9 @@
 "accepted": "[]",
 "attempts": 2,
 "base_oid": "e1f4b87817d13f8bff477be5011895b325272d16",
-"blocker": "/home/runner/.local/state/algorik-eng/worktrees/5fb5c266-g2 is missing; it is not recreated over an unknown state",
+"blocker": null,
 "branch": "ai/feat/432-extend-the-double-entry-engine-to-legal-5fb5c266",
-"checkpoint_at": 1798900508.8394122,
+"checkpoint_at": 1798908893.6300805,
 "checks": "{\"evidence\":\"`cargo test -p qip-money-engine books` passed; policy passed in 2.5s; rust_lint passed in 11.7s; rust_test passed in 0.8s\",\"failures\":[],\"oid\":\"5e11ad7405f05ec5abb89346420e03fe331bb9b8\",\"ok\":true,\"skipped\":[]}",
 "created_at": 1798892886.3438196,
 "depends": "[]",
@@ -58055,9 +58105,9 @@
 "run_id": "5fb5c266",
 "slug": "extend-the-double-entry-engine-to-legal",
 "spec_revision": "specs/003-enterprise-ledger#T001@f1a7f6ed867e2898",
-"state": "Blocked",
+"state": "Ready",
 "title": "Extend the double-entry engine to legal entities, currencies, periods, reversals and a chain for each entity in `backend/crates/services/qip-money-engine/src/books.rs` (new)",
-"version": 10,
+"version": 11,
 "wake_at": null,
 "worktree": "/home/runner/.local/state/algorik-eng/worktrees/5fb5c266-g2"
 },
@@ -60530,9 +60580,9 @@
 "accepted": "[]",
 "attempts": 1,
 "base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
-"blocker": "its cycle was refused: the cycle's snapshot does not load: [Errno 2] No such file or directory: '/home/runner/work/_temp/handed-over/state.json'",
+"blocker": null,
 "branch": "ai/feat/449-keep-every-version-of-a-value-with-the-t-413cae92",
-"checkpoint_at": 1798903437.5294392,
+"checkpoint_at": 1798908893.6305203,
 "checks": null,
 "created_at": 1798892886.5276117,
 "depends": "[]",
@@ -60551,10 +60601,10 @@
 "run_id": "413cae92",
 "slug": "keep-every-version-of-a-value-with-the-t",
 "spec_revision": "specs/005-institutional-memory#T001@a710f317adfd908f",
-"state": "Blocked",
+"state": "Ready",
 "title": "Keep every version of a value with the time it became available in `backend/crates/services/qip-world-model/src/features.rs`, replacing the test that expects an overwrite",
-"version": 8,
-"wake_at": 1798989837.5291579,
+"version": 9,
+"wake_at": null,
 "worktree": "/home/runner/.local/state/algorik-eng/worktrees/413cae92"
 },
 {
