@@ -28,8 +28,66 @@ class Step:
         self.command, self.cwd, self.needs, self.env = command, cwd, needs, env or {}
 
 
-def commands(root: pathlib.Path, job: str, plan: dict) -> list[Step]:
-    """Every step of one job. A full plan names no crates, so it runs all."""
+TF = "infrastructure/terraform"
+
+# Seconds of processor time, measured on a hosted runner. They only decide which
+# machine takes what: a wrong figure makes a run slower, never smaller.
+TEST_BINARY = 6  # to build and link one
+SLOW = {"qip-fastbrain": 1650, "qip-deepbrain": 500, "qip-kernel": 100}
+PARTS = {"rust_test": (5, 1000), "acceptance": (2, 500), "infra": (2, 300)}  # most machines, and the work worth one more
+
+
+def units(root: pathlib.Path, job: str, plan: dict) -> dict[str, int]:
+    """What a job can share out between machines, with its cost."""
+    if job == "rust_test":
+        graph = ciselect.crates(root)
+        return {c: TEST_BINARY * (1 + len(list((root / graph[c]["dir"] / "tests").glob("*.rs")))) + SLOW.get(c, 0) for c in (graph if plan["full"] else plan["crates"])}
+    if job == "acceptance":
+        return dict.fromkeys(sorted(p.stem for p in (root / ciselect.SUITES).glob("*.rs")) if plan["full"] else plan["suites"], TEST_BINARY)
+    out = {}
+    for p in sorted((root / "infrastructure").rglob("*.tftest.hcl")):
+        if ".terraform" in p.parts:
+            continue
+        d = p.parent.parent if p.parent.name == "tests" else p.parent
+        runs = p.read_text(encoding="utf-8").count('\nrun "')
+        # The root's tests plan the whole estate, so its files are shared out
+        # one by one. A module is one unit.
+        name = str(p.relative_to(root)) if d == root / TF else str(d.relative_to(root))
+        out[name] = out.get(name, 5) + (2 if d == root / TF else 1) * runs
+    return out
+
+
+def machines(root: pathlib.Path, job: str, plan: dict) -> int:
+    most, worth = PARTS[job]
+    return max(1, min(most, -(-sum(units(root, job, plan).values()) // worth)))
+
+
+def share(costs: dict[str, int], part: str | None) -> list[str]:
+    """The units of one machine, `i/n`. Every machine works out the same
+    split, so together they hold each unit once."""
+    if part is None:
+        return list(costs)
+    try:
+        i, n = map(int, part.split("/"))
+    except ValueError:
+        raise Invalid(f"a part is i/n, not {part!r}") from None
+    if not 1 <= i <= n:
+        raise Invalid(f"there is no part {part}")
+    held: list[list[str]] = [[] for _ in range(n)]
+    load = [0] * n
+    for name in sorted(costs, key=lambda c: (-costs[c], c)):
+        least = load.index(min(load))
+        held[least].append(name)
+        load[least] += costs[name]
+    return sorted(held[i - 1])
+
+
+def commands(root: pathlib.Path, job: str, plan: dict, part: str | None = None) -> list[Step]:
+    """Every step of one job, or of one machine's part of it. A full plan
+    names no crates, so it runs all."""
+    if part is not None and job not in PARTS:
+        raise Invalid(f"{job} runs on one machine")
+    first = part is None or part.startswith("1/")
     full, crates, suites = plan["full"], plan["crates"], plan["suites"]
     graph = ciselect.crates(root)
     packages = [x for c in crates for x in ("-p", c)]
@@ -55,16 +113,21 @@ def commands(root: pathlib.Path, job: str, plan: dict) -> list[Step]:
         return [Step(["cargo", "fmt", "--all", "--check"], "backend"),
                 Step(["cargo", "clippy", *(["--workspace"] if full else packages or ["-p", "qip-acceptance"]), "--all-targets", "--all-features"], "backend")]
     if job == "rust_test":
-        chosen = ["--workspace", "--exclude", "qip-acceptance"] if full else packages
-        libs = [c for c in (sorted(graph) if full else crates) if (root / graph[c]["dir"] / "src/lib.rs").is_file()]
-        steps = [Step(["cargo", "nextest", "run", *chosen, "--all-features", "--no-fail-fast", "--no-tests=pass"], "backend", needs="cargo-nextest")]
+        mine = share(units(root, job, plan), part)
+        chosen = ["--workspace", "--exclude", "qip-acceptance"] if full and part is None else [x for c in mine if c != "qip-acceptance" for x in ("-p", c)]
+        libs = [c for c in sorted(mine) if (root / graph[c]["dir"] / "src/lib.rs").is_file()]
+        steps = [Step(["cargo", "nextest", "run", *chosen, "--all-features", "--no-fail-fast", "--no-tests=pass"], "backend", needs="cargo-nextest")] if chosen else []
         if libs:
             steps.append(Step(["cargo", "test", *[x for c in libs for x in ("-p", c)], "--all-features", "--doc", "--no-fail-fast"], "backend"))
-        if full or "qip-events" in crates:
+        if "qip-events" in mine:
             steps.append(Step(["./scripts/eng/schema-gate.sh"]))
         return steps
     if job == "acceptance":
-        chosen = [] if full else [x for s in suites for x in ("--test", s)]
+        mine = share(units(root, job, plan), part)
+        # Naming suites leaves out the crate's own unit tests.
+        chosen = [] if full and part is None else [*(["--lib"] if full and first else []), *[x for s in mine for x in ("--test", s)]]
+        if part is not None and not chosen:
+            return []
         return [Step(["cargo", "nextest", "run", "-p", "qip-acceptance", *chosen, "--all-features", "--no-fail-fast"], "backend", needs="cargo-nextest")]
     if job == "portal":
         return [Step(["npm", "ci", "--no-audit", "--no-fund"], "frontend"), Step(["npm", "run", "tokens:check"], "frontend"),
@@ -74,17 +137,22 @@ def commands(root: pathlib.Path, job: str, plan: dict) -> list[Step]:
         return [Step(["npm", "ci", "--no-audit", "--no-fund"], "frontend/landing"), Step(["npm", "run", "build"], "frontend/landing"),
                 Step(["npx", "playwright", "test"], "frontend/landing")]
     if job == "infra":
-        tf = "infrastructure/terraform"
+        tf = TF
+        mine = share(units(root, job, plan), part)
         steps = [Step(["terraform", f"-chdir={tf}", "fmt", "-check", "-recursive"]), Step(["terraform", "fmt", "-check", "-recursive", "infrastructure/environments"]),
                  Step(["./scripts/check-manifests.py"]), Step(["./scripts/validate-attestations.sh"]),
-                 Step(["./scripts/check-terraform-providers.sh"])]
+                 Step(["./scripts/check-terraform-providers.sh"])] if first else []
         tested = {str(p.parent.parent if p.parent.name == "tests" else p.parent) for p in (root / "infrastructure").rglob("*.tftest.hcl") if ".terraform" not in p.parts}
         if not tested:
             raise Invalid("no terraform test harness under infrastructure/; its refusals would be checked as text only")
         for d in sorted({str(root / tf), str(root / "infrastructure/fleet"), str(root / "infrastructure/foundation")} | tested):
+            name = str(pathlib.Path(d).relative_to(root))
+            files = [m.removeprefix(f"{TF}/") for m in mine if name == TF and m.endswith(".tftest.hcl")]
+            if not (files or name in mine or first and d not in tested):
+                continue
             steps += [Step(["terraform", f"-chdir={d}", "init", "-backend=false", "-input=false"]), Step(["terraform", f"-chdir={d}", "validate"])]
             if d in tested:
-                steps.append(Step(["terraform", f"-chdir={d}", "test"]))
+                steps.append(Step(["terraform", f"-chdir={d}", "test", *([f"-filter={f}" for f in files] if part else [])]))
         return steps
     raise Invalid(f"no job {job}; one of {', '.join(ciselect.JOBS)}")
 
@@ -100,11 +168,11 @@ def isolation() -> list[str]:
     return []
 
 
-def run_job(root: pathlib.Path, job: str, plan: dict, env: dict | None = None, log: pathlib.Path | None = None, strict: bool = False, prefix: list[str] = ()) -> dict:
+def run_job(root: pathlib.Path, job: str, plan: dict, env: dict | None = None, log: pathlib.Path | None = None, strict: bool = False, prefix: list[str] = (), part: str | None = None) -> dict:
     """Run every step even after a failure, so one run shows all of them. A
     missing tool is `not_run`; `strict` (CI) makes that a failure."""
     steps, started = [], time.monotonic()
-    for step in commands(root, job, plan):
+    for step in commands(root, job, plan, part):
         if step.needs and not shutil.which(step.needs):
             steps.append({"command": " ".join(step.command)[:200], "outcome": "not_run", "reason": f"{step.needs} is not installed", "seconds": 0})
             continue
