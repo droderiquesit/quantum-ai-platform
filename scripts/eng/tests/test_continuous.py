@@ -643,6 +643,19 @@ class Installation(Service):
             self.recorded[step["run"]] = {"path": ".github/workflows/algorik-control.yml", "event": step["event"], "branch": "main", "oid": self.git.local_oid("HEAD"), "conclusion": "success"}
         return mock.patch.object(fixture, "read_evidence", lambda *a: {"digest": continuous.digest(ROOT), "steps": steps})
 
+    def test_an_edited_controller_goes_back_to_work_without_waiting_for_the_schedule(self):
+        for again in (False, True):
+            self.edit(lambda st: (st.set_control("installation", json.dumps({"digest": continuous.digest(ROOT), "again": again}), OWNER), st.set_control("continuous", "setup", OWNER)))
+            for step in ("picked_up", None):
+                self.github.dispatched.clear()
+                with mock.patch.object(fixture, "step", return_value={"step": step, "done": True, "again": False}):
+                    self.due("workflow_run", run=7)
+                self.assertEqual(bool(self.github.dispatched), again, (again, step))
+            self.github.dispatched.clear()
+            with mock.patch.object(fixture, "step", return_value={"step": "picked_up", "done": False, "again": False}):
+                self.due("workflow_dispatch", run=8)
+            self.assertEqual(self.github.dispatched, [], "a step that still waits asks for nothing")
+
     def test_a_record_github_does_not_confirm_leaves_the_guard_up(self):
         self.call("continuous", "install")
         with self.proven():

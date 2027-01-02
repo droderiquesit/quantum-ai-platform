@@ -639,7 +639,11 @@ def _due(args, s: Session) -> int:
             fresh = bool(continuous.unconfirmed(fixture.read_evidence(s.git, REMOTE), s.git, s.github, s.policy, final=True))
             result = fixture.step(s.git, REMOTE, pathlib.Path(box) / "queue", who, fresh)
         text = f"setup guard is up; fixture queue: {json.dumps(result)}"
-        if result["again"]:
+        # The last step is confirmed only once its own run has ended, so the
+        # wake after it retires the guard. Nobody asked for that one, and 760
+        # tickets waited for the schedule. A first install waits for a person.
+        proven = result.get("done") and result.get("step") in (None, "picked_up") and continuous.record(s.store).get("again")
+        if result["again"] or proven:
             _wake_again(s)
     elif edited and (busy := continuous.scheduler_held(s.store)) and continuous.dormant(s.store, remote) is None:
         # With many runs the queue is never idle by itself, so nothing new
