@@ -56,6 +56,13 @@ jobs:
       - run: ./scripts/eng/ci-tools.sh cargo-deny
       - run: cargo deny check
         working-directory: backend
+      # Asked each night, because a weakness is published on its own day and
+      # not when a manifest changes.
+      - name: known weaknesses in what the two web apps ship
+        if: ${{ !cancelled() }}
+        run: |
+          npm audit --prefix frontend --package-lock-only --omit=dev --audit-level=high
+          npm audit --prefix frontend/landing --package-lock-only --omit=dev --audit-level=high
       - name: every line any commit ever added
         if: ${{ !cancelled() }}
         run: git fetch --unshallow --quiet && ./scripts/check-secrets.sh --history
@@ -68,8 +75,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
-      - name: free disk for the build
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - name: free disk while the build starts
+        run: nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL > /dev/null 2>&1 &
       - name: install the pinned toolchain
         working-directory: backend
         run: rustup show active-toolchain || rustup toolchain install

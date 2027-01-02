@@ -207,6 +207,7 @@ jobs:
       actions: write
     outputs:
       work: ${{ steps.due.outputs.work }}
+      lanes: ${{ steps.due.outputs.lanes }}
       board: ${{ steps.due.outputs.board }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -237,6 +238,8 @@ jobs:
       contents: read
       pull-requests: read
       checks: read
+    outputs:
+      done: ${{ steps.work.outputs.done }}
     env:
       GH_TOKEN: ${{ github.token }}
       ALGORIK_ENG_SHARED: "1"
@@ -249,6 +252,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
+      # Two tickets build here.
+      - name: free disk meanwhile
+        run: nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL > /dev/null 2>&1 &
       - name: install the worker runtime and the tools its checks use
         run: |
           ./scripts/eng/worker-cli/install.sh
@@ -263,9 +269,11 @@ jobs:
           if sudo -n true 2>/dev/null; then echo "this runner still has root" >&2; exit 1; fi
       # Root's folders first: candidate code can write to the others, and must
       # not replace a program that is handed a key.
-      - run: PATH="/usr/lib/algorik/bin:/usr/bin:/bin:$PATH" ./eng cycle work --folder "$RUNNER_TEMP/cycle"
+      - id: work
+        run: PATH="/usr/lib/algorik/bin:/usr/bin:/bin:$PATH" ./scripts/eng/lanes.sh work
         timeout-minutes: 160
         env:
+          LANES: ${{ needs.due.outputs.lanes }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
@@ -280,7 +288,8 @@ jobs:
 
   review:
     needs: [due, work]
-    if: ${{ !cancelled() && needs.work.result == 'success' }}
+    # One ticket that failed does not cost the other its review.
+    if: ${{ !cancelled() && needs.work.outputs.done != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: algorik-engine
@@ -289,7 +298,8 @@ jobs:
       pull-requests: read
       checks: read
     outputs:
-      seal: ${{ steps.review.outputs.seal }}
+      seal1: ${{ steps.review.outputs.seal1 }}
+      seal2: ${{ steps.review.outputs.seal2 }}
     env:
       GH_TOKEN: ${{ github.token }}
       ALGORIK_ENG_SHARED: "1"
@@ -308,15 +318,16 @@ jobs:
           name: cycle
           path: ${{ runner.temp }}/cycle
       - id: review
-        run: PATH="/usr/lib/algorik/bin:/usr/bin:/bin:$PATH" ./eng cycle review --folder "$RUNNER_TEMP/cycle"
+        run: PATH="/usr/lib/algorik/bin:/usr/bin:/bin:$PATH" ./scripts/eng/lanes.sh review
         timeout-minutes: 50
         env:
+          LANES: ${{ needs.work.outputs.done }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: ${{ !cancelled() && steps.review.outputs.seal != '' }}
+        if: ${{ !cancelled() && (steps.review.outputs.seal1 != '' || steps.review.outputs.seal2 != '') }}
         with:
           name: reviewed
-          path: ${{ runner.temp }}/cycle/reviewed
+          path: ${{ runner.temp }}/reviewed
           if-no-files-found: error
           retention-days: 1
 
@@ -348,17 +359,10 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           persist-credentials: true
-      - name: take what the cycle left
+      - run: ./scripts/eng/lanes.sh publish | tee -a "$GITHUB_STEP_SUMMARY"
         env:
-          LEFT: ${{ needs.review.outputs.seal != '' && 'reviewed' || 'cycle' }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/handed-over"
-          for wait in 5 20 60 0; do
-            if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$LEFT" --dir "$RUNNER_TEMP/handed-over"; then exit 0; fi
-            sleep "$wait"
-          done
-          echo "the cycle left nothing; the next step charges it its whole limit"
-      - run: ./eng cycle publish --folder "$RUNNER_TEMP/handed-over" | tee -a "$GITHUB_STEP_SUMMARY"
-        env:
-          ALGORIK_SEAL: ${{ needs.review.outputs.seal }}
-          ALGORIK_REVIEW: ${{ needs.review.result }}
+          LANES: ${{ needs.due.outputs.lanes }}
+          WORKED: ${{ needs.work.outputs.done }}
+          REVIEW: ${{ needs.review.result }}
+          SEAL_1: ${{ needs.review.outputs.seal1 }}
+          SEAL_2: ${{ needs.review.outputs.seal2 }}

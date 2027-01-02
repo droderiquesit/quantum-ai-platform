@@ -6716,11 +6716,18 @@ fn step_outputs(step: &str) -> std::collections::BTreeSet<String> {
                 .map(|(name, _)| name.to_string()),
         );
     }
-    if step.contains("./eng cycle review") {
+    // lanes.sh runs the engine once for each ticket of the machine. Each lane
+    // seals its own record, and the script says which lanes ended well.
+    if step.contains("./scripts/eng/lanes.sh review") {
         let engine = read("scripts/eng/engctl/cli.py");
-        if engine.contains("_output(f\"seal={") {
-            names.insert("seal".to_string());
+        if engine.contains("_output(f\"seal{_lane()}={") {
+            names.extend(["seal1".to_string(), "seal2".to_string()]);
         }
+    }
+    if step.contains("./scripts/eng/lanes.sh work")
+        && read("scripts/eng/lanes.sh").contains("echo \"done=${done}\" >> \"${GITHUB_OUTPUT}\"")
+    {
+        names.insert("done".to_string());
     }
     if step.contains("./eng cycle due") {
         // It reads the live queue, so its writer is read and not run.
@@ -6729,7 +6736,7 @@ fn step_outputs(step: &str) -> std::collections::BTreeSet<String> {
             .lines()
             .find(|line| line.contains("_output(f\"work={"))
             .expect("the engine's `cycle due` no longer writes `work`");
-        for name in ["work", "board"] {
+        for name in ["work", "lanes", "board"] {
             if line.contains(&format!("\"{name}={{")) || line.contains(&format!("\\n{name}={{")) {
                 names.insert(name.to_string());
             }

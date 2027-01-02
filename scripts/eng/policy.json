@@ -30,6 +30,8 @@
   "limits": {
     "comment": "Gross tokens, cached input included: a session that runs sixty turns re-reads its context sixty times. What really bounds the Claude plan is the account's own reading, in tickets_by_account.",
     "issues_in_progress": 24,
+    "machines": 6,
+    "tickets_per_machine": 2,
     "model_calls": 2,
     "writers": 2,
     "verification_slots": 1,
@@ -59,8 +61,8 @@
   "context_thresholds": { "stop_loading": 60, "checkpoint": 75, "handoff": 85 },
   "allowance_thresholds": { "reduce_fanout_below": 35, "protect_review_below": 20 },
   "tickets_by_account": {
-    "comment": "Tickets worked on at once, each on a machine of its own, by what the Claude account reports. `unknown` is a plan that has reported neither a percentage nor a refusal.",
-    "normal": 8, "unknown": 4, "reduced": 2, "review_only": 0, "exhausted": 0
+    "comment": "Tickets worked on at once, by what the Claude account reports. `tickets_per_machine` of them share one machine, on at most `machines`. `unknown` is a plan that has reported neither a percentage nor a refusal.",
+    "normal": 12, "unknown": 8, "reduced": 2, "review_only": 0, "exhausted": 0
   },
   "shared_assets": {
     "comment": "Semantic resources with one owner at a time, whichever files the edits land in.",

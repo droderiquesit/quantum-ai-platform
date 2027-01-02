@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 from unittest import mock
 
 from engctl import assignment, backlog, capacity, cli, continuous, handoff, intake, project, scheduler, verify, worker
@@ -36,12 +37,13 @@ class CommittedNumbers(Lab):
         self.assertGreaterEqual(limits["cycle_tokens"], 2 * limits["part_tokens"] + 2 * limits["review_tokens"], "one ticket: tests, code and two reviews")
         self.assertGreaterEqual(limits["daily_tokens"], places["normal"] * limits["cycle_tokens"])
         self.assertGreaterEqual(limits["issues_in_progress"], places["normal"])
+        self.assertEqual(limits["machines"] * limits["tickets_per_machine"], places["normal"], "as many tickets as the machines hold, when each is full")
         self.assertTrue(places["normal"] >= places["unknown"] >= places["reduced"] >= 1)
         self.assertEqual((places["review_only"], places["exhausted"]), (0, 0), "a spent plan starts no ticket")
         flow = (ROOT / ".github/workflows/algorik-control.yml").read_text()
         job = lambda name: int(re.search(rf"\n  {name}:\n(?:.*\n)*?    timeout-minutes: (\d+)", flow)[1])
         self.assertGreater(job("work"), limits["cycle_minutes"] + 10)
-        self.assertGreater(int(re.search(r"eng cycle review .*\n +timeout-minutes: (\d+)", flow)[1]), limits["review_minutes"] + 5, "it ends by itself and says what it spent")
+        self.assertGreater(int(re.search(r"lanes.sh review\n +timeout-minutes: (\d+)", flow)[1]), limits["review_minutes"] + 5, "it ends by itself and says what it spent")
         self.assertGreater(continuous.LEASE_SECONDS, 60 * (job("work") + job("review") + job("publish") + 60), "only a dead run may lose its ticket")
 
     def test_a_role_may_edit_what_its_tickets_need_and_nothing_protected(self):
@@ -150,7 +152,7 @@ class Swarm(Service):
     def test_each_run_takes_one_ticket_and_asks_for_the_next_while_a_machine_is_free(self):
         self.active()
         self.many(6)
-        places = self.policy.data["tickets_by_account"]["unknown"]
+        places = self.policy.data["tickets_by_account"]["unknown"] = 4
         taken, asked = [], []
         for run in range(700, 700 + places):
             self.github.dispatched.clear()
@@ -162,6 +164,62 @@ class Swarm(Service):
         full = self.due(run=750)
         self.assertFalse(full["work"])
         self.assertIn(f"a free machine: {places} tickets are in work (account unknown)", full["why"])
+
+    def test_a_machine_takes_two_tickets_and_no_more_machines_start_than_allowed(self):
+        self.active()
+        self.many(8)
+        self.policy.limits.update(tickets_per_machine=2, machines=2)
+        asked, lanes = [], []
+        for run in (700, 701):
+            self.github.dispatched.clear()
+            said = self.dir / f"said{run}"
+            with mock.patch.object(self, "env", lambda *a, real=self.env: self.also(real(*a), GITHUB_OUTPUT=str(said))):
+                self.assertTrue(self.due(run=run)["work"])
+            asked.append(("algorik-control.yml", "main") in self.github.dispatched)
+            lanes += [x for x in said.read_text().splitlines() if x.startswith("lanes=")]
+        held = continuous.cycles(self.state())
+        self.assertEqual(sorted(held), ["run-700", "run-700.2", "run-701", "run-701.2"])
+        self.assertEqual(len({c["unit"] for c in held.values()}), 4, "no ticket twice")
+        self.assertEqual((asked, lanes), ([True, False], ["lanes=1 2"] * 2))
+        full = self.due(run=702)
+        self.assertFalse(full["work"], "the account allows eight, and both machines are in use")
+        self.assertIn("a free machine: 4 tickets are in work", full["why"])
+
+    def test_the_second_ticket_of_a_machine_shares_no_file_with_the_first(self):
+        self.active()
+        self.enroll(toy("u1"), toy("u2"), toy("u3", [part("one", [f"{FOLDERS[1]}/**"])]))
+        self.policy.limits["tickets_per_machine"] = 2
+        self.due(run=703)
+        self.assertEqual({o: c["unit"] for o, c in continuous.cycles(self.state()).items()}, {"run-703": "u1", "run-703.2": "u3"})
+
+    def test_the_tickets_of_one_machine_end_apart_and_its_last_lane_asks_for_more(self):
+        """One crashed lane may not take the other's work with it, and a wake
+        after the first would find one place and start a half empty machine."""
+        self.active()
+        self.many(4)
+        self.policy.limits["tickets_per_machine"] = 2
+        self.due(run=704)
+        folder, asked = {}, []
+        for lane in ("1", "2"):
+            with mock.patch.object(self, "env", lambda *a, real=self.env: self.also(real(*a), ALGORIK_LANE=lane)):
+                folder[lane] = str(self.dir / f"c704-{lane}")
+                self.call("cycle", "work", "--folder", folder[lane], run=704)
+        (pathlib.Path(folder["1"]) / "reviewed/state.json").write_text("{")
+        for lane, more in (("1", "1"), ("2", "")):
+            self.github.dispatched.clear()
+            with mock.patch.object(self, "env", lambda *a, real=self.env: self.also(real(*a), ALGORIK_LANE=lane, ALGORIK_MORE_LANES=more)):
+                if lane == "1":
+                    with self.assertRaises(Denied):
+                        self.call("cycle", "publish", "--folder", folder[lane], run=704)
+                    self.assertEqual(sorted(continuous.cycles(self.state())), ["run-704.2"])
+                else:
+                    self.call("cycle", "publish", "--folder", folder[lane], run=704)
+            asked.append(("algorik-control.yml", "main") in self.github.dispatched)
+        self.assertEqual((self.github.opened, asked), (1, [False, True]))
+        self.assertEqual(continuous.cycles(self.state()), {})
+        spent = [r["id"] for r in self.state().all("select id from ledger")]
+        self.assertIn("unreadable:run-704", spent)
+        self.assertNotIn("unreadable:run-704.2", spent)
 
     def test_one_ticket_or_one_run_is_given_out_once(self):
         continuous.take_ticket(self.store, "run-1", "u1")
@@ -343,6 +401,47 @@ class Swarm(Service):
         self.worker.on("one")
         self.call("cycle", "publish", "--folder", self.work(721), run=721)
         self.assertEqual(self.github.opened, 1, "it goes all the way this time")
+
+    def elsewhere(self, name: str):
+        """The next job: another disk, and a machine of the same name."""
+        for home in self.dir.glob("home*"):
+            shutil.rmtree(home / "trees", ignore_errors=True)
+        self.git = self.clone(name)
+        return mock.patch.object(self, "env", lambda *a, real=type(self).env: self.also(real(self, *a), GITHUB_JOB=name))
+
+    def test_a_reviewer_on_a_machine_of_the_same_name_finds_the_work_and_a_ticket_lost_that_way_comes_back(self):
+        """The first finished ticket was given up here: both machines were
+        called `runnervmtxfie`, and the files were on the other one."""
+        from engctl import branches
+        self.active()
+        self.many(2)
+        self.reviews = False
+
+        def through(run: int) -> None:
+            with self.elsewhere(f"due{run}"):
+                self.assertTrue(self.due(run=run)["work"])
+            with self.elsewhere(f"work{run}"):
+                folder = self.work(run)
+            with self.elsewhere(f"review{run}"):
+                self.call("cycle", "review", "--folder", folder, run=run)
+            with self.elsewhere(f"publish{run}"):
+                self.call("cycle", "publish", "--folder", folder, run=run)
+        with mock.patch.object(branches, "host_id", lambda: "runnervmtxfie"), mock.patch.object(scheduler, "host_id", lambda: "runnervmtxfie"):
+            through(730)
+        lost = self.state().one("select * from units where state='Blocked'")
+        self.assertIn("is missing; it is not recreated", lost["blocker"], "premise")
+        through(731)
+        self.assertEqual(self.github.opened, 1, "the other ticket goes all the way")
+
+        def proven(st):
+            st.set_control("installation", json.dumps({"digest": continuous.digest(ROOT), "again": True}), OWNER)
+            st.set_control("continuous", "setup", OWNER)
+            self.assertTrue(continuous.finish_again(st, []))
+        self.edit(proven)
+        wrote = [c["part_id"] for c in self.worker.calls]
+        through(732)
+        self.assertEqual((self.github.opened, self.state().one("select head_oid from units where id=?", lost["id"])["head_oid"]), (2, lost["head_oid"]), "the same commit, reviewed at last")
+        self.assertEqual([c["part_id"] for c in self.worker.calls][len(wrote):], ["reviewer"], "nothing is written twice")
 
     def test_work_put_on_hold_while_it_ran_is_saved_and_not_published(self):
         self.active()

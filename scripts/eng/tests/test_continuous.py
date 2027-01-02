@@ -119,6 +119,8 @@ class Service(Lab):
     def setUp(self):
         super().setUp()
         self.runs, self.seals, self.reviews = 0, {}, True
+        # One lane, so a test of something else follows one ticket.
+        self.policy.limits["tickets_per_machine"] = 1
         StateRef(self.git, "origin").write(self.store.export(), "start")
         self.github.issues = {}
         self.github.issue = lambda n: self.github.issues[n]
@@ -159,7 +161,7 @@ class Service(Lab):
         with self.env(event, actor, number), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(said), **seal} if argv[:2] == ("cycle", "review") else seal), mock.patch("builtins.print") as out:
             args.fn(args, s)
         if argv[:2] == ("cycle", "review"):
-            self.seals[args.folder] = said.read_text().split("seal=")[1].strip()
+            self.seals[args.folder] = re.search(r"^seal\d=(\w+)$", said.read_text(), re.M)[1]
         if argv[:2] == ("cycle", "work") and self.reviews:
             self.call("cycle", "review", *argv[2:], event=event, actor=actor, run=run)
         return json.loads(out.call_args_list[-1].args[0])

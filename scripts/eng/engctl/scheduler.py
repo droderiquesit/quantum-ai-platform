@@ -26,7 +26,11 @@ ACCEPTANCE_ID = re.compile(r"^[A-Z][A-Z0-9-]{0,31}$")
 
 
 def host_id() -> str:
-    return os.environ.get("ALGORIK_ENG_HOST") or socket.gethostname()
+    """This machine. GitHub's carry the name of their image, so many share one:
+    a reviewer that took the writer's machine for its own looked there for the
+    first finished ticket's files and gave it up. On a runner the job counts."""
+    job = [os.environ[k] for k in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_JOB") if os.environ.get(k)]
+    return os.environ.get("ALGORIK_ENG_HOST") or "-".join([socket.gethostname(), *job])
 
 
 def slugify(text: str) -> str:
@@ -472,9 +476,11 @@ def unit_parts(store: Store, unit_id: str) -> list[dict]:
 def reopen(store: Store) -> list[str]:
     """Give tickets whose circuit opened another go, because the engine itself
     has changed since. That is the changed input they wait for, and nobody else
-    would tell them. One with a pull request still waits for a person."""
+    would tell them. So do those whose files were looked for on the wrong
+    machine: what they made is saved on the remote. One with a pull request
+    still waits for a person."""
     out = []
-    for u in store.all("select * from units where state='Blocked' and pr is null and blocker like 'circuit open%' order by id"):
+    for u in store.all("select * from units where state='Blocked' and pr is null and (blocker like 'circuit open%' or blocker like '% is missing; it is not recreated %') order by id"):
         move(store, u["id"], "Ready", "scheduler", {"wake": "the engine changed since it failed"}, u["version"])
         with store.tx() as db:
             db.execute("delete from failures where unit_id=?", (u["id"],))

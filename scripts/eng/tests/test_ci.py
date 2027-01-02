@@ -3,7 +3,9 @@
 import json
 import os
 import pathlib
+import shutil
 import subprocess
+import sys
 import tempfile
 import types
 import unittest
@@ -12,7 +14,7 @@ from unittest import mock
 import yaml
 
 from engctl import ciselect, cli, doctor, verify
-from engctl.core import ROOT, Invalid
+from engctl.core import ROOT, Invalid, Policy
 from engctl.git import Git
 from tests.support import write
 
@@ -197,7 +199,7 @@ class Workflows(unittest.TestCase):
                 granted = job.get("permissions", wf.get("permissions")) or {}
                 writes = {k for k, v in granted.items() if v == "write"}
                 body = json.dumps(job)
-                if "verify job" in body or "cycle work" in body or "cargo " in body or "npm " in body:
+                if "verify job" in body or "lanes.sh work" in body or "cargo " in body or "npm " in body:
                     self.assertFalse(writes, f"{file}/{name} runs candidate code with {writes}")
                     self.assertNotIn("ALGORIK_PROJECT_TOKEN", body, f"{file}/{name}")
                     for step in job["steps"]:
@@ -230,13 +232,14 @@ class Workflows(unittest.TestCase):
         jobs = self.files["algorik-control.yml"]["jobs"]
         runs = {name: "\n".join(s.get("run", "") for s in jobs[name]["steps"]) for name in ("work", "review")}
         for name, text in runs.items():
-            line = next(x for x in text.splitlines() if "./eng cycle" in x)
-            self.assertTrue(line.startswith(f'PATH="/usr/lib/algorik/bin:/usr/bin:/bin:$PATH" ./eng cycle {name} '), line)
+            self.assertIn(f'PATH="/usr/lib/algorik/bin:/usr/bin:/bin:$PATH" ./scripts/eng/lanes.sh {name}', text.splitlines())
             self.assertIn("worker-cli/install.sh", text)
         self.assertIn("install -y -qq bubblewrap socat", (ROOT / "scripts/eng/worker-cli/install.sh").read_text())
         self.assertNotIn("ci-tools.sh", runs["review"], "it runs no checks, so it needs no tools for them")
         publish = jobs["publish"]
-        self.assertEqual([s["env"] for s in publish["steps"] if "./eng cycle publish" in s.get("run", "")], [{"ALGORIK_SEAL": "${{ needs.review.outputs.seal }}", "ALGORIK_REVIEW": "${{ needs.review.result }}"}])
+        self.assertEqual([s["env"] for s in publish["steps"] if "lanes.sh publish" in s.get("run", "")],
+                         [{"LANES": "${{ needs.due.outputs.lanes }}", "WORKED": "${{ needs.work.outputs.done }}", "REVIEW": "${{ needs.review.result }}", "SEAL_1": "${{ needs.review.outputs.seal1 }}", "SEAL_2": "${{ needs.review.outputs.seal2 }}"}])
+        self.assertEqual(jobs["review"]["outputs"], {f"seal{n}": "${{ steps.review.outputs.seal%d }}" % n for n in range(1, Policy.load().limits["tickets_per_machine"] + 1)}, "a lane whose seal is not passed on is never published")
         self.assertIn("needs.due.outputs.work == 'true'", publish["if"])
         self.assertNotIn("result", publish["if"], "a cycle that died is settled too")
 
@@ -256,7 +259,7 @@ class Workflows(unittest.TestCase):
         running with every check green."""
         full = {"full": True, "crates": [], "suites": [], "paths": None}
         names = lambda steps, flag: [b for s in steps if "nextest" in s.command for a, b in zip(s.command, s.command[1:]) if a == flag]
-        for job, parts in (("rust_test", 5), ("acceptance", 2), ("infra", 2)):
+        for job, parts in (("rust_test", 4), ("acceptance", 2), ("infra", 2)):
             self.assertEqual(verify.machines(ROOT, job, full), parts)
             held = [verify.commands(ROOT, job, full, f"{i}/{parts}") for i in range(1, parts + 1)]
             steps = [s for h in held for s in h]
@@ -265,16 +268,33 @@ class Workflows(unittest.TestCase):
                 self.assertEqual(sorted(names(steps, "-p")), sorted(set(ciselect.crates(ROOT)) - {"qip-acceptance"}))
                 doc = lambda ss: sorted(b for s in ss if "--doc" in s.command for a, b in zip(s.command, s.command[1:]) if a == "-p")
                 self.assertEqual(doc(steps), doc(verify.commands(ROOT, job, full)))
+                self.assertNotIn("qip-acceptance", doc(steps), "it would compile four minutes here for its examples alone")
                 self.assertEqual(sum(s.command == ["./scripts/eng/schema-gate.sh"] for s in steps), 1)
             elif job == "acceptance":
                 self.assertEqual(sorted(names(steps, "--test")), sorted(p.stem for p in (ROOT / ciselect.SUITES).glob("*.rs")))
                 self.assertEqual(sum("--lib" in s.command for s in steps), 1)
+                self.assertEqual(sum("--doc" in s.command for s in steps), 1)
             else:
                 root = f"-chdir={ROOT / verify.TF}"
                 filters = [a.removeprefix("-filter=") for s in steps if root in s.command for a in s.command if a.startswith("-filter=")]
                 self.assertEqual(sorted(filters), sorted(f"tests/{p.name}" for p in (ROOT / verify.TF / "tests").glob("*.tftest.hcl")))
                 rest = lambda ss: sorted(s.command for s in ss if root not in s.command)
                 self.assertEqual(rest(steps), rest(verify.commands(ROOT, job, full)))
+
+    def test_what_a_change_brings_in_is_scanned_before_it_merges_and_nothing_else_waits_for_it(self):
+        """The scan ran only after the merge. Run on every change, a weakness
+        published today would stop all of them."""
+        scans = lambda *p: [(s.command[0], s.cwd) for s in verify.commands(ROOT, "policy", pick(*p))][2:]
+        deny, portal, landing = ("cargo", "backend"), ("npm", "frontend"), ("npm", "frontend/landing")
+        for path, wanted in (("backend/Cargo.lock", [deny]), ("backend/crates/libs/qip-core/Cargo.toml", [deny]), ("backend/deny.toml", [deny]), ("frontend/package-lock.json", [portal]),
+                             ("frontend/portal/package.json", [portal]), ("frontend/landing/package-lock.json", [landing]), ("backend/crates/libs/qip-core/src/lib.rs", []), ("docs/product/x.md", [])):
+            with self.subTest(path):
+                self.assertEqual(scans(path), wanted)
+        ci = "\n".join(s.get("run", "") for s in self.files["algorik-ci.yml"]["jobs"]["policy"]["steps"])
+        self.assertIn("ci-tools.sh cargo-deny", ci, "a missing tool fails the job, so it has to be there")
+        nightly = "\n".join(s.get("run", "") for s in self.files["algorik-comprehensive.yml"]["jobs"]["supply_chain"]["steps"])
+        for known in ("cargo deny check", "--prefix frontend ", "--prefix frontend/landing "):
+            self.assertIn(known, nightly)
 
     def test_a_small_change_takes_one_machine_and_an_impossible_part_is_refused(self):
         plan = pick("backend/crates/apps/qip-cli/src/main.rs")
@@ -328,6 +348,92 @@ class Properties(unittest.TestCase):
                             (good.replace("echo ok", "./eng x | tee y"), "hides the exit code"), (good.replace("echo ok", "./scripts/none.sh"), "does not exist"), (good.replace("echo ok", "echo ${{ github.event.issue.title }}"), "untrusted text"),
                             (good.replace("run: echo ok", "run: |\n          echo ${{ inputs.objective }}"), "untrusted text")):
             self.assertIn(expect, self.problems(bad))
+
+
+class Lanes(unittest.TestCase):
+    """lanes.sh with a stand-in for ./eng, which says what it was given."""
+
+    def setUp(self):
+        self.dir = pathlib.Path(tempfile.mkdtemp(prefix="eng-lanes-"))
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        write(self.dir, "repo/scripts/eng/lanes.sh", (ROOT / "scripts/eng/lanes.sh").read_text())
+        (self.dir / "temp").mkdir()
+        write(self.dir, "output", "")
+        # No artifact ever arrives, and nobody waits for one.
+        for name, text in (("gh", 'echo "$*" >> "$RUNNER_TEMP/asked"\n'), ("sleep", "")):
+            write(self.dir, f"bin/{name}", f"#!/bin/sh\n{text}")
+            (self.dir / "bin" / name).chmod(0o755)
+
+    def run_lanes(self, action: str, eng: str, **env) -> subprocess.CompletedProcess:
+        write(self.dir, "repo/eng", f"#!/usr/bin/env bash\nset -eu\n{eng}")
+        (self.dir / "repo/eng").chmod(0o755)
+        return subprocess.run(["bash", "scripts/eng/lanes.sh", action], cwd=self.dir / "repo", capture_output=True, text=True, timeout=60,
+                              env={"PATH": f"{self.dir / 'bin'}:/usr/bin:/bin", "HOME": str(self.dir), "RUNNER_TEMP": str(self.dir / "temp"), "GITHUB_WORKSPACE": str(self.dir / "repo"),
+                                   "GITHUB_OUTPUT": str(self.dir / "output"), "GITHUB_RUN_ID": "7", "GITHUB_REPOSITORY": "o/r", **env})
+
+    def test_a_lane_sees_neither_the_files_nor_the_processes_of_the_other(self):
+        """Both run code a model wrote. One that could reach the other could
+        change a ticket it was never given."""
+        if not shutil.which("bwrap") and os.environ.get("ALGORIK_REAL_WORKER") != "1":
+            self.skipTest("bwrap is not installed")
+        other = 'other=$((3 - ALGORIK_LANE)); mine="$RUNNER_TEMP/lanes/$ALGORIK_LANE"; theirs="$RUNNER_TEMP/lanes/$other"\n'
+        done = self.run_lanes("work", other + """
+            echo "$ALGORIK_LANE" > "$4/base"; echo mine > made; touch "$mine/up"
+            # Both are at work before either looks.
+            exec 9> "$ALGORIK_TURN.$ALGORIK_LANE"; for i in $(seq 100); do [ -e "$ALGORIK_TURN.$other" ] && break; /usr/bin/sleep 0.05; done
+            [ -e "$ALGORIK_TURN.$other" ] && echo "side by side"
+            echo "files: $(ls -A "$theirs" "$RUNNER_TEMP/cycle/$other" | grep -vc ':$\\|^$')"
+            echo "processes: $(cat /proc/[0-9]*/environ 2>/dev/null | tr '\\0' '\\n' | grep -c "^ALGORIK_LANE=$other")"
+            bwrap --dev-bind / / --unshare-pid --proc /proc --die-with-parent -- echo "checks run"
+            echo no > "$theirs/planted"
+        """, LANES="1 2")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        for lane in "12":
+            for line in ("side by side", "files: 0", "processes: 0", "checks run"):
+                self.assertIn(f"[lane {lane}] {line}\n", done.stdout)
+            self.assertEqual((self.dir / f"temp/cycle/{lane}/base").read_text(), f"{lane}\n")
+            self.assertTrue((self.dir / f"temp/lanes/{lane}/repo/made").is_file(), "premise: each wrote in a repository of its own")
+            self.assertFalse((self.dir / f"temp/lanes/{lane}/planted").exists())
+        self.assertFalse((self.dir / "repo/made").exists())
+        self.assertEqual((self.dir / "output").read_text(), "done=1 2\n")
+
+    def test_a_lane_that_fails_is_red_and_leaves_the_other_its_turn(self):
+        done = self.run_lanes("review", 'mkdir -p "$4/reviewed"; echo "$ALGORIK_LANE" > "$4/reviewed/base"; [ "$ALGORIK_LANE" = 2 ]\n', LANES="1 2")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("::error::lane 1 failed in review", done.stdout)
+        self.assertEqual((self.dir / "output").read_text(), "done=2\n")
+        self.assertEqual([(self.dir / f"temp/reviewed/{n}/base").read_text() for n in "12"], ["1\n", "2\n"], "what a failed review sealed is kept too")
+
+    def test_every_ticket_is_settled_with_its_own_record(self):
+        says = 'echo "$ALGORIK_LANE ${4#"$RUNNER_TEMP/"} seal=$ALGORIK_SEAL review=$ALGORIK_REVIEW more=$ALGORIK_MORE_LANES"; [ "$ALGORIK_LANE" = 2 ]\n'
+        done = self.run_lanes("publish", says, LANES="1 2", WORKED="2", REVIEW="failure", SEAL_2="abc")
+        self.assertEqual(done.returncode, 1, "a lane that could not be published is red")
+        self.assertEqual([x for x in done.stdout.splitlines() if "seal=" in x],
+                         ["1 handed-over/cycle/1 seal= review= more=1", "2 handed-over/reviewed/2 seal=abc review=failure more="], "lane 1 reached no reviewer, so it pays for none")
+        asked = (self.dir / "temp/asked").read_text()
+        self.assertTrue("--name reviewed" in asked and "--name cycle" in asked, asked)
+
+    def test_a_name_that_is_no_lane_starts_nothing(self):
+        for lanes in ("", "1 ../2", "10", "a"):
+            with self.subTest(lanes):
+                done = self.run_lanes("publish", "echo started\n", LANES=lanes)
+                self.assertEqual((done.returncode, "started" in done.stdout), (2, False))
+
+    def test_heavy_checks_of_two_tickets_take_turns(self):
+        path = self.dir / "turn"
+        code = "import sys,time; sys.path.insert(0, 'scripts/eng'); from engctl import verify\nwith verify.turn(): print('in', flush=True); time.sleep(0.5); print('out', flush=True)"
+        with (self.dir / "log").open("w") as log:
+            runs = [subprocess.Popen([sys.executable, "-c", code], cwd=ROOT, stdout=log, env={**os.environ, "ALGORIK_TURN": str(path)}) for _ in range(2)]
+            self.assertEqual([r.wait(30) for r in runs], [0, 0])
+        self.assertEqual((self.dir / "log").read_text().split(), ["in", "out", "in", "out"])
+        held = []
+        with mock.patch.object(verify, "turn", lambda real=verify.turn: held.append(1) or real()), mock.patch.object(verify, "run_job", lambda *a, **k: {"outcome": "passed", "seconds": 0, "steps": []}), \
+             mock.patch.object(verify, "isolation", lambda: []):
+            verify.candidate_checks(self.dir / "logs")(ROOT, ["docs/product/x.md"], HEAD)
+            self.assertEqual(len(held), 1, "the policy check alone")
+            write(self.dir, "tree/backend/x", "")
+            verify.prove(self.dir / "logs")(self.dir / "tree", "cargo --version")
+            self.assertEqual(len(held), 2)
 
 
 if __name__ == "__main__":

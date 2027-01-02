@@ -538,7 +538,7 @@ def cmd_cycle(args, s: Session) -> int:
             report = s.engine(publishing=False, share=lambda why: None, only=mine["unit"], stage="review").run()
         finally:
             packed = handoff.pack(s.git, s.store, out, base)
-            _output(f"seal={handoff.digest_of(out)}\n")
+            _output(f"seal{_lane()}={handoff.digest_of(out)}\n")
         emit(args, {"cycle": report, **packed})
         return OK
     unit, report = mine["unit"] if mine else None, {}
@@ -568,6 +568,8 @@ def _next_ticket(s: Session, unit: str | None, moved: bool) -> bool:
     except EngError as error:
         print(f"no follow-up wake ({error}); the schedule takes it up", file=sys.stderr)
         return False
+    if os.environ.get("ALGORIK_MORE_LANES"):
+        return False  # the last lane asks, or the next run would find one place
     _wake_again(s)
     return True
 
@@ -599,8 +601,18 @@ def _settle_cycle(s: Session, folder: pathlib.Path) -> None:
 
 
 def _owner() -> str:
-    """A run started again is another worker, and its first try was paid too."""
+    """A run started again is another worker, and its first try was paid too.
+    Each lane of a run is one as well."""
+    return _run() + (f".{_lane()}" if _lane() != "1" else "")
+
+
+def _run() -> str:
     return f"run-{os.environ.get('GITHUB_RUN_ID', 'local')}" + (f"-{again}" if (again := os.environ.get("GITHUB_RUN_ATTEMPT", "1")) != "1" else "")
+
+
+def _lane() -> str:
+    """Which of the tickets on this machine this process works on."""
+    return os.environ.get("ALGORIK_LANE") or "1"
 
 
 def _output(text: str) -> None:
@@ -652,7 +664,8 @@ def _due(args, s: Session) -> int:
     else:
         text, ready = _plan_cycle(s)
     if os.environ.get("GITHUB_OUTPUT"):  # asking about the board writes
-        _output(f"work={str(bool(ready)).lower()}\nboard={str(_board_is_behind(s)).lower()}\n")
+        lanes = sorted(o.partition(".")[2] or "1" for o in continuous.cycles(s.store) if ready and continuous.machine(o) == _run())
+        _output(f"work={str(bool(ready)).lower()}\nlanes={' '.join(lanes)}\nboard={str(_board_is_behind(s)).lower()}\n")
     _summary(text)
     emit(args, {"work": bool(ready), "ready": ready, "why": text}, text)
     return OK
@@ -704,9 +717,9 @@ def _grant(s: Session, unit: dict) -> list[str]:
 
 
 def _plan_cycle(s: Session) -> tuple[str, list[str]]:
-    """Reconcile, then give this run one ticket. If another could start too,
-    the next wake is asked for at once, so the machines fill up one run after
-    the other. Two wakes at once write one ref, so one of them loses and reads
+    """Reconcile, then give this run a ticket for each lane of its machine. If
+    another could start too, the next wake is asked for at once, so the machines
+    fill up one run after the other. Two wakes at once write one ref, so one of them loses and reads
     again."""
     followed = False
     for attempt in range(6):
@@ -728,14 +741,20 @@ def _plan_cycle(s: Session) -> tuple[str, list[str]]:
             scheduler.reconcile_blocks(s.store)
             free = continuous.read_holds(s.store, s.policy, s.github)
             drained = continuous.settle_drain(s.store)
-            ready, why = continuous.ready(s.store, s.policy, free)
-            more = False
-            if ready:
-                unit = s.store.one("select u.*, o.mode omode from units u join objectives o on o.id=u.objective_id where u.id=?", ready[0])
-                continuous.take_ticket(s.store, _owner(), unit["id"], _grant(s, unit))
+            ready, why = continuous.ready(s.store, s.policy, free, _run())
+            more, units, left = False, [], ready
+            while left:
+                unit = s.store.one("select u.*, o.mode omode from units u join objectives o on o.id=u.objective_id where u.id=?", left[0])
+                continuous.take_ticket(s.store, _run() + (f".{len(units) + 1}" if units else ""), unit["id"], _grant(s, unit))
+                units.append(unit)
                 # `--once` is one cycle, so it asks for no second.
-                more = unit["omode"] != "once" and len(ready) > 1 and continuous.places(s.store, s.policy)[0] > 0
-                why = f"{unit['id']} (#{unit['issue'] or '-'}) starts: {unit['title'][:80]}; {len(continuous.cycles(s.store))} tickets in work"
+                more = unit["omode"] != "once" and len(left) > 1 and continuous.places(s.store, s.policy)[0] > 0
+                if unit["omode"] == "once" or len(units) >= s.policy.limits["tickets_per_machine"]:
+                    break
+                # Read again: a ticket that shares files with the first is out.
+                left = continuous.ready(s.store, s.policy, continuous.read_holds(s.store, s.policy, s.github), _run())[0]
+            if units:
+                why = "; ".join(f"{u['id']} (#{u['issue'] or '-'}) starts: {u['title'][:80]}" for u in units) + f"; {len(continuous.cycles(s.store))} tickets in work"
             s.share("plan a cycle" if ready else "reconcile")
         except Raced:
             if attempt == 5:
@@ -743,7 +762,9 @@ def _plan_cycle(s: Session) -> tuple[str, list[str]]:
             time.sleep(random.uniform(0, 1) * attempt)
             s.reload()
             continue
-        if ready and unit["issue"] and unit["objective_id"] == backlog.ID and not unit["attempts"]:
+        for unit in units:
+            if not unit["issue"] or unit["objective_id"] != backlog.ID or unit["attempts"]:
+                continue
             # The label it waited for the start with. Gone, it can be put on
             # again to mean what it says.
             try:

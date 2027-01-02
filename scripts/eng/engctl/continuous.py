@@ -44,14 +44,14 @@ LATE_SECONDS = 13 * 3600
 # --- the installation ---------------------------------------------------------
 
 
-MANAGED = ("eng", f".github/workflows/{WORKFLOW}", "scripts/eng/engctl", "scripts/eng/*.json", "scripts/eng/control.sh", ".claude/skills/algorik-deliver-next")
+MANAGED = ("eng", f".github/workflows/{WORKFLOW}", "scripts/eng/engctl", "scripts/eng/*.json", "scripts/eng/control.sh", "scripts/eng/lanes.sh", ".claude/skills/algorik-deliver-next")
 
 
 def digest(root: pathlib.Path) -> str:
     """One name for the controller, its policy, its instruction and its
     trigger. Evidence gathered for one digest says nothing about another."""
     files = [root / "eng", root / f".github/workflows/{WORKFLOW}", *sorted((root / "scripts/eng/engctl").glob("*.py")), *sorted((root / "scripts/eng").glob("*.json")),
-             root / "scripts/eng/control.sh", *sorted((root / ".claude/skills/algorik-deliver-next").glob("*"))]
+             root / "scripts/eng/control.sh", root / "scripts/eng/lanes.sh", *sorted((root / ".claude/skills/algorik-deliver-next").glob("*"))]
     h = hashlib.sha256()
     for f in files:
         h.update(f"{f.relative_to(root)}\0{hashlib.sha256(f.read_bytes()).hexdigest()}\n".encode())
@@ -236,6 +236,11 @@ def lapsed(store: Store) -> list[str]:
     return gone
 
 
+def machine(owner: str) -> str:
+    """The run a lane belongs to: `run-7.2` shares a machine with `run-7`."""
+    return owner.split(".")[0]
+
+
 def take_ticket(store: Store, owner: str, unit: str, outside: list[str] = ()) -> None:
     """Give one run one ticket. A second event while it is worked on finds it
     taken. Where the state is shared, writing it back decides a tie."""
@@ -363,17 +368,20 @@ def available(store: Store, units: list[dict]) -> tuple[list[dict], str]:
     return out, why
 
 
-def places(store: Store, policy: Policy) -> tuple[int, str]:
+def places(store: Store, policy: Policy, owner: str = "") -> tuple[int, str]:
     """How many more tickets may be worked on at once, by what the Claude
-    account reports."""
-    account = capacity.account_state(store, policy)["mode"]
-    return policy.data["tickets_by_account"][account] - len(cycles(store)), account
+    account reports. None on another machine once all are in use; `owner` is a
+    run that may have one already."""
+    account, held = capacity.account_state(store, policy)["mode"], cycles(store)
+    used = {machine(o) for o in held}
+    full = len(used) >= policy.limits["machines"] and owner not in used
+    return 0 if full else policy.data["tickets_by_account"][account] - len(held), account
 
 
-def ready(store: Store, policy: Policy, free: list[dict] | None = None) -> tuple[list[str], str]:
+def ready(store: Store, policy: Policy, free: list[dict] | None = None, owner: str = "") -> tuple[list[str], str]:
     """What a worker could take up now, and why nothing when it is nothing. A
     runner is started for nothing if this says yes too easily. `free` are the
-    tickets whose holds were just read."""
+    tickets whose holds were just read, and `owner` the run that asks."""
     queued = scheduler.waiting(store)
     if not queued:
         held = scheduler.on_hold(store)
@@ -381,7 +389,7 @@ def ready(store: Store, policy: Policy, free: list[dict] | None = None) -> tuple
     units, blocked_by = available(store, queued) if free is None else (free, available(store, queued)[1])
     if not units:
         return [], f"{len(queued)} waiting on {blocked_by}" if blocked_by else f"{len(scheduler.on_hold(store))} on hold by label"
-    room, mode = places(store, policy)
+    room, mode = places(store, policy, owner)
     active = {u["id"] for u in store.all(f"select id from units where state in ({','.join('?' * len(scheduler.ACTIVE))})", *scheduler.ACTIVE)}
     busy = len(active | {c["unit"] for c in cycles(store).values()})
     why = ""
