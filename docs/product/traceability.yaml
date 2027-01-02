@@ -9466,7 +9466,7 @@ work:
   blocked_by: [ALG-AUTH-LIMITS-01, ALG-AUTH-SERVICE-01, ALG-TREASURY-MOVES-01]
   risk: Restricted
   components: [EC-27]
-  issue: not published
+  issue: 1161
 - key: ALG-TREASURY-NETWORK-01
   feature: 029-global-treasury
   task: T024
@@ -9474,7 +9474,7 @@ work:
   blocked_by: [ALG-TREASURY-FINDER-01, ALG-TREASURY-TYPES-01]
   risk: High
   components: [EC-27]
-  issue: not published
+  issue: 1162
 - key: ALG-TREASURY-WORTH-01
   feature: 029-global-treasury
   task: T025
@@ -9482,7 +9482,7 @@ work:
   blocked_by: [ALG-TREASURY-MANDATE-01]
   risk: High
   components: [EC-27]
-  issue: not published
+  issue: 1163
 - key: ALG-TREASURY-ENGINE-01
   feature: 029-global-treasury
   task: T026
@@ -9490,7 +9490,7 @@ work:
   blocked_by: [ALG-PLANS-MONEY-01, ALG-TREASURY-NETWORK-01, ALG-TREASURY-SIGNS-01, ALG-TREASURY-WORTH-01]
   risk: High
   components: [EC-27]
-  issue: not published
+  issue: 1164
 - key: ALG-TREASURY-FLOWDAY-01
   feature: 029-global-treasury
   task: T027
@@ -9498,7 +9498,7 @@ work:
   blocked_by: [ALG-TREASURY-BREAKS-01, ALG-TREASURY-ENGINE-01, ALG-TREASURY-LOTS-01, ALG-TREASURY-POOLS-01, ALG-TREASURY-RULES-01]
   risk: High
   components: [EC-27]
-  issue: not published
+  issue: 1165
 - key: ALG-TREASURY-CHAINS-01
   feature: 029-global-treasury
   task: T028
@@ -9506,7 +9506,7 @@ work:
   blocked_by: [ALG-MARKETS-CRYPTO-01]
   risk: High
   components: [EC-27]
-  issue: not published
+  issue: 1166
 - key: ALG-TREASURY-COINS-01
   feature: 029-global-treasury
   task: T029
@@ -9514,7 +9514,7 @@ work:
   blocked_by: [ALG-TREASURY-CHAINS-01, ALG-TREASURY-MANDATE-01]
   risk: High
   components: [EC-27]
-  issue: not published
+  issue: 1167
 - key: ALG-TREASURY-POOLS-01
   feature: 029-global-treasury
   task: T030
@@ -9522,7 +9522,7 @@ work:
   blocked_by: [ALG-EXECUTE-LAW-01, ALG-TREASURY-CHAINS-01]
   risk: Restricted
   components: [EC-27]
-  issue: not published
+  issue: 1168
 - key: ALG-TREASURY-RULES-01
   feature: 029-global-treasury
   task: T031
@@ -9530,7 +9530,7 @@ work:
   blocked_by: [ALG-AUTH-HALT-01, ALG-AUTH-LIMITS-01, ALG-TREASURY-MANDATE-01]
   risk: Restricted
   components: [EC-27]
-  issue: not published
+  issue: 1169
 - key: ALG-TREASURY-BREAKS-01
   feature: 029-global-treasury
   task: T032
@@ -9538,7 +9538,7 @@ work:
   blocked_by: [ALG-TREASURY-CHAINS-01, ALG-TREASURY-COINS-01, ALG-TREASURY-DANGERS-01, ALG-TREASURY-ENGINE-01]
   risk: High
   components: [EC-27]
-  issue: not published
+  issue: 1170
 - key: ALG-TREASURY-LOTS-01
   feature: 029-global-treasury
   task: T033
@@ -9546,7 +9546,7 @@ work:
   blocked_by: [ALG-LEDGER-BOOKS-01, ALG-TREASURY-MOVES-01]
   risk: High
   components: [EC-27]
-  issue: not published
+  issue: 1171
 - key: ALG-TREASURY-FLOWPAGE-01
   feature: 029-global-treasury
   task: T034
@@ -9554,7 +9554,7 @@ work:
   blocked_by: [ALG-TREASURY-FLOWDAY-01, ALG-TREASURY-PAGE-01]
   risk: Standard
   components: [EC-27]
-  issue: not published
+  issue: 1172
 components:
 - id: AU-01
   name: Policy Decision Point

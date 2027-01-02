@@ -20,7 +20,7 @@ The order of the work, and why. Live status is on the [board](https://github.com
 10. [`ALG-TREASURY-MORNING-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1148)
 11. [`ALG-TREASURY-YEAR-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1157)
 12. [`ALG-TREASURY-PAGE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1159)
-13. `ALG-TREASURY-FLOWPAGE-01`
+13. [`ALG-TREASURY-FLOWPAGE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1172)
 
 Work that most other tasks wait for: `ALG-AUTH-TYPES-01` (391), `ALG-AUTH-LIMITS-01` (301), `ALG-AUTH-POLICY-01` (232), `ALG-AUTH-HALT-01` (224), `ALG-AUTH-WARRANT-01` (212), `ALG-LEDGER-BOOKS-01` (206), `ALG-LEDGER-BUCKETS-01` (192), `ALG-AUTH-SERVICE-01` (176).
 
