@@ -166,11 +166,11 @@
 ],
 "controls": [
 {
-"actor": "droderiquesit",
-"at": 1798904612.029005,
+"actor": "4 cycles were refused in a day",
+"at": 1798904666.597157,
 "key": "automation",
-"value": "running",
-"version": 5
+"value": "paused",
+"version": 6
 },
 {
 "actor": "droderiquesit",
@@ -244,10 +244,10 @@
 },
 {
 "actor": "scheduler",
-"at": 1798903437.529259,
+"at": 1798904666.5968766,
 "key": "refused_cycles",
-"value": "[1798902979.0496068,1798903403.5029786,1798903437.5291579]",
-"version": 3
+"value": "[1798902979.0496068,1798903403.5029786,1798903437.5291579,1798904666.5967212]",
+"version": 4
 },
 {
 "actor": "scheduler",
@@ -46656,6 +46656,16 @@
 "idem": "ALG-MEMORY-HISTORY-01:7:Ready>Blocked",
 "src": "Ready",
 "unit_id": "ALG-MEMORY-HISTORY-01"
+},
+{
+"actor": "reconciler",
+"at": 1798904666.59709,
+"dst": "Blocked",
+"evidence": "{\"reason\":\"its cycle was refused: the cycle's snapshot does not load: [Errno 2] No such file or directory: '/home/runner/work/_temp/handed-over/state.json'\",\"wake_at\":1798991066.5967212,\"wake_condition\":\"a day has passed\"}",
+"id": 2298,
+"idem": "ALG-INQUIRY-QUESTIONS-01:4:Ready>Blocked",
+"src": "Ready",
+"unit_id": "ALG-INQUIRY-QUESTIONS-01"
 }
 ],
 "units": [
@@ -55944,9 +55954,9 @@
 "accepted": "[]",
 "attempts": 0,
 "base_oid": null,
-"blocker": null,
+"blocker": "its cycle was refused: the cycle's snapshot does not load: [Errno 2] No such file or directory: '/home/runner/work/_temp/handed-over/state.json'",
 "branch": null,
-"checkpoint_at": 1798892886.652535,
+"checkpoint_at": 1798904666.59709,
 "checks": null,
 "created_at": 1798892886.6517131,
 "depends": "[]",
@@ -55965,10 +55975,10 @@
 "run_id": "2a84098e",
 "slug": "take-candidates-from-nine-origins-merge",
 "spec_revision": "specs/006-inquiry#T005@51a30c9449751b60",
-"state": "Ready",
+"state": "Blocked",
 "title": "Take candidates from nine origins, merge, rank, admit, keep the rejected and retire the stale in `backend/crates/services/qip-expansion/src/curriculum.rs`",
-"version": 4,
-"wake_at": null,
+"version": 5,
+"wake_at": 1798991066.5967212,
 "worktree": null
 },
 {
