@@ -91,6 +91,7 @@ backend/crates/services/qip-capital/src/spread_and_return.rs      # new
 backend/crates/services/qip-capital/src/risk_setting.rs           # new
 backend/crates/services/qip-capital/src/grow_steps.rs             # new, over compounding.rs
 backend/crates/services/qip-capital/src/manager_lessons.rs        # new
+backend/crates/services/qip-capital/src/asset_profiles.rs         # new
 backend/crates/services/qip-capital/src/ready_purse.rs            # new
 backend/crates/services/qip-capital/src/chance_chain.rs           # new
 backend/crates/services/qip-capital/src/collectible_size.rs       # new

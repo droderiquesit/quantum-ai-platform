@@ -508,7 +508,22 @@ None.
   - Proof: `cargo test -p qip-money-engine vault_share`; wins and losses in one month, each program identity trying to spend, 23 and 24 hours, the month of section 65.3; simulated keys only
   - Break: let a loss take money back from the vault
 
-## Phase 19: Polish & Cross-Cutting Concerns
+## Phase 19: User Story 17 - Treat every asset and market the same way (Priority: P1)
+
+**Goal**: every asset in every market is judged the same way.
+
+**Independent Test**: add a made-up thirteenth kind without touching the service.
+
+- [ ] T051 [P] [US17] Judge every kind of asset by one profile and one measure, in `backend/crates/services/qip-capital/src/asset_profiles.rs` (new)
+  - Key: ALG-TREASURY-EVERY-01
+  - Covers: AC-113, AC-114, AC-115
+  - Fields: data-model.md `Asset profile.stress_loss`, `Asset profile.free_after`
+  - Needs: T036, T048, T006, T007
+  - Risk: High
+  - Proof: `cargo test -p qip-capital asset_profiles`; the twelve sizes of section 69.15, a sold option without cover, an empty profile, a made-up thirteenth kind, a share with its option, a weekend
+  - Break: treat an unknown stress loss as zero
+
+## Phase 20: Polish & Cross-Cutting Concerns
 
 None. Each task documents its own behavior.
 

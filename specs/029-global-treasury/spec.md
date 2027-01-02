@@ -359,6 +359,22 @@ The owner's share to keep leaves the game and never comes back by software.
 2. **AC-111** **Given** money in the vault, **When** a strategy, a loan, a loss or any program reaches for it, **Then** nothing moves, and it never counts as free money; only the owner takes it out, in two steps 24 hours apart
 3. **AC-112** **Given** a change of the share, **When** the owner makes it, **Then** more starts at once and less after 24 hours
 
+---
+
+### User Story 17 - Treat every asset and market the same way (Priority: P1)
+
+Shares, bonds, currencies, options, futures, coins, collectibles, bets, metals, loans, property and companies stand in one list.
+
+**Why this priority**: a service that knows only coins misses most of the world.
+
+**Independent Test**: add a made-up thirteenth kind without touching the service.
+
+**Acceptance Scenarios**:
+
+1. **AC-113** **Given** twelve kinds of assets, **When** each asks for money, **Then** all are measured in dollars that can be lost, per day, after cost and tax, and the sizes of the table in §69.15 come out
+2. **AC-114** **Given** a new kind or place, **When** its profile and sheet are complete, **Then** it takes part without a change to the service; while they are not, everything counts as lost and unsellable
+3. **AC-115** **Given** a chance with legs in two kinds or two countries, **When** it is planned, **Then** it is one chain, the opening hours of both places count, and both laws count
+
 ### Edge Cases
 
 - Fees of a chain are paid in its own coin and that coin runs out: the move waits, and the store is filled first.
@@ -453,7 +469,7 @@ Judgment
 - **FR-044**: Calls MUST be answered within one second, and everything MUST be checked every second. (§69.3; AC-083)
 - **FR-045**: Money MUST be spread by result after cost and brought back when the idea is over. (§69.6; AC-084)
 - **FR-046**: The worked calls MUST be reproduced to the cent. (`WE-52`, §69.11; AC-085)
-- **FR-047**: A stopped service, old data or many calls MUST NOT send money twice. (§69.15; AC-086)
+- **FR-047**: A stopped service, old data or many calls MUST NOT send money twice. (§69.16; AC-086)
 
 Risk setting
 
@@ -470,7 +486,7 @@ Learning
 
 - **FR-053**: Each move MUST be compared with what was expected, and hopeful callers MUST be corrected. (§69.9; AC-097, AC-098)
 - **FR-054**: A new version MUST prove itself on paper first, and learning MUST NOT touch limits. (`CTL-111`, §69.9; AC-099, AC-100)
-- **FR-055**: The service MUST beat simple rules or step aside. (§69.17; AC-101)
+- **FR-055**: The service MUST beat simple rules or step aside. (§69.18; AC-101)
 - **FR-056**: Each dollar MUST be explained on one page that agrees with the books. (§69.10; AC-102)
 
 Short chances
@@ -485,8 +501,14 @@ Banked share
 
 - **FR-062**: The banked share MUST leave before anything is invested again, and no program MUST be able to take it back. (`DEC-84`, `CTL-112`, §69.13; AC-110 to AC-112)
 
+Every asset
+
+- **FR-063**: Every kind of asset and every place MUST be judged by the same service and measure. (§69.15; AC-113, AC-115)
+- **FR-064**: A new kind or place MUST need only a profile and a sheet, and unknown MUST mean the worst case. (§69.15; AC-114)
+
 ### Key Entities
 
+- **Asset profile**: kind, open hours, when sale money is free, stress loss, trap, owner of the source.
 - **Ready purse**: place, size, reason, last use, refill.
 - **Chain**: number, links, worst case, state of each link, way out of each.
 - **Vault**: share by business, what it holds, sum banked, who may open it.

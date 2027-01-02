@@ -2,7 +2,7 @@
 
 Written 2027-01-01 for the blueprint with Part X. Generated from the specifications, the audit records and a hand-written list of capabilities. Regenerate it instead of editing the tables.
 
-**In short.** 155 capabilities were compared. Version 4 had lost 55 of them and reduced 49. 34 were covered, and 17 were new in version 4. Every one now has a place in the blueprint, a specification, a task and acceptance criteria. A place in the design is not working software: **none of the 122 components is complete in the code.**
+**In short.** 156 capabilities were compared. Version 4 had lost 55 of them and reduced 49. 34 were covered, and 18 were new in version 4. Every one now has a place in the blueprint, a specification, a task and acceptance criteria. A place in the design is not working software: **none of the 122 components is complete in the code.**
 
 | Question | File |
 |---|---|
@@ -275,6 +275,7 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 | `CAP-153` | A money manager that always learns | owner 2 January 2027 | New in version 4 | New | §69.9 | `ALG-TREASURY-LESSONS-01` `ALG-TREASURY-WHYPAGE-01` |
 | `CAP-154` | Fast chains of chances across markets, from coins to bets to collectibles | owner 2 January 2027 | New in version 4 | New | §69.12 | `ALG-TREASURY-PURSE-01` `ALG-TREASURY-CHAIN-01` `ALG-TREASURY-RARE-01` |
 | `CAP-155` | A share of profit that is banked and never invested again | owner 2 January 2027 | New in version 4 | New | §69.13, §65.3 | `ALG-TREASURY-BANKED-01` |
+| `CAP-156` | One Capital Manager for every kind of asset and market | owner 2 January 2027 | New in version 4 | New | §69.15, §67.6 | `ALG-TREASURY-EVERY-01` |
 
 491 tasks and 17 components are not named above. They support several capabilities at once, for example record formats and stores. Each is tied to a feature in [`traceability.yaml`](traceability.yaml).
 

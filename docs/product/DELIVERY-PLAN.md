@@ -2,7 +2,7 @@
 
 The order of the work, and why. Live status is on the [board](https://github.com/users/droderiquesit/projects/1) and in the issues, not here. Nothing starts from this page: the engine stays paused until the owner starts it.
 
-**Size**: 747 tasks in 29 features. 36 are restricted and need the owner's review before merging.
+**Size**: 748 tasks in 29 features. 36 are restricted and need the owner's review before merging.
 
 ## The longest chain
 
@@ -23,7 +23,7 @@ The order of the work, and why. Live status is on the [board](https://github.com
 13. [`ALG-TREASURY-FLOWPAGE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1172)
 14. `ALG-TREASURY-WHYPAGE-01`
 
-Work that most other tasks wait for: `ALG-AUTH-TYPES-01` (407), `ALG-AUTH-LIMITS-01` (317), `ALG-AUTH-POLICY-01` (245), `ALG-AUTH-HALT-01` (228), `ALG-LEDGER-BOOKS-01` (221), `ALG-AUTH-WARRANT-01` (215), `ALG-LEDGER-BUCKETS-01` (206), `ALG-AUTH-SERVICE-01` (189).
+Work that most other tasks wait for: `ALG-AUTH-TYPES-01` (408), `ALG-AUTH-LIMITS-01` (318), `ALG-AUTH-POLICY-01` (246), `ALG-AUTH-HALT-01` (228), `ALG-LEDGER-BOOKS-01` (222), `ALG-AUTH-WARRANT-01` (215), `ALG-LEDGER-BUCKETS-01` (207), `ALG-AUTH-SERVICE-01` (190).
 
 ## How Part X joins
 
@@ -43,14 +43,14 @@ It needs [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platf
 | | First | Companion |
 |---|---|---|
 | Work | [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/405) | [`ALG-MEMORY-HISTORY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/449) |
-| Why | 407 tasks wait for it | It repairs a proven fault, `F-EV-08`, and shares no file with the first |
+| Why | 408 tasks wait for it | It repairs a proven fault, `F-EV-08`, and shares no file with the first |
 | Package | `specs/001-authority-and-halt`, T001 | `specs/005-institutional-memory`, T001 |
 | Proves | AC-003, AC-016, AC-018 | AC-001 to AC-005 |
 | Files | `backend/crates/libs/qip-warrant/` (new), `backend/Cargo.toml` and lockfile | `backend/crates/services/qip-world-model/src/features.rs` and its tests |
 | Must not change | The three layers that refuse live trading; `qip-compliance` approvals; the signing key classes | Point-in-time reads; the hash-chained log |
 | Role | `backend-engineer`; review by `security-engineer` | `data-ai-engineer`; review by `code-reviewer` |
 | Skills | `implement-slice`, `test-change`, `security-review` | `implement-slice`, `test-change` |
-| Model class | Strongest available, high effort: a mistake here is copied by 407 tasks | Standard, high effort |
+| Model class | Strongest available, high effort: a mistake here is copied by 408 tasks | Standard, high effort |
 | Blocked by | Nothing | Nothing |
 | Proof | `cargo test -p qip-warrant`; published canonical-form vectors, every altered field, forged signature, expired and not-yet-valid warrant; no value names a live financial effect | `cargo test -p qip-world-model`; the three questions before and after each correction, the same answer a year later, a question older than the window |
 | Must fail when | leave one field out of the digest | keep only the latest version for an instant |
@@ -79,7 +79,7 @@ A step can start when every task it needs is merged. Tasks in one step do not ne
 | 10 | **EVOLVE** DRIFT, DRILL, FORMS, EXAMPLES; **COMMAND** FORMS; **PLATFORM** FORMS; **SHELL** APP, FORMS; **MOBILE** NOTICES, INVESTOR, DOORS; **LEARN** MONTH; **EXPAND** FORMS; **TREASURY** MORNING, DANGERS, ENGINE, GIVER |
 | 11 | **SHELL** APP; **MOBILE** NATIVE; **LEARN** FORMS; **TREASURY** YEAR, BREAKS, SPREAD, CLOCK, PURSE |
 | 12 | **MOBILE** FORMS; **TREASURY** PAGE, FLOWDAY, LESSONS, CHAIN |
-| 13 | **TREASURY** FLOWPAGE, CAPDAY |
+| 13 | **TREASURY** FLOWPAGE, CAPDAY, EVERY |
 | 14 | **TREASURY** WHYPAGE |
 
 Names are short: **AUTH** TYPES is `ALG-AUTH-TYPES-01`. What each task needs is in its `tasks.md` and in `traceability.yaml`.

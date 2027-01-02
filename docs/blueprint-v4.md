@@ -277,7 +277,7 @@ Each chapter and appendix links to its own anchor, and the cross-references thro
 - [66. Working rules kept from earlier designs](#c66): 66.1 Why this chapter exists · 66.2 Markets, trading and betting · 66.3 Risk · 66.4 Money and costs · 66.5 Buying companies · 66.6 Running and selling companies · 66.7 Selling our own work · 66.8 Learning, thinking and science · 66.9 Data and sources · 66.10 How the system runs, repairs and protects itself · 66.11 Old ideas that stay out · 66.12 Failure and acceptance
 - [67. Money around the world](#c67): 67.1 One loop · 67.2 Where money lives · 67.3 Every currency and every region · 67.4 Every kind of asset · 67.5 How it moves: the road finder · 67.6 Adding any exchange, bank, currency or country · 67.7 When it moves · 67.8 Borrowing: one more road · 67.9 How every dollar is followed · 67.10 Risk · 67.11 Growing with the money · 67.12 `WE-50` Thirty thousand euros for Amsterdam · 67.13 What the owner decides · 67.14 Failure and acceptance
 - [68. Money that flows all day](#c68): 68.1 The network · 68.2 Three speeds · 68.3 The flow engine · 68.4 The flow mandate · 68.5 The guard inside the wallet · 68.6 Decentralized exchanges · 68.7 When something breaks · 68.8 Dollars at rest, tax and truth · 68.9 `WE-51` One day, seven transfers · 68.10 What the owner decides · 68.11 Acceptance
-- [69. The Capital Manager](#c69): 69.1 One manager, and who asks it · 69.2 The call for money · 69.3 The clock · 69.4 How much · 69.5 From where · 69.6 Spread out and bring back · 69.7 The owner's risk setting · 69.8 Cost and tax · 69.9 Learning · 69.10 Everything in one book · 69.11 `WE-52` Asia, London, Vienna · 69.12 Short chances and chains · 69.13 The banked share · 69.14 `WE-53` Three chances in one evening · 69.15 When something breaks · 69.16 What the owner decides · 69.17 Acceptance
+- [69. The Capital Manager](#c69): 69.1 One manager, and who asks it · 69.2 The call for money · 69.3 The clock · 69.4 How much · 69.5 From where · 69.6 Spread out and bring back · 69.7 The owner's risk setting · 69.8 Cost and tax · 69.9 Learning · 69.10 Everything in one book · 69.11 `WE-52` Asia, London, Vienna · 69.12 Short chances and chains · 69.13 The banked share · 69.14 `WE-53` Three chances in one evening · 69.15 Every asset, every market, every country · 69.16 When something breaks · 69.17 What the owner decides · 69.18 Acceptance
 
 **Part XI — Catalogs and registers**
 
@@ -17349,7 +17349,7 @@ The difference is exactly the cost, $43.20, or 0.0432% of the money in motion: $
 
 **Purpose.** One service knows why money is needed, how much, where and by when. It takes it from a place that does not need it, keeps risk, cost and tax low, and learns from every move. This is `EC-27` with a larger role: [Chapter 67](#c67) gives it the roads, [Chapter 68](#c68) the flow, and this chapter the judgment.
 
-**In twelve sentences.**
+**In thirteen sentences.**
 
 1. Every strategy tells the Capital Manager what it wants to do and why.
 2. The Capital Manager decides how much that idea deserves; the strategy never decides this itself.
@@ -17363,10 +17363,11 @@ The difference is exactly the cost, $43.20, or 0.0432% of the money in motion: $
 10. It follows every dollar, from the reason for a move to the result.
 11. For chances of a minute or two it pays with money that already waits there, and refills it afterwards.
 12. The share the owner wants to bank leaves the game for good.
+13. All of this holds for every kind of asset in every market, from shares and currencies to options, coins, collectibles, bets and companies.
 
 Nothing here is switched on. No account or wallet exists, and no money can move.
 
-**Contents.** [69.1 One manager, and who asks it](#c69) · [69.2 The call for money](#c69) · [69.3 The clock](#c69) · [69.4 How much](#c69) · [69.5 From where](#c69) · [69.6 Spread out and bring back](#c69) · [69.7 The owner's risk setting](#c69) · [69.8 Cost and tax](#c69) · [69.9 Learning](#c69) · [69.10 Everything in one book](#c69) · [69.11 `WE-52` Asia, London, Vienna](#c69) · [69.12 Short chances and chains](#c69) · [69.13 The banked share](#c69) · [69.14 `WE-53` Three chances in one evening](#c69) · [69.15 When something breaks](#c69) · [69.16 What the owner decides](#c69) · [69.17 Acceptance](#c69)
+**Contents.** [69.1 One manager, and who asks it](#c69) · [69.2 The call for money](#c69) · [69.3 The clock](#c69) · [69.4 How much](#c69) · [69.5 From where](#c69) · [69.6 Spread out and bring back](#c69) · [69.7 The owner's risk setting](#c69) · [69.8 Cost and tax](#c69) · [69.9 Learning](#c69) · [69.10 Everything in one book](#c69) · [69.11 `WE-52` Asia, London, Vienna](#c69) · [69.12 Short chances and chains](#c69) · [69.13 The banked share](#c69) · [69.14 `WE-53` Three chances in one evening](#c69) · [69.15 Every asset, every market, every country](#c69) · [69.16 When something breaks](#c69) · [69.17 What the owner decides](#c69) · [69.18 Acceptance](#c69)
 
 ## 69.1 One manager, and who asks it
 
@@ -17637,7 +17638,38 @@ The right column is the lesson. One lost bet can eat the gains of two good trade
 
 **The ten-times story.** The same evening someone offered a collectible "that will go to ten times". No buyer stood behind it and there were three sales between the same two wallets. Size: zero, with that reason.
 
-## 69.15 When something breaks
+## 69.15 Every asset, every market, every country
+
+India, a game and a collectible are only one example. The same service judges **everything that can be bought, sold, lent, bet on or built**, in any country the owner may use. It does this with one common measure: **dollars that can be lost, per day of waiting, after cost and tax**. A share in Tokyo, a currency in London and a house in Ohio can then stand in one list.
+
+The last column shows how far $1,000 of permitted loss goes, if the stress loss in the middle is assumed **[A]**. The other five caps can make it smaller.
+
+| Kind | Open | When sale money can be used again **[A]** | Stress loss **[A]** | Trap to check | $1,000 allows |
+|---|---|---|---:|---|---:|
+| Shares and funds | Exchange hours, by country | At many brokers at once for a new purchase; to send away after settlement, often one or two days | 20% | Gap overnight; tax on buying | $5,000 |
+| Government bonds, short | Working days | One or two days | 5% | Rates; few buyers | $20,000 |
+| Currencies (forex) | Sunday evening to Friday evening | Usually two days; at a broker at once | 4% | Borrowed size; weekend gaps | $25,000 |
+| Options, bought | Exchange hours | One day | 100% | Time eats the price | $1,000 |
+| Options, sold | Exchange hours | Security stays locked | By calculation | Loss without end: only if fully covered | By calculation |
+| Futures and endless futures | Nearly round the clock | Security is freed on closing | 10% of the full value | More than the deposit can be lost | $10,000 full value |
+| Large coins | Always | Minutes | 30% | Weekend falls; a venue that stops paying out | $3,333.33 |
+| Collectibles, NFTs included | Always | When a buyer pays | 100% | No buyer | $500 by the 0.25% rule |
+| Prediction contracts and bets | By event | After the result; payout may take days | 100% | Unclear rules of the result | $1,000 |
+| Gold and raw materials | By exchange | As the form: fund, future or metal | 15% | Storage; delivery | $6,666.67 |
+| Private loans | By contract | At maturity | 100% of the unsecured part | Cannot be sold | $1,000 |
+| Property and companies | Any day, slowly | Months | By valuation | Cannot be sold quickly | A case for [Chapter 28](#c28) |
+
+**One profile per kind, one sheet per place.** A kind of asset has a profile with these columns; an exchange, bank, chain or country has the sheets of [Section 67.6](#c67). A new kind or a new place is **added by filling in a profile and a sheet and passing the tests**, not by rewriting the Capital Manager. When the expansion engine finds something nobody listed ([Chapter 64](#c64)), it drafts the profile itself. Until a profile is complete, the worst case counts: everything can be lost and nothing can be sold.
+
+**Chances between kinds.** It looks for them everywhere at once: a share and its option, a coin on two exchanges, a currency against a bond, a bet priced differently in two markets, a fund below the value of what it holds. All legs form one chain with the rules of [Section 69.12](#c69).
+
+**Around the world with the sun.** Money that is free in Asia in the evening can work in Europe in the morning and in New York in the afternoon. Shares of one country rest while coins, currencies and bets elsewhere go on. The calendar of every place is part of each decision.
+
+**What fast and slow money do together.** Slow things such as property, companies and loans never take money from the ready purses. Fast things never take money that has been promised to a purchase. If both want the same dollar, the value per day decides, inside the shares that `EC-05` set for each kind of business.
+
+**What stays the same everywhere.** The law of the owner's home and of the market counts for each kind. Where the owner may not trade, the answer is no, however good the chance. Borrowed size is zero until the owner sets it (`RL-04`).
+
+## 69.16 When something breaks
 
 | Event | What happens |
 |---|---|
@@ -17650,7 +17682,7 @@ The right column is the lesson. One lost bet can eat the gains of two good trade
 | Two calls want the same dollar | Only one reservation exists; the second is solved again |
 | A tax rule changes or is unknown | The cautious rate; the sheet is marked for an adviser |
 
-## 69.16 What the owner decides
+## 69.17 What the owner decides
 
 | Decision | Meaning | Until then |
 |---|---|---|
@@ -17660,9 +17692,9 @@ The right column is the lesson. One lost bet can eat the gains of two good trade
 | `OD-ACTIVITIES` | Country, tax home, companies and an adviser | Cautious tax rates |
 | `OD-LIVE` | Real money at all | Simulation |
 
-## 69.17 Acceptance
+## 69.18 Acceptance
 
-`WE-52` is reproduced to the cent. In a simulated day with 1,000 calls, 99 of 100 answers come within one second **[P]**, no dollar is promised twice, and no size is above any of its six caps. Calls in any order never pass the daily loss budget. In 1,000 cases with up to 6 places and 4 calls the chosen giver equals the one found by trying every answer. In replays no place falls below its floor on more than 1 day in 100. In 12 simulated months it must leave more after cost and tax than three simple rules (equal shares, no moves at all, and the fixed ranges of [Section 27.13](#c27)) in at least 8, with no larger fall from the highest point; otherwise the simple rule stays in use. A planted strategy that states twice its real chance and a tenth of its real loss never gets more than an honest copy of itself. Where `RL-08` or `RL-12` is stricter than the setting, it wins. `WE-53` is reproduced to the cent in both endings, no chain counts money that has not arrived, and no program can take one cent from the vault. Each attempt of the learning part to touch a limit is refused. For a made-up US owner, a swap shows the same US tax at a UK exchange as at a US exchange.
+`WE-52` is reproduced to the cent. In a simulated day with 1,000 calls, 99 of 100 answers come within one second **[P]**, no dollar is promised twice, and no size is above any of its six caps. Calls in any order never pass the daily loss budget. In 1,000 cases with up to 6 places and 4 calls the chosen giver equals the one found by trying every answer. In replays no place falls below its floor on more than 1 day in 100. In 12 simulated months it must leave more after cost and tax than three simple rules (equal shares, no moves at all, and the fixed ranges of [Section 27.13](#c27)) in at least 8, with no larger fall from the highest point; otherwise the simple rule stays in use. A planted strategy that states twice its real chance and a tenth of its real loss never gets more than an honest copy of itself. Where `RL-08` or `RL-12` is stricter than the setting, it wins. `WE-53` is reproduced to the cent in both endings, no chain counts money that has not arrived, and no program can take one cent from the vault. All twelve kinds of [Section 69.15](#c69) pass the same test set, and a thirteenth, made-up kind is added with a profile and a sheet only, without a change to the Capital Manager. Each attempt of the learning part to touch a limit is refused. For a made-up US owner, a swap shows the same US tax at a UK exchange as at a US exchange.
 
 
 # Part XI — Catalogs and registers
@@ -20559,6 +20591,7 @@ The owner's second directive is traced here by its own section numbers. Sections
 | `DIR-123` | Owner, 2 January 2027: no typical bank in the middle; money travels through wallets, centralized and decentralized exchanges and multi-asset banks, dynamically, many times a day, in a robust and fluid system | [Chapter 68](#c68); [27.13](#c27), [36.5](#c36), [60.9](#c60) changed | `EC-27`, `EC-02`, `AU-03`, `EF-08` | `CTL-108`, `CTL-109` | `WE-51` | Met in design; sends nothing until `OD-WALLET` and `OD-LIVE` |
 | `DIR-124` | Owner, 2 January 2027: one service that knows each strategy, manages money to the second, decides how much goes where and which place gives, learns, tracks everything, grows by chosen risk tolerance, and keeps cost and tax low | [Chapter 69](#c69); [68.3](#c68) | `EC-27`, `EC-05`, `EC-22`, `EC-26`, `AU-02` | `CTL-110`, `CTL-111` | `WE-52` | Met in design; no money moved, no tax advice given |
 | `DIR-125` | Owner, 2 January 2027: move fast between chances that last minutes, from a coin sale to a bet to a collectible and back, and bank 20% of what is earned instead of investing it again | [69.12](#c69), [69.13](#c69); [65.3](#c65) | `EC-27`, `EC-02`, `EC-22`, `EC-03` | `CTL-112` | `WE-53` | Met in design; no purse or vault exists |
+| `DIR-126` | Owner, 2 January 2027: this way of working is global: every market, every exchange and every type of asset, from stocks, forex and options to NFTs, crypto and anything else | [69.15](#c69); [67.4](#c67), [67.6](#c67) | `EC-27`, `EC-22` | `CTL-110` | Section 69.15 | Met in design; no account opened |
 
 ## I.15 Architecture views
 
