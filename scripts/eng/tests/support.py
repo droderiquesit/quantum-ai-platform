@@ -87,6 +87,9 @@ class FakeGitHub:
     def checks(self, oid):
         return self.check_results.get(oid, {})
 
+    def reviews(self, number):
+        return []
+
     def dispatch(self, workflow, ref, inputs=None):
         self.dispatched.append((workflow, ref))
 

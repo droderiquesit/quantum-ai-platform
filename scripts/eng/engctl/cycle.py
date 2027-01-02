@@ -14,7 +14,7 @@ import threading
 import time
 import uuid
 
-from . import capacity, scheduler
+from . import assignment, capacity, scheduler
 from .branches import Branches
 from .core import Blocked, Denied, EngError, Policy, Stale, iso
 from .git import Git, GitError
@@ -93,6 +93,10 @@ class Engine:
         with self.store.tx() as db:
             if unit_id in self.held:
                 self._own(unit_id)
+            elif all(self._unit(unit_id)[c] == v for c, v in cols.items()):
+                # Waiting is no news. A new time alone would be a new commit of
+                # the shared state on every wake.
+                return
             db.execute(f"update units set {','.join(f'{c}=?' for c in cols)}, checkpoint_at=? where id=?", (*cols.values(), self.store.clock.now(), unit_id))
 
     # --- the cycle --------------------------------------------------------------
@@ -309,7 +313,7 @@ class Engine:
                 break
         return reason
 
-    def _packet(self, unit: dict, function: str, part: dict, base: str, root: pathlib.Path, route: dict, tokens: int, expected: str, rule: str, refs: list[str]) -> dict:
+    def _packet(self, unit: dict, function: str, part: dict, base: str, root: pathlib.Path, route: dict, tokens: int, expected: str, rule: str, refs: list[str], stage: str = "implementation") -> dict:
         objective = self.store.one("select * from objectives where id=?", unit["objective_id"])
         f = self.registry.resolve(function)
         limits = self.policy.limits
@@ -325,6 +329,7 @@ class Engine:
             "expected_output": expected, "verification_rule": rule, "turn_cap": f["turns"] or limits["worker_turns"], "input_cap": tokens * 4 // 5, "output_cap": tokens - tokens * 4 // 5,
             "cost_cap": limits["incremental_api_usd"], "time_cap": limits["worker_minutes"] * 60,
             "stop_conditions": ["acceptance holds", "a cap is reached", "an unresolved contract or permission question"],
+            "assignment": assignment.build(self.store, unit, part, self.held[unit["id"]], base, part["paths"] if f["writes"] else [], stage, rule),
         }
 
     def _start_part(self, pool, running: dict, unit: dict, part: dict) -> None:
@@ -333,6 +338,7 @@ class Engine:
         if missing:
             raise Blocked(missing)
         objective = self.store.one("select * from objectives where id=?", unit["objective_id"])
+        assignment.check_revision(lambda path: self.git.run("show", f"{unit['head_oid']}:{path}").stdout, unit["spec_revision"])
         finding = json.loads(part["evidence"]) if part["evidence"] else None
         route_name = self.registry.functions[part["function"]]["route"]
         if finding and finding.get("escalate"):
@@ -552,7 +558,7 @@ class Engine:
         part = {"id": function, "objective": "independent review", "paths": [], "resources": [], "depends": []}
         packet = self._packet(unit, function, part, head, path, route, self.policy.limits["review_tokens"], "a verdict on exactly this candidate",
                               "approve only when every acceptance ID holds and no finding is high or critical",
-                              [f"candidate: {head}", f"diff: git diff {self._merge_base(unit)} {head}"])
+                              [f"candidate: {head}", f"diff: git diff {self._merge_base(unit)} {head}"], stage="review")
         self._submit(pool, running, {"kind": "review", "unit": unit["id"], "function": function, "packet": packet, "rid": rid, "route": route, "path": path,
                                      "generation": self.held[unit["id"]]}, REVIEW_SCHEMA)
         return None
@@ -693,21 +699,21 @@ class Engine:
         if pr["head_oid"] != row["reviewed_oid"]:
             self._flag(unit, "the pull request has commits nobody reviewed here", "the new head is adopted or removed by a person")
             return
+        # A trusted reviewer's request on this exact head; one on an older head
+        # was answered by the commits since. The text reaches the worker as a
+        # finding, which is data.
+        asked = next((r for r in self.github.reviews(pr["number"]) if r["state"] == "CHANGES_REQUESTED" and r["oid"] == pr["head_oid"]
+                      and r["author"] in self.policy.data["trusted_actors"]), None)
+        if asked:
+            self._rework(unit, "review", {"problem": f"changes requested on {pr['head_oid'][:12]}: {asked['body'][:500]}", "escalate": False}, "changes requested")
+            return
         checks = self.github.checks(pr["head_oid"])
         required = {c: checks.get(c, "missing") for c in self.policy.data["publish"]["required_checks"]}
         if self.publishing and all(v == "missing" for v in required.values()):
             self._ask_for_checks(unit["id"], row["ref"].removeprefix("refs/heads/"))
         failed = [c for c, v in required.items() if v not in ("success", "pending", "missing")]
         if failed:
-            finding = {"problem": f"CI: {', '.join(failed)} on {pr['head_oid'][:12]}", "escalate": False}
-            sig = scheduler.signature("ci", finding["problem"], ",".join(failed), unit["id"])
-            if scheduler.note_failure(self.store, self.policy, sig, unit["id"], finding["problem"]) == "open":
-                self._flag(unit, f"circuit open: {finding['problem']}", "new evidence or a changed input")
-                return
-            with self.store.tx() as db:
-                last = scheduler.unit_parts(self.store, unit["id"])[-1]["id"]
-                db.execute("update parts set state='pending', evidence=? where unit_id=? and id=?", (dumps(finding), unit["id"], last))
-                move(self.store, unit["id"], "Ready", "reconciler", {"finding": finding}, unit["version"])
+            self._rework(unit, "ci", {"problem": f"CI: {', '.join(failed)} on {pr['head_oid'][:12]}", "escalate": False}, ",".join(failed))
             return
         human = {c: checks.get(c, "missing") for c in self.policy.data["publish"]["human_checks"]}
         green = all(v == "success" for v in required.values())
@@ -717,6 +723,18 @@ class Engine:
             self.store.settle_intent(idem, "done", self.github.merge(pr["number"], pr["head_oid"], self.policy.data["publish"]["merge_method"]))
             return
         self._set(unit["id"], next_action="owner merges" if green else f"checks: {', '.join(f'{k} {v}' for k, v in required.items())}")
+
+    def _rework(self, unit: dict, kind: str, finding: dict, what: str) -> None:
+        """Send a published unit back through a fresh claim, within its limits."""
+        sig = scheduler.signature(kind, finding["problem"] if kind == "ci" else what, what, unit["id"])
+        if scheduler.note_failure(self.store, self.policy, sig, unit["id"], finding["problem"]) == "open":
+            self._flag(unit, f"circuit open: {finding['problem']}", "new evidence or a changed input")
+            return
+        with self.store.tx() as db:
+            last = scheduler.unit_parts(self.store, unit["id"])[-1]["id"]
+            db.execute("update parts set state='pending', evidence=? where unit_id=? and id=?", (dumps(finding), unit["id"], last))
+            move(self.store, unit["id"], "Ready", "reconciler", {"finding": finding}, unit["version"])
+        self.note(unit["id"], "sent back", reason=finding["problem"][:300])
 
     def _flag(self, unit: dict, reason: str, wake: str) -> None:
         move(self.store, unit["id"], "Blocked", "reconciler", {"reason": reason, "wake_condition": wake}, unit["version"])

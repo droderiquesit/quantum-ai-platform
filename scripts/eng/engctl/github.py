@@ -90,7 +90,41 @@ class GitHub:
         i = self.call(f"repos/{self.repo}/issues/{int(number)}")
         if "pull_request" in i:
             raise Blocked(f"#{number} is a pull request, not an issue")
-        return {"number": i["number"], "title": i["title"], "body": i.get("body") or "", "author": i["user"]["login"], "state": i["state"], "node_id": i["node_id"]}
+        return {"number": i["number"], "title": i["title"], "body": i.get("body") or "", "author": i["user"]["login"], "state": i["state"], "node_id": i["node_id"],
+                "labels": [x["name"] for x in i.get("labels", [])]}
+
+    def label_removed_by(self, number: int, label: str) -> str | None:
+        """Who took a label off last, or None while nobody did since it was
+        put on. An issue that never had it answers None too."""
+        last = None
+        for page in range(1, 21):
+            rows = self.call(f"repos/{self.repo}/issues/{int(number)}/events?per_page=100&page={page}")
+            for e in rows:
+                if e["event"] in ("labeled", "unlabeled") and (e.get("label") or {}).get("name") == label:
+                    last = ((e.get("actor") or {}).get("login") or "nobody") if e["event"] == "unlabeled" else None
+            if len(rows) < 100:
+                return last
+        raise Blocked(f"issue #{number} has more events than can be read")
+
+    def run(self, number: str) -> dict:
+        """What GitHub says one workflow run was."""
+        r = self.call(f"repos/{self.repo}/actions/runs/{int(number)}")
+        return {"path": r["path"].split("@")[0], "event": r["event"], "branch": r["head_branch"], "oid": r["head_sha"], "conclusion": r["conclusion"]}
+
+    def reviews(self, number: int) -> list[dict]:
+        """Each person's latest decision on a pull request, comments aside."""
+        latest: dict[str, dict] = {}
+        for r in self.call(f"repos/{self.repo}/pulls/{int(number)}/reviews?per_page=100"):
+            if r["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED") and r.get("user"):
+                latest[r["user"]["login"]] = {"author": r["user"]["login"], "state": r["state"], "oid": r["commit_id"], "body": r.get("body") or ""}
+        return list(latest.values())
+
+    def runs(self, workflow: str, count: int = 30) -> dict:
+        """What GitHub itself recorded about a workflow's recent wakes."""
+        state = self.call(f"repos/{self.repo}/actions/workflows/{workflow}")["state"]
+        rows = self.call(f"repos/{self.repo}/actions/workflows/{workflow}/runs?per_page={int(count)}")["workflow_runs"]
+        return {"state": state, "runs": [{"id": r["id"], "event": r["event"], "actor": r["actor"]["login"], "at": r["run_started_at"], "status": r["status"],
+                                          "conclusion": r["conclusion"], "url": r["html_url"]} for r in rows]}
 
     def dispatch(self, workflow: str, ref: str, inputs: dict | None = None) -> None:
         """Start a workflow on a branch. A pull request opened with the

@@ -164,7 +164,18 @@ fn only_the_triggers_that_exist_today_can_reach_an_environment() {
             &["schedule", "workflow_dispatch"],
         ),
         ("algorik-delivery.yml", &["workflow_dispatch"]),
-        ("algorik-control.yml", &["workflow_dispatch", "schedule"]),
+        // A finished check or merge and a review wake the engine (2027-01-02).
+        // Neither is a person, so the refusal below covers both: a workflow
+        // they start may name the engine's own environment and no other.
+        (
+            "algorik-control.yml",
+            &[
+                "workflow_dispatch",
+                "schedule",
+                "workflow_run",
+                "pull_request_review",
+            ],
+        ),
         (
             "algorik-maintenance.yml",
             &["schedule", "workflow_run", "workflow_dispatch"],
@@ -194,6 +205,7 @@ fn only_the_triggers_that_exist_today_can_reach_an_environment() {
              that this suite has not read. Extend it only with a refusal of prod on that path."
         );
     }
+    let mut named = 0usize;
     for (name, text) in &all {
         let found = triggers(text);
         assert!(
@@ -212,13 +224,36 @@ fn only_the_triggers_that_exist_today_can_reach_an_environment() {
         }
         // A scheduled or pull-request run has no human to refuse, so it must
         // not take an environment at all.
-        if found.iter().any(|t| t == "schedule" || t == "pull_request") {
+        let alone = [
+            "schedule",
+            "pull_request",
+            "workflow_run",
+            "pull_request_review",
+        ];
+        if found.iter().any(|t| alone.contains(&t.as_str())) {
             assert!(
                 !text.contains("inputs.environment"),
                 "{name} runs without a person and names a target environment"
             );
+            // `algorik-engine` holds the engine's credentials and deploys
+            // nothing. A literal name, so an expression is refused as well.
+            for line in text.lines().map(str::trim) {
+                if let Some(target) = line.strip_prefix("environment:") {
+                    named += 1;
+                    assert_eq!(
+                        target.trim(),
+                        "algorik-engine",
+                        "{name} runs without a person and reaches an environment other than the \
+                         engine's own"
+                    );
+                }
+            }
         }
     }
+    assert!(
+        named > 0,
+        "no unattended workflow names an environment; the check above read nothing"
+    );
     // Premise for the filter above: the enumeration is not vacuous.
     assert!(
         all.iter()

@@ -32,6 +32,7 @@ PACKET_FIELDS = {
     "read_scope": list, "write_scope": list, "resource_claims": list, "worker_root": str,
     "input_refs": list, "test_commands": list, "expected_output": str, "verification_rule": str,
     "turn_cap": int, "input_cap": int, "output_cap": int, "cost_cap": (int, float), "time_cap": (int, float), "stop_conditions": list,
+    "assignment": dict,
 }
 
 RESULT_SCHEMA = {
@@ -137,6 +138,8 @@ def worker_env(home: pathlib.Path, extra: dict | None = None, paid: bool = False
 def spec_env(packet: dict) -> dict:
     """Spec Kit finds its feature through a shared pointer file unless told
     otherwise. Two workers would then write into one specification."""
+    if packet.get("assignment", {}).get("feature"):
+        return {"SPECIFY_FEATURE_DIRECTORY": packet["assignment"]["feature"], "SPECIFY_FEATURE_NO_PERSIST": "1"}
     scope = next((s for s in packet["write_scope"] if s.startswith("docs/product/")), "docs/product/specs")
     folder = scope_prefix(scope) if scope_prefix(scope) != "docs/product" else "docs/product/specs"
     return {"SPECIFY_FEATURE_DIRECTORY": f"{folder}/{packet['unit_id']}" if folder == "docs/product/specs" else folder, "SPECIFY_FEATURE_NO_PERSIST": "1"}
@@ -168,7 +171,7 @@ class ClaudeWorker:
         }
         # The role and its skills travel as text from this revision. The
         # checkout's own .claude/ is not a setting source.
-        brief = []
+        brief = [self.registry.instruction()[0]]
         if f["agent"]:
             brief.append(f["agent"]["path"].read_text(encoding="utf-8").split("\n---\n", 1)[-1])
         for skill in f["skills"]:

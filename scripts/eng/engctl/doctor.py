@@ -126,6 +126,8 @@ def check(root: pathlib.Path, policy: Policy, registry: Registry, store: Store |
     add("local", "protected paths", BLOCKED if guarded else VERIFIED, f"open to workers: {', '.join(guarded)}" if guarded else "workers cannot edit the controller, workflows or settings", True)
 
     if store:
+        service = store.control("continuous")
+        add("activation", "continuous service", VERIFIED if service == "active" else PENDING, "not installed" if service == "unset" else service)
         add("activation", "autonomous development", PENDING if store.control("automation") != "running" else VERIFIED, store.control("automation"))
         add("activation", "branch cleanup", PENDING if store.control("cleanup") == "preview" else VERIFIED, store.control("cleanup"))
     add("activation", "live delivery", PENDING, "disabled; the simulation adapter is the only one")
