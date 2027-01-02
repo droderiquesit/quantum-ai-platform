@@ -7,7 +7,7 @@
 | Document | `docs/blueprint-v4.md` |
 | Nature | Target architecture. Chapters 1 to 51 were written greenfield; [Part X](#c52) then restored the capabilities of the earlier designs. This document reports nothing as built, deployed, bought, signed or traded. |
 | Design direction | Revised 1 January 2027 on the owner's instruction: the full worldwide financial and intelligence enterprise, with paper trading as a test environment rather than the operating model. The revision changes the design only. It activates nothing. |
-| Evidence cut-off | 31 December 2026 (UTC); 1 January 2027 for `REF-150` to `REF-165`. Prices, rates and rules were read from their sources on that date unless a row in [Appendix H](#aH) says otherwise. |
+| Evidence cut-off | 31 December 2026 (UTC); 1 January 2027 for `REF-150` to `REF-165`; 2 January 2027 for `REF-166` to `REF-170`. Prices, rates and rules were read from their sources on that date unless a row in [Appendix H](#aH) says otherwise. |
 | Jurisdictional default | United States for finance, lending, tax and securities. Other jurisdictions are named where they matter. |
 | Primary cloud | Google Cloud, exclusively, for every hosted workload. |
 | Production financial execution | Designed in [Chapter 58](#c58). Switched off: `EF-03` is provisioned in no profile, and only the owner's activation under [Section 36.8](#c36), with four further independent conditions, can change that. |
@@ -6891,6 +6891,24 @@ The wallet reads through connections that can only read. Moving money uses a sep
 
 If all needs together are larger than the money, duties come first, then protection of open positions, then the use that earns most for its risk. The owner sees the gap with its date, as early as it is known. Each forecast is later compared with what was needed, by place and by kind, and the ranges are adjusted inside the signed limits.
 
+**Travel accounts.** The owner's direction of 2 January 2027: use money services such as Revolut and Wise, and other banks and finance wallets, to hold currencies, change them and send money between countries. Each is a *travel account*: it stands beside the home account, in the name of the same entity, and money passes through it. Savings do not stay there.
+
+| Service | Use | Known limits |
+|---|---|---|
+| Bank | Home account, reserve, large sums | Slow and often dear across borders |
+| Wise | Hold, change and send currencies | Forbids crypto purchases and gambling payments, those of the United States included **[V: REF-166]**. Its US personal terms say it is not a bank, and money there is not insured automatically **[S: REF-168]** |
+| Revolut | Hold, change and send currencies | Its developer pages list currency exchange and transfers by program **[S: REF-169]**. Its US terms could not be opened: insurance and forbidden uses are **[U]** |
+| Others, such as Airwallex | A second way when one is down or dearer | Not checked **[U]** |
+
+- **Path:** home account → travel account → registered place, and back the same way. A place still never sends to another place. Each leg is checked and booked as its own movement.
+- **Choice:** for each trip the wallet compares the total cost (fee and rate against the official rate), the arrival time and each service's rules. A way whose terms forbid the purpose is never offered.
+- **Crypto and betting:** never through a service that forbids it. They are supplied from the bank by a way that both ends accept, or not at all.
+- **Size:** each travel account has a floor, a target, a ceiling and a most-we-could-lose amount like any place, and the custodian limit `RR-R11` applies. At least two services are kept, because one can freeze or close an account.
+- **Programs:** Wise lets US business accounts pay for transfers by program without a login; whether an ordinary business key may also change currency is not stated **[V: REF-167]**. Reading balances and sending money use separate keys, as everywhere.
+- **Brokers** often accept only money from an account in the same name, and may hold or refuse money from payment services **[S: REF-170]**. One small test transfer comes before any real one.
+
+Until the owner decides otherwise, a person confirms each currency change in the service's app, as [Section 27.10](#c27) requires. No account is opened or connected by this text.
+
 **What one wallet cannot do.**
 
 - Most exchanges want money in an account there before they trade. So the wallet keeps small amounts in many places. A person opens each account, in the name of the person or company that owns it.
@@ -6912,7 +6930,7 @@ While both transfers travel, the wallet shows $64,000 + $4,000 + $12,000 + $7,00
 
 **Safety.**
 
-- Money moves only between the home account and places a person registered at least 24 hours earlier, always in the name of the same entity. It never goes from one exchange to another, or to a stranger.
+- Money moves only between the home account, its travel accounts and places a person registered at least 24 hours earlier, always in the name of the same entity. It never goes from one exchange to another, or to a stranger.
 - Each place has a most-we-could-lose amount. What is there and what is on its way together stay under it, because an exchange can fail.
 - If the wallet and a statement disagree, that place stops: nothing goes in, and no new risk is taken there. The wallet never corrects the books to make them fit.
 - Due bills and the protected reserve come first (`BR-18`).
@@ -19249,6 +19267,11 @@ The register holds 136 sources. Numbers absent from the sequence are not assigne
 | `REF-163` | [DraftKings predictions app](https://www.theblock.co/post/383326/draftkings-launches-standalone-predictions-app-under-cftc-oversight) | Dec 2025 | Separate app under the federal futures regulator | [S] Search summary |
 | `REF-164` | [New limit on gambling losses](https://www.kiplinger.com/taxes/new-gambling-loss-deduction-limit) | Read 1 Jan 2027 | From tax year 2026 only 90% of losses count, and never more than winnings | [S] Search summary; no repeal was found |
 | `REF-165` | [Review of FanDuel's terms](https://terms.law/ToS-Watchdog/sports-betting/fanduel/) | Policy version Dec 2024 | Winning bettors are often limited to small bets | [S] An opinion site, not the company |
+| `REF-166` | [Wise acceptable use policy](https://wise.com/acceptable-use-policy) | Updated 25 Mar 2026; read 2 Jan 2027 | No payments to buy cryptocurrency; no gambling payments related to the United States and others | [V] |
+| `REF-167` | [Wise guide for small-business payouts](https://docs.wise.com/guides/product/send-money/use-cases/payouts-smbs) | Read 2 Jan 2027 | US business accounts can fund transfers by program without a login; the actions of a personal key are limited | [V] |
+| `REF-168` | [Wise US customer agreement](https://www.wise.com/us/terms-of-use) | Updated 7 Dec 2026; read 2 Jan 2027 | Not a bank; federal insurance only after opting in to a feature | [S] Personal terms, partly read in summary; the business terms were not opened |
+| `REF-169` | [Revolut Business developer pages](https://developer.revolut.com/docs/guides/manage-accounts/introduction) | 2 Jan 2027 | Exchange and transfers by program | [S] Search summary; the page refused to open |
+| `REF-170` | [Interactive Brokers on digital banks and payment services](https://www.interactivebrokers.com/support/faq/content/fund-account-through-digital-bank-64186978) | 2 Jan 2027 | Same name only; delays or refusal are possible | [S] Search summary |
 
 **Not opened, and stated from general knowledge.** The following are standard results used in calculations; no source was opened for them and a reader should check a textbook before relying on the exact form: the Young–Daly checkpoint interval, the Kelly criterion, the rule of three, normal-approximation sample sizes and the design effect for clustered samples, McNemar's test and the paired comparison of proportions, binomial tail probabilities, Bayesian updating of odds, the expected maximum of normal draws, quantiles of Student's t distribution, expected shortfall under a Student t distribution, the Herfindahl–Hirschman index and the effective number of equally sized customers, the population stability index, Cohen's kappa, the steady state of a Markov chain, the Erlang C queueing formula, the square-root model of market impact, the gain needed to recover from a drawdown, the Takahashi–Alexander model of fund cash flows, the public market equivalent, multiwindow burn-rate alerting, the effective number of independent bets, the ring all-reduce communication volume, split conformal prediction intervals, the rule of about six floating-point operations per parameter per training token, standard bond amortization, state-vector memory of 2ⁿ amplitudes, and the general principles of US partnership, securities and bankruptcy law referred to in Part VI.
 
@@ -19547,6 +19570,7 @@ The owner's second directive is traced here by its own section numbers. Sections
 | `DIR-118` | Owner, 1 January 2027: one global wallet and ledger as the single source of capital for every exchange and system; hands off for money and spending, hands on for steps such as buying a company | [Section 27.13](#c27) | `EC-01`, `EC-02`, `EC-25`, `EC-26`, `EF-08` | `CTL-90` | Section 27.13 | Met in design; moves nothing until `OD-WALLET` |
 | `DIR-119` | Owner, 1 January 2027: a whole company with finance, technology, sales and marketing, where every system knows what the others earn and need, and profit is earmarked | [Chapter 65](#c65) | `EC-01`, `EC-05`, `EC-12`, `EC-16`, `EC-26` | `CTL-104` | Section 65.3 | Met in design; shown and calculated only until `OD-EARMARK` |
 | `DIR-120` | Owner, 1 January 2027: read every archived file and leave nothing out | [Chapter 66](#c66) | `EV-02`, `EL-02` | `CTL-104` | Section 66.12 | Met in design; rules are starting values |
+| `DIR-121` | Owner, 2 January 2027: use services such as Revolut and Wise, and other banks and finance wallets, to move money worldwide | [Section 27.13](#c27) | `EC-02`, `EC-26`, `EF-08` | `CTL-90` | Section 27.13 | Met in design; no account opened or connected |
 
 ## I.15 Architecture views
 
