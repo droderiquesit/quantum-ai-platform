@@ -26,7 +26,8 @@ hidden() {
 # build it: Ubuntu refuses a sandbox inside one of its own, and the agent's
 # commands and the candidate's checks each run in theirs.
 wall() {
-  local root=(sudo --preserve-env)
+  # By name: the runner's sudo keeps no whole environment.
+  local root=(sudo "--preserve-env=$(compgen -e | paste -sd,)")
   [[ "$(id -u)" != 0 ]] || root=()
   # shellcheck disable=SC2016 # expanded inside the wall
   exec "${root[@]}" unshare --mount --pid --fork --kill-child --mount-proc \
