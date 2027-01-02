@@ -94,6 +94,13 @@ backend/crates/services/qip-capital/src/manager_lessons.rs        # new
 backend/crates/services/qip-capital/src/asset_profiles.rs         # new
 backend/crates/services/qip-capital-fabric/src/service_sheets.rs  # new
 backend/crates/services/qip-capital-fabric/src/own_purse.rs       # new
+backend/crates/services/qip-data-finder/src/venue_book.rs         # new
+backend/crates/services/qip-market-ingestion/src/venue_family.rs  # new
+backend/crates/services/qip-market-ingestion/src/watch_speed.rs   # new
+backend/crates/services/qip-brokers/src/venue_orders.rs           # new
+backend/crates/tests/qip-acceptance/tests/borrowed_library.rs     # new
+backend/crates/services/qip-entity-resolution/src/same_item.rs    # new
+backend/crates/services/qip-expansion/src/connector_maker.rs      # new
 backend/crates/services/qip-capital-fabric/src/money_plug.rs      # new
 backend/crates/services/qip-capital-fabric/src/invented_providers.rs # new, simulation only
 backend/crates/services/qip-capital-fabric/src/arrivals.rs        # new

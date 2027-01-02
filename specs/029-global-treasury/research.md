@@ -97,3 +97,9 @@ Sources: blueprint chapter 67 and §27.13, the code named below, and the owner's
 - **Decision**: A first choice and a spare for each job
 - **Rationale**: Prices and terms can only be asked of a name
 - **Alternatives**: Leave it open; one house for everything
+
+### R17. Exchanges
+
+- **Decision**: One book, eight families, gateways first
+- **Rationale**: Thousands cannot be written by hand
+- **Alternatives**: One program each; one library with all keys

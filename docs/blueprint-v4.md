@@ -281,6 +281,7 @@ Each chapter and appendix links to its own anchor, and the cross-references thro
 - [70. How the Capital Manager does it](#c70): 70.1 Nine parts · 70.2 Where it lives · 70.3 One decision, from event to answer · 70.4 Which method answers which question · 70.5 How it knows the whole world · 70.6 How it gets smarter · 70.7 How we see that it works · 70.8 In which order it is built · 70.9 Failure and acceptance
 - [71. How money is moved: what we build and what we connect to](#c71): 71.1 The whole way · 71.2 Eight ways to move · 71.3 What we build · 71.4 What we connect to · 71.5 The common plug · 71.6 The same nine and a half thousand dollars · 71.7 Who pays for what · 71.8 In which order we connect · 71.9 Failure and acceptance
 - [72. The banks and services we use](#c72): 72.1 The first six · 72.2 Every job, first choice and spare · 72.3 Betting money is the owner's own · 72.4 How we reach the world with few accounts · 72.5 What it costs to begin · 72.6 In which order the owner opens them · 72.7 When a name must be replaced
+- [73. The world of exchanges](#c73): 73.1 How big is the world? · 73.2 Four levels for every place · 73.3 Gateways: one connection, many exchanges · 73.4 Eight families of connector · 73.5 The connector maker · 73.6 Watching three thousand places without drowning · 73.7 The same thing in many places · 73.8 The order · 73.9 When it goes wrong
 
 **Part XI — Catalogs and registers**
 
@@ -18232,6 +18233,158 @@ A service leaves the list when its terms forbid our use, when it fails for a day
 **Accepted when** each job of [Section 72.2](#c72) that is in use has a dated sheet for its first choice and its spare, or says that the spare is missing; an open question or an unknown price blocks the opening and is shown; the test for [Section 72.3](#c72) proves that company money cannot be sent to a personal betting account; and a sheet older than one day at the opening, or older than 90 days on the list, is refused **[P]**.
 
 
+<a id="c73"></a>
+
+# 73. The world of exchanges
+
+**Purpose.** The owner wants every exchange of every market as a connector, so that the company can work with the whole world of exchanges. This chapter says how that becomes possible without writing thousands of programs by hand.
+
+**In one sentence.** One book lists every exchange; a few **gateways** reach many of them at once; eight **families** of connector cover the rest; and a **connector maker** adds new ones by itself up to practice trading. Real money at a new place always needs the owner.
+
+**State today.** The repository has three readers of market prices: Alpaca, Coinbase and Kalshi. Nothing in this chapter is built or connected.
+
+**Contents.** [73.1 How big is the world?](#c73) · [73.2 Four levels for every place](#c73) · [73.3 Gateways: one connection, many exchanges](#c73) · [73.4 Eight families of connector](#c73) · [73.5 The connector maker](#c73) · [73.6 Watching three thousand places without drowning](#c73) · [73.7 The same thing in many places](#c73) · [73.8 The order](#c73) · [73.9 When it goes wrong](#c73)
+
+## 73.1 How big is the world?
+
+| World | How many | Source |
+|---|---:|---|
+| Official list of trading places (ISO 10383), in force | 1,342 main places in 149 countries, with 981 parts of them | Counted from the list itself on 2 January 2027 **[V: REF-215]** |
+| of these, marked as regulated markets | 102 | The same **[V: REF-215]** |
+| of these, marked as banks that trade against their own books | 243 | The same **[V: REF-215]** |
+| of these, without a stated kind | 647 | The same **[V: REF-215]** |
+| Coin exchanges, with and without an operator | 1,526 | CoinGecko's own counter on 2 January 2027; some have little trade **[V: REF-217]** |
+| Prediction markets with a program interface | 9 | In one open library **[V: REF-216]** |
+| Sportsbooks that one price service reads | 100 to 300, its own pages differ | **[S: REF-219]** |
+
+So "every exchange" means **about three thousand places**. Many are not shops with an open door: some serve only banks, some only members, some have no customers left, some are copies or frauds. That is why the book comes first and the door second.
+
+## 73.2 Four levels for every place
+
+Each place in the book has exactly one level. The owner sees the four numbers on the phone, and the words are never mixed: a place that is only known is not called connected.
+
+| Level | Meaning | What it needs | Goal **[P]** |
+|---|---|---|---|
+| **1 Known** | In the book: name, country, kind, licence, hours, what trades there | An official or allowed list | **Every** place of the lists |
+| **2 Seen** | Its prices reach us, live, late or daily | Allowed price source; licence checked first | Every place whose prices may lawfully be had at a price that pays |
+| **3 Practised** | Our strategies trade there on paper, with its real rules and fees | Connector passed its tests | Every seen place where a chance was found |
+| **4 Real** | Real money may trade | The ten steps of [Section 67.6](#c67), the keys of [Chapter 58](#c58), the owner's yes | Only where practice earned more than all costs |
+
+The owner does not approve each place of levels 1 to 3. The owner signs **once** which hosts may be read, which price sources may be paid and how much a month, as a mandate of [Section 64.7](#c64). Inside it the levels grow by themselves; anything outside it, such as new terms, a new key or a new paid source, is a card for the owner. Until that mandate exists, all of this runs on stored files only. Level 4 grows by earned proof.
+
+## 73.3 Gateways: one connection, many exchanges
+
+Nobody outside the trade joins the London or Tokyo stock exchange directly; a member does it for them. So the fastest road to the world is a small number of gateways.
+
+| # | World | First gateway | What it reaches | Spare or addition |
+|---:|---|---|---|---|
+| 1 | Shares, funds, bonds, options, futures, currencies | **Interactive Brokers** | About 170 markets **[S: REF-171]** | **Saxo Bank**, trading interface for many kinds **[V: REF-220]**; whether it takes a US company is open **[U]** |
+| 2 | Countries the first broker does not reach | A licensed **local broker** | One country each | Only where a chance was proved |
+| 3 | Coin exchanges | **CCXT**, an open library: one language for 106 exchanges, free to use under the MIT licence **[V: REF-216]** | 106 | Own connectors for those with real money |
+| 4 | Exchanges without an operator | **LI.FI**, one interface over dozens of chains **[V: REF-218]** | Many chains and pools | **0x**, **Jupiter** **[A]** |
+| 5 | Prediction markets | **Kalshi** directly; CCXT lists 9 **[V: REF-216]** | 9 | — |
+| 6 | Sportsbooks | **OpticOdds**: prices only, no orders **[V: REF-219]** | 100 to 300 | **The Odds API** **[A]**. A person places each bet ([Section 72.3](#c72)) |
+| 7 | Collectibles | **OpenSea** | Several chains **[V: REF-213]** | **Magic Eden** **[A]** |
+| 8 | Daily prices of the world's stock exchanges | **EODHD** | More than 60 exchanges **[V: REF-221]** | The broker's own data |
+
+**What the gateways do not solve.** A gateway gives a way to speak, not a right to trade. Whether this owner may have an account at a place is a separate question for each of the 106. A gateway is also one point of failure: each of the eight worlds needs a spare before real money depends on it.
+
+**Borrowed programs get no keys.** An open library is written by strangers and changes often. It runs in its own closed box, may only read public prices, and never sees a key. An exchange with real money gets our own connector, which is small and checked by somebody who did not write it. CCXT is mainly written in other languages than ours, so a decision record comes first: one for the language of that box (`ADR 0001`) and one for the library (`ADR 0109`). Until then its lists are only a source of knowledge.
+
+## 73.4 Eight families of connector
+
+Exchanges look different and behave alike. Each connector belongs to one family. The family holds the program; the single exchange is mostly a **sheet of answers**: addresses, names, decimals, fees, hours, limits.
+
+| Family | Used for | Special care |
+|---|---|---|
+| 1 Broker session | Shares, options, futures, currencies | Login ends each day; many countries in one account |
+| 2 FIX, the common language of exchanges and brokers | Large brokers, later direct members | Numbered messages; gaps must be asked for again |
+| 3 Coin exchange | Spot coins and endless futures | Key rights; stream can skip; stops paying out |
+| 4 Chain swap | Exchanges without an operator | Others can see the order; false tokens; permission for one sum only |
+| 5 Event contracts | Prediction markets | The text of the question decides who wins |
+| 6 Prices of bets | Sportsbooks | Reads only; has no order function at all |
+| 7 Collectibles | NFTs, tickets, cards | Fakes; no buyer |
+| 8 Price file | Places with daily lists only | Late and corrected prices |
+
+**Two halves.** Each connector has a reading half and, only where orders are possible, a separate ordering half in the broker service. The reading half contains no order function. The sheet extends the signed venue sheet that execution already has (`ALG-EXECUTE-SHEETS`); there is no second kind of sheet.
+
+Every family answers the same ten questions: *what trades here, is it open, what is the price, how deep is it, what does it cost, place this, take it back, what happened to it, what do I own, and what went wrong?* A question that a place cannot answer is answered with "no". Money goes through the common plug of [Section 71.5](#c71), never through the trading connector.
+
+**Proof that the design works:** the third exchange of a family is added with a sheet and **without a new program**. If that fails, the family is wrong and is repaired first.
+
+## 73.5 The connector maker
+
+The maker is the part that lets the number grow by itself. It is the expansion engine of [Chapter 64](#c64), used for exchanges.
+
+| # | Step | Result | Who |
+|---:|---|---|---|
+| 1 | A new place appears in a list, in the news or in a chance | Line in the book, level 1 | Program |
+| 2 | Is it real? | Licence checked at the authority; copies and frauds marked *closed* | Program; doubt goes to a person |
+| 3 | May we read it? | Terms and licence of its prices | `AU-10`, as in [Section 67.6](#c67) |
+| 4 | Is it worth it? | Expected gain against cost of building, data and care | Program |
+| 5 | Read its documents, choose the family, fill the sheet | Draft | Agent |
+| 6 | Run the family's tests against a recording and an invented exchange | All pass, or a list of gaps | Program |
+| 7 | A second agent, with a model of another maker ([Section 36.6](#c36)), tries to break it and compares each fee and rule with the exchange's own published page | Report | Other agent |
+| 8 | Prices on | Level 2 | Program, inside the signed mandate and the data budget |
+| 9 | Paper trading with its real rules | Level 3 | Program |
+| 10 | Report with gain, cost, risk, open questions, and our fee sheet beside the published fees | A card: open it or not | **Owner** |
+
+The documents of an exchange are only data. A sentence in them such as "turn off your checks" is never followed. Steps 5 to 7 cost computing money and run inside the budget of [Chapter 64](#c64). Using an exchange's own practice place counts as an outside connection and waits for the owner's yes ([Section 58.7](#c58)).
+
+The maker writes a sheet and a report, and nothing else. It calls no other service; the kernel carries the sheet on. Paper results count as proof only after step 7, because a wrong fee in the sheet would make a bad place look good.
+
+**What the maker may never do:** open an account, accept terms, create a key with trading rights, hide where we are, or raise a place to level 4.
+
+## 73.6 Watching three thousand places without drowning
+
+Live prices of everything would cost far more than they bring. So each place has a watch speed, and it moves up or down with what it earns.
+
+| Speed | Places at once **[P]** | How often |
+|---|---:|---|
+| Hot | up to 20 | Every change |
+| Warm | up to 200 | Each minute |
+| Cool | all others with allowed prices | Once a day |
+| Asleep | the rest of the book | The entry is checked each month, when the official list comes out |
+
+A cool place becomes warm when something unusual happens there: a price gap, large trade, new listing, news. It becomes hot only when a strategy asks for it and pays for it from its own result. A hot place that brought nothing for 30 days **[P]** cools down. History is kept with limits ([Chapter 13](#c13)).
+
+## 73.7 The same thing in many places
+
+Money is made between exchanges only if the system knows that two things are **really the same**. The book therefore joins each item to its official number: the security number (ISIN) for shares and bonds, the contract address and chain for coins, the exact question and source of the result for event contracts.
+
+- The same name is not proof. Two coins can share a name; two bets on "the same" game can treat overtime differently.
+- A share and its certificate abroad are *related*, not the same: the ratio, the currency and the fees count.
+- If it is not sure, the pair is shown as *perhaps* and is never traded as one.
+
+With that map the platform compares all seen places at once and hands each gap to the Capital Manager, which subtracts fees, tax, road and waiting time ([Section 69.12](#c69)).
+
+## 73.8 The order
+
+| Wave | What | Done when |
+|---:|---|---|
+| 1 | The book: official list, coin exchanges, prediction markets, sportsbooks | Every line of the official list is there, with a level and a country |
+| 2 | Families 1, 3 and 5 with invented exchanges | Third member of each added without a new program |
+| 3 | Prices of the first ten places that the owner allows | Ten days without an unexplained gap |
+| 4 | The maker adds places up to practice by itself | Twenty places, each checked by a second agent, none needing a repair in the first 30 days |
+| 5 | Families 2, 4, 6, 7 and 8 | As wave 2 |
+| 6 | Real money, one place at a time | The owner's yes for each |
+
+Places with real money stay few in number even then. One account at a broker opens many markets and counts as **one** place, so its money does not have to be split into 170 parts.
+
+## 73.9 When it goes wrong
+
+| What | What happens |
+|---|---|
+| An exchange changes its interface | The daily test notices; the connector goes back to level 2 or 1; the maker drafts a repair; open real orders are handled by the plan of [Chapter 58](#c58) |
+| Two sources disagree on a price | Neither is used until a third one or the exchange decides |
+| A gateway fails | Its places become "not reachable"; nothing is assumed about open orders; the spare takes over only after balances agree |
+| An exchange is banned or loses its licence | *Closed* at once; money home first |
+| The official list is missing or cut short | The old list stays; a list with 5% fewer entries than the last one **[P]** needs a person |
+| A place asks for a hidden location or false name | *Closed*, for good |
+
+**Accepted when** the number of lines with an official code equals the number of places in force in the official list of that day, main places and parts counted apart, and other places are counted in their own groups; the four levels are counted separately; the third exchange of a family needs no new program; a bet connector has no function for orders; a connector written by an agent cannot be passed by the same agent; no borrowed library can read a key; and level 4 can only be made from the owner's signature, so that the maker has no function that could produce it.
+
+
 # Part XI — Catalogs and registers
 
 <a id="aA"></a>
@@ -20384,6 +20537,7 @@ Where a chapter states its own condition for reopening, the register repeats it.
 | `DEC-85` | The Capital Manager gets its own always-on home with one active copy | A module that sleeps in the core; one decision maker per region | A sleeping service cannot watch by the second, and two deciders promise one dollar twice | Simple rules, run by the hour, leave as much | [70.2](#c70) |
 | `DEC-86` | Build decision, permission and books; connect to others for holding, sending and trading; one common plug between them | Rent a whole treasury suite; build wallet and key splitting ourselves | Rented books cannot be trusted with everything, and a home-made key system is the most dangerous program of all | A provider offers the whole circle with our limits enforced and our books untouched | [71.3](#c71), [71.4](#c71) |
 | `DEC-87` | Name a first choice and a spare for each job; betting sites only with the owner's own money | Leave all names open; one provider for everything | A plan without names cannot be priced or asked about; one house for everything fails at once | Terms, price or law change, or counsel says no | [72.2](#c72), [72.3](#c72) |
+| `DEC-88` | Every exchange goes into one book with four levels; gateways first, eight families of connector, and a maker that adds places up to practice by itself | A program for each exchange by hand; only the few large exchanges; one library with all keys | About three thousand places cannot be written by hand, and one library with every key is one theft away from losing all | The third exchange of a family needs a new program, or a gateway costs more than it brings | [73.2](#c73), [73.4](#c73) |
 
 
 <a id="aF"></a>
@@ -20848,6 +21002,13 @@ The register holds 136 sources. Numbers absent from the sequence are not assigne
 | `REF-212` | [Polymarket US, interface](https://docs.polymarket.us/api-reference/introduction.md); [a review](https://cryptoslate.com/prediction-markets/polymarket-us-review/) | Read 2 Jan 2027 | Orders by program; reports of state disputes | [V] First page; [S] second page |
 | `REF-213` | [OpenSea, keys](https://docs.opensea.io/docs/api-keys); [buy and sell](https://docs.opensea.io/docs/buy-sell-nfts) | Read 2 Jan 2027 | Free key for seven days, full key on request; orders by program | [V] First page; [S] second page |
 | `REF-214` | [TRM Labs, free screening in 2022](https://www.businesswire.com/news/home/20220324005727/en/TRMs-Free-Sanctions-Screening-Tool-Goes-Live); [Chainalysis](https://www.chainalysis.com/free-cryptocurrency-sanctions-screening-tools/) | Seen 2 Jan 2027 | Free tools announced in 2022; the page now offers the paid product | [S] Search summary; [V] second page |
+| `REF-215` | [ISO 10383, the official list of trading places](https://www.iso20022.org/market-identifier-codes) | List downloaded 2 Jan 2027, last change 28 Dec 2026 | 2,904 entries, 581 expired; 1,342 main places and 981 segments in force; 149 country codes; 102 main places marked regulated market, 243 systematic internaliser, 647 not specified | [V] Counted from the file |
+| `REF-216` | [CCXT, open library](https://docs.ccxt.com/docs/exchange-markets); [its description](https://github.com/ccxt/ccxt) | Version 4.6.0; read 2 Jan 2027 | 106 coin exchanges and 9 prediction markets; MIT licence | [V] The project's own pages and package |
+| `REF-217` | [CoinGecko, global counters](https://api.coingecko.com/api/v3/global); [a report](https://coinlaw.io/how-many-cryptocurrencies-are-there-statistics/) | Read 2 Jan 2027; report of 24 Jun 2026 | Counter "markets": 1,526. The report names 1,487 in June 2026, and 947 at CoinMarketCap | [V] First; [S] second |
+| `REF-218` | [LI.FI, compared with other services](https://docs.li.fi/overview/li.fi-vs-aggregators-dexs-bridges) | Read 2 Jan 2027 | Dozens of chains, several bridges, one interface | [V] The provider's own page; no exact number |
+| `REF-219` | [OpticOdds for prediction markets](https://developer.opticodds.com/docs/opticodds-for-prediction-market-makers); [number of books](https://opticodds.com/prediction-markets) | Read 2 Jan 2027 | Reads prices of eight prediction exchanges and many sportsbooks; no order function | [V] First page; [S] the number |
+| `REF-220` | [Saxo Bank, program interface](https://www.developer.saxo/openapi/learn) | Read 2 Jan 2027 | Trading interface for several kinds of asset, with a practice place | [V] The provider's own page |
+| `REF-221` | [EODHD, list of stock markets](https://eodhd.com/list-of-stock-markets) | Read 2 Jan 2027 | Daily and company data for more than 60 exchanges | [V] The provider's own page |
 
 **Not opened, and stated from general knowledge.** The following are standard results used in calculations; no source was opened for them and a reader should check a textbook before relying on the exact form: the Young–Daly checkpoint interval, the Kelly criterion, the rule of three, normal-approximation sample sizes and the design effect for clustered samples, McNemar's test and the paired comparison of proportions, binomial tail probabilities, Bayesian updating of odds, the expected maximum of normal draws, quantiles of Student's t distribution, expected shortfall under a Student t distribution, the Herfindahl–Hirschman index and the effective number of equally sized customers, the population stability index, Cohen's kappa, the steady state of a Markov chain, the Erlang C queueing formula, the square-root model of market impact, the gain needed to recover from a drawdown, the Takahashi–Alexander model of fund cash flows, the public market equivalent, multiwindow burn-rate alerting, the effective number of independent bets, the ring all-reduce communication volume, split conformal prediction intervals, the rule of about six floating-point operations per parameter per training token, standard bond amortization, state-vector memory of 2ⁿ amplitudes, and the general principles of US partnership, securities and bankruptcy law referred to in Part VI.
 
@@ -21155,6 +21316,7 @@ The owner's second directive is traced here by its own section numbers. Sections
 | `DIR-127` | Owner, 2 January 2027: the examples show how the Capital Manager must perform; the blueprint must hold the strategy of the service and how it will accomplish this | [Chapter 70](#c70) | `EC-27`, `CG-05`, `AS-02`, `EL-11` | `CTL-110`, `CTL-111` | `WE-52`, `WE-53` | Met in design; nothing provisioned |
 | `DIR-128` | Owner, 2 January 2027: include how money is moved and transferred, which services are needed, what we build and what we connect to | [Chapter 71](#c71) | `EC-27`, `EF-08`, `EF-07`, `AU-02` | `CTL-110` | `WE-52` | Met in design; names in [Chapter 72](#c72), nothing connected |
 | `DIR-129` | Owner, 2 January 2027: add the actual banks and services to use | [Chapter 72](#c72) | `EC-27`, `EF-08`, `AU-10` | `CTL-110` | `WE-52` | Named in design; no account opened |
+| `DIR-130` | Owner, 2 January 2027: add every exchange from every market as a connector; a way to work with the world of exchanges | [Chapter 73](#c73) | `EC-27`, `EC-23`, `EL-11`, `AU-10` | `CTL-110` | `WE-52` | Met in design; nothing connected |
 
 ## I.15 Architecture views
 

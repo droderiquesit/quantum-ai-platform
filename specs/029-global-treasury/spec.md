@@ -8,7 +8,7 @@
 
 **Status**: Draft
 
-**Input**: "One strategy for money and assets around the world: every currency, region and kind of asset, any new exchange, tracking, timing, finance platforms and loans. Money flows through wallets, centralized and decentralized exchanges and multi-asset banks, many times a day. One service knows each strategy, decides to the second how much goes where and which place gives, learns, grows by the owner's risk setting, and keeps cost and tax low." Governing source: `docs/blueprint-v4.md`, chapters 67 to 72, component `EC-27`, and §27.13.
+**Input**: "One strategy for money and assets around the world: every currency, region and kind of asset, any new exchange, tracking, timing, finance platforms and loans. Money flows through wallets, centralized and decentralized exchanges and multi-asset banks, many times a day. One service knows each strategy, decides to the second how much goes where and which place gives, learns, grows by the owner's risk setting, and keeps cost and tax low." Governing source: `docs/blueprint-v4.md`, chapters 67 to 73, component `EC-27`, and §27.13.
 
 ## Purpose, actors and scope
 
@@ -430,6 +430,26 @@ Each job has a first choice and a spare, and betting money is the owner's own.
 2. **AC-130** **Given** a service with an open question, a sheet older than one day at the opening, or older than 90 days on the list, **When** its opening is asked for, **Then** it is refused and the question is shown
 3. **AC-131** **Given** company money and a betting site whose terms allow one individual only, **When** a movement there is proposed, directly or through a payout that no person signed, **Then** it is refused, and the owner's own purse has its own books
 
+---
+
+### User Story 21 - Work with every exchange in the world (Priority: P2)
+
+One book, four levels, eight families, and a maker that stops before real money.
+
+**Why this priority**: chances lie between places nobody compares.
+
+**Independent Test**: list every official place, then add the third exchange of a family with a sheet only.
+
+**Acceptance Scenarios**:
+
+1. **AC-132** **Given** the official list of trading places, **When** the book is built, **Then** every place in force has one line with country, kind and one of four levels; main places and parts each equal the list, and places without an official code are counted apart
+2. **AC-133** **Given** two exchanges of a family work, **When** a third is added, **Then** a sheet is enough and no program changes
+3. **AC-134** **Given** a service that only reads bets, **When** its abilities are listed, **Then** it has no function to place an order
+4. **AC-135** **Given** an agent wrote a connector, **When** the same agent tries to pass it, **Then** it is refused, and the maker has no function that can produce level 4, which is made only from the owner's signature
+5. **AC-136** **Given** two coins with one name, or two bets that treat overtime differently, **When** they are compared, **Then** they are not joined, and a doubtful pair is never traded as one
+6. **AC-137** **Given** more places want to be watched than the budget allows, **When** speeds are given, **Then** hot and warm stay inside their numbers and the least useful place cools down
+7. **AC-138** **Given** a borrowed library, **When** it runs, **Then** it can read public prices only and no key
+
 ### Edge Cases
 
 - Fees of a chain are paid in its own coin and that coin runs out: the move waits, and the store is filled first.
@@ -581,8 +601,19 @@ Named services
 - **FR-074**: Each job in use MUST have a named first choice and a spare with dated sheets, and an open question MUST block the opening. (`DEC-87`, §72.2, §72.7; AC-129, AC-130)
 - **FR-075**: Company money MUST NOT reach an account that belongs to a person. (§72.3; AC-131)
 
+World of exchanges
+
+- **FR-076**: The venue book MUST hold every place of the official lists with exactly one of four levels, and the levels MUST be counted apart. (`DEC-88`, §73.1, §73.2; AC-132)
+- **FR-077**: A new exchange of a known family MUST be added with a sheet and no new program. (§73.4; AC-133)
+- **FR-078**: A connector for bets MUST have no order function. (§73.4; AC-134)
+- **FR-079**: The connector maker MUST stop at practice and MUST read and pay only inside a mandate the owner signed; level 4 MUST need the owner, and a writer MUST NOT pass its own connector. (§73.5; AC-135)
+- **FR-080**: Items MUST be joined by official number, address or exact question, never by name. (§73.7; AC-136)
+- **FR-081**: Watching MUST stay inside a budget of places. (§73.6; AC-137)
+- **FR-082**: A borrowed library MUST NOT read a key. (§73.3; AC-138)
+
 ### Key Entities
 
+- **Venue line**: official code, name, country, kind, level, family, gateway, watch speed, last check.
 - **Service sheet**: name, job, first or spare, price, source, date, open questions.
 - **Connection**: provider, job, abilities, state, spare, rights of its key.
 - **Arrival**: place, sum, coin, movement it belongs to.

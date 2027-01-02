@@ -632,14 +632,72 @@ None.
   - Proof: `cargo test -p qip-capital-fabric own_purse`; company money to a personal account, the way back, company money that reaches the purse through a travel account or an unsigned payout, separate books and tax; a card only, never an order
   - Break: let the Capital Manager fill the purse from the company
 
-## Phase 23: Polish & Cross-Cutting Concerns
+## Phase 23: User Story 21 - Work with every exchange in the world (Priority: P2)
+
+**Goal**: every exchange is in one book with one level.
+
+**Independent Test**: list every official place, then add the third exchange of a family with a sheet only.
+
+- [ ] T064 [P] [US21] Build the book of every trading place from the official list with four levels, in `backend/crates/services/qip-data-finder/src/venue_book.rs` (new)
+  - Key: ALG-TREASURY-VENUEBOOK-01
+  - Covers: AC-132
+  - Fields: data-model.md `Venue line.level`
+  - Needs: ALG-MARKETS-RECORDS-01
+  - Risk: Standard
+  - Proof: `cargo test -p qip-data-finder venue_book`; a stored sample of the official list, an expired place, a part without its main place, a list cut short by 5%, a copy with a false licence; the count equals the sample; nothing is fetched
+  - Break: accept a list that lost 6% of its lines
+- [ ] T065 [US21] Write the reading half of eight families with an invented exchange for each, in `backend/crates/services/qip-market-ingestion/src/venue_family.rs` (new)
+  - Key: ALG-TREASURY-FAMILY-01
+  - Covers: AC-133, AC-134
+  - Fields: data-model.md `Venue line.family`
+  - Needs: T064, ALG-EXECUTE-SHEETS-01
+  - Risk: High
+  - Proof: `cargo test -p qip-market-ingestion venue_family`; a third member by sheet alone, a skipped message, a wrong decimal, a changed interface, an order asked of a reader; the sheet extends the signed venue sheet; no real exchange is called
+  - Break: let the bet reader accept an order
+- [ ] T066 [P] [US21] Write the ordering half for the families that allow orders, against invented exchanges only, in `backend/crates/services/qip-brokers/src/venue_orders.rs` (new)
+  - Key: ALG-TREASURY-ORDERHALF-01
+  - Covers: AC-133, AC-134
+  - Needs: T065, ALG-EXECUTE-SHEETS-01
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-brokers venue_orders`; the same order twice, a lost answer, a late cancel, a family without orders, a third member by sheet alone; only the simulator can be the target
+  - Break: send an order for a family that only reads
+- [ ] T067 [P] [US21] Write the decision for a borrowed library and prove its closed box, in `backend/crates/tests/qip-acceptance/tests/borrowed_library.rs` (new)
+  - Key: ALG-TREASURY-LIBBOX-01
+  - Covers: AC-138
+  - Needs: T065
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-acceptance --test borrowed_library`; an invented library that looks for a key, a file, the environment and a host that is not allowed; each is stopped by the system and not by good will; no library is added before its decision record is accepted
+  - Break: give the box the folder of the keys
+- [ ] T068 [US21] Let an agent draft a connector and a second one try to break it, up to practice only, in `backend/crates/services/qip-expansion/src/connector_maker.rs` (new)
+  - Key: ALG-TREASURY-MAKER-01
+  - Covers: AC-135
+  - Needs: T065, ALG-EXECUTE-SHEETS-01
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-expansion connector_maker`; documents that give orders to the agent, the writer as its own examiner, a jump over a level, a host or paid source outside the mandate, a source without a licence answer, a fee that differs from the published page, a second agent of the same maker, a place that asks for a false location, no function that returns level 4; the result is a sheet as data and no other service is called
+  - Break: let the writer pass its own connector
+- [ ] T069 [P] [US21] Join the same item across exchanges by number, address or exact question, in `backend/crates/services/qip-entity-resolution/src/same_item.rs` (new)
+  - Key: ALG-TREASURY-SAMEITEM-01
+  - Covers: AC-136
+  - Needs: T064
+  - Risk: High
+  - Proof: `cargo test -p qip-entity-resolution same_item`; two coins with one name, a certificate with a ratio, one game with two overtime rules, a changed number after a merger
+  - Break: join by name
+- [ ] T070 [P] [US21] Give each place a watch speed inside a budget, in `backend/crates/services/qip-market-ingestion/src/watch_speed.rs` (new)
+  - Key: ALG-TREASURY-WATCH-01
+  - Covers: AC-137
+  - Needs: T064
+  - Risk: Standard
+  - Proof: `cargo test -p qip-market-ingestion watch_speed`; 21 places that want to be hot, a hot place without results for 30 days, a sudden gap at a cool place, a source without a licence
+  - Break: let the 21st place become hot
+
+## Phase 24: Polish & Cross-Cutting Concerns
 
 None. Each task documents its own behavior.
 
 ## Dependencies & Execution Order
 
 - T023 needs T012. T024 and T025 come before T026. T031 is written by another builder than T023. T027 closes the flow.
-- Build order of the Capital Manager, which crosses the stories: T052, T051, T035 and T040; then T036, T042 and T043; then T037, T053, T038 and T047; then T039, T048, T049 and T050; then T041, T044 and T056; then T055, T054, T045 and T046. Beside it T057 and T060, then T058 and T059, then T061 once T037 is done, and T062 and T063 after T060. Each story is accepted when its last task is done.
+- Build order of the Capital Manager, which crosses the stories: T052, T051, T035 and T040; then T036, T042 and T043; then T037, T053, T038 and T047; then T039, T048, T049 and T050; then T041, T044 and T056; then T055, T054, T045 and T046. Beside it T057 and T060, then T058 and T059, then T061 once T037 is done, and T062 and T063 after T060; T064 first of the world of exchanges, then T065, T069 and T070, then T066 and T067, and T068 last. Each story is accepted when its last task is done.
 - T001 and T002 first, then T003 and T004, then T005.
 - T012 can start beside them; T007 needs it. T015 is free, T016 and T017 need the loan register.
 - T010 needs T005. T019 joins roads, views and calls. T020 closes, T022 follows.
