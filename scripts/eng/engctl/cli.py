@@ -287,7 +287,7 @@ def _compare(args, s: Session) -> int:
     jobs = s.github.call(f"repos/{s.github.repo}/actions/runs/{int(args.run_id)}/jobs?per_page=100")["jobs"]
     failed = {j["name"].rsplit(" / ", 1)[-1].split(" (")[0] for j in jobs if j["conclusion"] in ("failure", "timed_out")}
     recent = s.git.out("log", "--first-parent", "--since=26 hours ago", "--format=%H", "HEAD").split()
-    picked = [ciselect.select(ROOT, s.git.changed_paths(f"{c}^1", c), head=c) for c in recent]
+    picked = [ciselect.select(ROOT, s.git.changed_paths(s.git.out("rev-parse", f"{c}^1"), c), head=c) for c in recent]
     missed = ciselect.escapes(picked, failed)
     text = f"{len(recent)} commits in the window; failed in the full run: {', '.join(sorted(failed & set(ciselect.JOBS))) or 'none'}; missed by every selection: {', '.join(missed) or 'none'}"
     _summary(text)
