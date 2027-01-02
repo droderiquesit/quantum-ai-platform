@@ -1078,6 +1078,25 @@
 "session": null,
 "unit_id": null,
 "usd_micro": null
+},
+{
+"at": 1798903435.0869803,
+"cache_create": 0,
+"cache_read": 0,
+"cycle": null,
+"id": "unreadable:run-53309241912",
+"input": 30000000,
+"measured": 0,
+"model": "unknown",
+"objective_id": null,
+"output": 0,
+"parent": null,
+"provider": "claude",
+"reservation_id": null,
+"seconds": null,
+"session": null,
+"unit_id": null,
+"usd_micro": null
 }
 ],
 "meta": [],
