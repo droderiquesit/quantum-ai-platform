@@ -15,7 +15,7 @@ Common fields are in `SD-05`. Retention: entries, obligations and the register f
 | **Interest** | `holder`, `entity`, `economic_share`, `voting_share`, `from`, `to`, `document_digest` | Shares as exact fractions; never above one in total |
 | **Cash projection** | `as_of`, `case`, `weeks[]`, `months[]`, `shortfalls[]` | `case` is normal or stressed; built from confirmed balances only |
 | **Place** (`DE-95`) | `place_id`, `entity_id`, `currency`, `registered_at`, `floor`, `target`, `ceiling`, `largest_loss` | floor ≤ target ≤ ceiling ≤ largest loss; usable 24 hours after registration |
-| **Supply move** | `from`, `to`, `minor`, `state`, `arrives_by` | One side is the home account; proposed → on its way → arrived or failed |
+| **Supply move** | `from`, `to`, `minor`, `state`, `arrives_by` | One side is the home account; proposed → on its way → arrived or failed; *unknown* after a lost answer, and then never sent again. `ALG-TREASURY` later turns this record into the full movement (`DE-107`) |
 | **Money need** (`DE-95`) | `place`, `kind`, `amount_low`, `amount_high`, `needed_at`, `chance`, `cost_if_missing` | Times carry their zone |
 | **Way to send** | `from`, `to`, `fee`, `duration`, `latest_hour`, `closed_days[]` | One for each pair of places and currency |
 

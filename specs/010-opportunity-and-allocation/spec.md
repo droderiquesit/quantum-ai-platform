@@ -146,8 +146,8 @@ One card for each department shows what it earned, spent, needs and can spare, a
 
 1. **AC-031** **Given** the books of a day, **When** cards are built, **Then** each department shows earned, spent, left over, needs for 90 days, what it can spare and warnings, from records only
 2. **AC-032** **Given** real, paper and forecast results, **When** they are shown, **Then** they are never added together, and only collected and matched real money is divided
-3. **AC-033** **Given** the example month of §65.3, **When** it is divided, **Then** all six amounts equal the blueprint and add up to the whole
-4. **AC-034** **Given** an earmark, **When** it is followed, **Then** its source payment, purpose, date and last use are shown, and an unused one for growth or from the pool returns to the common pool at its date, while tax, reserve and the owner's share never do
+3. **AC-033** **Given** the example month of §65.3, **When** it is divided, **Then** all seven amounts equal the blueprint and add up to the whole
+4. **AC-034** **Given** an earmark, **When** it is followed, **Then** its source payment, purpose, date and last use are shown, and an unused one for growth or from the pool returns to the common pool at its date, while tax, the banked share, reserve and the owner's share never do
 5. **AC-035** **Given** two departments that need the same dollar, **When** it is given, **Then** both were compared by the same rules, and the other sees the reason
 6. **AC-036** **Given** an owned company, personal data or a sealed test, **When** another department asks for it through the board, **Then** it is refused
 7. **AC-037** **Given** no signed shares, **When** the division finishes, **Then** it is shown to the owner and moves nothing

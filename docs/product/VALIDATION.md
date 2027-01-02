@@ -2,7 +2,7 @@
 
 Done on 2027-01-01, on documents only. It answers two questions: is the design complete and consistent, and can continuous development start?
 
-**In short.** Three readers who had not written the documents found 76 points, 32 of them material. A later reading of chapter 64 found 15 more. All were corrected. The design covers every area of the directive. **It is not proof that anything works**: none of the 121 components is complete in the code, no speed or return has been measured, and the readers were AI agents of one family and not outside experts.
+**In short.** Three readers who had not written the documents found 76 points, 32 of them material. Later readings of chapters 64, 67 and 68 found 15, 15 and 12 more, and chapters 69 and 70 ten more each. All were corrected. The design covers every area of the directive. **It is not proof that anything works**: none of the 122 components is complete in the code, no speed or return has been measured, and the readers were AI agents of one family and not outside experts.
 
 ## What was done
 
@@ -20,6 +20,8 @@ The corrections of round 2 were checked by the author and by the structure scrip
 |---|---|
 | A mandate could have covered acts that §36.5 keeps with the owner | It is an envelope and can cover nothing an envelope cannot |
 | Several mandates, silent renewal or one idea split in parts would have multiplied the caps | One total cap, one loss limit, no renewal, related items counted as one (`specs/028`, AC-029, AC-030) |
+| The chapter on worldwide money offered a bridge for coins, let software raise a target and freed money at two different moments | A later reader found 15 points on 2 January 2027; all were corrected in chapter 67 and `specs/029` before its tasks were published |
+| Money that flows by itself could have left an exchange past the wallet's guard, and protection could have been blocked by its own limits | A security reading found 12 points on 2 January 2027. Payout keys now need limits at the venue, and moves that bring money home always keep the right of way (chapter 68) |
 | The loop applied its own budget step and chose its own target | `AU-01` releases the step; `AS-02` checks the number first and the result later |
 | "Loss" was not defined, and the example seemed to exceed it | Defined in §64.7; the example reaches $2,040 of $3,000 |
 | Any web page could have raised a severity-1 alarm | Only an attempt by one of our own identities does |
@@ -75,9 +77,9 @@ The corrections of round 2 were checked by the author and by the structure scrip
 | Security | Designed | An outside security review |
 | Reliability | Designed | No recovery drill has run |
 | Cost | Limits designed | Prices of regions, data and venues |
-| Requirements | 601, each with a criterion and a task | Draft constitution (`OD-CONSTITUTION`) |
-| Specifications | 27 packages, structure checked | Checklists wait for a reviewer |
-| Engineering backlog | 697 tasks, no cycle | All on hold |
+| Requirements | 683, each with a criterion and a task | Draft constitution (`OD-CONSTITUTION`) |
+| Specifications | 29 packages, structure checked | Checklists wait for a reviewer |
+| Engineering backlog | 767 tasks, no cycle | All on hold |
 
 ## Is the product ready for continuous development?
 
@@ -86,12 +88,12 @@ The corrections of round 2 were checked by the author and by the structure scrip
 | Condition | State |
 |---|---|
 | A first task that nothing blocks | Yes: [`ALG-AUTH-TYPES-01`](DELIVERY-PLAN.md#the-first-two-tasks), with `ALG-MEMORY-HISTORY-01` |
-| Every task has files, criteria, a proof and a way to fail | Yes, 697 of 697 |
+| Every task has files, criteria, a proof and a way to fail | Yes, 767 of 767 |
 | Every task has an issue on hold | See the links in the [delivery plan](DELIVERY-PLAN.md) |
 | The engine | Installed and paused. It starts only by the owner's command |
 | Automatic merging, deployment, real money | Off. Nothing here changes that |
 | Rules ratified | No. The constitution is a draft; the rules in `.claude/rules` are in force |
-| Specifications approved by a person | No. 27 packages wait for a reader |
+| Specifications approved by a person | No. 29 packages wait for a reader |
 
 **Sensible order**: read the first package, decide `OD-CONSTITUTION` and `OD-PARAMS`, then start two tasks with automatic merging off. Look at the result before more follow. Decisions about real execution, regions, quantum access and native apps can wait; they hold up three tasks and no early one.
 
