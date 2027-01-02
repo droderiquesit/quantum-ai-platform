@@ -11,13 +11,18 @@
 # sooner. A wake carries no authority. `due` decides from the shared state what
 # it is for, and scripts/eng/CONTINUOUS.md says how to watch and switch it.
 #
-# One cycle is two jobs. `work` runs the model and the candidate's code and can
+# One run works on one ticket, and asks for the next run as soon as it has
+# taken its own, so many run side by side. How many is in
+# scripts/eng/policy.json, and a ticket that would touch the files of another
+# waits.
+#
+# A cycle is two jobs. `work` runs the model and the candidate's code and can
 # write nothing. `publish` runs neither: it checks what `work` handed over
 # against the state on GitHub, then pushes the branch and opens the pull
-# request. Every job runs the controller from the default branch, and refuses
+# request. `due` merges it once its checks are green, and closes its ticket. Every job runs the controller from the default branch, and refuses
 # to run from a workflow file on any other.
 #
-# Keep both secrets in an environment named `algorik-engine` that only the
+# Keep every secret in an environment named `algorik-engine` that only the
 # default branch may use. A repository secret works too, but any branch's
 # workflow can read one of those.
 name: algorik-control
@@ -28,7 +33,7 @@ on:
       command:
         type: choice
         default: status
-        options: [status, continuous-status, continuous-check, continuous-install, continuous-disable, doctor, submit, withdraw, start, pause, drain, resume, stop, cycle, cleanup-enable, cleanup-disable, branches-preview, branches-remove, project-preview, project-apply]
+        options: [status, continuous-status, continuous-check, continuous-install, continuous-disable, doctor, backlog-preview, backlog-start, submit, withdraw, start, pause, drain, resume, stop, cycle, cleanup-enable, cleanup-disable, branches-preview, branches-remove, project-preview, project-apply]
       objective:
         description: objective id (withdraw, start; optional for pause, resume)
         type: string
@@ -140,13 +145,21 @@ jobs:
           UNTIL_COMPLETE: ${{ inputs.until_complete }}
           HOLD_CLEANUP: ${{ inputs.hold_cleanup }}
           ALGORIK_HOSTED_CREDENTIAL: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          ALGORIK_OUTSIDE_KEYS: ${{ secrets.OPENROUTER_API_KEY != '' && 'OPENROUTER_API_KEY' || '' }} ${{ secrets.HF_TOKEN != '' && 'HF_TOKEN' || '' }}
         run: ./scripts/eng/control.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # On request, and by itself after a wake that moved a ticket.
   project:
-    if: github.ref_name == github.event.repository.default_branch && github.event_name == 'workflow_dispatch' && startsWith(inputs.command, 'project-')
+    needs: due
+    if: >-
+      !cancelled() && github.ref_name == github.event.repository.default_branch
+      && ((github.event_name == 'workflow_dispatch' && startsWith(inputs.command, 'project-')) || needs.due.outputs.board == 'true')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     environment: algorik-engine
+    concurrency:
+      group: algorik-board
+      cancel-in-progress: false
     permissions:
       contents: read
       issues: write
@@ -161,7 +174,7 @@ jobs:
           persist-credentials: false
       - name: preview or reconcile the Project
         env:
-          COMMAND: ${{ inputs.command }}
+          COMMAND: ${{ startsWith(inputs.command, 'project-') && inputs.command || 'project-sync' }}
           ALGORIK_PROJECT_TOKEN: ${{ secrets.ALGORIK_PROJECT_TOKEN }}
         run: ./scripts/eng/control.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -170,23 +183,27 @@ jobs:
     if: >-
       !cancelled() && github.ref_name == github.event.repository.default_branch && (github.event_name == 'schedule' || inputs.command == 'cycle'
       || (github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name == github.repository)
-      || (contains(fromJSON('["start", "resume"]'), inputs.command) && needs.command.result == 'success'))
+      || (contains(fromJSON('["start", "resume", "backlog-start"]'), inputs.command) && needs.command.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Two wakes at once are one wake: the second waits, a third replaces it.
     concurrency:
       group: algorik-due
       cancel-in-progress: false
-    # No model and no candidate's code runs here. It writes the run state, and
-    # asks for a check or a follow-up wake.
+    # Only to say which outside models have a key; no value reaches a step.
+    environment: algorik-engine
+    # No model and no candidate's code runs here. It writes the run state,
+    # merges what is reviewed and green, closes its ticket, and asks for a
+    # check or a follow-up wake.
     permissions:
       contents: write
-      pull-requests: read
+      pull-requests: write
       checks: read
-      issues: read
+      issues: write
       actions: write
     outputs:
       work: ${{ steps.due.outputs.work }}
+      board: ${{ steps.due.outputs.board }}
     env:
       GH_TOKEN: ${{ github.token }}
       ALGORIK_ENG_SHARED: "1"
@@ -198,15 +215,19 @@ jobs:
           persist-credentials: true
       - id: due
         run: ./eng cycle due
+        env:
+          ALGORIK_OUTSIDE_KEYS: ${{ secrets.OPENROUTER_API_KEY != '' && 'OPENROUTER_API_KEY' || '' }} ${{ secrets.HF_TOKEN != '' && 'HF_TOKEN' || '' }}
 
   work:
     needs: due
     if: ${{ !cancelled() && needs.due.outputs.work == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 175
     environment: algorik-engine
+    # One group for each run. A shared one would cancel all but the newest of
+    # those that wait, and what their workers made would be lost.
     concurrency:
-      group: algorik-cycle
+      group: algorik-cycle-${{ github.run_id }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -240,9 +261,11 @@ jobs:
           sudo -k
           if sudo -n true 2>/dev/null; then echo "this runner still has root" >&2; exit 1; fi
       - run: ./eng cycle work --folder "$RUNNER_TEMP/cycle"
-        timeout-minutes: 50
+        timeout-minutes: 160
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
       # After a failure too: what it spent has to be counted.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -258,7 +281,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
-      group: algorik-publish
+      group: algorik-publish-${{ github.run_id }}
       cancel-in-progress: false
     permissions:
       contents: write
@@ -266,8 +289,9 @@ jobs:
       # To start algorik-ci.yml on the branch it opened, and the next wake.
       actions: write
       checks: read
-      # The hold label, read again before anything is published.
-      issues: read
+      # The hold label is read again before anything is published, and a
+      # ticket whose work is merged is closed.
+      issues: write
     env:
       GH_TOKEN: ${{ github.token }}
       ALGORIK_ENG_SHARED: "1"

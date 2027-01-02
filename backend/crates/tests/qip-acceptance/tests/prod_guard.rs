@@ -158,7 +158,10 @@ fn only_the_triggers_that_exist_today_can_reach_an_environment() {
                 "workflow_call",
             ],
         ),
-        ("algorik-integration.yml", &["push"]),
+        // The engine's own merges start no workflow, so it asks for this one
+        // (2027-01-02). It deploys nothing, and a promotion still refuses a
+        // build that a push did not start.
+        ("algorik-integration.yml", &["push", "workflow_dispatch"]),
         (
             "algorik-comprehensive.yml",
             &["schedule", "workflow_dispatch"],

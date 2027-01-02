@@ -163,10 +163,17 @@ def cmd_models(args, s: Session) -> int:
         emit(args, evidence)
         return OK
     known = s.registry.models["qualified"]
-    rows = [{"route": n, "requested": r["model"], "provider": r["provider"], "enabled": r.get("enabled", True), "qualified": known.get(r["model"])} for n, r in s.registry.models["routes"].items()]
+    keys = _outside_keys(s)
+    rows = [{"route": n, "key": None if not r.get("secret") else r["secret"] in keys, "requested": r["model"], "provider": r["provider"], "enabled": r.get("enabled", True), "qualified": known.get(r["model"])} for n, r in s.registry.models["routes"].items()]
     emit(args, rows, "\n".join(f"{r['route']:<16} {r['provider']:<11} {r['requested'] or '-':<22} " + ("disabled" if not r["enabled"] else "needs no model" if r["provider"] == "none" else "no local model configured" if not r["requested"]
+                               else "its key is stored" if r["key"] else "waits for its key in the algorik-engine environment" if r["key"] is False
                                else f"qualified {r['qualified']['at']}" if r["qualified"] else "NOT qualified: ./eng models qualify --route " + r["route"]) for r in rows))
     return OK
+
+
+def _outside_keys(s: Session) -> set[str]:
+    """The names of the outside models' keys this process or its workflow has."""
+    return set(os.environ.get("ALGORIK_OUTSIDE_KEYS", "").split()) | {p["secret"] for p in s.registry.models["pools"].values() if os.environ.get(p["secret"])}
 
 
 def cmd_statusline(args, s: Session) -> int:
@@ -299,6 +306,11 @@ def _summary(text: str) -> None:
 
 
 def cmd_project(args, s: Session) -> int:
+    if args.action == "sync":
+        # No person asks for this: it copies our record to the board, and a
+        # card moves no work.
+        emit(args, {"actions": project.sync_items(project.Project(project.Transport(), s.policy), s.store, lambda n: s.github.issue(n)["node_id"], True)})
+        return OK
     s.actor().require(s.policy, "use the Project token")
     p = project.Project(project.Transport(), s.policy)
     result = p.reconcile(args.apply)
@@ -590,10 +602,24 @@ def _due(args, s: Session) -> int:
         text, ready = _plan_cycle(s)
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
-            f.write(f"work={str(bool(ready)).lower()}\n")
+            f.write(f"work={str(bool(ready)).lower()}\nboard={str(_board_is_behind(s)).lower()}\n")
     _summary(text)
     emit(args, {"work": bool(ready), "ready": ready, "why": text}, text)
     return OK
+
+
+def _board_is_behind(s: Session) -> bool:
+    """Whether a ticket moved since the last wake that asked for the board."""
+    if s.store.control("continuous") != "active":
+        return False
+    seen = str(s.store.one("select coalesce(max(id), 0) m from transitions")["m"])
+    if s.store.control("board_seen") == seen:
+        return False
+    try:
+        _commit(s, "the board follows", lambda: s.store.set_control("board_seen", seen, "scheduler"))
+    except EngError:
+        return False
+    return True
 
 
 # How often the whole list of issues is read again while there is work anyway.
@@ -617,7 +643,7 @@ def _grant(s: Session, unit: dict) -> list[str]:
     if unit["risk"] not in ("Low", "Standard") or unit["state"] != "Ready" or unit["attempts"]:
         return []
     models = s.registry.models
-    have = set(os.environ.get("ALGORIK_OUTSIDE_KEYS", "").split()) | {p["secret"] for p in models["pools"].values() if os.environ.get(p["secret"])}
+    have = _outside_keys(s)
     usable = {**models, "pools": {n: p for n, p in models["pools"].items() if p["secret"] in have}}
     return capacity.grant_outside(s.store, usable, len(scheduler.unit_parts(s.store, unit["id"])))
 
@@ -838,7 +864,7 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--list", action="store_true", help="show the selection only")
     c.add_argument("--run-id", type=int, help="the full run `verify compare` reads")
     c = add("project", cmd_project, "compare the GitHub Project with project.json")
-    c.add_argument("action", choices=["reconcile"])
+    c.add_argument("action", choices=["reconcile", "sync"])
     g = c.add_mutually_exclusive_group()
     g.add_argument("--dry-run", action="store_true", help="the default")
     g.add_argument("--apply", action="store_true")

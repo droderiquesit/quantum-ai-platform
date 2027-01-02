@@ -99,9 +99,12 @@ class Registry:
 
     def may_edit(self, function: str) -> list[str]:
         """The role's globs, with the bare crate names agent-policy.json uses
-        for services expanded to where those crates live."""
+        for services expanded to where those crates live, and what only an
+        engine ticket needs besides: a new module changes the lockfile, and a
+        program is wired where no lane of that file's own may edit. Protected
+        paths stay refused whatever is listed here."""
         role = self.roles.get(self.functions[function]["agent"] or "", {"may_edit": []})
-        return [f"backend/crates/services/{g}" if g.startswith("qip-") else g for g in role["may_edit"]]
+        return [f"backend/crates/services/{g}" if g.startswith("qip-") else g for g in role["may_edit"]] + self.functions[function].get("also_edits", [])
 
     def route(self, name: str, sensitivity: str, attended: bool = False, require_qualified: bool = True) -> dict:
         """A route this data may take, or a refusal. No silent substitution."""

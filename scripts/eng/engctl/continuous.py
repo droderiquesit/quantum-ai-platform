@@ -364,12 +364,12 @@ def ready(store: Store, policy: Policy, free: list[dict] | None = None) -> tuple
         if u["state"] == "Ready" and busy >= policy.limits["issues_in_progress"]:
             fits, limit = False, f"a merge: {busy} tickets are in progress, the limit"
         elif u["state"] == "Ready":
-            room = scheduler.slots(store, policy, 1, 0, 0, False, "next", u["objective_id"], 1)
-            fits, limit = room["slots"] > 0, f"{room['binding']} (account {room['account']})"
+            slot = scheduler.slots(store, policy, 1, 0, 0, False, "next", u["objective_id"], 1)
+            fits, limit = slot["slots"] > 0, f"{slot['binding']} (account {slot['account']})"
         elif u["state"] == "Review":
-            free = min(d["verification"] for d in capacity.Budget(store, policy).dimensions("next", u["objective_id"]).values())
+            left = min(d["verification"] for d in capacity.Budget(store, policy).dimensions("next", u["objective_id"]).values())
             account = capacity.account_state(store, policy)["mode"]
-            fits, limit = account != "exhausted" and free >= policy.limits["review_tokens"], f"review allowance (account {account})"
+            fits, limit = account != "exhausted" and left >= policy.limits["review_tokens"], f"review allowance (account {account})"
         else:
             fits, limit = True, ""  # reviewed already; publishing calls no model
         out += [u["id"]] if fits else []

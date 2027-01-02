@@ -207,7 +207,7 @@ class Workflows(unittest.TestCase):
         """Without it the secret reads as empty: `start` said the credential
         was missing to an owner who had just stored it."""
         readers = [(f, n, j) for f, wf in self.files.items() for n, j in wf["jobs"].items() if "{{ secrets." in json.dumps(j)]
-        self.assertEqual({n for _, n, _ in readers}, {"command", "project", "work"})
+        self.assertEqual({n for _, n, _ in readers}, {"command", "due", "project", "work"})
         for file, name, job in readers:
             self.assertEqual(job.get("environment"), "algorik-engine", f"{file}/{name}")
 

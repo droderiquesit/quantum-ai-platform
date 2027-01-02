@@ -16,7 +16,7 @@ The change; `.claude/rules/architecture/01-testing-strategy.md`.
 
 ## Paths you may change
 
-`backend/crates/**/tests/**`, `#[cfg(test)]` modules, `frontend/portal/tests/**`, `backend/Cargo.lock`
+`backend/crates/**/tests/**`, `#[cfg(test)]` modules, `frontend/portal/tests/**`
 
 ## Never
 

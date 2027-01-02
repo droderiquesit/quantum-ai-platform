@@ -16,7 +16,7 @@ The design; `.claude/rules/domains/core-rust.md`; the crate's existing tests and
 
 ## Paths you may change
 
-`backend/crates/libs/**`, `backend/crates/services/**`, `backend/crates/runtime/**`, `backend/crates/edge/**`, `backend/crates/agents/**`, `backend/crates/quant/**`, `backend/crates/apps/**`, `backend/Cargo.toml`, `backend/Cargo.lock`
+`backend/crates/libs/**`, `backend/crates/services/**`, `backend/crates/runtime/**`, `backend/crates/edge/**`, `backend/crates/agents/**`, `backend/crates/quant/**`
 
 ## Never
 

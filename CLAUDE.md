@@ -56,10 +56,12 @@ off. Its continuous service wakes on GitHub's schedule, never from a chat:
 `./eng continuous status`, switches and recovery in `scripts/eng/CONTINUOUS.md`.
 Opening a session starts and claims nothing. A session may read and dry-run it
 (`status`, `doctor`, `verify affected`); starting work and spending tokens are
-the owner's call. Starting a delivery objective also turns on cleanup of its
-own merged branches unless held. Give each parallel Spec Kit session its own
-`SPECIFY_FEATURE_DIRECTORY` and set `SPECIFY_FEATURE_NO_PERSIST=1`; the
-constitution is a draft the owner has not ratified.
+the owner's call. After the owner's one `backlog-start` it works through every
+planned ticket and merges what is reviewed and green. Starting a delivery
+objective also turns on cleanup of its own merged branches unless held. Give
+each parallel Spec Kit session its own `SPECIFY_FEATURE_DIRECTORY` and set
+`SPECIFY_FEATURE_NO_PERSIST=1`; the constitution is a draft the owner has not
+ratified.
 
 ## Principles
 

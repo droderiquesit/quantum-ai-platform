@@ -219,8 +219,9 @@ class Wakes(Service):
         self.assertTrue(self.due(run=50)["work"])
         for event in ("schedule", "workflow_run"):
             again = self.due(event, run=51)
-            self.assertEqual((again["work"], again["why"]), (False, "a cycle is already running: run-50"))
-        self.assertIn("reconciles itself", self.call("cycle", "reconcile", event="schedule")["ended"])
+            self.assertEqual((again["work"], again["why"]), (False, "1 waiting on u1, already at work"))
+        self.call("cycle", "reconcile", event="schedule")
+        self.assertEqual(continuous.scheduler_held(self.state()), "run-50", "maintenance takes no ticket from a run")
         self.clock.advance(continuous.LEASE_SECONDS + 1)
         self.assertTrue(self.due(run=52)["work"])
 
@@ -246,7 +247,7 @@ class Wakes(Service):
         for mode, left in (("until-complete", "running"), ("once", "paused")):
             with self.subTest(mode=mode):
                 self.active()
-                self.enroll(toy(f"u-{mode}"), mode=mode)
+                self.enroll(toy(f"u-{mode}", [part("one", [f"backend/crates/libs/toy-{mode}/**"])]), mode=mode)
                 run = 200 + self.runs
                 self.assertTrue(self.due(run=run)["work"])
 
@@ -345,7 +346,7 @@ class Wakes(Service):
         with self.racing(lambda: won.append(self.due(run=300))):
             lost = self.due(run=301)
         self.assertTrue(won[0]["work"])
-        self.assertEqual((lost["work"], lost["why"]), (False, "a cycle is already running: run-300"))
+        self.assertEqual((lost["work"], lost["why"]), (False, "1 waiting on u1, already at work"))
 
     def test_a_stop_that_lands_while_a_wake_plans_wins(self):
         self.active()
@@ -375,18 +376,32 @@ class Wakes(Service):
         self.due(run=304)
         folder = str(self.dir / "c304")
         self.call("cycle", "work", "--folder", folder, run=304)
-        with self.racing(lambda: self.call("continuous", "pause")), self.assertRaises(Blocked):
-            self.call("cycle", "publish", "--folder", folder, run=304)
+        with self.racing(lambda: self.call("continuous", "pause")):
+            self.assertEqual(self.call("cycle", "publish", "--folder", folder, run=304), {"ended": "automation is paused"})
         st = self.state()
         self.assertEqual((st.control("automation"), continuous.scheduler_held(st)), ("paused", None))
         self.assertGreater(st.one("select count(*) c from ledger")["c"], 0)
         self.assertEqual(self.github.opened, 0)
 
-    def test_a_switch_that_beats_the_last_write_frees_the_scheduler_and_the_pull_request_is_found_again(self):
+    def test_a_switch_that_beats_the_last_write_and_the_published_ticket_are_both_kept(self):
+        self.active()
+        self.enroll(toy())
+        self.due(run=309)
+        with self.racing(lambda: self.edit(lambda st: st.set_control("cleanup", "disabled", OWNER)), "publish"):
+            self.cycle(309)
+        st = self.state()
+        self.assertEqual((st.control("cleanup"), st.one("select pr from units")["pr"], continuous.scheduler_held(st)), ("disabled", 100, None))
+
+    def test_a_pull_request_nobody_could_record_is_found_again(self):
         self.active()
         self.enroll(toy())
         self.due(run=310)
-        with self.racing(lambda: self.edit(lambda st: st.set_control("cleanup", "disabled", OWNER)), "publish"), self.assertRaises(Blocked):
+
+        def lost(s, what, real=cli.Session.share):
+            if what == "publish":
+                raise Blocked("GitHub is away")
+            return real(s, what)
+        with mock.patch.object(cli.Session, "share", lost), self.assertRaises(Blocked):
             self.cycle(310)
         st = self.state()
         self.assertEqual((self.github.opened, st.one("select pr from units")["pr"], continuous.scheduler_held(st)), (1, None, None))
@@ -411,7 +426,17 @@ class Wakes(Service):
             self.call("cycle", "publish", "--folder", str(folder), run=312)
         st = self.state()
         self.assertEqual([r["input"] for r in st.all("select input from ledger")], [self.policy.limits["cycle_tokens"]])
-        self.assertEqual((st.control("automation"), continuous.scheduler_held(st)), ("paused", None))
+        self.assertEqual((st.control("automation"), continuous.scheduler_held(st), st.one("select state from units")["state"]), ("running", None, "Blocked"), "one bad cycle costs its ticket a day")
+
+    def test_several_refused_cycles_in_a_day_pause_everything(self):
+        self.enroll(*(toy(f"u{n}", [part("one", [f"backend/crates/libs/toy-{n}/**"])]) for n in range(4)))
+        st = self.state()
+        self.assertEqual([continuous.refused(st, self.policy, f"u{n}", "forged") for n in range(2)], [False, False])
+        self.clock.advance(86_401)
+        self.assertEqual([continuous.refused(st, self.policy, f"u{n}", "forged") for n in range(2, 4)], [False, False], "yesterday's do not count")
+        self.assertEqual(st.control("automation"), "running")
+        self.assertTrue(continuous.refused(st, self.policy, None, "forged"))
+        self.assertEqual(st.control("automation"), "paused")
 
     def test_reviewed_work_of_a_paused_objective_stays_held_and_unpublished(self):
         self.policy.limits["issues_in_progress"] = 3
@@ -427,7 +452,6 @@ class Wakes(Service):
         self.cycle(314)
         st = self.state()
         self.assertEqual({u["id"]: bool(u["pr"]) for u in st.all("select id, pr from units")}, {"a1": False, "b1": True})
-        self.assertEqual(scheduler.on_hold(st), ["a1"])
         self.github.issues[7]["labels"] = []
         self.removed_by[7] = OWNER
         self.enroll(toy("c1", [part("one", ["backend/crates/libs/toy-c/**"])]))

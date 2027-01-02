@@ -9,6 +9,8 @@ need() { [[ -n "$2" ]] || { echo "fill in '$1' for ${COMMAND}"; exit 2; }; }
 case "${COMMAND}" in
   status) set -- status ;;
   doctor) set -- doctor --mode unattended ;;
+  backlog-preview) set -- backlog preview ;;
+  backlog-start) set -- backlog start ;;
   submit) need issue "${ISSUE}"; set -- objective submit --scope "${SCOPE}" --issue "${ISSUE}" ;;
   withdraw) need objective "${OBJECTIVE}"; set -- objective withdraw --objective "${OBJECTIVE}" ;;
   start)
@@ -31,6 +33,7 @@ case "${COMMAND}" in
     read -ra names <<<"${BRANCHES}"
     set -- branches merged --apply "${names[@]/#/--branch=}" ;;
   project-preview) set -- project reconcile --dry-run ;;
+  project-sync) set -- project sync ;;
   project-apply) set -- project reconcile --apply ;;
   *) echo "no command '${COMMAND}'"; exit 2 ;;
 esac

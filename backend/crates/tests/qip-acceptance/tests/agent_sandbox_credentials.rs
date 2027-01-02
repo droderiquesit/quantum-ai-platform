@@ -72,8 +72,8 @@ fn the_jobs_that_run_a_changes_own_code_are_granted_reads_and_nothing_else() {
     );
 }
 
-/// Mutation: name a secret in algorik-ci.yml, or a second one in the `work`
-/// job.
+/// Mutation: name a secret in algorik-ci.yml, or the repository's or the
+/// board's token in the `work` job.
 #[test]
 fn a_pull_requests_code_meets_no_secret_and_an_agent_meets_only_its_own_credential() {
     let ci = read("algorik-ci.yml");
@@ -100,10 +100,12 @@ fn a_pull_requests_code_meets_no_secret_and_an_agent_meets_only_its_own_credenti
             &rest[..end.unwrap_or(rest.len())]
         })
         .collect();
+    // One for each model provider the engine may use (2027-01-02). The engine
+    // gives a worker only the one its route names, and its own tests hold that.
     assert_eq!(
         named,
-        ["CLAUDE_CODE_OAUTH_TOKEN"],
-        "an agent's job names a secret other than the model credential, once"
+        ["CLAUDE_CODE_OAUTH_TOKEN", "OPENROUTER_API_KEY", "HF_TOKEN"],
+        "an agent's job names a secret other than the model credentials, each once"
     );
     assert!(
         !work.iter().any(|l| l.contains("id-token")),

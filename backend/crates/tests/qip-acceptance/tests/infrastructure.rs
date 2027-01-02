@@ -6718,11 +6718,16 @@ fn step_outputs(step: &str) -> std::collections::BTreeSet<String> {
     }
     if step.contains("./eng cycle due") {
         // It reads the live queue, so its writer is read and not run.
-        assert!(
-            read("scripts/eng/engctl/cli.py").contains("f.write(f\"work={"),
-            "the engine's `cycle due` no longer writes `work`"
-        );
-        names.insert("work".to_string());
+        let engine = read("scripts/eng/engctl/cli.py");
+        let line = engine
+            .lines()
+            .find(|line| line.contains("f.write(f\"work={"))
+            .expect("the engine's `cycle due` no longer writes `work`");
+        for name in ["work", "board"] {
+            if line.contains(&format!("\"{name}={{")) || line.contains(&format!("\\n{name}={{")) {
+                names.insert(name.to_string());
+            }
+        }
     }
     // The one output an action used here writes, as its action.yml names it.
     if step.contains("uses: Swatinem/rust-cache@") {

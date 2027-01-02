@@ -9,6 +9,9 @@ name: algorik-integration
 on:
   push:
     branches: [main]
+  # A merge the engine makes starts no workflow by itself, so it asks for this
+  # one. A promotion still accepts only a build that a push started.
+  workflow_dispatch:
 
 permissions:
   contents: read

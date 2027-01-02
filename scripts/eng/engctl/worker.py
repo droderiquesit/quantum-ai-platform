@@ -415,4 +415,4 @@ def check_paths(policy: Policy, registry: Registry, function: str, scope: list[s
     allowed = registry.may_edit(function)
     beyond = [p for p in paths if not matches(p, allowed)]
     if beyond:
-        raise Denied(f"{function}'s role may not edit {', '.join(beyond[:5])} (scripts/agent-policy.json)")
+        raise Denied(f"{function}'s role may not edit {', '.join(beyond[:5])} (scripts/agent-policy.json, scripts/eng/registry.json)")

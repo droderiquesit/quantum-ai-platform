@@ -25,6 +25,7 @@
     },
     "implementer-backend": {
       "agent": "backend-engineer", "skills": ["implement-slice"], "route": "standard", "writes": true,
+      "also_edits": ["backend/crates/apps/**", "backend/Cargo.toml", "backend/Cargo.lock"],
       "trigger": "an authorized part with acceptance IDs, a pinned base and Rust paths", "not_for": "merging, publishing or explaining a design", "checker": "reviewer", "escalation": "strong", "turns": 100,
       "output": "a local commit, tests and open questions"
     },
@@ -35,6 +36,7 @@
     },
     "implementer-data": {
       "agent": "data-ai-engineer", "skills": ["implement-slice"], "route": "standard", "writes": true,
+      "also_edits": ["backend/Cargo.lock"],
       "trigger": "an authorized part in ingestion, world model, training or the quantum path", "not_for": "risk limits", "checker": "reviewer", "escalation": "strong", "turns": 100,
       "output": "a local commit, tests and open questions"
     },
@@ -50,6 +52,7 @@
     },
     "tester": {
       "agent": "test-engineer", "skills": ["test-change"], "route": "standard", "writes": true,
+      "also_edits": ["backend/Cargo.lock"],
       "trigger": "acceptance IDs with no failing-first check", "not_for": "fixing the code under test", "checker": "reviewer", "escalation": "strong", "turns": 100,
       "output": "tests with their mutation evidence"
     },
