@@ -198,11 +198,11 @@
 ],
 "controls": [
 {
-"actor": "4 cycles were refused in a day",
-"at": 1798904666.597157,
+"actor": "droderiquesit",
+"at": 1798906178.285614,
 "key": "automation",
-"value": "paused",
-"version": 6
+"value": "running",
+"version": 7
 },
 {
 "actor": "droderiquesit",
