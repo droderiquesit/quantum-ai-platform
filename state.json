@@ -262,11 +262,11 @@
 },
 {
 "active": 0,
-"expires_at": 1798894645.890708,
-"generation": 1,
-"heartbeat": 1798894345.890708,
+"expires_at": 1798900808.7275276,
+"generation": 3,
+"heartbeat": 1798900508.7275276,
 "host": "runnervmtxfie",
-"owner": "c-9196a54620",
+"owner": "c-d84947a851",
 "unit_id": "ALG-LEDGER-BOOKS-01"
 },
 {
@@ -11298,35 +11298,35 @@
 "unit_id": "ALG-LEDGER-AUDIT-01"
 },
 {
-"base_oid": null,
+"base_oid": "4a938a56da490a9be4051723c9c29f48cf50d059",
 "depends": "[\"tests\"]",
 "evidence": null,
 "function": "implementer-backend",
-"generation": 0,
+"generation": 2,
 "id": "backend",
 "minutes": 10.0,
 "objective": "Extend the double-entry engine to legal entities, currencies, periods, reversals and a chain for each entity in `backend/crates/services/qip-money-engine/src/books.rs` (new). Make the tests already here pass without editing or removing them, and bring the documentation in your files up to date",
 "paths": "[\"backend/Cargo.lock\",\"backend/crates/services/qip-money-engine/Cargo.toml\",\"backend/crates/services/qip-money-engine/src/books.rs\",\"backend/crates/services/qip-money-engine/src/lib.rs\",\"backend/crates/services/qip-money-engine/src/main.rs\",\"backend/crates/services/qip-money-engine/tests/**\"]",
 "resources": "[]",
-"result_oid": null,
-"session": null,
-"state": "pending",
+"result_oid": "16bb60950b339dbdbcaeb30fa970a10c8aa146b8",
+"session": "35f91761-7546-4a81-a154-8595ad90d406",
+"state": "integrated",
 "unit_id": "ALG-LEDGER-BOOKS-01"
 },
 {
 "base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
 "depends": "[]",
-"evidence": "{\"escalate\":false,\"problem\":\"result claims acceptance it was not given: ['AC-001: tests written, not run. Balance in each currency, one-unit difference, 64-bit overflow, missing fields, unknown entity/account/month, account active time', 'AC-002: test written, not run. Source scan: no open field on Books, no mutable reference returned by a pub fn; changes and removals in storage are covered under AC-007', 'AC-003: tests written, not run. Repeat delivery, new rule version, restart through JSON, eight threads with the same 1,000 events', 'AC-004: tests written, not run. Reversal and new entry both name the original, all sta\",\"test\":\"\"}",
+"evidence": "{\"base\":\"3e2a7df2996963cf766cf40abd220b6292cebe92\",\"commit\":\"4a938a56da490a9be4051723c9c29f48cf50d059\",\"red\":\"error[E0282]: type annotations needed | error[E0282]: type annotations needed | error[E0282]: type annotations needed | error: could not compile `qip-money-engine` (test \\\"books\\\") due to 6 previous errors\"}",
 "function": "implementer-backend",
-"generation": 1,
+"generation": 2,
 "id": "tests",
 "minutes": 10.0,
 "objective": "Write only the failing tests for: Extend the double-entry engine to legal entities, currencies, periods, reversals and a chain for each entity in `backend/crates/services/qip-money-engine/src/books.rs` (new). Write no behaviour. Afterwards `cargo test -p qip-money-engine books` must fail because the behaviour is missing, and the next worker may not change what you assert",
 "paths": "[\"backend/Cargo.lock\",\"backend/crates/services/qip-money-engine/Cargo.toml\",\"backend/crates/services/qip-money-engine/src/books.rs\",\"backend/crates/services/qip-money-engine/src/lib.rs\",\"backend/crates/services/qip-money-engine/src/main.rs\",\"backend/crates/services/qip-money-engine/tests/**\"]",
 "resources": "[]",
-"result_oid": null,
-"session": null,
-"state": "pending",
+"result_oid": "4a938a56da490a9be4051723c9c29f48cf50d059",
+"session": "d0d0c57d-6d05-436b-9556-9cdcb74332ea",
+"state": "integrated",
 "unit_id": "ALG-LEDGER-BOOKS-01"
 },
 {
@@ -22711,10 +22711,10 @@
 "worktree": "/home/runner/.local/state/algorik-eng/worktrees/dfe0d889"
 },
 {
-"base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
+"base_oid": "e1f4b87817d13f8bff477be5011895b325272d16",
 "created_at": 1798892966.5875807,
-"expected_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
-"generation": 1,
+"expected_oid": "5e11ad7405f05ec5abb89346420e03fe331bb9b8",
+"generation": 2,
 "hold": null,
 "host": "runnervmtxfie",
 "pr": null,
@@ -22727,7 +22727,7 @@
 "state": "active",
 "target": "refs/heads/main",
 "unit_id": "ALG-LEDGER-BOOKS-01",
-"worktree": "/home/runner/.local/state/algorik-eng/worktrees/5fb5c266"
+"worktree": "/home/runner/.local/state/algorik-eng/worktrees/5fb5c266-g2"
 },
 {
 "base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
@@ -22786,6 +22786,18 @@
 "cycle": "c-9196a54620",
 "generation": 1,
 "id": "rsv-19b286285957",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-LEDGER-BOOKS-01",
+"usd_micro": 0
+},
+{
+"at": 1798899404.5681698,
+"cycle": "c-31544c5f44",
+"generation": 2,
+"id": "rsv-200f912c564d",
 "objective_id": "backlog",
 "purpose": "work",
 "status": "settled",
@@ -22894,6 +22906,18 @@
 "cycle": "c-9196a54620",
 "generation": 1,
 "id": "rsv-52300b466f80",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-LEDGER-BOOKS-01",
+"usd_micro": 0
+},
+{
+"at": 1798899672.0009024,
+"cycle": "c-31544c5f44",
+"generation": 2,
+"id": "rsv-5359d74ba04c",
 "objective_id": "backlog",
 "purpose": "work",
 "status": "settled",
@@ -23249,6 +23273,15 @@
 "usd_micro": 1747
 },
 {
+"cache_create": 125331,
+"cache_read": 995502,
+"input": 34,
+"model": "claude-sonnet-5-6",
+"output": 25894,
+"session": "35f91761-7546-4a81-a154-8595ad90d406",
+"usd_micro": 859882
+},
+{
 "cache_create": 109160,
 "cache_read": 526674,
 "input": 18,
@@ -23454,6 +23487,15 @@
 "output": 36711,
 "session": "c08baa4b-93c3-4d32-93a5-f71d21a04ca4",
 "usd_micro": 880626
+},
+{
+"cache_create": 118125,
+"cache_read": 1227060,
+"input": 34,
+"model": "claude-sonnet-5-6",
+"output": 42610,
+"session": "d0d0c57d-6d05-436b-9556-9cdcb74332ea",
+"usd_micro": 1021374
 },
 {
 "cache_create": 85120,
@@ -46439,6 +46481,36 @@
 "idem": "ALG-MEMORY-HISTORY-01:6:Blocked>Ready",
 "src": "Blocked",
 "unit_id": "ALG-MEMORY-HISTORY-01"
+},
+{
+"actor": "scheduler",
+"at": 1798899402.5757484,
+"dst": "In Progress",
+"evidence": "{\"lease_generation\":2,\"owner\":\"c-31544c5f44\"}",
+"id": 2292,
+"idem": "ALG-LEDGER-BOOKS-01:7:Ready>In Progress",
+"src": "Ready",
+"unit_id": "ALG-LEDGER-BOOKS-01"
+},
+{
+"actor": "integrator",
+"at": 1798900461.3197713,
+"dst": "Review",
+"evidence": "{\"candidate\":\"5e11ad7405f05ec5abb89346420e03fe331bb9b8\",\"changed_paths\":[\"backend/crates/services/qip-money-engine/src/books.rs\",\"backend/crates/services/qip-money-engine/src/lib.rs\",\"backend/crates/services/qip-money-engine/tests/books.rs\",\"backend/crates/services/qip-money-engine/tests/books_refusals.rs\"],\"tests\":\"`cargo test -p qip-money-engine books` passed; policy passed in 2.5s; rust_lint passed in 11.7s; rust_test passed in 0.8s\"}",
+"id": 2293,
+"idem": "ALG-LEDGER-BOOKS-01:8:In Progress>Review",
+"src": "In Progress",
+"unit_id": "ALG-LEDGER-BOOKS-01"
+},
+{
+"actor": "scheduler",
+"at": 1798900508.838622,
+"dst": "Blocked",
+"evidence": "{\"reason\":\"/home/runner/.local/state/algorik-eng/worktrees/5fb5c266-g2 is missing; it is not recreated over an unknown state\",\"wake_at\":null,\"wake_condition\":\"the branch state is reconciled\"}",
+"id": 2294,
+"idem": "ALG-LEDGER-BOOKS-01:9:Review>Blocked",
+"src": "Review",
+"unit_id": "ALG-LEDGER-BOOKS-01"
 }
 ],
 "units": [
@@ -57741,21 +57813,21 @@
 {
 "acceptance": "[\"AC-001\",\"AC-002\",\"AC-003\",\"AC-004\",\"AC-005\",\"AC-006\",\"AC-007\"]",
 "accepted": "[]",
-"attempts": 1,
-"base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
-"blocker": null,
+"attempts": 2,
+"base_oid": "e1f4b87817d13f8bff477be5011895b325272d16",
+"blocker": "/home/runner/.local/state/algorik-eng/worktrees/5fb5c266-g2 is missing; it is not recreated over an unknown state",
 "branch": "ai/feat/432-extend-the-double-entry-engine-to-legal-5fb5c266",
-"checkpoint_at": 1798899279.0456662,
-"checks": null,
+"checkpoint_at": 1798900508.8394122,
+"checks": "{\"evidence\":\"`cargo test -p qip-money-engine books` passed; policy passed in 2.5s; rust_lint passed in 11.7s; rust_test passed in 0.8s\",\"failures\":[],\"oid\":\"5e11ad7405f05ec5abb89346420e03fe331bb9b8\",\"ok\":true,\"skipped\":[]}",
 "created_at": 1798892886.3438196,
 "depends": "[]",
 "escalations": 0,
-"head_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
+"head_oid": "5e11ad7405f05ec5abb89346420e03fe331bb9b8",
 "id": "ALG-LEDGER-BOOKS-01",
 "issue": 432,
 "kind": "feat",
 "merge": null,
-"next_action": "new evidence or a changed input",
+"next_action": "the branch state is reconciled",
 "objective_id": "backlog",
 "pr": null,
 "priority": 2,
@@ -57764,11 +57836,11 @@
 "run_id": "5fb5c266",
 "slug": "extend-the-double-entry-engine-to-legal",
 "spec_revision": "specs/003-enterprise-ledger#T001@f1a7f6ed867e2898",
-"state": "Ready",
+"state": "Blocked",
 "title": "Extend the double-entry engine to legal entities, currencies, periods, reversals and a chain for each entity in `backend/crates/services/qip-money-engine/src/books.rs` (new)",
-"version": 7,
+"version": 10,
 "wake_at": null,
-"worktree": "/home/runner/.local/state/algorik-eng/worktrees/5fb5c266"
+"worktree": "/home/runner/.local/state/algorik-eng/worktrees/5fb5c266-g2"
 },
 {
 "acceptance": "[\"AC-080\",\"AC-081\",\"AC-082\",\"AC-083\"]",
