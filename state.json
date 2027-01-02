@@ -202,6 +202,14 @@
 ],
 "failures": [
 {
+"at": 1798893621.7037961,
+"count": 1,
+"last": "result claims acceptance it was not given: [\"AC-001: 4 tests, including debits and credits that only match across currencies (the task's Break) and refusals that change nothing. Not run.\", 'AC-002: 2 tests: re-posting an event cannot replace an entry; an entry removed from storage is not reported as verified. Not run.', 'AC-003: 1 test: a repeat, before or after a serialize and reload, adds no sec",
+"open_until": null,
+"signature": "0e94f2f776103e6c",
+"unit_id": "ALG-LEDGER-BOOKS-01"
+},
+{
 "at": 1798894059.3920987,
 "count": 4,
 "last": "changed outside the assigned scope: .env, .env.development, .env.development.local, .env.local, .env.production",
@@ -210,12 +218,28 @@
 "unit_id": "ALG-MEMORY-HISTORY-01"
 },
 {
+"at": 1798894234.8591201,
+"count": 1,
+"last": "result claims acceptance it was not given: ['AC-001: tests written, not run. Balance in each currency, one-unit difference, 64-bit overflow, missing fields, unknown entity/account/month, account active time', 'AC-002: test written, not run. Source scan: no open field on Books, no mutable reference returned by a pub fn; changes and removals in storage are covered under AC-007', 'AC-003: tests writt",
+"open_until": null,
+"signature": "322cbc912513cf9c",
+"unit_id": "ALG-LEDGER-BOOKS-01"
+},
+{
 "at": 1798893554.0631537,
 "count": 1,
 "last": "result claims acceptance it was not given: ['AC-001: tests written (believed value and later-corrected mark); not run', 'AC-002: tests written (as published); not run', 'AC-003: tests written (best known); not run', 'AC-004: tests written (identical past answers, removal marker exception); not run', 'AC-005: tests written (refuse or original, never a neighbour); not run']",
 "open_until": null,
 "signature": "391bbc9b07563286",
 "unit_id": "ALG-MEMORY-HISTORY-01"
+},
+{
+"at": 1798893343.5837886,
+"count": 1,
+"last": "result claims acceptance it was not given: ['AC-001: tests written, not run (includes the case where totals agree only across currencies)', 'AC-002: tests written, not run (refused re-post; entries exposed read-only)', 'AC-003: tests written, not run (repeat delivery, and after a serialize/restore)', 'AC-004: tests written, not run', 'AC-005: tests written, not run (also soft-closed and no-period ",
+"open_until": null,
+"signature": "5ae4a08e3649576c",
+"unit_id": "ALG-LEDGER-BOOKS-01"
 },
 {
 "at": 1798893162.476265,
@@ -248,6 +272,22 @@
 "open_until": null,
 "signature": "8ad1db524032f928",
 "unit_id": "ALG-EVIDENCE-REGISTER-01"
+},
+{
+"at": 1798893101.21256,
+"count": 1,
+"last": "result claims acceptance it was not given: ['AC-001: tests written, not run (balance in each currency, account currency and ownership, positive amounts, rule, source event, active time)', 'AC-002: tests written, not run (original unchanged after reversal; storage alteration in AC-007). Refusal at the store, including for an administrator, belongs to T002', 'AC-003: test written, not run (same even",
+"open_until": null,
+"signature": "8d5531dd5e8c579c",
+"unit_id": "ALG-LEDGER-BOOKS-01"
+},
+{
+"at": 1798894398.1024935,
+"count": 4,
+"last": "changed outside the assigned scope: .env, .env.development, .env.development.local, .env.local, .env.production",
+"open_until": 1798980798.1025238,
+"signature": "c0a58c2e537af5ff",
+"unit_id": "ALG-LEDGER-BOOKS-01"
 },
 {
 "at": 1798894303.5602727,
@@ -292,6 +332,15 @@
 "host": "runnervmtxfie",
 "owner": "c-3a2e255f97",
 "unit_id": "ALG-EVIDENCE-REGISTER-01"
+},
+{
+"active": 0,
+"expires_at": 1798894645.890708,
+"generation": 1,
+"heartbeat": 1798894345.890708,
+"host": "runnervmtxfie",
+"owner": "c-9196a54620",
+"unit_id": "ALG-LEDGER-BOOKS-01"
 },
 {
 "active": 0,
@@ -11148,11 +11197,11 @@
 "unit_id": "ALG-LEDGER-BOOKS-01"
 },
 {
-"base_oid": null,
+"base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
 "depends": "[]",
-"evidence": null,
+"evidence": "{\"escalate\":false,\"problem\":\"result claims acceptance it was not given: ['AC-001: tests written, not run. Balance in each currency, one-unit difference, 64-bit overflow, missing fields, unknown entity/account/month, account active time', 'AC-002: test written, not run. Source scan: no open field on Books, no mutable reference returned by a pub fn; changes and removals in storage are covered under AC-007', 'AC-003: tests written, not run. Repeat delivery, new rule version, restart through JSON, eight threads with the same 1,000 events', 'AC-004: tests written, not run. Reversal and new entry both name the original, all sta\",\"test\":\"\"}",
 "function": "implementer-backend",
-"generation": 0,
+"generation": 1,
 "id": "tests",
 "minutes": 10.0,
 "objective": "Write only the failing tests for: Extend the double-entry engine to legal entities, currencies, periods, reversals and a chain for each entity in `backend/crates/services/qip-money-engine/src/books.rs` (new). Write no behaviour. Afterwards `cargo test -p qip-money-engine books` must fail because the behaviour is missing, and the next worker may not change what you assert",
@@ -11160,7 +11209,7 @@
 "resources": "[]",
 "result_oid": null,
 "session": null,
-"state": "pending",
+"state": "running",
 "unit_id": "ALG-LEDGER-BOOKS-01"
 },
 {
@@ -22527,6 +22576,25 @@
 "registry": [
 {
 "base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
+"created_at": 1798892966.5875807,
+"expected_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
+"generation": 1,
+"hold": null,
+"host": "runnervmtxfie",
+"pr": null,
+"recovery": null,
+"ref": "refs/heads/ai/feat/432-extend-the-double-entry-engine-to-legal-5fb5c266",
+"repository_id": 1342429845,
+"retired_at": null,
+"reviewed_oid": null,
+"run_id": "5fb5c266",
+"state": "active",
+"target": "refs/heads/main",
+"unit_id": "ALG-LEDGER-BOOKS-01",
+"worktree": "/home/runner/.local/state/algorik-eng/worktrees/5fb5c266"
+},
+{
+"base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
 "created_at": 1798892992.344975,
 "expected_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
 "generation": 1,
@@ -22578,6 +22646,18 @@
 "usd_micro": 0
 },
 {
+"at": 1798893621.7191303,
+"cycle": "c-9196a54620",
+"generation": 1,
+"id": "rsv-19b286285957",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-LEDGER-BOOKS-01",
+"usd_micro": 0
+},
+{
 "at": 1798893278.499306,
 "cycle": "c-3a2e255f97",
 "generation": 1,
@@ -22623,6 +22703,42 @@
 "status": "settled",
 "tokens": 6000000,
 "unit_id": "ALG-EVIDENCE-REGISTER-01",
+"usd_micro": 0
+},
+{
+"at": 1798893231.7519324,
+"cycle": "c-9196a54620",
+"generation": 1,
+"id": "rsv-4bd9137af857",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-LEDGER-BOOKS-01",
+"usd_micro": 0
+},
+{
+"at": 1798893477.694996,
+"cycle": "c-9196a54620",
+"generation": 1,
+"id": "rsv-504a094f90e5",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-LEDGER-BOOKS-01",
+"usd_micro": 0
+},
+{
+"at": 1798894234.8862371,
+"cycle": "c-9196a54620",
+"generation": 1,
+"id": "rsv-52300b466f80",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-LEDGER-BOOKS-01",
 "usd_micro": 0
 },
 {
@@ -22755,6 +22871,54 @@
 "status": "settled",
 "tokens": 6000000,
 "unit_id": "ALG-EVIDENCE-REGISTER-01",
+"usd_micro": 0
+},
+{
+"at": 1798892967.4422975,
+"cycle": "c-9196a54620",
+"generation": 1,
+"id": "rsv-be2663cca68d",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-LEDGER-BOOKS-01",
+"usd_micro": 0
+},
+{
+"at": 1798893343.5989795,
+"cycle": "c-9196a54620",
+"generation": 1,
+"id": "rsv-cb3fea3a676e",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-LEDGER-BOOKS-01",
+"usd_micro": 0
+},
+{
+"at": 1798893101.226899,
+"cycle": "c-9196a54620",
+"generation": 1,
+"id": "rsv-da9b8991b8ba",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-LEDGER-BOOKS-01",
+"usd_micro": 0
+},
+{
+"at": 1798893794.4290457,
+"cycle": "c-9196a54620",
+"generation": 1,
+"id": "rsv-e1ff15630fe4",
+"objective_id": "backlog",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "ALG-LEDGER-BOOKS-01",
 "usd_micro": 0
 },
 {
@@ -22907,6 +23071,15 @@
 "usd_micro": 709044
 },
 {
+"cache_create": 178808,
+"cache_read": 992734,
+"input": 22,
+"model": "claude-opus-5-6",
+"output": 57268,
+"session": "74ccca4e-9b5b-42c8-a396-d72fab02c583",
+"usd_micro": 2774459
+},
+{
 "cache_create": 97559,
 "cache_read": 522717,
 "input": 18,
@@ -22914,6 +23087,15 @@
 "output": 17597,
 "session": "76e5f2c8-5709-4ace-9500-e89a1468cfcf",
 "usd_micro": 618514
+},
+{
+"cache_create": 81475,
+"cache_read": 499137,
+"input": 22,
+"model": "claude-sonnet-5-6",
+"output": 31096,
+"session": "800258f1-be86-45c5-a74e-66176b199df3",
+"usd_micro": 686818
 },
 {
 "cache_create": 101098,
@@ -22925,6 +23107,15 @@
 "usd_micro": 656427
 },
 {
+"cache_create": 79397,
+"cache_read": 329171,
+"input": 16,
+"model": "claude-sonnet-5-6",
+"output": 23229,
+"session": "a2b0e019-11d3-4a71-ad40-3ac759909da2",
+"usd_micro": 582827
+},
+{
 "cache_create": 9504,
 "cache_read": 9389,
 "input": 4,
@@ -22932,6 +23123,15 @@
 "output": 171,
 "session": "aca7630b-962a-425b-a46e-cb7d697fa28b",
 "usd_micro": 40673
+},
+{
+"cache_create": 84992,
+"cache_read": 268322,
+"input": 14,
+"model": "claude-sonnet-5-6",
+"output": 19589,
+"session": "b4159f26-1d79-40cd-b867-7d822952e20e",
+"usd_micro": 562718
 },
 {
 "cache_create": 111191,
@@ -22943,6 +23143,15 @@
 "usd_micro": 761388
 },
 {
+"cache_create": 79975,
+"cache_read": 489781,
+"input": 20,
+"model": "claude-sonnet-5-6",
+"output": 22599,
+"session": "baeb0e60-bc18-4b88-837e-826bc977700d",
+"usd_micro": 594908
+},
+{
 "cache_create": 182298,
 "cache_read": 1027268,
 "input": 22,
@@ -22952,6 +23161,24 @@
 "usd_micro": 2598746
 },
 {
+"cache_create": 85510,
+"cache_read": 411456,
+"input": 18,
+"model": "claude-sonnet-5-6",
+"output": 23894,
+"session": "bfe38358-e0e0-4c90-9ce3-4d6c4819f211",
+"usd_micro": 622162
+},
+{
+"cache_create": 85120,
+"cache_read": 554084,
+"input": 22,
+"model": "claude-sonnet-5-6",
+"output": 24728,
+"session": "d8b603d6-a78d-47d9-be1c-20eb0f724ebb",
+"usd_micro": 643212
+},
+{
 "cache_create": 127178,
 "cache_read": 503183,
 "input": 16,
@@ -22959,6 +23186,15 @@
 "output": 22806,
 "session": "e94ff8db-28c9-42c3-80c3-655fec75ce9e",
 "usd_micro": 787122
+},
+{
+"cache_create": 86996,
+"cache_read": 399115,
+"input": 18,
+"model": "claude-sonnet-5-6",
+"output": 28044,
+"session": "eaf97c24-8124-426c-8e3a-93dae8cb84e6",
+"usd_micro": 668372
 },
 {
 "cache_create": 9962,
@@ -45819,6 +46055,26 @@
 "idem": "ALG-EVIDENCE-REGISTER-01:5:In Progress>Blocked",
 "src": "In Progress",
 "unit_id": "ALG-EVIDENCE-REGISTER-01"
+},
+{
+"actor": "scheduler",
+"at": 1798892965.877065,
+"dst": "In Progress",
+"evidence": "{\"lease_generation\":1,\"owner\":\"c-9196a54620\"}",
+"id": 2284,
+"idem": "ALG-LEDGER-BOOKS-01:4:Ready>In Progress",
+"src": "Ready",
+"unit_id": "ALG-LEDGER-BOOKS-01"
+},
+{
+"actor": "scheduler",
+"at": 1798894398.1030114,
+"dst": "Blocked",
+"evidence": "{\"reason\":\"circuit open after repeated failure c0a58c2e537af5ff: changed outside the assigned scope: .env, .env.development, .env.development.local, .env.local, .env.production\",\"wake_at\":null,\"wake_condition\":\"new evidence or a changed input\"}",
+"id": 2285,
+"idem": "ALG-LEDGER-BOOKS-01:5:In Progress>Blocked",
+"src": "In Progress",
+"unit_id": "ALG-LEDGER-BOOKS-01"
 }
 ],
 "units": [
@@ -57121,21 +57377,21 @@
 {
 "acceptance": "[\"AC-001\",\"AC-002\",\"AC-003\",\"AC-004\",\"AC-005\",\"AC-006\",\"AC-007\"]",
 "accepted": "[]",
-"attempts": 0,
-"base_oid": null,
-"blocker": null,
-"branch": null,
-"checkpoint_at": 1798892886.3459566,
+"attempts": 1,
+"base_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
+"blocker": "circuit open after repeated failure c0a58c2e537af5ff: changed outside the assigned scope: .env, .env.development, .env.development.local, .env.local, .env.production",
+"branch": "ai/feat/432-extend-the-double-entry-engine-to-legal-5fb5c266",
+"checkpoint_at": 1798894398.1033926,
 "checks": null,
 "created_at": 1798892886.3438196,
 "depends": "[]",
 "escalations": 0,
-"head_oid": null,
+"head_oid": "3e2a7df2996963cf766cf40abd220b6292cebe92",
 "id": "ALG-LEDGER-BOOKS-01",
 "issue": 432,
 "kind": "feat",
 "merge": null,
-"next_action": "elaborate",
+"next_action": "new evidence or a changed input",
 "objective_id": "backlog",
 "pr": null,
 "priority": 2,
@@ -57144,11 +57400,11 @@
 "run_id": "5fb5c266",
 "slug": "extend-the-double-entry-engine-to-legal",
 "spec_revision": "specs/003-enterprise-ledger#T001@f1a7f6ed867e2898",
-"state": "Ready",
+"state": "Blocked",
 "title": "Extend the double-entry engine to legal entities, currencies, periods, reversals and a chain for each entity in `backend/crates/services/qip-money-engine/src/books.rs` (new)",
-"version": 4,
+"version": 6,
 "wake_at": null,
-"worktree": null
+"worktree": "/home/runner/.local/state/algorik-eng/worktrees/5fb5c266"
 },
 {
 "acceptance": "[\"AC-080\",\"AC-081\",\"AC-082\",\"AC-083\"]",
