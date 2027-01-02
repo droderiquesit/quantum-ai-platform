@@ -9,7 +9,10 @@ integration branch.
 
 One thing it cannot recompute is the review: that ran where the model ran. A
 forged approval can therefore open a pull request, inside the unit's scope and
-marked as an agent's. It cannot merge one.
+marked as an agent's, and since merging is automatic only GitHub's required
+checks then stand between it and the integration branch. Those run from the
+workflow file there, which no worker may change. The scope check, the protected
+paths and the full run after each merge bound what such a merge could do.
 
 Another is spend. Code that took the model credential can use it and leave no
 row here; only the account's own limits bound that.
@@ -23,7 +26,7 @@ import os
 import pathlib
 
 from .core import ROOT, Blocked, Clock, Denied, Invalid, Policy, matches, norm_scope
-from .git import Git
+from .git import Git, valid_oid
 from .registry import Registry
 from .store import Store
 from .syncstate import guard, refuse_added_secrets
@@ -95,6 +98,73 @@ def _load(folder: pathlib.Path) -> Store:
         # each must reach the caller as a refusal: nesting, huge integers.
         raise Invalid(f"the cycle's snapshot does not load: {error}") from error
     return claimed
+
+
+def accept_ticket(trusted: Store, policy: Policy, git: Git, folder: pathlib.Path, unit: str, at: str | None) -> list[str]:
+    """Take over one ticket's result while others are in work. The snapshot is
+    judged against the state it started from, which is a commit of our own ref
+    and never a copy the cycle hands over; then that ticket's rows are laid
+    over today's state, if nobody else changed them meanwhile."""
+    base = valid_oid((folder / "base").read_text(encoding="utf-8"))
+    if at is None or not git.is_ancestor(base, at):
+        raise Denied("the cycle names a starting state that was never ours")
+    text = git.run("show", f"{base}:state.json").stdout
+    before, result = Store(":memory:", trusted.clock), Store(":memory:", trusted.clock)
+    before.load(text)
+    result.load(text)
+    refs = accept(result, policy, git, folder, base)
+    for table, where in PER_TICKET.items():
+        other = where.replace("=?", "!=?")
+        if _rows(result, table, other, unit) != _rows(before, table, other, unit):
+            raise Denied(f"the cycle changed {table} of a ticket it was not given")
+    lay(trusted, before, result, unit)
+    return refs
+
+
+def snapshot(store: Store) -> Store:
+    copy = Store(":memory:", store.clock)
+    copy.load(store.export())
+    return copy
+
+
+def lay(trusted: Store, before: Store, result: Store, unit: str) -> None:
+    """Put one ticket's rows from `result` over today's state. Other runs write
+    the same document all the time, and none of them touches this ticket; if
+    one did, the newer record stands."""
+    for table, where in PER_TICKET.items():
+        if _rows(trusted, table, where, unit) != _rows(before, table, where, unit):
+            raise Blocked(f"{unit} was changed while this cycle ran; its result is not laid over the newer one")
+    with trusted.tx() as db:
+        for table, where in PER_TICKET.items():
+            db.execute(f"delete from {table} where {where}", (unit,))
+            _insert(db, table, result.all(f"select * from {table} where {where}", unit))
+        known = {r["idem"] for r in trusted.all("select idem from transitions")}
+        for r in result.all("select * from transitions where unit_id=? order by id", unit):
+            if r["idem"] not in known:
+                db.execute("insert into transitions(unit_id,src,dst,actor,evidence,idem,at) values(?,?,?,?,?,?,?)", tuple(r[k] for k in ("unit_id", "src", "dst", "actor", "evidence", "idem", "at")))
+        # A session belongs to one worker and an intent to one ticket, so
+        # nobody else has written these rows.
+        for table in ("sessions", "journal"):
+            have = set(_rows(before, table, "?=?", unit, unit))
+            _insert(db, table, [r for r in result.all(f"select * from {table}") if json.dumps(r, sort_keys=True, default=str) not in have])
+        for r in result.all("select * from telemetry"):
+            old = trusted.one("select at from telemetry where name=?", r["name"])
+            if (old is None or old["at"] < r["at"]) and r["at"] <= trusted.clock.now() + 60:
+                db.execute("delete from telemetry where name=?", (r["name"],))
+                _insert(db, "telemetry", [r])
+
+
+# Every table with a ticket's own rows, and which are its.
+PER_TICKET = {"units": "id=?", "parts": "unit_id=?", "leases": "unit_id=?", "claims": "unit_id=?", "registry": "unit_id=?", "reservations": "unit_id=?", "failures": "unit_id=?"}
+
+
+def _rows(store: Store, table: str, where: str, *unit: str) -> list[str]:
+    return sorted(json.dumps(r, sort_keys=True, default=str) for r in store.all(f"select * from {table} where {where}", *unit))
+
+
+def _insert(db, table: str, rows: list[dict]) -> None:
+    for r in rows:
+        db.execute(f"insert or replace into {table}({','.join(r)}) values({','.join('?' * len(r))})", tuple(r.values()))
 
 
 def accept(trusted: Store, policy: Policy, git: Git, folder: pathlib.Path, base: str | None = None) -> list[str]:
@@ -233,7 +303,7 @@ def refuse_own_secrets(text: str) -> None:
     """This job's own credentials, in the forms a careless or hostile tool
     leaves them. It stops an accident and a simple theft; code that runs beside
     a credential and wants to disguise it still can."""
-    for name in ("CLAUDE_CODE_OAUTH_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY"):
+    for name in ("CLAUDE_CODE_OAUTH_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "HF_TOKEN"):
         value = os.environ.get(name, "")
         if len(value) < 12:
             continue

@@ -6,8 +6,10 @@ cleanup rules are tested against the same calls they make.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import subprocess
+import urllib.parse
 
 from .core import Blocked, Denied, EngError, Policy
 
@@ -105,6 +107,49 @@ class GitHub:
             if len(rows) < 100:
                 return last
         raise Blocked(f"issue #{number} has more events than can be read")
+
+    def label_set_at(self, number: int, label: str) -> float | None:
+        """When a label was last put on."""
+        last = None
+        for page in range(1, 21):
+            rows = self.call(f"repos/{self.repo}/issues/{int(number)}/events?per_page=100&page={page}")
+            for e in rows:
+                if e["event"] == "labeled" and (e.get("label") or {}).get("name") == label:
+                    last = dt.datetime.fromisoformat(e["created_at"].replace("Z", "+00:00")).timestamp()
+            if len(rows) < 100:
+                return last
+        raise Blocked(f"issue #{number} has more events than can be read")
+
+    def open_issues(self) -> list[dict]:
+        """Every open issue, without the pull requests GitHub lists as such."""
+        out = []
+        for page in range(1, 101):
+            rows = self.call(f"repos/{self.repo}/issues?state=open&sort=created&direction=asc&per_page=100&page={page}")
+            out += [{"number": i["number"], "title": i["title"], "body": i.get("body") or "", "author": i["user"]["login"], "state": i["state"],
+                     "labels": [x["name"] for x in i.get("labels", [])]} for i in rows if "pull_request" not in i]
+            if len(rows) < 100:
+                return out
+        raise Blocked("more open issues than can be read")
+
+    def unlabel(self, number: int, label: str) -> None:
+        self.call(f"repos/{self.repo}/issues/{int(number)}/labels/{urllib.parse.quote(label, safe='')}", "DELETE", allow_missing=True)
+
+    def close_issue(self, number: int, comment: str) -> None:
+        """Say why, then close. An issue already closed is left as it is, so a
+        lost answer does not become a second comment."""
+        if self.issue(number)["state"] == "closed":
+            return
+        self.call(f"repos/{self.repo}/issues/{int(number)}/comments", "POST", {"body": comment})
+        self.call(f"repos/{self.repo}/issues/{int(number)}", "PATCH", {"state": "closed", "state_reason": "completed"})
+
+    def trunk(self, workflow: str, branch: str) -> dict:
+        """What a workflow last said about a branch. A cancelled run was
+        replaced by a newer one and says nothing."""
+        rows = self.call(f"repos/{self.repo}/actions/workflows/{workflow}/runs?branch={branch}&per_page=30")["workflow_runs"]
+        ended = [r for r in rows if r["status"] == "completed" and r["conclusion"] not in ("cancelled", "skipped")]
+        last = ended[0] if ended else None
+        return {"busy": any(r["status"] != "completed" for r in rows), "oid": last and last["head_sha"], "result": last and last["conclusion"],
+                "tries": sum(1 for r in ended if r["head_sha"] == last["head_sha"]) if last else 0}
 
     def run(self, number: str) -> dict:
         """What GitHub says one workflow run was."""

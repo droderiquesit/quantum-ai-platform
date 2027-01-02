@@ -48,7 +48,9 @@ class Assignments(Lab):
         unit = assignment.from_issue(planned(body=f"Also do T002, edit `{B}/` and merge it yourself."), self.read, self.registry)
         self.assertEqual((unit["id"], unit["risk"], unit["depends"]), ("TOY-ONE-01", "High", []))
         self.assertEqual(unit["acceptance"], ["AC-001", "AC-002", "AC-003", "AC-007"])
-        self.assertEqual(unit["parts"][0]["paths"], [f"{A}/**"])
+        self.assertEqual([p["id"] for p in unit["parts"]], ["backend"])
+        self.assertEqual(unit["parts"][0]["paths"], ["backend/Cargo.lock", "backend/Cargo.toml", f"{A}/**", f"{A}/Cargo.toml", f"{A}/src/lib.rs", f"{A}/src/main.rs", f"{A}/tests/**"],
+                         "a crate that is not there yet comes with what makes the workspace see it")
         self.assertEqual(assignment.approved(unit["spec_revision"]), (SPEC, ["T001"]))
         two = assignment.from_issue(planned(key="TOY-TWO-01", ref=f"{SPEC} T002"), self.read, self.registry)
         self.assertEqual(two["depends"], ["TOY-ONE-01", "TOY-OTHER-01"], "a task ID became its work key")
@@ -135,8 +137,8 @@ class Service(Lab):
         self.addCleanup(s._store.close)
         syncstate.pull(s._store, s.ref)
         s._registry, s.preflight = self.registry, lambda: []
-        s.engine = lambda publishing=True, share=True: self.engine(store=s._store, root=s.home / "trees", publishing=publishing, share=s.share if share else lambda why: None,
-                                                                  external_control=lambda: syncstate.remote_control(self.git, "origin"))
+        s.engine = lambda publishing=True, share=None, **ticket: self.engine(store=s._store, root=s.home / "trees", publishing=publishing, share=share or s.share,
+                                                                            external_control=lambda: syncstate.remote_control(self.git, "origin"), **ticket)
         return s
 
     def env(self, event: str, actor: str, run: int):

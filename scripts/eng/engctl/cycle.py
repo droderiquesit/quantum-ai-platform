@@ -10,6 +10,7 @@ from __future__ import annotations
 import concurrent.futures as futures
 import json
 import pathlib
+import re
 import threading
 import time
 import uuid
@@ -24,13 +25,38 @@ from .store import Store, dumps
 from .worker import DENIED, READ_TOOLS, RESULT_SCHEMA, REVIEW_SCHEMA, SPEC_TOOLS, WRITE_TOOLS, accept_part, check_model, check_schema, in_scope
 
 
+ASSERTS = re.compile(r"assert|expect\(|#\[(?:[a-z_]+::)*test|^\s*(?:async )?fn \w+\(\)|should_panic|\btest\(")
+
+
+def test_lines(git: Git, base: str, head: str) -> dict[str, list[str]]:
+    """What a commit added that makes a test one, by file."""
+    out: dict[str, list[str]] = {}
+    path = ""
+    for line in git.run("diff", "--no-renames", "--unified=0", base, head).stdout.splitlines():
+        if line.startswith("+++ "):
+            path = line[6:]
+        elif line.startswith("+") and path.endswith((".rs", ".ts", ".tsx", ".py", ".mjs")) and ASSERTS.search(line[1:]):
+            out.setdefault(path, []).append(line[1:].strip())
+    return out
+
+
+def writers(parts: list[dict]) -> list[dict]:
+    """The parts a failure goes back to. Code that fails a test is mended in
+    the code, so the part that wrote the tests comes only when it is alone."""
+    return [p for p in parts if p["id"] != "tests"] or parts
+
+
 class Engine:
     def __init__(self, store: Store, policy: Policy, registry: Registry, git: Git, remote: str, github, worker, verify, root: pathlib.Path,
-                 publishing: bool = True, require_qualified: bool = True, poll: float = 1.0, external_control=lambda: None, machine: int | None = None, share=lambda why: None):
+                 publishing: bool = True, require_qualified: bool = True, prove=None, only: str | None = None, outside: list[str] = (), poll: float = 1.0, external_control=lambda: None, machine: int | None = None, share=lambda why: None):
         self.store, self.policy, self.registry, self.git, self.remote = store, policy, registry, git, remote
         self.github, self.worker, self.verify, self.root = github, worker, verify, root
         self.publishing, self.require_qualified, self.poll, self.external_control = publishing, require_qualified, poll, external_control
         self.machine, self.share = machine, share
+        # `only`: this process works on one ticket; other machines have the rest.
+        self.prove, self.only = prove, only
+        # Models outside the Claude plan that this ticket was granted, one part each.
+        self.outside = list(outside)
         self.budget = capacity.Budget(store, policy)
         self.branches = Branches(store, policy, git, remote, root)
         self.cycle_id = f"c-{uuid.uuid4().hex[:10]}"
@@ -106,9 +132,10 @@ class Engine:
         state = self.control()
         if state in ("paused", "stopped"):
             return self._report(f"automation is {state}")
-        for unit_id in scheduler.expire(self.store, self.policy):
-            self.note(unit_id, "lease expired, requeued")
-        scheduler.reconcile_blocks(self.store)
+        if self.only is None:
+            for unit_id in scheduler.expire(self.store, self.policy):
+                self.note(unit_id, "lease expired, requeued")
+            scheduler.reconcile_blocks(self.store)
         if self.publishing:
             self.follow_up()
         started = self.store.clock.now()
@@ -162,13 +189,18 @@ class Engine:
         if state in ("paused", "stopped"):
             return self._report(f"automation is {state}")
         for unit in self.store.all("select id from units where branch is not null and pr is null and state!='Done' order by id"):
+            if self.only not in (None, unit["id"]):
+                continue
             try:
                 self.branches.save(unit["id"])
             except EngError as error:
                 self.note(unit["id"], "unpublished commits were not saved", reason=str(error)[:300])
-        self.follow_up()
+        if self.only is None:
+            self.follow_up()
         # Of objectives still active: a paused one keeps its work and waits.
         for unit in self.store.all("select u.* from units u join objectives o on o.id=u.objective_id where o.status='active' and u.state='Validation' and u.pr is null order by u.id"):
+            if self.only not in (None, unit["id"]):
+                continue
             try:
                 self.held[unit["id"]] = generation = scheduler.claim_unit(self.store, self.policy, unit["id"], self.cycle_id)
                 self.branches.prepare(self._unit(unit["id"]), generation)
@@ -199,7 +231,7 @@ class Engine:
 
     def _claim_more(self, objective_id: str | None) -> None:
         for unit in scheduler.waiting(self.store):
-            if unit["id"] in self.held or objective_id and unit["objective_id"] != objective_id:
+            if unit["id"] in self.held or objective_id and unit["objective_id"] != objective_id or self.only not in (None, unit["id"]):
                 continue
             if unit["state"] == "Validation" and not self.publishing:
                 continue
@@ -335,16 +367,15 @@ class Engine:
 
     def _start_part(self, pool, running: dict, unit: dict, part: dict) -> None:
         generation = self.held[unit["id"]]
-        missing = self.worker.available()
-        if missing:
-            raise Blocked(missing)
         objective = self.store.one("select * from objectives where id=?", unit["objective_id"])
         assignment.check_revision(lambda path: self.git.run("show", f"{unit['head_oid']}:{path}").stdout, unit["spec_revision"])
         finding = json.loads(part["evidence"]) if part["evidence"] else None
         route_name = self.registry.functions[part["function"]]["route"]
         if finding and finding.get("escalate"):
             route_name = self.registry.functions[part["function"]]["escalation"] or route_name
-        route = self.registry.route(route_name, objective["sensitivity"], require_qualified=self.require_qualified)
+        route = (self._outside(unit, objective) if not finding else None) or self.registry.route(route_name, objective["sensitivity"], require_qualified=self.require_qualified)
+        if missing := self.worker.available(route):
+            raise Blocked(missing)
         scheduler.claim_resources(self.store, unit["id"], part["id"], generation, part["paths"], part["resources"])
         try:
             rid = self.budget.reserve(unit["id"], unit["objective_id"], generation, self.cycle_id, self.policy.limits["part_tokens"])
@@ -364,6 +395,19 @@ class Engine:
         with self.store.tx() as db:
             db.execute("update parts set state='running', generation=?, base_oid=? where unit_id=? and id=?", (generation, base, unit["id"], part["id"]))
         self._submit(pool, running, {"kind": "part", "unit": unit["id"], "part": part, "packet": packet, "rid": rid, "route": route, "path": path, "generation": generation}, RESULT_SCHEMA)
+
+    def _outside(self, unit: dict, objective: dict) -> dict | None:
+        """A free or low-cost model for a first attempt at ordinary work. Risky
+        work, and anything that came back once, is Claude's."""
+        while self.outside and unit["risk"] in ("Low", "Standard"):
+            name = self.outside.pop(0)
+            try:
+                route = self.registry.route(name, objective["sensitivity"])
+            except EngError:
+                continue
+            if not self.worker.available(route):
+                return route
+        return None
 
     def _submit(self, pool, running: dict, job: dict, schema: dict) -> None:
         job["worker"] = f"W-{uuid.uuid4().hex[:6]}"
@@ -388,8 +432,12 @@ class Engine:
             # bound if that is more, and never less than either.
             tokens = max(run["observed_tokens"], self.store.one("select tokens from reservations where id=?", job["rid"])["tokens"])
             calls = [{"id": "stream", "model": (run.get("model") or "unknown"), "input": tokens, "cache_read": 0, "cache_create": 0, "output": 0, "usd_micro": None, "measured": 0}]
-        self.budget.settle(job["rid"], job["generation"], calls, session=(result or {}).get("session_id"), seconds=(run or {}).get("seconds"))
-        for info in (run or {}).get("limits", []):
+        outside = job["route"]["provider"] != "claude"
+        if outside and calls:
+            # The CLI prices an unknown model by guess; this is what its seller asks.
+            calls = [{**c, "usd_micro": round((run or {}).get("usd", 0) * 1_000_000) if i == 0 else 0} for i, c in enumerate(calls)]
+        self.budget.settle(job["rid"], job["generation"], calls, provider=job["route"]["provider"], session=(result or {}).get("session_id"), seconds=(run or {}).get("seconds"))
+        for info in [] if outside else (run or {}).get("limits", []):
             capacity.ingest_rate_event(self.store, info)
         if "end" in job:
             self.spans.append({"worker": job["worker"], "unit": job["unit"], "kind": job["kind"], "start": job["start"], "end": job["end"],
@@ -478,13 +526,54 @@ class Engine:
             canonical.run("cherry-pick", "--abort", check=False)
             raise Blocked("the result conflicts with a part already integrated")
         head = canonical.out("rev-parse", "HEAD")
+        red = None
+        if packet["part_id"] == "tests" and (command := self._proof(unit, head)):
+            try:
+                red = self._fails_first(canonical, packet["base_oid"], head, command)
+            except EngError:
+                # The canonical branch keeps only what was accepted.
+                canonical.run("reset", "--hard", unit["head_oid"])
+                raise
         self._advance(unit_id, job["generation"], head)
         with self.store.tx() as db:
-            db.execute("update parts set state='integrated', result_oid=?, session=?, evidence=null where unit_id=? and id=?",
-                       (head, (run["result"] or {}).get("session_id"), unit_id, packet["part_id"]))
+            db.execute("update parts set state='integrated', result_oid=?, session=?, evidence=? where unit_id=? and id=?",
+                       (head, (run["result"] or {}).get("session_id"), red and dumps({"red": red, "commit": head, "base": packet["base_oid"]}), unit_id, packet["part_id"]))
         scheduler.release_resources(self.store, unit_id, packet["part_id"], job["generation"])
         self._retire_child(job, integrated=True)
         self.note(unit_id, "integrated", part=packet["part_id"], head=head[:12], paths=done["paths"])
+
+    def _proof(self, unit: dict, commit: str) -> str | None:
+        if self.prove is None:
+            return None
+        return assignment.proof_of(lambda path: self.git.run("show", f"{commit}:{path}").stdout, unit["spec_revision"])
+
+    def _fails_first(self, git: Git, base: str, head: str, command: str) -> str:
+        """A test that passes before the work exists would pass without it."""
+        if not test_lines(git, base, head):
+            raise Blocked("the first part adds no test")
+        seen = self.prove(git.path, command)
+        if seen["ok"]:
+            raise Blocked(f"`{command}` passes before the behaviour exists ({seen['ran']} tests ran); write tests that fail without it")
+        return seen["tail"][:400]
+
+    def _holds(self, unit: dict, git: Git, head: str) -> dict | None:
+        """The same proof on the finished candidate, with every assertion of the
+        first part still in place. Returns what is wrong, or None."""
+        command = self._proof(unit, head)
+        if not command:
+            return None
+        first = next((p for p in scheduler.unit_parts(self.store, unit["id"]) if p["id"] == "tests" and p["evidence"]), None)
+        kept = json.loads(first["evidence"]) if first else {}
+        if "red" in kept:
+            for path, lines in test_lines(git, kept["base"], kept["commit"]).items():
+                text = "".join(git.run("show", f"{head}:{path}", check=False).stdout.split())
+                gone = [x for x in lines if "".join(x.split()) not in text]
+                if gone:
+                    return {"message": f"{path} no longer has what the first tests asserted: {gone[0][:200]}", "test": "tests first", "path": path}
+        seen = self.prove(git.path, command)
+        if seen["ok"] and seen["ran"]:
+            return None
+        return {"message": f"`{command}` " + ("ran no test" if seen["ok"] else f"fails: {seen['tail']}"), "test": "proof", "path": ""}
 
     def _advance(self, unit_id: str, generation: int, head: str) -> None:
         with self.store.tx() as db:
@@ -505,11 +594,16 @@ class Engine:
             self._block(unit_id, str(error), "the conflict with the integration branch is resolved")
             return None
         unit = self._unit(unit_id)
+        if any(p["state"] != "integrated" for p in scheduler.unit_parts(self.store, unit_id)):
+            return None
         head = unit["head_oid"]
         changed = self.git.changed_paths(self._merge_base(unit), head)
         checks = json.loads(unit["checks"]) if unit["checks"] else None
         if not checks or checks["oid"] != head:
-            outcome = self.verify(pathlib.Path(unit["worktree"]), changed, head)
+            wrong = self._holds(unit, self.git.at(unit["worktree"]), head)
+            outcome = {"ok": False, "failures": [wrong], "evidence": "", "skipped": []} if wrong else self.verify(pathlib.Path(unit["worktree"]), changed, head)
+            if not wrong and (command := self._proof(unit, head)):
+                outcome["evidence"] = f"`{command}` passed; {outcome['evidence']}"
             checks = {"oid": head, **outcome}
             self._set(unit_id, checks=dumps(checks))
         if not checks["ok"]:
@@ -593,7 +687,7 @@ class Engine:
         self.note(unit["id"], "review approved", function=job["function"], candidate=head[:12])
 
     def _owner(self, unit_id: str, path: str) -> str:
-        parts = scheduler.unit_parts(self.store, unit_id)
+        parts = writers(scheduler.unit_parts(self.store, unit_id))
         return next((p["id"] for p in parts if path and in_scope(path, p["paths"])), parts[-1]["id"])
 
     def _merge_base(self, unit: dict) -> str:
@@ -614,12 +708,35 @@ class Engine:
         canonical = self.git.at(unit["worktree"])
         if canonical.run("merge", "--no-edit", "--no-ff", "-m", f"Merge {target.rsplit('/', 1)[1]} into {unit['branch']}", tip, check=False).returncode:
             canonical.run("merge", "--abort", check=False)
-            raise Blocked("the candidate conflicts with the integration branch")
+            self._rebuild(unit, canonical, base, tip)
+            return
         self._advance(unit_id, self.held[unit_id], canonical.out("rev-parse", "HEAD"))
         with self.store.tx() as db:
             db.execute("update registry set base_oid=? where unit_id=? and state='active'", (tip, unit_id))
             db.execute("update units set base_oid=? where id=?", (tip, unit_id))
         self.note(unit_id, "integration branch merged in", tip=tip[:12])
+
+    def _rebuild(self, unit: dict, canonical: Git, base: str, tip: str) -> None:
+        """Another ticket changed the same lines first. Nobody merges by hand
+        here: the branch takes the integration branch's files in a merge
+        commit, which rewrites no history, and every part is done again with
+        the earlier version at hand."""
+        old = unit["head_oid"]
+        problem = f"another ticket changed the same lines first; see `git diff {base} {old}` for your earlier version and bring it back on the files as they are now"
+        sig = scheduler.signature("conflict", "conflict", "", unit["id"])
+        if scheduler.note_failure(self.store, self.policy, sig, unit["id"], problem) == "open":
+            raise Blocked("the candidate conflicts with the integration branch again and again")
+        merged = canonical.out("commit-tree", f"{tip}^{{tree}}", "-p", old, "-p", tip, "-m", f"Take {tip[:12]} into {unit['branch']} to rebuild on it")
+        canonical.run("reset", "--hard", merged)
+        if unit["state"] == "Review":
+            self._move(unit["id"], "In Progress", "integrator", {"finding": {"message": problem}})
+        self._advance(unit["id"], self.held[unit["id"]], merged)
+        with self.store.tx() as db:
+            db.execute("update registry set base_oid=? where unit_id=? and state='active'", (tip, unit["id"]))
+            db.execute("update units set base_oid=? where id=?", (tip, unit["id"]))
+            db.execute("update parts set state='pending', evidence=? where unit_id=?", (dumps({"problem": problem, "escalate": False}), unit["id"]))
+        self.progress += 1
+        self.note(unit["id"], "rebuilding on the integration branch", tip=tip[:12])
 
     # --- publication --------------------------------------------------------------------
     def _publish(self, unit_id: str) -> None:
@@ -676,6 +793,7 @@ class Engine:
                 self._follow(unit)
             except EngError as error:
                 self.note(unit["id"], "could not be reconciled", reason=str(error)[:300])
+        self._close_tickets()
 
     def _follow(self, unit: dict) -> None:
         row = self.store.one("select * from registry where unit_id=? and state='active'", unit["id"])
@@ -718,22 +836,84 @@ class Engine:
             return
         human = {c: checks.get(c, "missing") for c in self.policy.data["publish"]["human_checks"]}
         green = all(v == "success" for v in required.values())
-        if green and self.policy.data["publish"]["auto_merge"] and all(v == "success" for v in human.values()) and self.control() == "running":
+        if green and self.publishing and self.policy.data["publish"]["auto_merge"] and all(v == "success" for v in human.values()) and self.control() == "running":
             idem = f"{self.policy.repository['id']}:{unit['id']}:merge:{pr['head_oid']}"
+            if why := self._trunk_broken():
+                self._set(unit["id"], next_action=why)
+                return
             self.store.intend(idem, "merge", str(pr["number"]), {"head": pr["head_oid"]})
-            self.store.settle_intent(idem, "done", self.github.merge(pr["number"], pr["head_oid"], self.policy.data["publish"]["merge_method"]))
+            try:
+                answer = self.github.merge(pr["number"], pr["head_oid"], self.policy.data["publish"]["merge_method"])
+            except EngError as error:
+                if not (self.github.pull(unit["pr"]) or {}).get("merged"):
+                    if "HTTP 405" in str(error) or "HTTP 409" in str(error):
+                        self._rework(unit, "merge", {"problem": f"GitHub could not merge {pr['head_oid'][:12]}; the integration branch moved", "escalate": False}, "merge refused", redo=False)
+                        return
+                    raise
+                answer = {"merged": True}
+            self.store.settle_intent(idem, "done", answer)
+            self.merged += 1
+            # Recorded now: what waited for this merge can start in this wake.
+            self._follow(self._unit(unit["id"]))
             return
         self._set(unit["id"], next_action="owner merges" if green else f"checks: {', '.join(f'{k} {v}' for k, v in required.items())}")
 
-    def _rework(self, unit: dict, kind: str, finding: dict, what: str) -> None:
-        """Send a published unit back through a fresh claim, within its limits."""
+    merged = 0
+    _trunk: dict | None = None
+
+    def _trunk_broken(self) -> str | None:
+        """Two tickets can each be right and wrong together. The full run on
+        the integration branch finds that, and until it is green again nothing
+        else is merged on top."""
+        watch = self.policy.data["publish"]["trunk_check"]
+        if self._trunk is None:
+            self._trunk = self.github.trunk(watch, self.policy.repository["default_branch"])
+        return f"{watch} failed on the integration branch; merging waits until it is green" if self._trunk["result"] not in (None, "success") else None
+
+    def check_trunk(self) -> None:
+        """Ask for the full run on what is merged now. A merge made with the
+        Actions token starts none by itself. One at a time, so a steady flow of
+        merges cannot go on replacing it, and a failure is tried once more
+        before it counts as real."""
+        watch, branch = self.policy.data["publish"]["trunk_check"], self.policy.repository["default_branch"]
+        try:
+            seen = self.github.trunk(watch, branch)
+            tip = self.git.remote_oid(self.remote, f"refs/heads/{branch}")
+            if not seen["busy"] and (seen["oid"] != tip or seen["result"] != "success" and seen["tries"] < 2):
+                self.github.dispatch(watch, branch)
+                self.note("-", "full run of the integration branch started", head=tip[:12])
+        except EngError as error:
+            self.note("-", "the integration branch was not checked", reason=str(error)[:200])
+
+    def _close_tickets(self) -> None:
+        """Close the issue of finished work with its proof, once."""
+        if not (self.publishing and self.policy.data["publish"]["close_issues"]):
+            return
+        for unit in self.store.all("select * from units where state='Done' and issue is not null and merge is not null and not exists(select 1 from journal where idem='close:'||units.id and status='done') order by id"):
+            merge, checks = json.loads(unit["merge"]), json.loads(unit["checks"] or "{}")
+            reviews = json.loads(unit["review"] or "{}").get("reviews", [])
+            text = (f"Done in #{merge['pr']}, merged as {merge['commit']}.\n\n- Acceptance: {', '.join(json.loads(unit['accepted']))}\n- Checks: {checks.get('evidence', 'see the pull request')}\n"
+                    + "".join(f"- {r['function']} approved {r['candidate'][:12]}\n" for r in reviews) + "\n---\n_Generated by [Claude Code](https://claude.ai/code)_")
+            try:
+                self.store.intend(f"close:{unit['id']}", "close issue", str(unit["issue"]), {"commit": merge["commit"]})
+                self.github.close_issue(unit["issue"], text)
+                self.store.settle_intent(f"close:{unit['id']}", "done", {})
+                self.note(unit["id"], "ticket closed", issue=unit["issue"])
+            except EngError as error:
+                self.note(unit["id"], "ticket not closed yet", reason=str(error)[:200])
+
+    def _rework(self, unit: dict, kind: str, finding: dict, what: str, redo: bool = True) -> None:
+        """Send a published unit back through a fresh claim, within its limits.
+        Without `redo` its parts stay finished and only the combination with
+        the integration branch, its checks and its review run again."""
         sig = scheduler.signature(kind, finding["problem"] if kind == "ci" else what, what, unit["id"])
         if scheduler.note_failure(self.store, self.policy, sig, unit["id"], finding["problem"]) == "open":
             self._flag(unit, f"circuit open: {finding['problem']}", "new evidence or a changed input")
             return
         with self.store.tx() as db:
-            last = scheduler.unit_parts(self.store, unit["id"])[-1]["id"]
-            db.execute("update parts set state='pending', evidence=? where unit_id=? and id=?", (dumps(finding), unit["id"], last))
+            last = writers(scheduler.unit_parts(self.store, unit["id"]))[-1]["id"]
+            if redo:
+                db.execute("update parts set state='pending', evidence=? where unit_id=? and id=?", (dumps(finding), unit["id"], last))
             move(self.store, unit["id"], "Ready", "reconciler", {"finding": finding}, unit["version"])
         self.note(unit["id"], "sent back", reason=finding["problem"][:300])
 

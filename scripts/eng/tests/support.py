@@ -47,6 +47,9 @@ class FakeGitHub:
         self.check_results: dict[str, dict] = {}
         self.protected: set[str] = set()
         self.dispatched: list[tuple] = []
+        self.merges: list[int] = []
+        self.closed: dict[int, str] = {}
+        self.trunk_is: dict = {}
         self.opened = 0
         self.down = False
         self.lose_open_answer = False
@@ -94,7 +97,17 @@ class FakeGitHub:
         self.dispatched.append((workflow, ref))
 
     def merge(self, number, oid, method):
-        raise AssertionError("auto_merge is off: nothing may call merge")
+        if self._refresh(self.pulls[number])["head_oid"] != oid:
+            from engctl.core import EngError
+            raise EngError("HTTP 409")
+        self.merges.append(number)
+        return {"merged": True, "sha": self.squash(number)}
+
+    def trunk(self, workflow, branch):
+        return {"busy": False, "oid": self.git.remote_oid(self.remote, f"refs/heads/{branch}"), "result": "success", "tries": 1, **self.trunk_is}
+
+    def close_issue(self, number, comment):
+        self.closed[number] = comment
 
     def squash(self, number: int) -> str:
         """What GitHub does when the owner presses squash."""

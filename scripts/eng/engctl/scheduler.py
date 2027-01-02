@@ -14,7 +14,7 @@ import socket
 import uuid
 
 from . import capacity
-from .core import Blocked, Denied, Invalid, Policy, Stale, matches, norm_scope, scope_prefix, scopes_overlap
+from .core import Blocked, Denied, Invalid, Policy, Stale, matches, norm_scope, scope_prefix, scopes_collide
 from .states import ACTIVE, move
 from .store import Store, dumps
 
@@ -150,6 +150,43 @@ def enroll(store: Store, policy: Policy, objective_id: str, spec: dict, scope: s
     return unit_id
 
 
+def replan(store: Store, policy: Policy, unit_id: str, spec: dict, scope: str) -> bool:
+    """Give a ticket nobody has started the text its specification has now.
+    Without this one edit of a shared spec.md would stop every ticket under it."""
+    parts = validate_parts(policy, spec["parts"], scope)
+    with store.tx() as db:
+        unit = store.one("select * from units where id=?", unit_id)
+        # The paths can change without the text: a crate that exists by now no
+        # longer needs the workspace manifest, which only one ticket can hold.
+        same = unit["spec_revision"] == spec["spec_revision"] and [(p["id"], p["paths"]) for p in unit_parts(store, unit_id)] == sorted((p["id"], p["paths"]) for p in parts)
+        if unit["state"] != "Ready" or unit["attempts"] or unit["branch"] or same:
+            return False
+        db.execute("update units set title=?, risk=?, depends=?, acceptance=?, spec_revision=? where id=?",
+                   (spec["title"], spec["risk"], dumps(sorted(spec["depends"])), dumps(spec["acceptance"]), spec["spec_revision"], unit_id))
+        db.execute("delete from parts where unit_id=?", (unit_id,))
+        for p in parts:
+            db.execute("insert into parts values(?,?,?,?,?,?,?,'pending',0,null,null,null,null,?)",
+                       (unit_id, p["id"], p["function"], p["objective"], dumps(p["paths"]), dumps(p["resources"]), dumps(p["depends"]), p["minutes"]))
+    return True
+
+
+def occupied(store: Store, running: list[str]) -> dict[str, tuple[set[str], set[str]]]:
+    """The paths and shared assets of every ticket in work: on a machine now,
+    or open as a pull request that has not landed."""
+    units = {u["id"] for u in store.all(f"select id from units where state in ({','.join('?' * len(ACTIVE))})", *ACTIVE)} | set(running)
+    return {u: footprint(store, u) for u in sorted(units)}
+
+
+def footprint(store: Store, unit_id: str) -> tuple[set[str], set[str]]:
+    parts = unit_parts(store, unit_id)
+    return {x for p in parts for x in p["paths"]}, {x for p in parts for x in p["resources"]}
+
+
+def clash(mine: tuple[set[str], set[str]], others: dict[str, tuple[set[str], set[str]]]) -> str | None:
+    """The ticket this one must wait for, or None."""
+    return next((u for u, (paths, assets) in others.items() if mine[1] & assets or any(scopes_collide(a, b) for a in mine[0] for b in paths)), None)
+
+
 def promote(store: Store, unit_id: str, authority: str) -> dict:
     """Walk a fully specified unit to Ready, each step with its evidence. An
     incomplete one stops at the first state it cannot leave."""
@@ -227,11 +264,11 @@ def eligible(store: Store) -> list[dict]:
     return [u for _, u in sorted(ready, key=lambda x: x[0])]
 
 
-def waiting(store: Store) -> list[dict]:
+def waiting(store: Store, holds: bool = True) -> list[dict]:
     """What a cycle could take up now: work stopped at or after its review,
     then what is Ready. Draining finishes the first and starts none of the
     second."""
-    held = on_hold(store)
+    held = on_hold(store) if holds else []
     resumable = store.all("select u.* from units u join objectives o on o.id=u.objective_id where o.status='active' and "
                           "(u.state='Review' or (u.state='Validation' and u.pr is null)) order by u.priority, u.id")
     return [u for u in resumable + (eligible(store) if store.control("automation") == "running" else []) if u["id"] not in held]
@@ -329,7 +366,7 @@ def claim_resources(store: Store, unit_id: str, part_id: str, generation: int, p
             for want in wanted:
                 kind, name = want.split(":", 1)
                 other_kind, other = held["resource"].split(":", 1)
-                if kind == other_kind and (scopes_overlap(name, other) if kind == "path" else name == other):
+                if kind == other_kind and (scopes_collide(name, other) if kind == "path" else name == other):
                     raise Blocked(f"{want} conflicts with {held['resource']} held by {held['unit_id']}/{held['part_id']}")
         for want in wanted:
             db.execute("insert or replace into claims values(?,?,?,?)", (want, unit_id, part_id, generation))
@@ -390,7 +427,7 @@ def plan_parallel(policy: Policy, parts: list[dict], overhead_minutes: float = 2
             if p["id"] not in left or not set(p["depends"]) <= done or len(wave) >= policy.limits["writers"]:
                 continue
             clash = next((w for w in wave if set(w["resources"]) & set(p["resources"])
-                          or any(scopes_overlap(a, b) for a in w["paths"] for b in p["paths"])), None)
+                          or any(scopes_collide(a, b) for a in w["paths"] for b in p["paths"])), None)
             if clash:
                 conflicts.append(f"{p['id']} waits for {clash['id']}: shared scope")
                 continue

@@ -67,13 +67,13 @@
     "solution-architect": { "kind": "planner", "may_edit": ["docs/adr/**", "docs/architecture/**", ".claude/rules/architecture/**"] },
     "code-reviewer": { "kind": "reviewer", "may_edit": [] },
     "security-engineer": { "kind": "reviewer", "may_edit": [] },
-    "backend-engineer": { "kind": "coder", "may_edit": ["backend/crates/libs/**", "backend/crates/services/**", "backend/crates/runtime/**", "backend/crates/edge/**", "backend/crates/agents/**", "backend/crates/quant/**"] },
+    "backend-engineer": { "kind": "coder", "may_edit": ["backend/crates/libs/**", "backend/crates/services/**", "backend/crates/runtime/**", "backend/crates/edge/**", "backend/crates/agents/**", "backend/crates/quant/**", "backend/crates/apps/**", "backend/Cargo.toml", "backend/Cargo.lock"] },
     "cloud-platform-engineer": { "kind": "coder", "may_edit": ["infrastructure/**", ".github/workflows/**", "scripts/**"] },
-    "data-ai-engineer": { "kind": "coder", "may_edit": ["backend/crates/services/qip-market-ingestion/**", "qip-data-finder/**", "qip-world-model/**", "qip-opportunity-engine/**", "qip-cost-router/**", "qip-training/**", "backend/crates/libs/qip-quantum/**"] },
+    "data-ai-engineer": { "kind": "coder", "may_edit": ["backend/crates/services/qip-market-ingestion/**", "qip-data-finder/**", "qip-world-model/**", "qip-opportunity-engine/**", "qip-cost-router/**", "qip-training/**", "backend/crates/libs/qip-quantum/**", "backend/Cargo.lock"] },
     "frontend-engineer": { "kind": "coder", "may_edit": ["frontend/**"] },
     "sre-release-engineer": { "kind": "coder", "may_edit": [".github/workflows/**", "infrastructure/environments/**/images.tfvars", "docs/operations/**"] },
     "technical-writer": { "kind": "coder", "may_edit": ["docs/**", "README.md", "ops/**/*.md", ".claude/**/*.md"] },
-    "test-engineer": { "kind": "coder", "may_edit": ["backend/crates/**/tests/**", "frontend/portal/tests/**"] },
+    "test-engineer": { "kind": "coder", "may_edit": ["backend/crates/**/tests/**", "frontend/portal/tests/**", "backend/Cargo.lock"] },
     "ux-designer": { "kind": "coder", "may_edit": ["frontend/portal/src/**", "docs/product/**"] }
   },
 

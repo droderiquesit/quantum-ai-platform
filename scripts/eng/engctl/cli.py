@@ -9,12 +9,14 @@ import argparse
 import json
 import os
 import pathlib
+import random
 import sys
 import tempfile
+import time
 
-from . import assignment, ciselect, continuous, doctor, fixture, handoff, intake, project, providers, release, scheduler, syncstate, verify, view
+from . import assignment, backlog, capacity, ciselect, continuous, doctor, fixture, handoff, intake, project, providers, release, scheduler, syncstate, verify, view
 from .branches import Branches
-from .core import FAILED, HERE, OK, PAUSED, ROOT, Blocked, Denied, EngError, Invalid, Policy, load_json, state_home
+from .core import FAILED, HERE, OK, PAUSED, ROOT, Blocked, Denied, EngError, Invalid, Policy, Raced, load_json, state_home
 from .cycle import Engine
 from .git import Git
 from .github import GitHub
@@ -64,19 +66,43 @@ class Session:
         if self.shared:
             syncstate.push(self.store, self.ref, why)
 
+    def share_ticket(self, unit: str):
+        """A writer for one ticket's rows. Other runs write the same document
+        meanwhile, so a lost race is read again and only this ticket is put on
+        top, never everything this process remembers."""
+        before = [handoff.snapshot(self.store)]
+
+        def share(why: str) -> None:
+            for attempt in range(8):
+                try:
+                    self.share(why)
+                    before[0] = handoff.snapshot(self.store)
+                    return
+                except Raced:
+                    if attempt == 7:
+                        raise
+                    mine = handoff.snapshot(self.store)
+                    time.sleep(random.uniform(0, 1) * attempt)
+                    self.reload()
+                    theirs = handoff.snapshot(self.store)
+                    handoff.lay(self.store, before[0], mine, unit)
+                    before[0] = theirs
+
+        return share
+
     def actor(self) -> intake.Actor:
         return intake.Actor.current(self.github)
 
     def branches(self) -> Branches:
         return Branches(self.store, self.policy, self.git, REMOTE, self.home / "worktrees")
 
-    def engine(self, publishing: bool = True, share: bool = True) -> Engine:
+    def engine(self, publishing: bool = True, share=None, **ticket) -> Engine:
         if publishing:
             self.git.verify_remote(REMOTE, self.policy.repository["full_name"], self.policy.repository["remote_hosts"])
         remote = (lambda: syncstate.remote_control(self.git, REMOTE)) if self.shared else (lambda: None)
         return Engine(self.store, self.policy, self.registry, self.git, REMOTE, self.github, ClaudeWorker(self.registry, self.policy, self.home / "workers"),
                       verify.candidate_checks(self.home / "logs"), self.home / "worktrees", publishing=publishing, external_control=remote,
-                      share=self.share if share else (lambda why: None))
+                      share=share or self.share, prove=verify.prove(self.home / "logs"), **ticket)
 
     def preflight(self) -> list[str]:
         """What still prevents unattended work from here. A run on this machine
@@ -428,61 +454,92 @@ def cmd_start(args, s: Session) -> int:
     return OK
 
 
+def cmd_backlog(args, s: Session) -> int:
+    """The whole planned backlog: what it would take in, and its one start."""
+    if args.action == "start":
+        actor = s.actor()
+        actor.require(s.policy, "start the backlog")
+        if syncstate.remote_control(s.git, REMOTE) == "stopped":
+            raise Denied("the shared stop switch is set; `./eng resume --shared` after checking why")
+        if blocking := s.preflight():
+            raise Blocked("not started: " + "; ".join(blocking))
+        _commit(s, "start the backlog", lambda: backlog.begin(s.store, s.policy, actor))
+        emit(args, {"started": backlog.ID, "by": actor.login, "note": "the next wake takes the tickets in and starts the first ones"})
+        return OK
+    # A copy: looking at it enrolls nothing anywhere.
+    with tempfile.TemporaryDirectory() as box:
+        copy = Store(pathlib.Path(box) / "preview.db", s.store.clock)
+        copy.load(s.store.export())
+        if not backlog.authorized(copy):
+            backlog.begin(copy, s.policy, intake.Actor(s.policy.repository["owner"], "preview"))
+        seen = _refresh(s, copy)
+        ready = [u["id"] for u in scheduler.waiting(copy, holds=False)]
+        copy.close()
+    data = {"would_take_in": len(seen["added"]), "ready_first": len(ready), "skipped": seen["skipped"], "waiting_for_a_person": seen["waiting_for_a_person"], "running": bool(backlog.authorized(s.store))}
+    emit(args, data, "\n".join([f"tickets it would take in now: {data['would_take_in']}", f"ready to begin: {data['ready_first']}", f"waiting for something a person decides: {len(data['waiting_for_a_person'])}",
+                                f"left alone: {len(data['skipped'])}"] + [f"  #{n}: {why}" for n, why in data["skipped"].items()]))
+    return OK
+
+
+def _refresh(s: Session, store: Store) -> dict:
+    """Read from the integration branch, where the approved text is."""
+    tip = s.git.fetch(REMOTE, f"refs/heads/{s.policy.repository['default_branch']}")
+    running = [c["unit"] for c in continuous.cycles(store).values()]
+    return backlog.refresh(store, s.policy, s.registry, s.github.open_issues(), lambda path: s.git.run("show", f"{tip}:{path}").stdout, running)
+
+
 def cmd_cycle(args, s: Session) -> int:
     """One turn of the hosted loop, in the pieces its jobs run."""
     if args.action == "due":
         return _due(args, s)
-    if args.action == "work":
-        s.store  # reads the shared state, and so the commit it came from
-        if s.shared and s.store.control("continuous") != "active":
-            raise Denied("continuous development is not active; no cycle may run")
-        base = s.ref.seen
-        # Written first, so a cycle killed halfway still hands something over
-        # and the next job can tell that it ran.
-        pathlib.Path(args.folder).mkdir(parents=True, exist_ok=True)
-        (pathlib.Path(args.folder) / "base").write_text(base or "", encoding="utf-8")
-        try:
-            report = s.engine(publishing=False, share=False).run()
-        finally:
-            # After a crash too: tokens were spent and must be counted.
-            packed = handoff.pack(s.git, s.store, pathlib.Path(args.folder), base)
-        emit(args, {"cycle": report, **packed})
-        return OK
-    engine = s.engine()
     folder = pathlib.Path(args.folder)
     if args.action == "reconcile":
-        # Reads GitHub and updates our own record; it publishes nothing.
-        if owner := continuous.scheduler_held(s.store):
-            # Its publish job reconciles too. A write here would move the state
-            # from under it, and its result would be thrown away.
-            emit(args, {"ended": f"{owner} is in a cycle and reconciles itself"})
-            return OK
+        # Reads GitHub and updates our own record; it publishes and merges nothing.
+        engine = s.engine(publishing=False)
         engine.follow_up()
         s.share("reconcile")
         emit(args, {"events": engine.events, "status": view.status(s.store, s.policy)})
         return OK
+    s.store  # reads the shared state, and so the commit it came from
+    if args.action == "work" and s.shared and s.store.control("continuous") != "active":
+        raise Denied("continuous development is not active; no cycle may run")
+    mine = continuous.cycles(s.store).get(_owner())
+    if mine is None and args.action == "work":
+        raise Denied("this run was given no ticket; only a wake hands one out")
+    if args.action == "work":
+        base = s.ref.seen
+        # Written first, so a cycle killed halfway still hands something over
+        # and the next job can tell that it ran.
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "base").write_text(base or "", encoding="utf-8")
+        try:
+            report = s.engine(publishing=False, share=lambda why: None, only=mine["unit"], outside=mine["outside"]).run()
+        finally:
+            # After a crash too: tokens were spent and must be counted.
+            packed = handoff.pack(s.git, s.store, folder, base)
+        emit(args, {"cycle": report, **packed})
+        return OK
     try:
-        return _publish(args, s, engine, folder)
+        return _publish(args, s, mine["unit"] if mine else None, folder)
     finally:
         _settle_cycle(s, folder)
 
 
 def _settle_cycle(s: Session, folder: pathlib.Path) -> None:
-    """Whatever became of the cycle, its spend counts and the next wake need
-    not wait out its lease. Publishing may have ended because a person changed
-    the state meanwhile, so this looks at what is shared now and not at what
-    this process believes. A pull request it could not record is found again by
+    """Whatever became of the cycle, its spend counts and its ticket need not
+    wait out the lease. A pull request it could not record is found again by
     the next cycle, which starts no worker for it."""
-    for _ in range(4):
+    for _ in range(8):
         try:
             if s.shared:
                 s.reload()
+            mine = continuous.cycles(s.store).get(_owner())
             try:
                 changed = handoff.merge_spend(s.store, folder)
-            except (Denied, Invalid):
+            except (Denied, Invalid) as error:
                 changed = handoff.charge_unknown(s.store, s.policy, _owner())
                 if changed:
-                    s.store.set_control("automation", "paused", "a cycle was refused")
+                    continuous.refused(s.store, s.policy, mine and mine["unit"], str(error))
             if continuous.free_scheduler(s.store, _owner()) or changed:
                 s.share("cycle settled")
             return
@@ -504,8 +561,10 @@ def _due(args, s: Session) -> int:
         s.actor().require(s.policy, "start a cycle")
     ready: list[str] = []
     remote = syncstate.remote_control(s.git, REMOTE) if s.shared else None
-    if s.shared and not continuous.scheduler_held(s.store) and continuous.dormant(s.store, remote) is None and continuous.prove_again(s.store, ROOT, s.git.local_oid("HEAD")):
+    edited = s.store.control("continuous") == "active" and continuous.record(s.store).get("digest") != continuous.digest(ROOT)
+    if s.shared and edited and not continuous.scheduler_held(s.store) and continuous.dormant(s.store, remote) is None and continuous.prove_again(s.store, ROOT, s.git.local_oid("HEAD")):
         s.share("the controller changed; prove it again")
+        edited = False
     if s.store.control("continuous") == "setup" and "stopped" in (remote, s.store.control("automation")):
         text = "automation is stopped; the proof waits too"
     elif s.store.control("continuous") in ("setup", "active") and (wrong := continuous.problems(ROOT, s.registry)):
@@ -515,6 +574,7 @@ def _due(args, s: Session) -> int:
     elif s.store.control("continuous") == "setup" and continuous.finish_again(s.store, _missing(s)):
         s.share("the edited controller is proven")
         text = "the edited controller is proven; the next wake serves the queue"
+        _wake_again(s)
     elif s.store.control("continuous") == "setup":
         with tempfile.TemporaryDirectory(prefix="algorik-verify-", ignore_cleanup_errors=True) as box:
             fresh = bool(continuous.unconfirmed(fixture.read_evidence(s.git, REMOTE), s.git, s.github, s.policy, final=True))
@@ -522,6 +582,10 @@ def _due(args, s: Session) -> int:
         text = f"setup guard is up; fixture queue: {json.dumps(result)}"
         if result["again"]:
             _wake_again(s)
+    elif edited and (busy := continuous.scheduler_held(s.store)) and continuous.dormant(s.store, remote) is None:
+        # With many runs the queue is never idle by itself, so nothing new
+        # starts until the edited controller could be proven.
+        text = f"the controller changed; it is proven again when {busy} ended"
     else:
         text, ready = _plan_cycle(s)
     if os.environ.get("GITHUB_OUTPUT"):
@@ -532,31 +596,68 @@ def _due(args, s: Session) -> int:
     return OK
 
 
+# How often the whole list of issues is read again while there is work anyway.
+REFRESH_SECONDS = 3600
+
+
+def _take_in(s: Session) -> None:
+    """Tickets planned since the last look, and new text of untouched ones."""
+    if not backlog.authorized(s.store) or not s.store.one("select 1 from objectives where id=? and status in ('active','complete')", backlog.ID):
+        return
+    last = s.store.control("backlog_read")
+    if last != "unset" and s.store.clock.now() - float(last) < REFRESH_SECONDS and scheduler.waiting(s.store):
+        return
+    _refresh(s, s.store)
+    s.store.set_control("backlog_read", str(int(s.store.clock.now())), "scheduler")
+
+
+def _grant(s: Session, unit: dict) -> list[str]:
+    """Free and low-cost models for a ticket they may write: one for each part,
+    if their keys exist and their allowance is not used up."""
+    if unit["risk"] not in ("Low", "Standard") or unit["state"] != "Ready" or unit["attempts"]:
+        return []
+    models = s.registry.models
+    have = set(os.environ.get("ALGORIK_OUTSIDE_KEYS", "").split()) | {p["secret"] for p in models["pools"].values() if os.environ.get(p["secret"])}
+    usable = {**models, "pools": {n: p for n, p in models["pools"].items() if p["secret"] in have}}
+    return capacity.grant_outside(s.store, usable, len(scheduler.unit_parts(s.store, unit["id"])))
+
+
 def _plan_cycle(s: Session) -> tuple[str, list[str]]:
-    """Reconcile, then take the scheduler if there is work. Two wakes at once
-    write one ref, so one of them loses and reads again."""
-    for attempt in range(3):
+    """Reconcile, then give this run one ticket. If another could start too,
+    the next wake is asked for at once, so the machines fill up one run after
+    the other. Two wakes at once write one ref, so one of them loses and reads
+    again."""
+    for attempt in range(6):
         # Each time round: the change that won may have been a stop.
         if why := continuous.dormant(s.store, syncstate.remote_control(s.git, REMOTE) if s.shared else None):
             return why, []
-        if owner := continuous.scheduler_held(s.store):
-            return f"a cycle is already running: {owner}", []
-        engine = s.engine()
-        scheduler.expire(s.store, s.policy)
-        engine.follow_up()
-        scheduler.reconcile_blocks(s.store)
-        continuous.read_holds(s.store, s.policy, s.github)
-        drained = continuous.settle_drain(s.store)
-        ready, why = continuous.ready(s.store, s.policy)
-        if ready:
-            continuous.take_scheduler(s.store, _owner())
         try:
+            engine = s.engine()
+            scheduler.expire(s.store, s.policy)
+            engine.follow_up()
+            # Written at once: a merge is a fact, whoever wins the next write.
+            s.share("reconcile")
+            engine.check_trunk()
+            _take_in(s)
+            scheduler.reconcile_blocks(s.store)
+            free = continuous.read_holds(s.store, s.policy, s.github)
+            drained = continuous.settle_drain(s.store)
+            ready, why = continuous.ready(s.store, s.policy, free)
+            more = False
+            if ready:
+                unit = s.store.one("select u.*, o.mode omode from units u join objectives o on o.id=u.objective_id where u.id=?", ready[0])
+                continuous.take_ticket(s.store, _owner(), unit["id"], _grant(s, unit))
+                # `--once` is one cycle, so it asks for no second.
+                more = unit["omode"] != "once" and len(ready) > 1 and continuous.places(s.store, s.policy)[0] > 0
+                why = f"{unit['id']} (#{unit['issue'] or '-'}) starts: {unit['title'][:80]}; {len(continuous.cycles(s.store))} tickets in work"
             s.share("plan a cycle" if ready else "reconcile")
-        except Blocked:
-            if attempt == 2:
+        except Raced:
+            if attempt == 5:
                 raise
             s.reload()
             continue
+        if more:
+            _wake_again(s)
         return ("drain finished; automation is paused" if drained else why), ready
     raise AssertionError("unreachable")
 
@@ -570,13 +671,13 @@ def _missing(s: Session) -> list[str]:
 def _commit(s: Session, why: str, change):
     """A person's switch, applied to the state as it is now. A wake may write
     at the same moment, and nobody should have to press twice."""
-    for attempt in range(4):
+    for attempt in range(8):
         result = change()
         try:
             s.share(why)
             return result
-        except Blocked:
-            if attempt == 3:
+        except Raced:
+            if attempt == 7:
                 raise
             s.reload()
 
@@ -590,41 +691,56 @@ def _wake_again(s: Session) -> None:
         print(f"no follow-up wake ({error}); the schedule takes it up", file=sys.stderr)
 
 
-def _publish(args, s: Session, engine: Engine, folder: pathlib.Path) -> int:
-    s.store
-    base = s.ref.seen
-    try:
+def _publish(args, s: Session, unit: str | None, folder: pathlib.Path) -> int:
+    """Take over this run's one ticket and publish it if it was approved."""
+    if unit is None:
+        raise Denied("this run has no ticket any more; what it spent still counts")
+    for attempt in range(8):
         try:
-            handoff.merge_spend(s.store, folder)
-        except (Denied, Invalid):
-            handoff.charge_unknown(s.store, s.policy, _owner())
-            raise
-        s.share("cycle spend")
-        if engine.control() in ("paused", "stopped"):
-            emit(args, {"ended": f"automation is {engine.control()}"})
-            return PAUSED
-        refs = handoff.accept(s.store, s.policy, s.git, folder, base)
-    except (Denied, Invalid) as error:
-        # The schedule would repeat it, and pay again, until someone looked.
-        s.store.set_control("automation", "paused", "a cycle was refused")
-        s.share("refused cycle")
-        raise Denied(f"cycle refused and automation paused: {error}") from error
-    s.share("accept cycle")
+            try:
+                handoff.merge_spend(s.store, folder)
+            except (Denied, Invalid):
+                handoff.charge_unknown(s.store, s.policy, _owner())
+                s.share("cycle spend")
+                raise
+            s.share("cycle spend")
+            if (state := s.engine(publishing=False).control()) in ("paused", "stopped"):
+                emit(args, {"ended": f"automation is {state}"})
+                return PAUSED
+            refs = handoff.accept_ticket(s.store, s.policy, s.git, folder, unit, s.ref.seen)
+            s.share("accept cycle")
+            break
+        except Raced:
+            if attempt == 7:
+                raise
+            time.sleep(random.uniform(0, 1) * attempt)
+            s.reload()
+        except (Denied, Invalid) as error:
+            s.reload()
+            paused = _commit(s, "refused cycle", lambda: continuous.refused(s.store, s.policy, unit, str(error)))
+            raise Denied(f"cycle refused, its ticket is put aside{' and automation is paused' if paused else ''}: {error}") from error
     before = s.store.one("select count(*) c from transitions")["c"]
+    row = s.store.one("select * from units where id=?", unit)
+    report = {"ended": f"{unit} is on hold; its work is kept"}
     # A label put on while the worker ran: its work is kept and not published.
-    continuous.read_holds(s.store, s.policy, s.github)
-    report = engine.publish_ready()
-    with s.store.tx() as db:
+    if not continuous.on_hold_now(s.store, s.policy, s.github, row):
+        share = s.share_ticket(unit)
+        report = s.engine(share=share, only=unit).publish_ready()
+        share("publish")
+    moved = bool(refs) or s.store.one("select count(*) c from transitions")["c"] > before
+
+    def end() -> None:
         # `--once` meant one cycle. Its pull request is still followed. An
         # objective that simply finished leaves the service watching.
-        once = db.execute("update objectives set status='paused' where status='active' and mode='once'").rowcount
-        if once and not s.store.one("select 1 from objectives where status='active'"):
-            s.store.set_control("automation", "paused", "single cycle ended")
-    continuous.free_scheduler(s.store, _owner())
-    s.share("publish")
+        with s.store.tx() as db:
+            once = db.execute("update objectives set status='paused' where status='active' and mode='once' and id=?", (row["objective_id"],)).rowcount
+            if once and not s.store.one("select 1 from objectives where status='active'"):
+                s.store.set_control("automation", "paused", "single cycle ended")
+            continuous.free_scheduler(s.store, _owner())
+
+    _commit(s, "cycle ended", end)
     # Only after progress: a cycle that moved nothing would ask for itself
     # again until the allowance was gone.
-    moved = bool(refs) or s.store.one("select count(*) c from transitions")["c"] > before
     follow = moved and continuous.dormant(s.store, syncstate.remote_control(s.git, REMOTE) if s.shared else None) is None and bool(continuous.ready(s.store, s.policy)[0])
     if follow:
         _wake_again(s)
@@ -761,6 +877,8 @@ def parser() -> argparse.ArgumentParser:
     g.add_argument("--until-complete", action="store_true", help="keep it active for later scheduled cycles")
     c.add_argument("--hold-cleanup", action="store_true", help="do not turn on cleanup with a delivery objective")
     c.add_argument("--record-only", action="store_true", help="activate without running a cycle here")
+    c = add("backlog", cmd_backlog, "work through every planned ticket: preview it, or start it once")
+    c.add_argument("action", choices=["preview", "start"])
     c = add("continuous", cmd_continuous, "the service that works without a session: install, status and switches")
     c.add_argument("action", choices=["install", "status", "pause", "drain", "resume", "stop", "disable"])
     c.add_argument("--check", action="store_true", help="install: report problems and change nothing")
@@ -783,7 +901,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         # The service exists only in the shared state; a local copy of it would
         # answer "not installed" and mean nothing.
-        return args.fn(args, Session(args.shared or args.command == "continuous"))
+        return args.fn(args, Session(args.shared or args.command in ("continuous", "backlog")))
     except EngError as error:
         kind = type(error).__name__.lower()
         if args.json:

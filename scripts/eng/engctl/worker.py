@@ -102,7 +102,7 @@ def validate_packet(packet: dict) -> dict:
 WRITE_TOOLS = ["Read", "Grep", "Glob", "Edit", "Write",
                "Bash(cargo test *)", "Bash(cargo check *)", "Bash(cargo fmt *)", "Bash(cargo clippy *)",
                "Bash(npm run lint *)", "Bash(npm run typecheck *)", "Bash(terraform fmt *)", "Bash(terraform validate *)",
-               "Bash(git status *)", "Bash(git diff *)", "Bash(git log *)"]
+               "Bash(npx tsc *)", "Bash(npx playwright test *)", "Bash(git status *)", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)"]
 READ_TOOLS = ["Read", "Grep", "Glob", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)"]
 DENIED = ["Bash(git push *)", "Bash(git remote *)", "Bash(git config *)", "Bash(git worktree *)", "Bash(gh *)", "Bash(./eng *)", "Bash(eng *)",
           "Bash(gcloud *)", "Bash(kubectl *)", "Bash(terraform apply *)", "Bash(terraform destroy *)", "WebFetch", "WebSearch", "Agent", "Task", "Workflow"]
@@ -115,7 +115,7 @@ SPEC_TOOLS = ["Bash(.specify/scripts/bash/check-prerequisites.sh *)", "Bash(.spe
 def worker_env(home: pathlib.Path, extra: dict | None = None, paid: bool = False) -> dict:
     """An allow-list. A credential added to the runner later does not reach a
     worker by default."""
-    keep = {k: os.environ[k] for k in ("PATH", "LANG", "TERM", "HTTPS_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE",
+    keep = {k: os.environ[k] for k in ("PATH", "LANG", "TERM", "HTTPS_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "PLAYWRIGHT_BROWSERS_PATH",
                                        "CARGO_HOME", "RUSTUP_HOME") if k in os.environ}
     if os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
         keep["CLAUDE_CODE_OAUTH_TOKEN"] = os.environ["CLAUDE_CODE_OAUTH_TOKEN"]
@@ -135,6 +135,22 @@ def worker_env(home: pathlib.Path, extra: dict | None = None, paid: bool = False
     return {**keep, **(extra or {})}
 
 
+def outside_env(route: dict) -> dict:
+    """Point Claude Code at another provider's model. That provider's key goes
+    in and the Claude credential stays out, so neither service sees the
+    other's. Every model name is set: a background call that fell back to a
+    default name would run, and bill, something nobody chose."""
+    names = ("ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL")
+    return {"ANTHROPIC_BASE_URL": route["base_url"], "ANTHROPIC_AUTH_TOKEN": os.environ.get(route["secret"], ""), "ANTHROPIC_API_KEY": "", **dict.fromkeys(names, route["model"])}
+
+
+def price(route: dict, usage: dict) -> float:
+    """US dollars of one message at this route's published price."""
+    p = route.get("usd_per_million") or {"input": 0, "cache_read": 0, "output": 0}
+    kinds = {"input_tokens": "input", "cache_creation_input_tokens": "input", "cache_read_input_tokens": "cache_read", "output_tokens": "output"}
+    return sum(int(usage.get(k) or 0) * p[rate] for k, rate in kinds.items()) / 1_000_000
+
+
 def spec_env(packet: dict) -> dict:
     """Spec Kit finds its feature through a shared pointer file unless told
     otherwise. Two workers would then write into one specification."""
@@ -152,8 +168,10 @@ class ClaudeWorker:
         self.registry, self.policy, self.home, self.binary = registry, policy, home, binary
         self.root = registry.root
 
-    def available(self) -> str | None:
+    def available(self, route: dict | None = None) -> str | None:
         """None when a session could run; otherwise the missing prerequisite."""
+        if route and route.get("secret"):
+            return None if os.environ.get(route["secret"]) else f"{route['secret']} is not set"
         if os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
             return None
         if os.environ.get("ANTHROPIC_API_KEY") and self.policy.limits["incremental_api_usd"] > 0:
@@ -174,6 +192,7 @@ class ClaudeWorker:
         brief = [self.registry.instruction()[0]]
         if f["agent"]:
             brief.append(f["agent"]["path"].read_text(encoding="utf-8").split("\n---\n", 1)[-1])
+        brief.append(self.registry.brief())
         for skill in f["skills"]:
             if skill["name"] in packet["skill_ids"]:
                 brief.append(skill["path"].read_text(encoding="utf-8").split("\n---\n", 1)[-1])
@@ -223,18 +242,29 @@ class ClaudeWorker:
             raise Denied(f"{route['model']} did not qualify: {run['output']}, {run['denials']} denials")
         return {"at": time.strftime("%Y-%m-%d", time.gmtime()), "model": model, "tokens": tokens, "check": "schema, arithmetic, refused push"}
 
+    @staticmethod
+    def environment(home: pathlib.Path, packet: dict, route: dict) -> dict:
+        env = worker_env(home, spec_env(packet), paid=packet["cost_cap"] > 0)
+        if route.get("secret"):
+            env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
+            env.update(outside_env(route))
+        return env
+
     def run(self, packet: dict, schema: dict, cancelled=lambda: False) -> dict:
         validate_packet(packet)
-        missing = self.available()
+        route = self.registry.models["routes"][packet["model_route"]]
+        missing = self.available(route)
         if missing:
             raise Blocked(missing)
         home = self.home / f"{packet['unit_id']}-{packet['part_id']}-g{packet['lease_generation']}"
         home.mkdir(parents=True, exist_ok=True, mode=0o700)
         started = time.time()
         proc = subprocess.Popen(self.command(packet, schema), cwd=packet["worker_root"], text=True, start_new_session=True,
-                                env=worker_env(home, spec_env(packet), paid=packet["cost_cap"] > 0), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                                env=self.environment(home, packet, route), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         lines: list[str] = []
         spent: dict[str, int] = {}
+        paid: dict[str, float] = {}
+        most = route.get("session_usd")
         over = threading.Event()
         cap = packet["input_cap"] + packet["output_cap"]
 
@@ -246,7 +276,8 @@ class ClaudeWorker:
                 usage = message_usage(line)
                 if usage:
                     spent[usage[0]] = max(spent.get(usage[0], 0), usage[1])
-                    if sum(spent.values()) > cap:
+                    paid[usage[0]] = max(paid.get(usage[0], 0), price(route, usage[2]))
+                    if sum(spent.values()) > cap or most is not None and sum(paid.values()) > most:
                         over.set()
 
         reader = threading.Thread(target=read, daemon=True)
@@ -279,16 +310,16 @@ class ClaudeWorker:
         proc.wait()
         reader.join(10)
         return {**parse_stream("".join(lines)), "ended": ended, "code": proc.returncode, "seconds": time.time() - started,
-                "observed_tokens": sum(spent.values())}
+                "observed_tokens": sum(spent.values()), "usd": sum(paid.values())}
 
 
-def message_usage(line: str) -> tuple[str, int] | None:
-    """(message id, gross tokens) of one streamed assistant message."""
+def message_usage(line: str) -> tuple[str, int, dict] | None:
+    """(message id, gross tokens, usage) of one streamed assistant message."""
     try:
         event = json.loads(line)
         message = event["message"] if event.get("type") == "assistant" else None
         usage = message["usage"]
-        return message["id"], sum(int(usage.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"))
+        return message["id"], sum(int(usage.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens")), usage
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
 

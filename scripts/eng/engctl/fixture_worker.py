@@ -31,7 +31,7 @@ def main() -> None:
         out = {"candidate": head, "verdict": "reject" if wrong else "approve", "acceptance": packet["acceptance_ids"],
                "findings": [{"location": "", "severity": "high", "condition": f"bad {w}", "suggested_test": ""} for w in wrong]}
     else:
-        folder = pathlib.Path(packet["write_scope"][0].removesuffix("/**"))
+        folder = pathlib.Path(next(s for s in packet["write_scope"] if s.endswith("/**")).removesuffix("/**"))
         folder.mkdir(parents=True, exist_ok=True)
         target = folder / f"{packet['part_id']}.txt"
         target.write_text(f"{work['id']}\n", encoding="utf-8")

@@ -22,9 +22,10 @@ import os
 import pathlib
 import re
 
-from . import assignment, capacity, scheduler
+from . import assignment, backlog, capacity, scheduler
 from .core import Blocked, Clock, Denied, EngError, Policy, iso, load_json
 from .registry import Registry
+from .states import move
 from .store import Store, dumps
 
 WORKFLOW = "algorik-control.yml"
@@ -32,7 +33,10 @@ WORKFLOW = "algorik-control.yml"
 BOT = "github-actions[bot]"
 # Longer than the work and publish jobs' limits together, so only a cycle whose
 # jobs are all gone can lose it.
-LEASE_SECONDS = 100 * 60
+LEASE_SECONDS = 230 * 60
+# How many tickets a wake asks GitHub about before it has one to start and
+# knows whether there is another.
+LOOK_AHEAD = 3
 # GitHub delays a schedule by hours on a busy day; past this, something is off.
 LATE_SECONDS = 13 * 3600
 
@@ -209,32 +213,57 @@ def finish_again(store: Store, missing: list[str]) -> bool:
     return True
 
 
-# --- one scheduler at a time ----------------------------------------------------
+# --- one ticket to a run, many runs at a time -------------------------------------
 
 
-def take_scheduler(store: Store, owner: str) -> None:
-    """Own the next cycle. A second event while one runs is thereby the same
-    event. Where the state is shared, writing it back decides a tie."""
+def cycles(store: Store) -> dict[str, dict]:
+    """The runs at work now and the ticket each was given. A run that died
+    keeps its ticket until its lease ends."""
+    row = store.control("scheduler")
+    held = json.loads(row) if row != "unset" else {}
+    return {owner: c for owner, c in held.items() if isinstance(c, dict) and c["until"] > store.clock.now()}
+
+
+def take_ticket(store: Store, owner: str, unit: str, outside: list[str] = ()) -> None:
+    """Give one run one ticket. A second event while it is worked on finds it
+    taken. Where the state is shared, writing it back decides a tie."""
     with store.tx():
-        if other := scheduler_held(store):
-            raise Blocked(f"a cycle is already running: {other}")
-        store.set_control("scheduler", dumps({"owner": owner, "until": store.clock.now() + LEASE_SECONDS}), "scheduler")
+        held = cycles(store)
+        if owner in held or any(c["unit"] == unit for c in held.values()):
+            raise Blocked(f"{unit} or {owner} is already at work")
+        store.set_control("scheduler", dumps({**held, owner: {"unit": unit, "outside": list(outside), "until": store.clock.now() + LEASE_SECONDS}}), "scheduler")
 
 
 def scheduler_held(store: Store) -> str | None:
-    row = store.control("scheduler")
-    held = json.loads(row) if row != "unset" else {}
-    return held["owner"] if held.get("until", 0) > store.clock.now() else None
+    return ", ".join(sorted(cycles(store))) or None
 
 
 def free_scheduler(store: Store, owner: str) -> bool:
-    """Whether there was a lease of this run to give back."""
+    """Whether there was a ticket of this run to give back."""
     with store.tx():
-        row = store.control("scheduler")
-        if row != "unset" and json.loads(row)["owner"] == owner and json.loads(row)["until"]:
-            store.set_control("scheduler", dumps({"owner": owner, "until": 0}), "scheduler")
-            return True
-    return False
+        held = cycles(store)
+        if held.pop(owner, None) is None:
+            return False
+        store.set_control("scheduler", dumps(held), "scheduler")
+    return True
+
+
+def refused(store: Store, policy: Policy, unit: str | None, why: str) -> bool:
+    """A cycle handed over something it may not. Its ticket is put aside for a
+    day and the others go on; several in one day are no accident, so then
+    everything pauses for a person. Returns whether it paused."""
+    now = store.clock.now()
+    with store.tx():
+        row = store.control("refused_cycles")
+        recent = [t for t in (json.loads(row) if row != "unset" else []) if now - t < capacity.DAY] + [now]
+        store.set_control("refused_cycles", dumps(recent), "scheduler")
+        found = store.one("select * from units where id=?", unit) if unit else None
+        if found and found["state"] not in ("Blocked", "Done"):
+            move(store, unit, "Blocked", "reconciler", {"reason": f"its cycle was refused: {why[:300]}", "wake_condition": "a day has passed", "wake_at": now + capacity.DAY}, found["version"])
+        over = len(recent) >= policy.limits["refused_cycles_a_day"]
+        if over:
+            store.set_control("automation", "paused", f"{len(recent)} cycles were refused in a day")
+    return over
 
 
 # --- what a wake may do --------------------------------------------------------------
@@ -252,39 +281,86 @@ def dormant(store: Store, remote: str | None) -> str | None:
     return None
 
 
-def held_by_label(github, policy: Policy, number: int) -> bool:
+def held_by_label(github, policy: Policy, number: int, since: float | None = None) -> bool:
     """Whether a ticket is on hold. Anyone with triage rights can take a label
-    off, so only a trusted person's removal counts; what cannot be read is
-    held, and the next wake asks again."""
+    off, so only a trusted person's removal counts, and ours; what cannot be
+    read is held, and the next wake asks again. Every planned ticket was given
+    the label to wait for the owner's start, so a label older than `since`, the
+    start itself, no longer holds."""
     try:
         if assignment.HOLD in github.issue(number)["labels"]:
-            return True
+            put = github.label_set_at(number, assignment.HOLD) if since is not None else None
+            return put is None or put > since
         who = github.label_removed_by(number, assignment.HOLD)
     except EngError:
         return True
-    return who is not None and who not in policy.data["trusted_actors"]
+    return who is not None and who not in [BOT, *policy.data["trusted_actors"]]
 
 
-def read_holds(store: Store, policy: Policy, github) -> None:
-    """Record which tickets are held. It covers work waiting for its review or
-    its pull request too, and `claim_unit` refuses what is on the list."""
-    held = [u["id"] for u in store.all("select u.id, u.issue from units u join objectives o on o.id=u.objective_id where u.issue is not null "
-                                       "and (u.state='Ready' and o.status='active' or u.state='Review' or u.state='Validation' and u.pr is null) order by u.id") if held_by_label(github, policy, u["issue"])]
-    if held != scheduler.on_hold(store):
-        store.set_control("held_units", dumps(held), "scheduler")
+def on_hold_now(store: Store, policy: Policy, github, unit: dict) -> bool:
+    began = backlog.authorized(store) if unit["objective_id"] == backlog.ID else None
+    return unit["issue"] is not None and held_by_label(github, policy, unit["issue"], began and began["at"])
 
 
-def ready(store: Store, policy: Policy) -> tuple[list[str], str]:
+def read_holds(store: Store, policy: Policy, github) -> list[dict]:
+    """The next tickets nobody holds, in order. It asks GitHub until it has
+    enough and not about the whole backlog: the hourly allowance of requests
+    would not last. `claim_unit` refuses what it found held."""
+    free, held = [], []
+    units, _ = available(store, [u for u in scheduler.waiting(store, holds=False)])
+    for u in units:
+        if len(free) == LOOK_AHEAD:
+            break
+        (held if on_hold_now(store, policy, github, u) else free).append(u)
+    names = sorted(u["id"] for u in held)
+    if names != scheduler.on_hold(store):
+        store.set_control("held_units", dumps(names), "scheduler")
+    return free
+
+
+def available(store: Store, units: list[dict]) -> tuple[list[dict], str]:
+    """Without what is on a machine already, and what would touch the files of
+    a ticket in work or of a pull request that has not landed."""
+    taken = {c["unit"] for c in cycles(store).values()}
+    busy = scheduler.occupied(store, sorted(taken))
+    out, why = [], ""
+    for u in units:
+        if u["id"] in taken:
+            why = why or f"{u['id']}, already at work"
+        elif other := scheduler.clash(scheduler.footprint(store, u["id"]), {k: v for k, v in busy.items() if k != u["id"]}):
+            why = why or f"{other}, which changes the same files as {u['id']}"
+        else:
+            out.append(u)
+    return out, why
+
+
+def places(store: Store, policy: Policy) -> tuple[int, str]:
+    """How many more tickets may be worked on at once, by what the Claude
+    account reports."""
+    account = capacity.account_state(store, policy)["mode"]
+    return policy.data["tickets_by_account"][account] - len(cycles(store)), account
+
+
+def ready(store: Store, policy: Policy, free: list[dict] | None = None) -> tuple[list[str], str]:
     """What a worker could take up now, and why nothing when it is nothing. A
-    runner is started for nothing if this says yes too easily."""
-    units = scheduler.waiting(store)
-    if not units:
+    runner is started for nothing if this says yes too easily. `free` are the
+    tickets whose holds were just read."""
+    queued = scheduler.waiting(store)
+    if not queued:
         held = scheduler.on_hold(store)
         return [], f"{len(held)} on hold by label" if held else "no eligible work"
-    busy = store.one(f"select count(*) c from units where state in ({','.join('?' * len(scheduler.ACTIVE))})", *scheduler.ACTIVE)["c"]
+    units, blocked_by = available(store, queued) if free is None else (free, available(store, queued)[1])
+    if not units:
+        return [], f"{len(queued)} waiting on {blocked_by}" if blocked_by else f"{len(scheduler.on_hold(store))} on hold by label"
+    room, mode = places(store, policy)
+    active = {u["id"] for u in store.all(f"select id from units where state in ({','.join('?' * len(scheduler.ACTIVE))})", *scheduler.ACTIVE)}
+    busy = len(active | {c["unit"] for c in cycles(store).values()})
     why = ""
     out = []
     for u in units:
+        if room < 1 and u["state"] != "Validation":
+            why = why or f"a free machine: {len(cycles(store))} tickets are in work (account {mode})"
+            continue
         if u["state"] == "Ready" and busy >= policy.limits["issues_in_progress"]:
             fits, limit = False, f"a merge: {busy} tickets are in progress, the limit"
         elif u["state"] == "Ready":
@@ -298,7 +374,7 @@ def ready(store: Store, policy: Policy) -> tuple[list[str], str]:
             fits, limit = True, ""  # reviewed already; publishing calls no model
         out += [u["id"]] if fits else []
         why = why or limit
-    return (out, f"{len(out)} ready") if out else ([], f"{len(units)} waiting on {why}")
+    return (out, f"{len(out)} ready") if out else ([], f"{len(queued)} waiting on {why}")
 
 
 def settle_drain(store: Store) -> bool:

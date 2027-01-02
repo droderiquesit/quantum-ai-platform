@@ -12,7 +12,7 @@ import hashlib
 import json
 import re
 
-from .core import HERE, Denied, Invalid, load_json
+from .core import HERE, Denied, EngError, Invalid, load_json
 from .store import Store
 
 HOLD = "eng:hold"
@@ -20,6 +20,14 @@ WORK_KEY = re.compile(r"^<!-- algorik-work-key=([A-Z][A-Z0-9-]{3,39}) -->$", re.
 BOARD = re.compile(r"^<!-- algorik-board=(\{.*\}) -->$", re.M)
 SPEC_REF = re.compile(r"^(specs/[0-9]{3}-[a-z0-9-]+) (T[0-9]{3,4})$")
 APPROVED = re.compile(r"^(specs/[0-9]{3}-[a-z0-9-]+)#(T[0-9]{3,4}(?:,T[0-9]{3,4})*)@([0-9a-f]{16})$")
+# What the engine itself may run to see a ticket's tests fail and then pass. The
+# text comes from a file on the integration branch, and still only these shapes
+# are commands; any other proof is left to the worker, its reviewer and CI.
+PROOF = re.compile(r"`(cargo test -p [a-z0-9-]+(?: --test [a-z0-9_]+)?(?: [A-Za-z0-9_:]+)*|npx playwright test(?: tests/[A-Za-z0-9_/-]+\.spec\.ts)+(?: --trace off)?)`")
+CRATE = re.compile(r"^(backend/crates/[a-z0-9-]+/([a-z0-9-]+))(?:/|$)")
+LOCK = "backend/Cargo.lock"
+SUITES = "backend/crates/tests/qip-acceptance"
+ORDER = ("tester", "implementer-backend", "implementer-data", "implementer-platform", "implementer-frontend", "implementer-docs")
 PATH = re.compile(r"`([A-Za-z0-9_.-]+/[A-Za-z0-9_./*-]+)`")
 
 
@@ -68,6 +76,68 @@ def check_revision(read, value: str | None) -> None:
         raise Denied(f"{ref[0]} {','.join(ref[1])} changed after this work was authorized; submit it again")
 
 
+def proof(t: dict) -> str | None:
+    """The command that shows a task's tests, when it is one the engine runs."""
+    m = PROOF.search(t["fields"].get("Proof", ""))
+    return m[1] if m else None
+
+
+def proof_of(read, value: str | None) -> str | None:
+    """The same for work already authorized, from its approved reference."""
+    ref = approved(value)
+    return proof(task(read(f"{ref[0]}/tasks.md"), ref[1][0])) if ref else None
+
+
+def companions(path: str, read) -> list[str]:
+    """A new module is dead code until its crate names it, so the crate's root,
+    manifest and tests come with any file of that crate. A crate that is not
+    there yet also has to be named in the workspace."""
+    m = CRATE.match(path)
+    if not m:
+        return []
+    if m[1] == SUITES:
+        # Each suite is a file of its own, so two may be written at once.
+        return [LOCK]
+    try:
+        read(f"{m[1]}/Cargo.toml")
+        new = []
+    except (EngError, OSError, KeyError):
+        new = ["backend/Cargo.toml"]
+    return [f"{m[1]}/src/lib.rs", f"{m[1]}/src/main.rs", f"{m[1]}/Cargo.toml", f"{m[1]}/tests/**", LOCK, *new]
+
+
+def split(paths: list[str], title: str, command: str | None, registry, read) -> list[dict]:
+    """One part for each role the paths need, the tests before any of them.
+    Refusing a ticket that needs two roles left everything behind it waiting
+    for ever: 28 of them held up more than five hundred."""
+    groups: dict[str, list[str]] = {}
+    for path in paths:
+        groups.setdefault(registry.function_for([path]), []).append(path)
+    parts, last = [], None
+    roles = sorted(groups, key=ORDER.index)
+    if command:
+        crate = command.split()[3] if command.startswith("cargo") else None
+        home = next((r for r in roles if any((m := CRATE.match(p)) and m[2] == crate if crate else p.startswith("frontend/") for p in groups[r])), None)
+        # A ticket that is only a suite over finished behaviour has nothing to
+        # fail first; the engine runs it and its reviewer breaks it instead.
+        if home and roles != ["tester"]:
+            specs = [f"frontend/portal/{x}" for x in command.split() if x.endswith(".spec.ts")]
+            groups[home] = sorted({*groups[home], *specs})
+            parts.append({"id": "tests", "function": home, "paths": groups[home], "depends": [],
+                          "objective": f"Write only the failing tests for: {title}. Write no behaviour. Afterwards `{command}` must fail because the behaviour is missing, and the next worker may not change what you assert"})
+            last = "tests"
+            # A suite outside the crates it tests is finished once written.
+            roles = [r for r in roles if r != "tester" or home != "tester"]
+    for role in roles:
+        pid = role.removeprefix("implementer-")
+        parts.append({"id": pid, "function": role, "paths": groups[role], "depends": [last] if last else [],
+                      "objective": f"{title}. Make the tests already here pass without editing or removing them, and bring the documentation in your files up to date" if parts and parts[0]["id"] == "tests" else title})
+        last = pid
+    for p in parts:
+        p["paths"] = sorted({*p["paths"], *(c for x in p["paths"] for c in companions(x, read))})
+    return parts
+
+
 def from_issue(issue: dict, read, registry) -> dict:
     """A planned issue as one unit of exactly one task. The issue's own prose
     is ignored: it is a copy, and anyone with edit rights could have moved it
@@ -97,11 +167,11 @@ def from_issue(issue: dict, read, registry) -> dict:
             other = task(plan, need)
             if not other["done"]:
                 needs.append(other["fields"].get("Key") or need)
-        elif need != "none":
+        elif need not in ("none", "-"):
             needs.append(need)
     return {"id": key[0], "issue": issue["number"], "title": t["title"][:200], "kind": "feat", "risk": t["fields"].get("Risk", "High"),
             "acceptance": listed(t["fields"].get("Covers", "")), "depends": needs, "spec_revision": revision(read, feature, [task_id]),
-            "parts": [{"id": task_id.lower(), "function": registry.function_for(paths), "paths": paths, "objective": t["title"]}]}
+            "parts": split(paths, t["title"], proof(t), registry, read)}
 
 
 def build(store: Store, unit: dict, part: dict, generation: int, base: str, paths: list[str], stage: str, rule: str) -> dict:

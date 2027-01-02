@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
 import time
+import uuid
 
 from . import ciselect
 from .core import ROOT, Blocked, Invalid
@@ -130,12 +132,12 @@ def commands(root: pathlib.Path, job: str, plan: dict, part: str | None = None) 
             return []
         return [Step(["cargo", "nextest", "run", "-p", "qip-acceptance", *chosen, "--all-features", "--no-fail-fast"], "backend", needs="cargo-nextest")]
     if job == "portal":
-        return [Step(["npm", "ci", "--no-audit", "--no-fund"], "frontend"), Step(["npm", "run", "tokens:check"], "frontend"),
-                Step(["npx", "tsc", "--noEmit"], "frontend/portal"), Step(["npm", "run", "lint", "--workspace", "portal"], "frontend"),
-                Step(["npm", "run", "build", "--workspace", "portal"], "frontend"), Step(["npx", "playwright", "test"], "frontend/portal")]
+        fast = [Step(["npm", "ci", "--no-audit", "--no-fund"], "frontend"), Step(["npm", "run", "tokens:check"], "frontend"),
+                Step(["npx", "tsc", "--noEmit"], "frontend/portal"), Step(["npm", "run", "lint", "--workspace", "portal"], "frontend")]
+        return fast if plan.get("quick") else [*fast, Step(["npm", "run", "build", "--workspace", "portal"], "frontend"), Step(["npx", "playwright", "test"], "frontend/portal")]
     if job == "landing":
-        return [Step(["npm", "ci", "--no-audit", "--no-fund"], "frontend/landing"), Step(["npm", "run", "build"], "frontend/landing"),
-                Step(["npx", "playwright", "test"], "frontend/landing")]
+        fast = [Step(["npm", "ci", "--no-audit", "--no-fund"], "frontend/landing"), Step(["npm", "run", "build"], "frontend/landing")]
+        return fast if plan.get("quick") else [*fast, Step(["npx", "playwright", "test"], "frontend/landing")]
     if job == "infra":
         tf = TF
         mine = share(units(root, job, plan), part)
@@ -205,12 +207,55 @@ def scrubbed(home: pathlib.Path) -> dict:
     return env
 
 
+def nearby(root: pathlib.Path, plan: dict, changed: list[str]) -> dict:
+    """The changed crates and suites only. CI runs everything that depends on
+    them on many machines, and no merge happens without it, so doing it here as
+    well would cost each ticket half an hour and find nothing more."""
+    graph = ciselect.crates(root)
+    own = sorted(c for c, g in graph.items() if any(p.startswith(f"{g['dir']}/") for p in changed) and (root / g["dir"]).is_dir())
+    suites = sorted({pathlib.Path(p).stem for p in changed if p.startswith(f"{ciselect.SUITES}/") and p.endswith(".rs") and (root / p).is_file() and p.count("/") == ciselect.SUITES.count("/") + 1})
+    def under(*roots: str) -> bool:
+        return any(p.startswith(roots) for p in changed)
+
+    jobs = {**dict.fromkeys(plan["jobs"], False), "policy": True, "scripts": under("scripts/", ".github/"), "infra": under("infrastructure/"),
+            "portal": under("frontend/") and not under("frontend/landing/") or under("frontend/portal/"), "landing": under("frontend/landing/"), "rust_lint": bool(own), "rust_test": bool([c for c in own if c != "qip-acceptance"]), "acceptance": bool(suites)}
+    return {**plan, "full": False, "quick": True, "crates": own, "suites": suites, "jobs": jobs}
+
+
+SHOWN = re.compile(r"(?:test result: \w+\. |^\s*)(\d+) passed", re.M)
+
+
+def prove(logs: pathlib.Path):
+    """Run a ticket's own proof and say whether it held. The engine runs it
+    and not the worker, because "my test failed first" is a claim."""
+
+    def run(worktree: pathlib.Path, command: str) -> dict:
+        words, cargo = command.split(), command.startswith("cargo")
+        home = logs / "home"
+        home.mkdir(parents=True, exist_ok=True)
+        log = logs / f"proof-{uuid.uuid4().hex[:8]}.log"
+        prefix, env = isolation(), scrubbed(home)
+        steps = [] if cargo or (worktree / "frontend/node_modules").is_dir() else [(["npm", "ci", "--no-audit", "--no-fund"], "frontend")]
+        for step, cwd in [*steps, (words, "backend" if cargo else "frontend/portal")]:
+            with log.open("ab") as f:
+                try:
+                    code = subprocess.run([*prefix, *step], cwd=worktree / cwd, env=env, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=1800).returncode
+                except (OSError, subprocess.TimeoutExpired) as error:
+                    raise Blocked(f"{' '.join(step)[:80]} gave no answer: {str(error)[:200]}") from error
+            if code and step is not words:
+                raise Blocked(f"{' '.join(step)[:80]} failed, so the proof says nothing: {tail(log)}")
+        text = log.read_text(encoding="utf-8", errors="replace")
+        return {"ok": code == 0, "ran": sum(int(n) for n in SHOWN.findall(text)), "tail": tail(log)}
+
+    return run
+
+
 def candidate_checks(logs: pathlib.Path):
-    """The engine's own gate before a review: the affected jobs, on the exact
+    """The engine's own gate before a review: the changed code's jobs, on the exact
     tree, with a missing tool named and never counted as a pass."""
 
     def verify(worktree: pathlib.Path, changed: list[str], head: str) -> dict:
-        plan = ciselect.select(worktree, changed, head=head)
+        plan = nearby(worktree, ciselect.select(worktree, changed, head=head), changed)
         prefix = isolation()
         home = logs / "home"
         home.mkdir(parents=True, exist_ok=True)
