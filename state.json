@@ -319,6 +319,25 @@
 "usd_micro": 686818
 },
 {
+"at": 1798900549.2357597,
+"cache_create": 118125,
+"cache_read": 1227060,
+"cycle": "c-31544c5f44",
+"id": "rsv-200f912c564d:ca8e0f70-18e3-4c2a-abff-35cb818c4d1e:claude-sonnet-5-6",
+"input": 34,
+"measured": 1,
+"model": "claude-sonnet-5-6",
+"objective_id": "backlog",
+"output": 42610,
+"parent": null,
+"provider": "claude",
+"reservation_id": "rsv-200f912c564d",
+"seconds": 258.2237501144409,
+"session": "d0d0c57d-6d05-436b-9556-9cdcb74332ea",
+"unit_id": "ALG-LEDGER-BOOKS-01",
+"usd_micro": 1021374
+},
+{
 "at": 1798894360.73314,
 "cache_create": 114268,
 "cache_read": 364443,
@@ -488,6 +507,25 @@
 "session": "eaf97c24-8124-426c-8e3a-93dae8cb84e6",
 "unit_id": "ALG-LEDGER-BOOKS-01",
 "usd_micro": 668372
+},
+{
+"at": 1798900549.2357855,
+"cache_create": 125331,
+"cache_read": 995502,
+"cycle": "c-31544c5f44",
+"id": "rsv-5359d74ba04c:13e7d6c1-3e0f-43ab-bae4-a3eb4729afc0:claude-sonnet-5-6",
+"input": 34,
+"measured": 1,
+"model": "claude-sonnet-5-6",
+"objective_id": "backlog",
+"output": 25894,
+"parent": null,
+"provider": "claude",
+"reservation_id": "rsv-5359d74ba04c",
+"seconds": 748.6031248569489,
+"session": "35f91761-7546-4a81-a154-8595ad90d406",
+"unit_id": "ALG-LEDGER-BOOKS-01",
+"usd_micro": 859882
 },
 {
 "at": 1798894123.860693,
