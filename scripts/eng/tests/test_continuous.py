@@ -387,7 +387,7 @@ class Wakes(Service):
         folder = str(self.dir / "c304")
         self.call("cycle", "work", "--folder", folder, run=304)
         with self.racing(lambda: self.call("continuous", "pause")):
-            self.assertEqual(self.call("cycle", "publish", "--folder", folder, run=304), {"ended": "automation is paused"})
+            self.assertEqual(self.call("cycle", "publish", "--folder", folder, run=304), {"ended": "automation is paused", "follow_up": False})
         st = self.state()
         self.assertEqual((st.control("automation"), continuous.scheduler_held(st)), ("paused", None))
         self.assertGreater(st.one("select count(*) c from ledger")["c"], 0)

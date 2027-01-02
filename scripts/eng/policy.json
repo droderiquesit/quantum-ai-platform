@@ -47,6 +47,8 @@
     "objective_tokens": 30000000,
     "backlog_tokens": 10000000000,
     "refused_cycles_a_day": 3,
+    "stuck_then_wait": 4,
+    "stuck_then_pause": 12,
     "incremental_api_usd": 0,
     "part_tokens": 6000000,
     "review_tokens": 3000000,
