@@ -103,17 +103,17 @@
 "controls": [
 {
 "actor": "droderiquesit",
-"at": 1798888142.7959144,
+"at": 1798891163.1223278,
 "key": "continuous",
-"value": "setup",
-"version": 2
+"value": "active",
+"version": 3
 },
 {
 "actor": "droderiquesit",
-"at": 1798888142.7958202,
+"at": 1798891163.1222856,
 "key": "installation",
-"value": "{\"baseline\":{\"attempts\":0,\"automation\":\"paused\",\"cleanup\":\"preview\",\"leases\":0,\"ledger\":4,\"objectives\":1,\"units\":1},\"digest\":\"9edc6c005a9fd5dd\",\"revision\":\"c7256384b969174fe2f8c25e50bd365a2bee4f47\",\"started_at\":\"2027-01-02T11:09:02Z\",\"started_by\":\"droderiquesit\"}",
-"version": 2
+"value": "{\"after\":{\"attempts\":0,\"automation\":\"paused\",\"cleanup\":\"preview\",\"leases\":0,\"ledger\":4,\"objectives\":1,\"units\":1},\"baseline\":{\"attempts\":0,\"automation\":\"paused\",\"cleanup\":\"preview\",\"leases\":0,\"ledger\":4,\"objectives\":1,\"units\":1},\"completed_at\":\"2027-01-02T11:59:23Z\",\"completed_by\":\"droderiquesit\",\"digest\":\"b0c3d23d2e2c4381\",\"revision\":\"3e2a7df2996963cf766cf40abd220b6292cebe92\",\"started_at\":\"2027-01-02T11:09:02Z\",\"started_by\":\"droderiquesit\"}",
+"version": 3
 },
 {
 "actor": "qualification",
