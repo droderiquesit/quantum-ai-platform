@@ -85,3 +85,9 @@ Sources: blueprint chapter 67 and §27.13, the code named below, and the owner's
 - **Decision**: Cheapest-flow calculation with a deadline and a simple rival
 - **Rationale**: It can be checked by hand on small cases
 - **Alternatives**: A learned model that decides alone
+
+### R15. Build or connect
+
+- **Decision**: Build decision, permission, books; connect the rest
+- **Rationale**: Others hold the licences and networks; the truth must be ours
+- **Alternatives**: A rented treasury suite; an own key system

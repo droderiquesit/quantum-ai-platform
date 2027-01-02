@@ -457,10 +457,10 @@ None.
   - Break: compare results before cost
 - [ ] T046 [US14] Show each dollar, its reason and the risk setting, in `frontend/portal/src/apps/treasury/capital/` (new)
   - Key: ALG-TREASURY-WHYPAGE-01
-  - Covers: AC-102
-  - Needs: T045, T034
+  - Covers: AC-102, AC-128
+  - Needs: T045, T034, T060
   - Risk: Standard
-  - Proof: `npx playwright test tests/capital-manager.spec.ts`; phone and desk, a busy second, a refusal, a difference of one cent, missing data; the words PAPER TRADING on every screen
+  - Proof: `npx playwright test tests/capital-manager.spec.ts`; phone and desk, a busy second, a refusal, a difference of one cent, missing data; the words PAPER TRADING on every screen; a job with one provider only shows a warning
   - Break: show a total that differs from the books
 
 ## Phase 17: User Story 15 - Catch short chances (Priority: P1)
@@ -566,14 +566,58 @@ None.
   - Proof: `cargo test -p qip-capital regret`; a good result of a bad decision, a refused chance that would have won, a day with later knowledge hidden, a month that costs more than it brings
   - Break: use knowledge of the next day
 
-## Phase 21: Polish & Cross-Cutting Concerns
+## Phase 21: User Story 19 - Move money through one plug and any provider (Priority: P1)
+
+**Goal**: money moves through one plug, whoever the provider is.
+
+**Independent Test**: drive all eight ways through invented providers and break each one.
+
+- [ ] T057 [P] [US19] Write one form for balance, send, status, cancel, statement, limits and health, in `backend/crates/services/qip-capital-fabric/src/money_plug.rs` (new)
+  - Key: ALG-TREASURY-PLUG-01
+  - Covers: AC-123
+  - Needs: T012
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-capital-fabric money_plug`; eight ways, a request without a warrant, the same number twice, an unknown word, a provider that lacks cancel; no address of a real provider in the program
+  - Break: treat unknown as refused
+- [ ] T058 [US19] Build twelve invented providers that delay, lose and lie, in `backend/crates/services/qip-capital-fabric/src/invented_providers.rs` (new)
+  - Key: ALG-TREASURY-INVENTED-01
+  - Covers: AC-124
+  - Needs: T057
+  - Risk: High
+  - Proof: `cargo test -p qip-capital-fabric invented_providers`; the twelve of section 71.8, late, double, false and missing answers, a repeat with the same number and a fresh warrant, a repeat with the used warrant, a closed day, a changed address, a fee not in the sheet; the same run twice gives the same result
+  - Break: let an invented provider always succeed
+- [ ] T059 [P] [US19] Match each arrival with its movement and set the rest aside, in `backend/crates/services/qip-capital-fabric/src/arrivals.rs` (new)
+  - Key: ALG-TREASURY-ARRIVALS-01
+  - Covers: AC-125
+  - Fields: data-model.md `Arrival.movement`
+  - Needs: T057
+  - Risk: High
+  - Proof: `cargo test -p qip-capital-fabric arrivals`; two equal sums at once, one cent short, one cent more, an arrival taken back by the chain, a wrong coin, a stranger's money, a false message, a late return
+  - Break: count money before the receiver frees it
+- [ ] T060 [P] [US19] Keep the register of connections with job, state, spare and rights, in `backend/crates/services/qip-capital-fabric/src/connections.rs` (new)
+  - Key: ALG-TREASURY-CONNECT-01
+  - Covers: AC-127, AC-128
+  - Fields: data-model.md `Connection.rights`, `Connection.opened_by`
+  - Needs: T007
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-capital-fabric connections`; a key with both rights, a paying key without proven limits, a job without a spare, a changed ability, a provider nobody opened, a stolen key
+  - Break: open a real provider by a setting
+- [ ] T061 [US19] Drive eight ways and eleven failures from need to matched books, in `backend/crates/tests/qip-acceptance/tests/money_moves.rs` (new)
+  - Key: ALG-TREASURY-MOVEPROOF-01
+  - Covers: AC-123, AC-124, AC-126
+  - Needs: T058, T059, T060, T037
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-acceptance --test money_moves`; the $9,500 from Vienna to London, one provider exchanged, a stop in the middle, a search for routes to the outside
+  - Break: skip the check at the second end
+
+## Phase 22: Polish & Cross-Cutting Concerns
 
 None. Each task documents its own behavior.
 
 ## Dependencies & Execution Order
 
 - T023 needs T012. T024 and T025 come before T026. T031 is written by another builder than T023. T027 closes the flow.
-- Build order of the Capital Manager, which crosses the stories: T052, T051, T035 and T040; then T036, T042 and T043; then T037, T053, T038 and T047; then T039, T048, T049 and T050; then T041, T044 and T056; then T055, T054, T045 and T046. Each story is accepted when its last task is done.
+- Build order of the Capital Manager, which crosses the stories: T052, T051, T035 and T040; then T036, T042 and T043; then T037, T053, T038 and T047; then T039, T048, T049 and T050; then T041, T044 and T056; then T055, T054, T045 and T046. Beside it T057 and T060, then T058 and T059, then T061 once T037 is done. Each story is accepted when its last task is done.
 - T001 and T002 first, then T003 and T004, then T005.
 - T012 can start beside them; T007 needs it. T015 is free, T016 and T017 need the loan register.
 - T010 needs T005. T019 joins roads, views and calls. T020 closes, T022 follows.

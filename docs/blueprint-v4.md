@@ -279,6 +279,7 @@ Each chapter and appendix links to its own anchor, and the cross-references thro
 - [68. Money that flows all day](#c68): 68.1 The network · 68.2 Three speeds · 68.3 The flow engine · 68.4 The flow mandate · 68.5 The guard inside the wallet · 68.6 Decentralized exchanges · 68.7 When something breaks · 68.8 Dollars at rest, tax and truth · 68.9 `WE-51` One day, seven transfers · 68.10 What the owner decides · 68.11 Acceptance
 - [69. The Capital Manager](#c69): 69.1 One manager, and who asks it · 69.2 The call for money · 69.3 The clock · 69.4 How much · 69.5 From where · 69.6 Spread out and bring back · 69.7 The owner's risk setting · 69.8 Cost and tax · 69.9 Learning · 69.10 Everything in one book · 69.11 `WE-52` Asia, London, Vienna · 69.12 Short chances and chains · 69.13 The banked share · 69.14 `WE-53` Three chances in one evening · 69.15 Every asset, every market, every country · 69.16 When something breaks · 69.17 What the owner decides · 69.18 Acceptance
 - [70. How the Capital Manager does it](#c70): 70.1 Nine parts · 70.2 Where it lives · 70.3 One decision, from event to answer · 70.4 Which method answers which question · 70.5 How it knows the whole world · 70.6 How it gets smarter · 70.7 How we see that it works · 70.8 In which order it is built · 70.9 Failure and acceptance
+- [71. How money is moved: what we build and what we connect to](#c71): 71.1 The whole way · 71.2 Eight ways to move · 71.3 What we build · 71.4 What we connect to · 71.5 The common plug · 71.6 The same nine and a half thousand dollars · 71.7 Who pays for what · 71.8 In which order we connect · 71.9 Failure and acceptance
 
 **Part XI — Catalogs and registers**
 
@@ -357,6 +358,7 @@ Fifty-four diagrams, each placed beside the text it explains. All are Mermaid so
 | `DG-56` | The fluid network | [Chapter 68](#c68) |
 | `DG-57` | The Capital Manager | [Chapter 69](#c69) |
 | `DG-58` | Inside the Capital Manager | [Chapter 70](#c70) |
+| `DG-59` | What we build and what we connect to | [Chapter 71](#c71) |
 
 <a id="c03"></a>
 
@@ -17882,6 +17884,219 @@ Steps 1 to 5 use invented or paper money only. The kinds of assets join in the o
 **Accepted when** the nine parts can each be replaced by their simple method while the service keeps working; the steps of [Section 70.3](#c70) are measured under 1,000 calls an hour, first with simulated regions and in step 5 with real messages from every region that is running; a copy killed at any step leaves no doubled and no lost dollar; the picture rebuilt from the books equals the old one to the cent; the eight patterns of [Section 70.5](#c70) pass with at least two different kinds of assets each; and a search of the program for every name that appears in the sheets and profiles finds none.
 
 
+<a id="c71"></a>
+
+# 71. How money is moved: what we build and what we connect to
+
+**Purpose.** [Chapter 68](#c68) draws the network, [Chapter 69](#c69) decides who gets money, and [Chapter 70](#c70) describes the decider. This chapter is the plumbing: what happens step by step when a dollar travels, which services are needed, which of them we build, which we connect to, and in which order.
+
+**The answer in six sentences.**
+
+1. We build the *thinking, the permission and the books*. We never rent those.
+2. We connect to others for *holding, sending, trading and changing money*, because that needs licences, banks and networks that we do not have.
+3. Every connection hides behind one common plug, so that a provider can be replaced without touching the rest.
+4. Every kind of job has two providers before large sums depend on it.
+5. Each transfer has one number, one permission and one end: arrived and matched, returned, or looked into.
+6. Everything is first built and tested against invented providers on our own computers.
+
+Nothing here is connected. No provider is chosen, no account or key exists, and nothing was bought.
+
+**Contents.** [71.1 The whole way](#c71) · [71.2 Eight ways to move](#c71) · [71.3 What we build](#c71) · [71.4 What we connect to](#c71) · [71.5 The common plug](#c71) · [71.6 The same nine and a half thousand dollars](#c71) · [71.7 Who pays for what](#c71) · [71.8 In which order we connect](#c71) · [71.9 Failure and acceptance](#c71)
+
+## 71.1 The whole way
+
+```mermaid
+flowchart TB
+  subgraph OUR["We build"]
+    CM["Capital Manager"] --> AUTH["Authority and limits"]
+    AUTH --> PLUG["Money plug and<br/>trade plug"]
+    FOL["Followers and matcher"] --> BOOK["Books"]
+    BOOK --> CM
+  end
+  subgraph THEM["We connect to"]
+    W["Wallet platform"] --> CH["Chains"]
+    EX["Exchanges"]
+    BR["Brokers"]
+    BK["Banks and issuers"]
+    TAP["Betting sites,<br/>by the owner's tap"]
+  end
+  PLUG --> W
+  PLUG --> EX
+  PLUG --> BR
+  PLUG --> BK
+  CM -->|"card"| TAP
+  CH --> FOL
+  EX --> FOL
+  BR --> FOL
+  BK --> FOL
+```
+
+*Figure `DG-59`: What we build and what we connect to.*
+
+| # | Step | Who | Built or connected |
+|---:|---|---|---|
+| 1 | **Need.** A strategy, a bill or a weak place calls for money | Strategy, `EC-02` | Built |
+| 2 | **Decision.** How much, from where, by which road | `EC-27` | Built |
+| 3 | **Reserve.** The sum is held once, under one number | `EC-27` with the books | Built |
+| 4 | **Permission.** Limits, law, place and mandate are checked; one single-use warrant is made | `AU-01`, `AU-02`, `AU-03`, `AU-10` | Built |
+| 5 | **Plug.** The warrant is turned into the language of this provider | `EF-08` | Built |
+| 6 | **Second guard.** Address, coin, sum and daily total are checked again before signing | Wallet rules; at an exchange, its own address list and limits | Rules written by us, enforced by the provider |
+| 7 | **Send.** Chain, internal book or payment network carries the money | Provider | Connected |
+| 8 | **Follow.** Two independent readers watch it | `EF-08`, chain readers, statement of the receiver | Built; the sources are connected |
+| 9 | **Arrive.** It counts as usable only when the receiver says it may be used | Receiver | Connected |
+| 10 | **Match.** Both ends and all fees are compared with the books | `EC-01`, `EC-25` | Built |
+| 11 | **Learn.** Real time and cost go into the road sheet | `EC-27` | Built |
+
+If no answer comes at step 7, the state is *unknown*, and the sum stays reserved as "on the way". The first send has used up its warrant. A repeat is possible only when both readers *and* the statement of the sender show that nothing left. It then needs a fresh warrant that is bound to the **same number**, so that the provider sees one order and not two; at a provider that does not keep numbers, a person decides.
+
+A reservation ends in one of three ways: the permission is refused, the warrant runs out unused, or the movement is matched or returned. In each case the books free it, once. A return is a new movement that is tied to the old number.
+
+## 71.2 Eight ways to move
+
+| Way | How it is done | Who carries it | Used for | Person needed? |
+|---|---|---|---|---|
+| **1. Not at all** | Two needs cancel each other in the books | Ourselves | Opposite needs of one entity | No |
+| **2. Inside one venue** | From the keeping account to the trading account | The venue | First choice at exchanges | No, inside the mandate |
+| **3. Kept outside, used inside** | Coins stay with the keeper; the exchange grants a trading balance | Keeper and exchange | Large sums at exchanges | No, inside the mandate; the contract is signed once |
+| **4. Over a chain** | Our wallet signs, the network carries | Own wallet and chain | Between own wallets, exchanges, and brokers that take coins | No, inside the mandate |
+| **5. Dollar coin to dollar and back** | The issuer, an exchange or a multi-asset bank changes one for one | That provider | Way in and out of the fast network | At a bank or issuer: yes. By a broker on arrival: no |
+| **6. Swap of coins** | Order at an exchange or a pool, with a lowest price | Exchange or pool | Dollar coin, euro coin, listed coins | No, inside the mandate |
+| **7. Payment network** | Instant payment, batch or wire | Bank or payment provider | Tax, wages, bills, places that take nothing else | Yes |
+| **8. Paid by a person** | The system prepares a card with sum, place and latest time | The owner in the provider's app | Betting sites and every place that forbids programs | Yes, one tap there |
+
+**What does not travel.** Shares, funds, options, property and companies stay where they are registered. To have them elsewhere, we sell here and buy there, or move the whole position from broker to broker, which takes days ([Section 67.5](#c67)). Collectibles on a chain can travel like coins, if their chain is on the list.
+
+## 71.3 What we build
+
+| # | Our service | Job | Part | State today |
+|---:|---|---|---|---|
+| 1 | **Capital Manager** | Decides who gets how much, from where | `EC-27` | Designed; parts of a planner exist in `qip-capital-fabric` |
+| 2 | **Books** | The truth about every cent, in two columns | `EC-01`, `EC-25` | Ledger code exists; not joined with these roads |
+| 3 | **Authority and limits** | Gives or refuses permission | `AU-01` to `AU-03`, `AU-10` | Designed; a gate that can only refuse exists |
+| 4 | **Money plug** | One form for all providers: balance, send, status, cancel, statement, limits, health | `EF-08` | Designed |
+| 5 | **Trade plug** | The same for orders | `EF-07`, `EF-03` | A frame with simulated venues exists |
+| 6 | **Followers** | Watch chains and statements with two readers | `EF-08`, `EC-25` | Designed |
+| 7 | **Matcher** | Finds which movement an arrival belongs to; unknown money is set aside | `EC-25` | Designed |
+| 8 | **Register of connections** | Which provider does which job, its state, its spare | `EC-27`, place sheets | Designed |
+| 9 | **Guard rules** | The list that the wallet and the exchange must enforce | `AU-02`, written by two confirmations | Designed |
+| 10 | **Stop button** | Ends all sending within one minute | `AU-05` | Designed |
+| 11 | **Money page on the phone** | Where is every dollar, what waits for my tap | `XP-06`, Treasury | Designed |
+| 12 | **Invented providers** | Behave like real ones, with delays, losses and lies | `EF-08` tests | Simulated exchange exists; payments do not |
+
+**What we never build:** a bank, a payment network, a coin, a chain, our own way of splitting keys, a bridge between chains, or a place where others keep their money with us. Each needs a licence or a level of security that others already have, and the last one could make us a money transmitter, which is a question for counsel ([Section 58.10](#c58)).
+
+## 71.4 What we connect to
+
+"Shortest list" is the set that is enough to start with. Names are examples from their own pages, **not a choice**.
+
+| # | Kind of connection | What it does for us | Examples | How we speak to it | Shortest list |
+|---:|---|---|---|---|---|
+| 1 | **Wallet platform** | Holds our keys in parts, signs, enforces our rules | Fireblocks, DFNS **[V: REF-183, REF-185]** | Program interface, signed messages back | One, later two |
+| 2 | **Chains** | Carry coins | At most three from the signed list | Through the wallet platform; reading through two node providers | One, later three |
+| 3 | **Chain readers** | Tell us what really arrived | Two node providers that do not depend on each other **[U]** | Program interface | Two |
+| 4 | **Dollar-coin issuer** | Turns coins into dollars at face value | Circle Mint: program interface and practice place; for institutions; each new address needs a person **[V: REF-195]** | Program interface | Not needed at first |
+| 5 | **Coin exchanges** | Trading; change between coins and dollars | Coinbase Prime **[V: REF-193]**, Kraken **[V: REF-194]** | Program interface and stream | One, later two |
+| 6 | **Keeping outside the exchange** | Less money lies at exchanges | Copper **[S: REF-182]**, Fireblocks **[V: REF-183]** | Through the keeper | Later |
+| 7 | **Decentralized exchanges** | Trade from our own wallet | Listed pools ([Section 68.6](#c68)) | Chain call through the wallet | Later |
+| 8 | **Multi-asset bank** | Dollars and coins in one house; pays the edge | Anchorage Digital **[V: REF-180]** | Program interface, statements | Later; entry size unknown **[U]** |
+| 9 | **Brokers** | Shares, funds, bonds, options, futures, currencies | Interactive Brokers **[S: REF-171, REF-197]**, Alpaca, whose page is written for partner firms **[V: REF-196]**; for our own account **[U]** | Program interface, FIX, daily statements | One |
+| 10 | **Prediction markets** | Event contracts | Kalshi **[V: REF-157]** | Program interface; money by bank or coins | Later, after counsel |
+| 11 | **Betting sites** | Sports bets | DraftKings, FanDuel | No connection for us: a person taps | Later, after counsel |
+| 12 | **Collectible markets** | Buy and sell NFTs | None chosen **[U]** | Program interface and chain | Later |
+| 13 | **Ordinary bank** | Tax, wages, bills | The owner's own | Statement files first; payments later | One |
+| 14 | **Payment connector** | One plug for several banks | Modern Treasury **[V: REF-172]** | Program interface | Only from the third bank |
+| 15 | **Independent prices** | Check each swap and each rate | Two sources the engine does not control **[U]** | Stream | Two |
+| 16 | **Address checking** | Refuses addresses of sanctioned persons | A licensed checking service **[U]** | Program interface | One |
+| 17 | **Tax and accounting** | Forms, lots, yearly files | Chosen with the adviser **[U]** | File export | One |
+
+**The shortest list covers nine jobs with eleven connections:** one wallet platform, one chain, two chain readers, one coin exchange, one broker, one ordinary bank, two price sources, one address check, and the tax file. That is enough to prove the whole circle with the smallest sums.
+
+**Three things the documents taught us.**
+
+- Coinbase Prime blocks unknown destinations by default and asks people to approve both new addresses and, until the setting is changed, each withdrawal **[V: REF-193]**. So "by itself" is a setting the owner must knowingly change there, not something our program can assume.
+- At Kraken, an address saved by a program counts as verified at once, and the right to add addresses is separate from the right to withdraw **[V: REF-194]**. **Our key never gets the right to add addresses.** If someone stole a key with both, all money there could leave in a minute.
+- At Interactive Brokers a search summary says that withdrawals by program need standing bank instructions, and that a wired deposit may leave after five business days to the bank it came from, but only after 44 to another one **[S: REF-197]**. The page itself could not be opened. Until it is asked, money sent there counts as **slow to leave**.
+
+## 71.5 The common plug
+
+Every provider is fitted to the same form. What a provider cannot do is written as "no", and the Capital Manager plans around it.
+
+| Operation | Answer | Rule |
+|---|---|---|
+| Who are you, what can you do? | Sheet of abilities with a date | Read again every day; a change stops new movements |
+| Balance | Free, held, on the way | The age is always shown |
+| Send | Accepted, refused or unknown | Needs a warrant; our number goes along, so that a second request cannot send twice. The number never changes for one movement |
+| Status | One of six: waiting, sent, arrived, usable, returned, unknown | Each provider's own words are translated once |
+| Cancel | Done, too late, unknown | "Too late" is normal |
+| Statement | Lines of a day | Comes by another road than the live messages, if the provider has one |
+| Limits | Smallest, largest, per day, closing hours | Kept in the road sheet |
+| Health | Good, slow, down | Feeds the choice of road |
+
+**Keys to the outside.** One key for each provider and each job: reading, trading, paying out. The paying key has no other right, works only from our fixed network address where the provider allows that, and is changed every 90 days **[P]**. It lies in the secret store as a file ([Chapter 33](#c33)). Only the sending service can read it. The Capital Manager never sees it.
+
+**Messages from outside** are only a hint. An "arrived" message is believed when its signature is right *and* a second look at the balance agrees.
+
+## 71.6 The same nine and a half thousand dollars
+
+The example of [Section 69.11](#c69): Vienna does not need $9,500, London does. Here both places are trading accounts of the same company. This is the **good road**. It needs two things that are not proven yet: an exchange that pays out by program inside its own limits, and a broker in London that takes dollar coins. One broker announced that **[S: REF-184]**; for this account it must be asked **[U]**.
+
+| Time **[P]** | What happens | Who |
+|---|---|---|
+| 0.0 s | London's call arrives | Strategy |
+| 0.9 s | Vienna chosen, $9,500 reserved, warrant made | Our services |
+| 1 s | The paying key asks the Vienna exchange to send dollar coins straight to the registered London address | Money plug |
+| 1 s to 1 min | The exchange checks its address list and its daily limit, and sends | Exchange |
+| 1 to 15 min | The chain carries it; two readers see it | Chain, readers |
+| Then | The broker in London turns coins into dollars and frees them | Broker |
+| At the end | Sum, fee and time matched under one number; road sheet updated | Books |
+
+Until the exchange is proven, the third line is a tap on the owner's phone. If the broker does not take coins, the road is the slow one, and the Capital Manager knew that before it chose.
+
+## 71.7 Who pays for what
+
+| Cost | Kind | Known? |
+|---|---|---|
+| Wallet platform | Monthly contract | Ask; not public for all **[U]** |
+| Chain fees | Each transfer, in the chain's own coin | Measured per trip |
+| Exchange and broker fees | Share of each trade | In the sheet |
+| Chain readers, prices, address checks | Monthly, some with a free start | Ask **[U]** |
+| Bank and wires | Fixed sum | In the sheet |
+| Our own services | Section [70.2](#c70) | Estimate |
+
+Before anything is bought, one page compares at least two offers for each kind with what the connection would earn or save. The owner buys; no program signs a contract ([Section 36.4](#c36)).
+
+## 71.8 In which order we connect
+
+| Step | What | Real money? | Proof |
+|---|---|---|---|
+| **1. Invented world** | Our plug with twelve invented providers: a wallet platform, a chain, two readers, two coin exchanges, a keeper, a pool, a broker that takes coins, a multi-asset bank, an ordinary bank and a person's tap. Together they carry all eight ways | No | Every fault of [Section 71.9](#c71) played |
+| **2. Look only** | Keys that can only read, at accounts the owner already has | No movement | 30 days of equal balances |
+| **3. Practice places** | Test systems of providers, where the owner allows the connection | Play money | The same tests pass there |
+| **4. One small circle** | Out and back with the smallest sums on one road | Smallest sums, each with a tap | Both directions matched |
+| **5. Second of each** | Spare wallet, chain, exchange | Small | One provider switched off for a day |
+| **6. Mandate** | By itself inside the signed frame | Inside the frame | [Section 68.10](#c68) |
+
+Steps 2 to 6 wait for the owner. Steps 4 to 6 also wait for `OD-WALLET`, `OD-LIVE`, the activation of [Section 36.8](#c36) and the legal answers.
+
+## 71.9 Failure and acceptance
+
+| Failure | Behavior |
+|---|---|
+| Provider gives no answer | Unknown; both readers asked; never sent twice |
+| Money arrives that nobody expected | Set aside, not usable, a person looks |
+| Less arrives than was sent | The difference is booked as a fee only if the sheet explains it; otherwise the road closes |
+| More arrives than was sent | Only the expected sum is usable; the rest is set aside |
+| A chain takes back what had arrived | The sum is taken out of usable money at once; what was bought with it counts as a loss until it is clear |
+| Wrong chain or wrong coin | Cannot leave: the address is registered together with coin and chain |
+| The chain's own coin for fees runs out | A small store on each chain; refilled at half |
+| Provider changes its interface | Unknown words stop that plug only |
+| False "arrived" message | No effect without the second look |
+| A paying key is stolen | Where the provider itself enforces the address list and a daily sum, it can pay only to our own addresses and only that sum; stop button, new key. Where this is not proven by a test, no paying key exists and a person taps ([Section 68.5](#c68)) |
+| A provider fails for good | The spare takes its jobs; the money there counts as lost until it is back |
+
+**Accepted when** one test drives all eight ways through invented providers; each of the eleven failures leaves the books right to the cent and no transfer doubled; exchanging one provider for another changes only its plug and its sheet; no key that can pay out can also add an address or exists where the provider's own limits are unproven; and a search finds no route from any program to a real provider until the owner has opened it.
+
+
 # Part XI — Catalogs and registers
 
 <a id="aA"></a>
@@ -20032,6 +20247,7 @@ Where a chapter states its own condition for reopening, the register repeats it.
 | `DEC-83` | Short chances are paid from ready purses and refilled afterwards | Send money for each chance | Two minutes are shorter than many trips | Every venue pays in and out within seconds | [69.12](#c69) |
 | `DEC-84` | A banked share leaves the system's reach | Reinvest everything; a label only | What was won once should not be lost later | The owner wants all profit to work | [69.13](#c69) |
 | `DEC-85` | The Capital Manager gets its own always-on home with one active copy | A module that sleeps in the core; one decision maker per region | A sleeping service cannot watch by the second, and two deciders promise one dollar twice | Simple rules, run by the hour, leave as much | [70.2](#c70) |
+| `DEC-86` | Build decision, permission and books; connect to others for holding, sending and trading; one common plug between them | Rent a whole treasury suite; build wallet and key splitting ourselves | Rented books cannot be trusted with everything, and a home-made key system is the most dangerous program of all | A provider offers the whole circle with our limits enforced and our books untouched | [71.3](#c71), [71.4](#c71) |
 
 
 <a id="aF"></a>
@@ -20474,6 +20690,11 @@ The register holds 136 sources. Numbers absent from the sequence are not assigne
 | `REF-190` | [IRS, Topic 409, capital gains and losses](https://www.irs.gov/taxtopics/tc409) | Reviewed 1 Jan 2027; read 2 Jan 2027 | More than one year is long-term; rates of 0%, 15% and 20% for 2026; collectibles up to 28% | [V] Official page |
 | `REF-191` | [Income Tax Department of India, virtual digital assets](https://incometaxindia.gov.in/w/taxation-of-virtual-digital-asset-vda-); [section 115BBH](https://www.incometaxindia.gov.in/w/section-115bbh-5) | Seen 2 Jan 2027 | 30% on gains, only the purchase cost deducted, no loss set against them; 1% held back on sales above a threshold | [S] Search summary; pages not opened; the sections were renumbered in April 2026 |
 | `REF-192` | [Payment methods of sports betting sites](https://www.cbssports.com/betting/news/best-sports-betting-payment-methods); [DraftKings banking](https://www.sportsbettingdime.com/sportsbooks/draftkings/banking); [prediction markets](https://www.cbssports.com/prediction/news/payment-methods/) | Seen 2 Jan 2027 | Deposits often instant; sportsbook withdrawals 1 to 5 days; prediction markets from five minutes to 24 hours | [S] Search summary; guides, not the companies |
+| `REF-193` | [Coinbase Prime, withdrawals](https://docs.cdp.coinbase.com/prime/concepts/transactions/withdrawals.md) | Read 2 Jan 2027 | Unknown destinations blocked by default; people approve new addresses and, by default, withdrawals | [V] The provider's own page |
+| `REF-194` | [Kraken, funding interface](https://docs.kraken.com/exchange/guides/rest/funding); [right to add addresses](https://support.kraken.com/articles/withdrawal-addresses-api-permission) | Read 2 Jan 2027; second page as search summary | Withdrawal to a saved address; addresses saved by program are verified at once; separate rights | [V] The provider's own page |
+| `REF-195` | [Circle Mint, mint and redeem](https://developers.circle.com/circle-mint/quickstarts/mint-and-redeem.md) | Read 2 Jan 2027 | Program interface and practice place; an administrator approves each new address | [V] The provider's own page |
+| `REF-196` | [Alpaca, funding accounts](https://docs.alpaca.markets/us/v1.1/docs/funding-accounts) | Read 2 Jan 2027 | Deposits and withdrawals by program, practice place; written for partner firms | [V] The provider's own page |
+| `REF-197` | [Interactive Brokers, cash transfer by program](https://www.interactivebrokers.com/docs/web-api/account-management/funds-and-banking/cash-transfer/cash-transfer) | Seen 2 Jan 2027 | Withdrawal with standing bank instructions; waiting times for wired deposits | [S] Search summary; the page refused to open |
 
 **Not opened, and stated from general knowledge.** The following are standard results used in calculations; no source was opened for them and a reader should check a textbook before relying on the exact form: the Young–Daly checkpoint interval, the Kelly criterion, the rule of three, normal-approximation sample sizes and the design effect for clustered samples, McNemar's test and the paired comparison of proportions, binomial tail probabilities, Bayesian updating of odds, the expected maximum of normal draws, quantiles of Student's t distribution, expected shortfall under a Student t distribution, the Herfindahl–Hirschman index and the effective number of equally sized customers, the population stability index, Cohen's kappa, the steady state of a Markov chain, the Erlang C queueing formula, the square-root model of market impact, the gain needed to recover from a drawdown, the Takahashi–Alexander model of fund cash flows, the public market equivalent, multiwindow burn-rate alerting, the effective number of independent bets, the ring all-reduce communication volume, split conformal prediction intervals, the rule of about six floating-point operations per parameter per training token, standard bond amortization, state-vector memory of 2ⁿ amplitudes, and the general principles of US partnership, securities and bankruptcy law referred to in Part VI.
 
@@ -20670,7 +20891,7 @@ The directive's third section lists sixty actions to perform while producing the
 | 16 | Streaming architectures | [Chapter 12](#c12) | 46 | Engineering architecture | [Chapter 23](#c23) |
 | 17 | Knowledge representation | [Chapter 14](#c14) | 47 | Recovery architecture | [Chapter 39](#c39) |
 | 18 | Autonomous learning architectures | [Chapter 17](#c17) | 48 | Technical specifications | [Chapter 45](#c45) |
-| 19 | Autonomous engineering architectures | [Chapter 23](#c23) | 49 | Architectural diagrams | `DG-01` to `DG-58` |
+| 19 | Autonomous engineering architectures | [Chapter 23](#c23) | 49 | Architectural diagrams | `DG-01` to `DG-59` |
 | 20 | Business and investment opportunities | [Chapters 24](#c24) to [26](#c26) | 50 | Worked examples | [Chapter 46](#c46) |
 | 21 | Acquisition methodologies | [Chapter 29](#c29) | 51 | Mathematical models | [Chapter 19](#c19), [Section 28.3](#c28) |
 | 22 | Financing structures | [Section 29.11](#c29) | 52 | Financial calculations | [Sections 29.9](#c29), [40.4](#c40) |
@@ -20779,6 +21000,7 @@ The owner's second directive is traced here by its own section numbers. Sections
 | `DIR-125` | Owner, 2 January 2027: move fast between chances that last minutes, from a coin sale to a bet to a collectible and back, and bank 20% of what is earned instead of investing it again | [69.12](#c69), [69.13](#c69); [65.3](#c65) | `EC-27`, `EC-02`, `EC-22`, `EC-03` | `CTL-112` | `WE-53` | Met in design; no purse or vault exists |
 | `DIR-126` | Owner, 2 January 2027: this way of working is global: every market, every exchange and every type of asset, from stocks, forex and options to NFTs, crypto and anything else | [69.15](#c69); [67.4](#c67), [67.6](#c67) | `EC-27`, `EC-22` | `CTL-110` | Section 69.15 | Met in design; no account opened |
 | `DIR-127` | Owner, 2 January 2027: the examples show how the Capital Manager must perform; the blueprint must hold the strategy of the service and how it will accomplish this | [Chapter 70](#c70) | `EC-27`, `CG-05`, `AS-02`, `EL-11` | `CTL-110`, `CTL-111` | `WE-52`, `WE-53` | Met in design; nothing provisioned |
+| `DIR-128` | Owner, 2 January 2027: include how money is moved and transferred, which services are needed, what we build and what we connect to | [Chapter 71](#c71) | `EC-27`, `EF-08`, `EF-07`, `AU-02` | `CTL-110` | `WE-52` | Met in design; no provider chosen, nothing connected |
 
 ## I.15 Architecture views
 

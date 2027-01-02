@@ -8,7 +8,7 @@
 
 **Status**: Draft
 
-**Input**: "One strategy for money and assets around the world: every currency, region and kind of asset, any new exchange, tracking, timing, finance platforms and loans. Money flows through wallets, centralized and decentralized exchanges and multi-asset banks, many times a day. One service knows each strategy, decides to the second how much goes where and which place gives, learns, grows by the owner's risk setting, and keeps cost and tax low." Governing source: `docs/blueprint-v4.md`, chapters 67 to 70, component `EC-27`, and §27.13.
+**Input**: "One strategy for money and assets around the world: every currency, region and kind of asset, any new exchange, tracking, timing, finance platforms and loans. Money flows through wallets, centralized and decentralized exchanges and multi-asset banks, many times a day. One service knows each strategy, decides to the second how much goes where and which place gives, learns, grows by the owner's risk setting, and keeps cost and tax low." Governing source: `docs/blueprint-v4.md`, chapters 67 to 71, component `EC-27`, and §27.13.
 
 ## Purpose, actors and scope
 
@@ -23,7 +23,7 @@ The wallet already knows how much there is and how much each place should hold. 
 
 **In scope**: road, currency, region and lender sheets; the ten steps for a new place; ways to avoid a trip; comparison of roads; signs that money should move; one number for each movement; loan offers and the distance to a lender's call; risk limits of the chapter; one page; the network of wallets, exchanges and multi-asset banks; the flow mandate; the engine that plans flows all day; the second guard in the wallet; pools, coins and chains; the Capital Manager that judges each call for money, its size, its giver, its cost and its tax, and learns.
 
-**Out of scope**: the wallet, its ranges and the loan register (`ALG-LEDGER`), choosing what money is used for (`ALG-ALLOC`), hedges (`ALG-MARKETS`), money inside deals with many legs (`ALG-PLANS`), loans for buying a company (`ALG-ACQUIRE`), permission (`ALG-AUTH`), and carrying out a transfer (`ALG-EFFECT`).
+**Out of scope**: the wallet, its ranges and the loan register (`ALG-LEDGER`), choosing what money is used for (`ALG-ALLOC`), hedges (`ALG-MARKETS`), money inside deals with many legs (`ALG-PLANS`), loans for buying a company (`ALG-ACQUIRE`), permission (`ALG-AUTH`), and the service that sends with a warrant (`ALG-EFFECT`), which uses the money plug of this feature.
 
 **Terms**: A *place* is an account or address where money or assets can be. A *road* is one way between two places. A *sheet* is a dated record of facts about a road, a currency or a lender. A *movement* is one trip, from need to matched statements. A *call* is a lender's demand for more security.
 
@@ -395,6 +395,25 @@ Nine parts, one live picture, one decision maker, a second copy ready.
 6. **AC-121** **Given** a finished day, **When** it is replayed at night, **Then** the gap to the best possible plan is shown by cause, refused chances included, and luck is kept apart from skill
 7. **AC-122** **Given** the eight measures of §70.7, **When** a month ends, **Then** they stand on one page beside the cost of the service, and the simple rules take over if it costs more than it brings
 
+---
+
+### User Story 19 - Move money through one plug and any provider (Priority: P1)
+
+We build the decision, the permission and the books, and connect to others for holding, sending and trading.
+
+**Why this priority**: a provider that cannot be replaced owns us.
+
+**Independent Test**: drive all eight ways through invented providers and break each one.
+
+**Acceptance Scenarios**:
+
+1. **AC-123** **Given** each of the eight ways of §71.2, **When** it is driven through an invented provider, **Then** the movement ends as arrived and matched, returned, or unknown, under one number
+2. **AC-124** **Given** a provider that answers late, twice, falsely or not at all, **When** money is on the way, **Then** nothing is sent twice, a repeat needs a fresh warrant with the same number, the reservation is freed exactly once, and the books are right to the cent
+3. **AC-125** **Given** money that nobody expected, less or more than was sent, or an arrival that the chain takes back, **When** it is seen, **Then** only the expected and final sum is usable, and the rest is set aside until the sheet or a person explains it
+4. **AC-126** **Given** one provider is exchanged for another, **When** the tests run again, **Then** only its plug and its sheet changed
+5. **AC-127** **Given** a key that could pay out and also add an address, or a paying key where the provider's own limits are unproven, **When** a connection is registered, **Then** it is refused
+6. **AC-128** **Given** a job with one provider only, or a real provider without the owner's opening, **When** money would depend on it, **Then** the page warns, and no route to the real provider exists
+
 ### Edge Cases
 
 - Fees of a chain are paid in its own coin and that coin runs out: the move waits, and the store is filled first.
@@ -534,8 +553,17 @@ One service
 - **FR-068**: The same program MUST serve every pattern and every kind without naming a place. (§70.5; AC-120)
 - **FR-069**: Each day MUST be replayed, and the service MUST show what it brings and costs. (§70.6, §70.7; AC-121, AC-122)
 
+Plug and connections
+
+- **FR-070**: All providers MUST be reached through one form, and what one cannot do MUST be said. (`DEC-86`, §71.5; AC-123, AC-126)
+- **FR-071**: A movement without an answer MUST be looked up by two readers and never sent again blindly. (§71.1, §71.9; AC-124)
+- **FR-072**: Each arrival MUST be matched or set aside. (§71.9; AC-125)
+- **FR-073**: No key MUST both pay out and add addresses, and no real provider MUST be reachable before the owner opens it. (§71.4, §71.8; AC-127, AC-128)
+
 ### Key Entities
 
+- **Connection**: provider, job, abilities, state, spare, rights of its key.
+- **Arrival**: place, sum, coin, movement it belongs to.
 - **Live picture**: places, sums, trips, risks, reservations, age of each fact.
 - **Lead**: which copy decides, its number, its end.
 - **Regret**: day, gap to the best plan, cause.
