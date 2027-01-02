@@ -15,6 +15,7 @@
     "close_issues": true,
     "required_checks": ["algorik-verify"],
     "trunk_check": "algorik-integration.yml",
+    "merges_ahead": 5,
     "human_checks": [],
     "merge_method": "squash"
   },
@@ -71,7 +72,16 @@
   },
   "never_autonomous_paths": {
     "comment": "No unattended worker may change these, whatever its role: they decide what every other check means, and hooks or settings changed here would run in the next session. agent-policy.json's protected paths are added to this list at load.",
-    "globs": ["eng", "scripts/eng/**", ".specify/**", ".github/**", ".claude/**", "**/CLAUDE.md", "CLAUDE.md", ".mcp.json"]
+    "globs": ["eng", "scripts/eng/**", ".specify/**", ".github/**", ".claude/**", "**/CLAUDE.md", "CLAUDE.md", ".mcp.json",
+      "docs/product/PLATFORM-BRIEF.md",
+      "backend/crates/tests/qip-acceptance/tests/infrastructure.rs", "backend/crates/tests/qip-acceptance/tests/acceptance.rs",
+      "backend/crates/tests/qip-acceptance/tests/security.rs", "backend/crates/tests/qip-acceptance/tests/compliance_proof.rs"]
+  },
+  "high_risk_paths": {
+    "comment": "A ticket that may touch one of these is High risk whatever it says: Claude writes it and a security reviewer reads it. They hold the paper-trading boundary, or bring in code nobody here wrote.",
+    "globs": ["backend/crates/apps/qip-api/src/main.rs", "backend/crates/apps/qip-fastbrain/src/main.rs", "backend/crates/apps/qip-deepbrain/src/main.rs",
+      "backend/crates/services/qip-risk-engine/src/autonomy.rs", "backend/crates/edge/qip-edge/src/**", "backend/crates/services/qip-cost-router/src/**",
+      "frontend/**/package.json", "frontend/**/package-lock.json"]
   },
   "docs_scopes": {
     "requirements": ["docs/product/**"],

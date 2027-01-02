@@ -140,7 +140,7 @@ def outside_env(route: dict) -> dict:
     in and the Claude credential stays out, so neither service sees the
     other's. Every model name is set: a background call that fell back to a
     default name would run, and bill, something nobody chose."""
-    names = ("ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL")
+    names = ("ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL", "ANTHROPIC_SMALL_FAST_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL")
     return {"ANTHROPIC_BASE_URL": route["base_url"], "ANTHROPIC_AUTH_TOKEN": os.environ.get(route["secret"], ""), "ANTHROPIC_API_KEY": "", **dict.fromkeys(names, route["model"])}
 
 
@@ -256,8 +256,10 @@ class ClaudeWorker:
         missing = self.available(route)
         if missing:
             raise Blocked(missing)
-        home = self.home / f"{packet['unit_id']}-{packet['part_id']}-g{packet['lease_generation']}"
-        home.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # Settings in its home are obeyed, so the name cannot be foreseen and
+        # nothing may be there yet: a test run earlier could have left some.
+        home = self.home / f"{packet['unit_id']}-{packet['part_id']}-g{packet['lease_generation']}-{uuid.uuid4().hex[:12]}"
+        home.mkdir(parents=True, mode=0o700)
         started = time.time()
         proc = subprocess.Popen(self.command(packet, schema), cwd=packet["worker_root"], text=True, start_new_session=True,
                                 env=self.environment(home, packet, route), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -271,9 +273,13 @@ class ClaudeWorker:
         def read() -> None:
             # The CLI has no gross token cap, so the running total is kept here
             # from each message's usage and the session ends when it passes.
+            silent = 0
             for line in proc.stdout:
                 lines.append(line)
                 usage = message_usage(line)
+                silent += '"type":"assistant"' in line.replace(" ", "") and not (usage and usage[1])
+                if most is not None and silent > 20 and not sum(spent.values()):
+                    over.set()  # a paid model that does not say what it uses
                 if usage:
                     spent[usage[0]] = max(spent.get(usage[0], 0), usage[1])
                     paid[usage[0]] = max(paid.get(usage[0], 0), price(route, usage[2]))

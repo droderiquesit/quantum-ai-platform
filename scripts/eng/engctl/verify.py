@@ -236,6 +236,8 @@ def prove(logs: pathlib.Path):
         log = logs / f"proof-{uuid.uuid4().hex[:8]}.log"
         prefix, env = isolation(), scrubbed(home)
         steps = [] if cargo or (worktree / "frontend/node_modules").is_dir() else [(["npm", "ci", "--no-audit", "--no-fund"], "frontend")]
+        if not cargo and "PLAYWRIGHT_BROWSERS_PATH" not in env:
+            steps.append((["npx", "playwright", "install", "chromium"], "frontend/portal"))
         for step, cwd in [*steps, (words, "backend" if cargo else "frontend/portal")]:
             with log.open("ab") as f:
                 try:
@@ -245,7 +247,27 @@ def prove(logs: pathlib.Path):
             if code and step is not words:
                 raise Blocked(f"{' '.join(step)[:80]} failed, so the proof says nothing: {tail(log)}")
         text = log.read_text(encoding="utf-8", errors="replace")
+        if code and not cargo and not re.search(r"^\s*\d+ failed", text, re.M):
+            # No test failed, so the tool did: that is not a red test.
+            raise Blocked(f"`{command[:80]}` ended without running its tests: {tail(log)}")
         return {"ok": code == 0, "ran": sum(int(n) for n in SHOWN.findall(text)), "tail": tail(log)}
+
+    return run
+
+
+def relock(logs: pathlib.Path):
+    """Bring backend/Cargo.lock in line with the manifests. Cargo only reads
+    here: it resolves, and runs no build script."""
+
+    def run(worktree: pathlib.Path) -> None:
+        home = logs / "home"
+        home.mkdir(parents=True, exist_ok=True)
+        try:
+            done = subprocess.run([*isolation(), "cargo", "metadata", "--format-version", "1"], cwd=worktree / "backend", env=scrubbed(home), capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=600)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise Blocked(f"cargo did not answer: {str(error)[:200]}") from error
+        if done.returncode:
+            raise Blocked(f"cargo could not bring the lockfile in line: {done.stderr[-300:]}")
 
     return run
 

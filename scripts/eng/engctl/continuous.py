@@ -31,9 +31,9 @@ from .store import Store, dumps
 WORKFLOW = "algorik-control.yml"
 # GitHub's own identity for a run one of our jobs asked for.
 BOT = "github-actions[bot]"
-# Longer than the work and publish jobs' limits together, so only a cycle whose
-# jobs are all gone can lose it.
-LEASE_SECONDS = 230 * 60
+# Longer than the limits of the jobs of one cycle together and two hours of
+# waiting for machines, so only a cycle whose jobs are all gone can lose it.
+LEASE_SECONDS = (175 + 60 + 15 + 120) * 60
 # How many tickets a wake asks GitHub about before it has one to start and
 # knows whether there is another.
 LOOK_AHEAD = 3
@@ -224,6 +224,16 @@ def cycles(store: Store) -> dict[str, dict]:
     return {owner: c for owner, c in held.items() if isinstance(c, dict) and c["until"] > store.clock.now()}
 
 
+def lapsed(store: Store) -> list[str]:
+    """Runs that never came back. Their tickets are free again, and what they
+    spent is unknown, which the caller charges."""
+    row = store.control("scheduler")
+    gone = sorted(set(json.loads(row) if row != "unset" else {}) - set(cycles(store)))
+    if gone:
+        store.set_control("scheduler", dumps(cycles(store)), "scheduler")
+    return gone
+
+
 def take_ticket(store: Store, owner: str, unit: str, outside: list[str] = ()) -> None:
     """Give one run one ticket. A second event while it is worked on finds it
     taken. Where the state is shared, writing it back decides a tie."""
@@ -327,6 +337,8 @@ def available(store: Store, units: list[dict]) -> tuple[list[dict], str]:
     for u in units:
         if u["id"] in taken:
             why = why or f"{u['id']}, already at work"
+        elif u["id"].startswith(scheduler.REPAIR):
+            out.append(u)  # what it would wait for waits for it
         elif other := scheduler.clash(scheduler.footprint(store, u["id"]), {k: v for k, v in busy.items() if k != u["id"]}):
             why = why or f"{other}, which changes the same files as {u['id']}"
         else:
@@ -361,7 +373,9 @@ def ready(store: Store, policy: Policy, free: list[dict] | None = None) -> tuple
         if room < 1 and u["state"] != "Validation":
             why = why or f"a free machine: {len(cycles(store))} tickets are in work (account {mode})"
             continue
-        if u["state"] == "Ready" and busy >= policy.limits["issues_in_progress"]:
+        if u["state"] == "Ready" and store.control("trunk").startswith("broken") and not u["id"].startswith(scheduler.REPAIR):
+            fits, limit = False, "the repair of the integration branch"
+        elif u["state"] == "Ready" and busy >= policy.limits["issues_in_progress"]:
             fits, limit = False, f"a merge: {busy} tickets are in progress, the limit"
         elif u["state"] == "Ready":
             slot = scheduler.slots(store, policy, 1, 0, 0, False, "next", u["objective_id"], 1)

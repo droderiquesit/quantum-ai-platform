@@ -102,7 +102,7 @@ class Session:
         remote = (lambda: syncstate.remote_control(self.git, REMOTE)) if self.shared else (lambda: None)
         return Engine(self.store, self.policy, self.registry, self.git, REMOTE, self.github, ClaudeWorker(self.registry, self.policy, self.home / "workers"),
                       verify.candidate_checks(self.home / "logs"), self.home / "worktrees", publishing=publishing, external_control=remote,
-                      share=share or self.share, prove=verify.prove(self.home / "logs"), **ticket)
+                      share=share or self.share, prove=verify.prove(self.home / "logs"), relock=verify.relock(self.home / "logs"), **ticket)
 
     def preflight(self) -> list[str]:
         """What still prevents unattended work from here. A run on this machine
@@ -513,10 +513,10 @@ def cmd_cycle(args, s: Session) -> int:
         emit(args, {"events": engine.events, "status": view.status(s.store, s.policy)})
         return OK
     s.store  # reads the shared state, and so the commit it came from
-    if args.action == "work" and s.shared and s.store.control("continuous") != "active":
+    if args.action in ("work", "review") and s.shared and s.store.control("continuous") != "active":
         raise Denied("continuous development is not active; no cycle may run")
     mine = continuous.cycles(s.store).get(_owner())
-    if mine is None and args.action == "work":
+    if mine is None and args.action in ("work", "review"):
         raise Denied("this run was given no ticket; only a wake hands one out")
     if args.action == "work":
         base = s.ref.seen
@@ -525,10 +525,20 @@ def cmd_cycle(args, s: Session) -> int:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "base").write_text(base or "", encoding="utf-8")
         try:
-            report = s.engine(publishing=False, share=lambda why: None, only=mine["unit"], outside=mine["outside"]).run()
+            report = s.engine(publishing=False, share=lambda why: None, only=mine["unit"], outside=mine["outside"], stage="work").run()
         finally:
             # After a crash too: tokens were spent and must be counted.
             packed = handoff.pack(s.git, s.store, folder, base)
+        emit(args, {"cycle": report, **packed})
+        return OK
+    if args.action == "review":
+        base, out = (folder / "base").read_text(encoding="utf-8"), folder / "reviewed"
+        s._store = handoff.for_review(s.store, s.policy, s.git, folder, mine["unit"], s.ref.seen, folder / "review.db")
+        try:
+            report = s.engine(publishing=False, share=lambda why: None, only=mine["unit"], stage="review").run()
+        finally:
+            packed = handoff.pack(s.git, s.store, out, base)
+            _output(f"seal={handoff.digest_of(out)}\n")
         emit(args, {"cycle": report, **packed})
         return OK
     try:
@@ -541,7 +551,7 @@ def _settle_cycle(s: Session, folder: pathlib.Path) -> None:
     """Whatever became of the cycle, its spend counts and its ticket need not
     wait out the lease. A pull request it could not record is found again by
     the next cycle, which starts no worker for it."""
-    for _ in range(8):
+    for attempt in range(8):
         try:
             if s.shared:
                 s.reload()
@@ -557,10 +567,19 @@ def _settle_cycle(s: Session, folder: pathlib.Path) -> None:
             return
         except EngError as error:
             print(f"the cycle is not settled yet: {error}", file=sys.stderr)
+            time.sleep(random.uniform(0, 1) * attempt)
 
 
 def _owner() -> str:
-    return f"run-{os.environ.get('GITHUB_RUN_ID', 'local')}"
+    """A run started again is another worker, and its first try was paid too."""
+    return f"run-{os.environ.get('GITHUB_RUN_ID', 'local')}" + (f"-{again}" if (again := os.environ.get("GITHUB_RUN_ATTEMPT", "1")) != "1" else "")
+
+
+def _output(text: str) -> None:
+    """For the jobs after this one. No other job can write it."""
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+            f.write(text)
 
 
 def _due(args, s: Session) -> int:
@@ -600,9 +619,8 @@ def _due(args, s: Session) -> int:
         text = f"the controller changed; it is proven again when {busy} ended"
     else:
         text, ready = _plan_cycle(s)
-    if os.environ.get("GITHUB_OUTPUT"):
-        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
-            f.write(f"work={str(bool(ready)).lower()}\nboard={str(_board_is_behind(s)).lower()}\n")
+    if os.environ.get("GITHUB_OUTPUT"):  # asking about the board writes
+        _output(f"work={str(bool(ready)).lower()}\nboard={str(_board_is_behind(s)).lower()}\n")
     _summary(text)
     emit(args, {"work": bool(ready), "ready": ready, "why": text}, text)
     return OK
@@ -633,7 +651,12 @@ def _take_in(s: Session) -> None:
     last = s.store.control("backlog_read")
     if last != "unset" and s.store.clock.now() - float(last) < REFRESH_SECONDS and scheduler.waiting(s.store):
         return
-    _refresh(s, s.store)
+    try:
+        _refresh(s, s.store)
+    except EngError as error:
+        # What is known already can go on, and the next wake reads again.
+        print(f"the list of tickets was not read: {error}", file=sys.stderr)
+        return
     s.store.set_control("backlog_read", str(int(s.store.clock.now())), "scheduler")
 
 
@@ -653,6 +676,7 @@ def _plan_cycle(s: Session) -> tuple[str, list[str]]:
     the next wake is asked for at once, so the machines fill up one run after
     the other. Two wakes at once write one ref, so one of them loses and reads
     again."""
+    followed = False
     for attempt in range(6):
         # Each time round: the change that won may have been a stop.
         if why := continuous.dormant(s.store, syncstate.remote_control(s.git, REMOTE) if s.shared else None):
@@ -660,9 +684,13 @@ def _plan_cycle(s: Session) -> tuple[str, list[str]]:
         try:
             engine = s.engine()
             scheduler.expire(s.store, s.policy)
-            engine.follow_up()
-            # Written at once: a merge is a fact, whoever wins the next write.
-            s.share("reconcile")
+            for owner in continuous.lapsed(s.store):
+                handoff.charge_unknown(s.store, s.policy, owner)
+            if not followed:
+                engine.follow_up()
+                # Written at once: a merge is a fact, whoever wins the next write.
+                s.share("reconcile")
+                followed = True
             engine.check_trunk()
             _take_in(s)
             scheduler.reconcile_blocks(s.store)
@@ -680,8 +708,16 @@ def _plan_cycle(s: Session) -> tuple[str, list[str]]:
         except Raced:
             if attempt == 5:
                 raise
+            time.sleep(random.uniform(0, 1) * attempt)
             s.reload()
             continue
+        if ready and unit["issue"] and unit["objective_id"] == backlog.ID and not unit["attempts"]:
+            # The label it waited for the start with. Gone, it can be put on
+            # again to mean what it says.
+            try:
+                s.github.unlabel(unit["issue"], assignment.HOLD)
+            except EngError as error:
+                print(f"the old hold label stays: {error}", file=sys.stderr)
         if more:
             _wake_again(s)
         return ("drain finished; automation is paused" if drained else why), ready
@@ -705,6 +741,7 @@ def _commit(s: Session, why: str, change):
         except Raced:
             if attempt == 7:
                 raise
+            time.sleep(random.uniform(0, 1) * attempt)
             s.reload()
 
 
@@ -733,7 +770,7 @@ def _publish(args, s: Session, unit: str | None, folder: pathlib.Path) -> int:
             if (state := s.engine(publishing=False).control()) in ("paused", "stopped"):
                 emit(args, {"ended": f"automation is {state}"})
                 return PAUSED
-            refs = handoff.accept_ticket(s.store, s.policy, s.git, folder, unit, s.ref.seen)
+            refs = handoff.accept_ticket(s.store, s.policy, s.git, folder, unit, s.ref.seen, os.environ.get("ALGORIK_SEAL", ""))
             s.share("accept cycle")
             break
         except Raced:
@@ -747,12 +784,10 @@ def _publish(args, s: Session, unit: str | None, folder: pathlib.Path) -> int:
             raise Denied(f"cycle refused, its ticket is put aside{' and automation is paused' if paused else ''}: {error}") from error
     before = s.store.one("select count(*) c from transitions")["c"]
     row = s.store.one("select * from units where id=?", unit)
-    report = {"ended": f"{unit} is on hold; its work is kept"}
     # A label put on while the worker ran: its work is kept and not published.
-    if not continuous.on_hold_now(s.store, s.policy, s.github, row):
-        share = s.share_ticket(unit)
-        report = s.engine(share=share, only=unit).publish_ready()
-        share("publish")
+    share = s.share_ticket(unit)
+    report = s.engine(share=share, only=unit).publish_ready(hold=continuous.on_hold_now(s.store, s.policy, s.github, row))
+    share("publish")
     moved = bool(refs) or s.store.one("select count(*) c from transitions")["c"] > before
 
     def end() -> None:
@@ -910,7 +945,7 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--check", action="store_true", help="install: report problems and change nothing")
     c.add_argument("--objective", help="pause, resume: one objective")
     c = add("cycle", cmd_cycle, "one piece of a hosted cycle (used by algorik-control.yml)")
-    c.add_argument("action", choices=["due", "work", "publish", "reconcile"])
+    c.add_argument("action", choices=["due", "work", "review", "publish", "reconcile"])
     c.add_argument("--folder", default="cycle")
     for name, text in (("pause", "claim nothing new and stop workers"), ("drain", "finish what is claimed, claim nothing new"),
                        ("resume", "continue after a pause or stop, once readiness passes"), ("stop", "stop workers and refuse every external write")):

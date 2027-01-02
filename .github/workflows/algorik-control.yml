@@ -13,14 +13,17 @@
 #
 # One run works on one ticket, and asks for the next run as soon as it has
 # taken its own, so many run side by side. How many is in
-# scripts/eng/policy.json, and a ticket that would touch the files of another
-# waits.
+# scripts/eng/policy.json. A ticket waits while another that would change the
+# same files is in work or has an open pull request.
 #
-# A cycle is two jobs. `work` runs the model and the candidate's code and can
-# write nothing. `publish` runs neither: it checks what `work` handed over
-# against the state on GitHub, then pushes the branch and opens the pull
-# request. `due` merges it once its checks are green, and closes its ticket. Every job runs the controller from the default branch, and refuses
-# to run from a workflow file on any other.
+# A cycle is three jobs. `work` runs the model and the candidate's code and can
+# write nothing. `review` is a new machine where a model reads the result and
+# no candidate code runs, so what it says cannot have been forged by what it
+# reviews. `publish` runs no model and no candidate code: it checks what the two
+# handed over against the state on GitHub, then pushes the branch and opens the
+# pull request. `due` merges it once its checks are green, and closes its
+# ticket. Every job runs the controller from the default branch, and refuses to
+# run from a workflow file on any other.
 #
 # Keep every secret in an environment named `algorik-engine` that only the
 # default branch may use. A repository secret works too, but any branch's
@@ -78,7 +81,7 @@ defaults:
 jobs:
   # A review runs on the pull request's ref, where nothing here may act. It
   # only asks for a wake on the default branch.
-  review:
+  reviewed:
     if: >-
       github.event_name == 'pull_request_review' && github.event.pull_request.head.repo.full_name == github.repository
       && startsWith(github.event.pull_request.head.ref, 'ai/') && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.review.author_association)
@@ -158,7 +161,8 @@ jobs:
     timeout-minutes: 20
     environment: algorik-engine
     concurrency:
-      group: algorik-board
+      # Apart, or the engine's own would push a person's out of the queue.
+      group: algorik-board-${{ startsWith(inputs.command, 'project-') && 'person' || 'engine' }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -247,8 +251,7 @@ jobs:
           node-version: 22
       - name: install the worker runtime and the tools its checks use
         run: |
-          npm ci --prefix scripts/eng/worker-cli --no-audit --no-fund
-          echo "$PWD/scripts/eng/worker-cli/node_modules/.bin" >> "$GITHUB_PATH"
+          ./scripts/eng/worker-cli/install.sh
           sudo apt-get install -y -qq bubblewrap
           sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           ./scripts/eng/ci-tools.sh nextest actionlint shellcheck
@@ -260,7 +263,9 @@ jobs:
           sudo find /etc/sudoers.d -type f -exec truncate -s 0 {} +
           sudo -k
           if sudo -n true 2>/dev/null; then echo "this runner still has root" >&2; exit 1; fi
-      - run: ./eng cycle work --folder "$RUNNER_TEMP/cycle"
+      # Root's folders first: candidate code can write to the others, and must
+      # not replace a program that is handed a key.
+      - run: PATH="/usr/lib/algorik/bin:/usr/bin:/bin:$PATH" ./eng cycle work --folder "$RUNNER_TEMP/cycle"
         timeout-minutes: 160
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -275,9 +280,53 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  review:
+    needs: [due, work]
+    if: ${{ !cancelled() && needs.work.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: algorik-engine
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      seal: ${{ steps.review.outputs.seal }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ALGORIK_ENG_SHARED: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: ./scripts/eng/worker-cli/install.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: cycle
+          path: ${{ runner.temp }}/cycle
+      - id: review
+        run: PATH="/usr/lib/algorik/bin:/usr/bin:/bin:$PATH" ./eng cycle review --folder "$RUNNER_TEMP/cycle"
+        timeout-minutes: 50
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() && steps.review.outputs.seal != '' }}
+        with:
+          name: reviewed
+          path: ${{ runner.temp }}/cycle/reviewed
+          if-no-files-found: error
+          retention-days: 1
+
+  # After a failure or a time limit too: what was spent has to be counted, and
+  # unreviewed work is kept for the next run.
   publish:
-    needs: work
-    if: ${{ always() && contains(fromJSON('["success", "failure"]'), needs.work.result) }}
+    needs: [due, work, review]
+    if: ${{ !cancelled() && needs.due.outputs.work == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
@@ -301,8 +350,14 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           persist-credentials: true
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: cycle
-          path: ${{ runner.temp }}/cycle
-      - run: ./eng cycle publish --folder "$RUNNER_TEMP/cycle" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: take what the cycle left
+        env:
+          LEFT: ${{ needs.review.outputs.seal != '' && 'reviewed' || 'cycle' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/handed-over"
+          if ! gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$LEFT" --dir "$RUNNER_TEMP/handed-over"; then
+            echo "the cycle left nothing; the next step charges it its whole limit"
+          fi
+      - run: ./eng cycle publish --folder "$RUNNER_TEMP/handed-over" | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          ALGORIK_SEAL: ${{ needs.review.outputs.seal }}

@@ -118,7 +118,7 @@ class Service(Lab):
 
     def setUp(self):
         super().setUp()
-        self.runs = 0
+        self.runs, self.seals, self.reviews = 0, {}, True
         StateRef(self.git, "origin").write(self.store.export(), "start")
         self.github.issues = {}
         self.github.issue = lambda n: self.github.issues[n]
@@ -150,9 +150,18 @@ class Service(Lab):
         s = self.session()
         args = cli.parser().parse_args([*argv, "--json"])
         number = run or self.runs
+        seal = {}
+        if argv[:2] == ("cycle", "publish") and (sealed := pathlib.Path(args.folder) / "reviewed").is_dir():
+            # What the workflow passes on when the review job sealed a record.
+            args.folder, seal = str(sealed), {"ALGORIK_SEAL": self.seals[args.folder]}
         self.recorded[str(number)] = {"path": ".github/workflows/algorik-control.yml", "event": event, "branch": "main", "oid": self.git.local_oid("HEAD"), "conclusion": "success"}
-        with self.env(event, actor, number), mock.patch("builtins.print") as out:
+        said = self.dir / f"out{self.runs}"
+        with self.env(event, actor, number), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(said), **seal} if argv[:2] == ("cycle", "review") else seal), mock.patch("builtins.print") as out:
             args.fn(args, s)
+        if argv[:2] == ("cycle", "review"):
+            self.seals[args.folder] = said.read_text().split("seal=")[1].strip()
+        if argv[:2] == ("cycle", "work") and self.reviews:
+            self.call("cycle", "review", *argv[2:], event=event, actor=actor, run=run)
         return json.loads(out.call_args_list[-1].args[0])
 
     def due(self, event: str = "schedule", **kw) -> dict:
@@ -208,6 +217,7 @@ class Wakes(Service):
             self.assertEqual(self.due(), {"work": False, "ready": [], "why": f"automation is {mode}"})
             self.assertEqual(self.git.remote_oid("origin", syncstate.STATE), tip)
         self.edit(lambda st: (st.set_control("automation", "running", OWNER), st.db.execute("update objectives set status='complete'")))
+        self.due()  # notes once that the integration branch is green
         tip = self.git.remote_oid("origin", syncstate.STATE)
         self.assertEqual(self.due()["why"], "no eligible work")
         self.assertEqual(self.git.remote_oid("origin", syncstate.STATE), tip)
@@ -251,8 +261,8 @@ class Wakes(Service):
                 run = 200 + self.runs
                 self.assertTrue(self.due(run=run)["work"])
 
-                def ends(engine, real=Engine.publish_ready):
-                    report = real(engine)
+                def ends(engine, real=Engine.publish_ready, **how):
+                    report = real(engine, **how)
                     engine.store.db.execute("update objectives set status='complete' where mode='until-complete'")
                     return report
                 with mock.patch.object(Engine, "publish_ready", ends):

@@ -18,6 +18,8 @@ from .core import Blocked, Denied, Invalid, Policy, Stale, matches, norm_scope, 
 from .states import ACTIVE, move
 from .store import Store, dumps
 
+# A ticket the engine gives itself when its merges broke the integration branch.
+REPAIR = "repair-"
 RISKS = ("Low", "Standard", "High", "Restricted")
 KINDS = ("feat", "fix", "refactor", "test", "perf", "docs", "infra", "chore")
 ACCEPTANCE_ID = re.compile(r"^[A-Z][A-Z0-9-]{0,31}$")
@@ -136,6 +138,7 @@ def enroll(store: Store, policy: Policy, objective_id: str, spec: dict, scope: s
     unit_id = str(spec.get("id") or (f"i{issue}" if issue else "u-" + hashlib.sha256(f"{objective_id}{title}".encode()).hexdigest()[:8]))
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,40}", unit_id):
         raise Invalid(f"unit id {unit_id!r} is not a slug")
+    risk = policy.risk_floor(risk, [x for p in parts for x in p["paths"]])
     with store.tx() as db:
         if store.one("select id from units where id=?", unit_id):
             return unit_id
@@ -162,7 +165,7 @@ def replan(store: Store, policy: Policy, unit_id: str, spec: dict, scope: str) -
         if unit["state"] != "Ready" or unit["attempts"] or unit["branch"] or same:
             return False
         db.execute("update units set title=?, risk=?, depends=?, acceptance=?, spec_revision=? where id=?",
-                   (spec["title"], spec["risk"], dumps(sorted(spec["depends"])), dumps(spec["acceptance"]), spec["spec_revision"], unit_id))
+                   (spec["title"], policy.risk_floor(spec["risk"], [x for p in parts for x in p["paths"]]), dumps(sorted(spec["depends"])), dumps(spec["acceptance"]), spec["spec_revision"], unit_id))
         db.execute("delete from parts where unit_id=?", (unit_id,))
         for p in parts:
             db.execute("insert into parts values(?,?,?,?,?,?,?,'pending',0,null,null,null,null,?)",
@@ -172,8 +175,8 @@ def replan(store: Store, policy: Policy, unit_id: str, spec: dict, scope: str) -
 
 def occupied(store: Store, running: list[str]) -> dict[str, tuple[set[str], set[str]]]:
     """The paths and shared assets of every ticket in work: on a machine now,
-    or open as a pull request that has not landed."""
-    units = {u["id"] for u in store.all(f"select id from units where state in ({','.join('?' * len(ACTIVE))})", *ACTIVE)} | set(running)
+    or open as a pull request that has not landed, sent back or not."""
+    units = {u["id"] for u in store.all(f"select id from units where state in ({','.join('?' * len(ACTIVE))}) or pr is not null and state!='Done' and coalesce(blocker, '') not like '%closed without a merge%'", *ACTIVE)} | set(running)
     return {u: footprint(store, u) for u in sorted(units)}
 
 

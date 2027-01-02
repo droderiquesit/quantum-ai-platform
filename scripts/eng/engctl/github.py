@@ -53,11 +53,15 @@ class GitHub:
         return {"number": p["number"], "state": p["state"], "merged": bool(p.get("merged") or p.get("merged_at")), # On an open pull request this field is a synthetic test merge.
                 "merge_commit": p.get("merge_commit_sha") if p.get("merged_at") else None,
                 "head_oid": p["head"]["sha"], "head_ref": p["head"]["ref"], "head_repo_id": (p["head"].get("repo") or {}).get("id"),
-                "base_ref": p["base"]["ref"], "base_repo_id": p["base"]["repo"]["id"], "url": p.get("html_url")}
+                "base_ref": p["base"]["ref"], "base_repo_id": p["base"]["repo"]["id"], "url": p.get("html_url"), "mergeable_state": p.get("mergeable_state")}
 
     def pulls_for(self, branch: str) -> list[dict]:
         owner = self.repo.split("/")[0]
         return [self._pull(p) for p in self.call(f"repos/{self.repo}/pulls?state=all&per_page=100&head={owner}:{branch}")]
+
+    def open_pulls(self) -> dict[int, dict]:
+        """The open pull requests, up to a hundred, in one request."""
+        return {p["number"]: self._pull(p) for p in self.call(f"repos/{self.repo}/pulls?state=open&per_page=100")}
 
     def open_pulls_on(self, branch: str) -> list[int] | None:
         found, page = [], 1
@@ -80,9 +84,10 @@ class GitHub:
         return self._pull(self.call(f"repos/{self.repo}/pulls", "POST", {"title": title, "head": branch, "base": base, "body": body}))
 
     def checks(self, oid: str) -> dict[str, str]:
-        """The latest conclusion of each check on one exact commit."""
+        """The latest conclusion of each check on one exact commit, as our own
+        workflows gave it: any app could report a check of the same name."""
         rows = self.call(f"repos/{self.repo}/commits/{oid}/check-runs?per_page=100&filter=latest")["check_runs"]
-        return {r["name"]: (r["conclusion"] or "pending") if r["status"] == "completed" else "pending" for r in rows if r["head_sha"] == oid}
+        return {r["name"]: (r["conclusion"] or "pending") if r["status"] == "completed" else "pending" for r in rows if r["head_sha"] == oid and (r.get("app") or {}).get("slug") == "github-actions"}
 
     def merge(self, number: int, oid: str, method: str) -> dict:
         """Merge only the reviewed commit: GitHub refuses if the head moved."""
@@ -148,8 +153,12 @@ class GitHub:
         rows = self.call(f"repos/{self.repo}/actions/workflows/{workflow}/runs?branch={branch}&per_page=30")["workflow_runs"]
         ended = [r for r in rows if r["status"] == "completed" and r["conclusion"] not in ("cancelled", "skipped")]
         last = ended[0] if ended else None
-        return {"busy": any(r["status"] != "completed" for r in rows), "oid": last and last["head_sha"], "result": last and last["conclusion"],
+        return {"busy": any(r["status"] != "completed" for r in rows), "oid": last and last["head_sha"], "result": last and last["conclusion"], "run": last and last["id"],
                 "tries": sum(1 for r in ended if r["head_sha"] == last["head_sha"]) if last else 0}
+
+    def failed_jobs(self, run: int) -> list[str]:
+        rows = self.call(f"repos/{self.repo}/actions/runs/{int(run)}/jobs?per_page=100")["jobs"]
+        return [r["name"] for r in rows if r["conclusion"] not in ("success", "skipped", None)]
 
     def run(self, number: str) -> dict:
         """What GitHub says one workflow run was."""

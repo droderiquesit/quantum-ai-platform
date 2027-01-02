@@ -28,6 +28,11 @@ def valid_oid(value: str | None) -> str:
     return value
 
 
+# A worker shares this repository's configuration, which can name programs for
+# git to start, so git gets none of the keys.
+MODEL_KEYS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "HF_TOKEN")
+
+
 class Git:
     def __init__(self, path: pathlib.Path | str, isolated: bool = False):
         self.path, self.isolated = pathlib.Path(path), isolated
@@ -36,7 +41,7 @@ class Git:
         return Git(path, self.isolated)
 
     def run(self, *args: str, check: bool = True, stdin: str | None = None, timeout: int = 180) -> subprocess.CompletedProcess:
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k not in MODEL_KEYS}
         env.update(GIT_TERMINAL_PROMPT="0", LC_ALL="C.UTF-8")
         # The identity agent-policy.json recognises as an agent's, so the
         # pull-request guard judges these commits as agent-authored.

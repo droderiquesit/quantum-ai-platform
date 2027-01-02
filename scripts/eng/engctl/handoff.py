@@ -2,25 +2,25 @@
 that may write.
 
 The first job holds no write token and may have run code a model wrote, so
-nothing it says is taken as authority. The second job compares every table
+nothing it says is taken as authority. The last job compares every table
 with the state it read from GitHub itself, lets a cycle change only the
 columns a cycle changes, and judges the commits against its own view of the
 integration branch.
 
-One thing it cannot recompute is the review: that ran where the model ran. A
-forged approval can therefore open a pull request, inside the unit's scope and
-marked as an agent's, and since merging is automatic only GitHub's required
-checks then stand between it and the integration branch. Those run from the
-workflow file there, which no worker may change. The scope check, the protected
-paths and the full run after each merge bound what such a merge could do.
+The review is no part of what the first job may say. It happens in a job of its
+own, on a machine where no candidate code has run, and that job seals its record
+with a digest that travels as a job output, which no other job can write. That
+the tests passed is still only the first job's word, so nothing merges before
+GitHub's required checks have run them again.
 
-Another is spend. Code that took the model credential can use it and leave no
+One thing nobody can recompute is spend. Code that took the model credential can use it and leave no
 row here; only the account's own limits bound that.
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import pathlib
@@ -100,11 +100,10 @@ def _load(folder: pathlib.Path) -> Store:
     return claimed
 
 
-def accept_ticket(trusted: Store, policy: Policy, git: Git, folder: pathlib.Path, unit: str, at: str | None) -> list[str]:
-    """Take over one ticket's result while others are in work. The snapshot is
-    judged against the state it started from, which is a commit of our own ref
-    and never a copy the cycle hands over; then that ticket's rows are laid
-    over today's state, if nobody else changed them meanwhile."""
+def judge_ticket(trusted: Store, policy: Policy, git: Git, folder: pathlib.Path, unit: str, at: str | None, reviewed: bool) -> tuple[Store, Store, list[str]]:
+    """What a cycle hands over, judged against the state it started from. That
+    is a commit of our own ref and never a copy the cycle brings along.
+    `reviewed` says that the job which only reads vouches for it."""
     base = valid_oid((folder / "base").read_text(encoding="utf-8"))
     if at is None or not git.is_ancestor(base, at):
         raise Denied("the cycle names a starting state that was never ours")
@@ -117,8 +116,62 @@ def accept_ticket(trusted: Store, policy: Policy, git: Git, folder: pathlib.Path
         other = where.replace("=?", "!=?")
         if _rows(result, table, other, unit) != _rows(before, table, other, unit):
             raise Denied(f"the cycle changed {table} of a ticket it was not given")
+    if not reviewed:
+        _unreviewed(before, result, unit)
+    return before, result, refs
+
+
+def _unreviewed(before: Store, result: Store, unit: str) -> None:
+    """Candidate code ran beside the record it came with, so a review in there
+    may be its own work."""
+    old, new = (s.one("select state, head_oid, review from units where id=?", unit) for s in (before, result))
+    was, now = ({r["ref"]: r["reviewed_oid"] for r in s.all("select ref, reviewed_oid from registry where unit_id=?", unit)} for s in (before, result))
+    if new["review"] and (new["review"], new["head_oid"]) != (old["review"], old["head_oid"]) or new["state"] == "Validation" != old["state"] \
+            or any(oid not in (None, was.get(ref)) for ref, oid in now.items()):
+        raise Denied("the job that ran the candidate's code claims a review of it")
+
+
+def accept_ticket(trusted: Store, policy: Policy, git: Git, folder: pathlib.Path, unit: str, at: str | None, seal: str = "") -> list[str]:
+    """Take over one ticket's result while others are in work: lay its rows over
+    today's state, if nobody else changed them meanwhile. `seal` is what the
+    review job said its record is, by a way no other job can write to."""
+    if seal and seal != digest_of(folder):
+        raise Denied("this is not the record the review job sealed")
+    before, result, refs = judge_ticket(trusted, policy, git, folder, unit, at, bool(seal))
     lay(trusted, before, result, unit)
     return refs
+
+
+def digest_of(folder: pathlib.Path) -> str:
+    return hashlib.sha256((folder / "state.json").read_bytes()).hexdigest()
+
+
+def for_review(trusted: Store, policy: Policy, git: Git, folder: pathlib.Path, unit: str, at: str | None, path: pathlib.Path) -> Store:
+    """The state a review starts from: the ticket as its workers left it, and
+    the account readings as they were before candidate code ran."""
+    before, result, _ = judge_ticket(trusted, policy, git, folder, unit, at, False)
+    store = Store(path, trusted.clock)
+    store.load(result.export())
+    with store.tx() as db:
+        db.execute("delete from telemetry")
+        _insert(db, "telemetry", before.all("select * from telemetry"))
+        _readings(db, store, result)
+    return store
+
+
+def _readings(db, trusted: Store, result: Store) -> None:
+    """Newer account readings. Within one window what is left only shrinks, so
+    a reading that says otherwise is no news; the worst a forged one does is
+    stop new work until the window ends."""
+    now = trusted.clock.now()
+    for r in result.all("select * from telemetry"):
+        old = trusted.one("select * from telemetry where name=?", r["name"])
+        if r["at"] > now + 60 or (r["resets_at"] or 0) > now + 8 * 86_400 or old and old["at"] >= r["at"]:
+            continue
+        if old and old["value"] is not None and (old["resets_at"] or 0) > now and (r["value"] is None or r["value"] > old["value"]):
+            continue
+        db.execute("delete from telemetry where name=?", (r["name"],))
+        _insert(db, "telemetry", [r])
 
 
 def snapshot(store: Store) -> Store:
@@ -147,11 +200,7 @@ def lay(trusted: Store, before: Store, result: Store, unit: str) -> None:
         for table in ("sessions", "journal"):
             have = set(_rows(before, table, "?=?", unit, unit))
             _insert(db, table, [r for r in result.all(f"select * from {table}") if json.dumps(r, sort_keys=True, default=str) not in have])
-        for r in result.all("select * from telemetry"):
-            old = trusted.one("select at from telemetry where name=?", r["name"])
-            if (old is None or old["at"] < r["at"]) and r["at"] <= trusted.clock.now() + 60:
-                db.execute("delete from telemetry where name=?", (r["name"],))
-                _insert(db, "telemetry", [r])
+        _readings(db, trusted, result)
 
 
 # Every table with a ticket's own rows, and which are its.

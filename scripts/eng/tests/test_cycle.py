@@ -321,8 +321,8 @@ class Refusals(Lab):
         self.assertIn("but git shows", self.outcome(lambda p, r, c: (write(r, f"{A}/x.txt", "x"), {"changed_paths": []})[1]))
 
     def test_a_shared_manifest_nobody_claimed(self):
-        page = part("one", ["frontend/portal/**"], function="implementer-frontend")
-        self.assertIn("npm-manifests without claiming", self.outcome(lambda p, r, c: write(r, "frontend/portal/package.json", "{}"), parts=[page]))
+        page = part("one", ["frontend/packages/ui/**"], function="implementer-frontend")
+        self.assertIn("npm-manifests without claiming", self.outcome(lambda p, r, c: write(r, "frontend/packages/ui/package.json", "{}"), parts=[page]))
 
     def test_a_symlink_out_of_the_tree(self):
         def link(p, r, c):

@@ -197,6 +197,15 @@ class Policy:
     def repository(self) -> dict:
         return self.data["repository"]
 
+    def risk_floor(self, risk: str, paths: list[str]) -> str:
+        """Files where a small change can do great harm are never small work,
+        whatever the ticket says: Claude writes them and security reviews."""
+        globs = self.data["high_risk_paths"]["globs"]
+        # A folder that merely has a manifest somewhere in it is no reason: an
+        # edit of one that the ticket does not name is refused anyway.
+        risky = any(matches(p, globs) or any(scopes_overlap(p, g) for g in globs if "/**/" not in g) for p in paths)
+        return "High" if risky and risk in ("Low", "Standard") else risk
+
     def protected_globs(self) -> list[str]:
         theirs = self.agent_policy.get("protected_paths", {}).get("globs", [])
         return sorted(set(theirs) | set(self.data["never_autonomous_paths"]["globs"]))

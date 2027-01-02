@@ -33,8 +33,8 @@ command, read the run's summary. In a terminal the same commands are
 Only a person in `trusted_actors` may use these. A hold stays through every
 restart, update and re-install until such a person lifts it. To keep one ticket
 out, put the label `eng:hold` on it. That also holds back finished work that has
-no pull request yet, but a worker already running finishes first. Only when one
-of those people takes the label off does the ticket go in again.
+no pull request yet; what was made is saved. Only when one of those people
+takes the label off does the ticket go in again.
 
 ## Giving it the whole backlog
 
@@ -44,24 +44,30 @@ each one added later. From then on nobody has to do anything:
 
 1. **Take in.** Open issues by trusted authors that name a task in `specs/` are
    read with their task, files, criteria and dependencies. A bad ticket is named
-   and skipped; the others go on. Labels `eng:hold` from before the start no
-   longer hold; one put on later does.
+   and skipped; the others go on. **Every `eng:hold` label from before the
+   start stops holding**, whoever put it there. One put on later does hold; if
+   the old one is still there, take it off and put it on again.
 2. **Choose.** Each run takes one ticket: dependencies done, and no file or
    shared asset in common with a ticket in work or in an open pull request. It
    then wakes the next run, until `tickets_by_account` in the policy is reached.
-3. **Write tests first.** One worker writes the tests. The engine runs them
+3. **Write tests first.** Where the task names a test command the engine can
+   run, one worker writes the tests. The engine runs them
    itself and sends them back if they pass before the code exists. A second
    worker, of the role the files call for, writes the code and documentation.
    An assertion the first one wrote may not disappear.
 4. **Check and review.** The engine runs the checks on the exact result. Claude
-   reviews it in a session that did not write it; High and Restricted work also
-   gets a security review. Findings go back to the writer.
+   then reviews it in another session on a new machine, where the ticket's own
+   code never runs; High and Restricted work also gets a security review. A
+   ticket that may touch the files under `high_risk_paths` in the policy counts
+   as High whatever it says. Findings go back to the writer.
 5. **Merge.** A pull request is opened, and merged when that reviewed commit is
-   green. Merging stops while the full run of `main` is red.
+   green. At most `merges_ahead` merges go ahead of the full run of `main`. If
+   that run fails twice, no new ticket starts and nothing is merged until a
+   repair ticket, which the engine writes itself, has mended it.
 6. **Close.** The issue is closed with its proof, the board follows, and the
    next ticket starts.
 
-It stops by itself for a ticket that fails three times, a decision only the owner
+It stops by itself for a ticket that fails the same way four times, a decision only the owner
 can make, a spent plan, or three refused cycles in a day. Deployment, live
 trading and money stay off: nothing here switches them on.
 
@@ -113,11 +119,11 @@ service returns to work without anyone. Your pauses and holds stay throughout.
 | scheduler `off` | GitHub disabled the schedule (it does so after 60 quiet days). Actions, algorik-control, Enable workflow |
 | scheduler `late` | Usually GitHub is busy. Run `cycle` to wake it now |
 | scheduler `failing` | Open the linked run. The state is unchanged; the next wake tries again |
-| a ticket is in work for over three hours | Its run died. The ticket is free again after 230 minutes |
+| a ticket is in work for over six hours | Its run died. The ticket is free again after 370 minutes, and the run is charged its whole limit |
 | a ticket is put aside | Its run handed over something the engine refused. It is tried again a day later; three in a day pause everything |
-| the integration branch is broken | The full run of `main` is red. Nothing is merged until it is green |
+| the integration branch is broken | The full run of `main` is red. A repair ticket is at work; if that fails too, or the last change was a person's, a person mends it |
 | `BLOCKED` | The line says what it waits for. Other work continues |
-| circuit open | The same failure came back three times. It waits for a person |
+| circuit open | The same failure came back four times. It waits for a person |
 
 **Undo.** `continuous-disable`, then revert the pull request that installed it.
 The queue and its records stay.

@@ -41,7 +41,7 @@ class CommittedNumbers(Lab):
         flow = (ROOT / ".github/workflows/algorik-control.yml").read_text()
         job = lambda name: int(re.search(rf"\n  {name}:\n(?:.*\n)*?    timeout-minutes: (\d+)", flow)[1])
         self.assertGreater(job("work"), limits["cycle_minutes"] + 10)
-        self.assertGreater(continuous.LEASE_SECONDS, 60 * (job("work") + job("publish")), "only a dead run may lose its ticket")
+        self.assertGreater(continuous.LEASE_SECONDS, 60 * (job("work") + job("review") + job("publish") + 60), "only a dead run may lose its ticket")
 
     def test_a_role_may_edit_what_its_tickets_need_and_nothing_protected(self):
         policy, registry = Policy.load(), Registry(ROOT)
@@ -53,6 +53,17 @@ class CommittedNumbers(Lab):
                 worker.check_paths(policy, registry, "tester", [path], [path])
         never = [path for f in registry.functions.values() for path in f.get("also_edits", []) if matches(path, policy.protected_globs())]
         self.assertEqual(never, [])
+
+    def test_the_files_that_hold_the_paper_boundary_are_closed_or_high_risk(self):
+        policy = Policy.load()
+        for path in ("docs/product/PLATFORM-BRIEF.md", *(f"backend/crates/tests/qip-acceptance/tests/{x}.rs" for x in ("paper_boundary", "infrastructure", "acceptance", "security", "compliance_proof"))):
+            self.assertTrue((ROOT / path).is_file() and matches(path, policy.protected_globs()), path)
+        for path in ("backend/crates/apps/qip-api/src/main.rs", "backend/crates/apps/qip-fastbrain/src/main.rs", "backend/crates/apps/qip-deepbrain/src/main.rs", "backend/crates/edge/qip-edge/src/lib.rs",
+                     "backend/crates/services/qip-cost-router/src/lib.rs", "backend/crates/services/qip-risk-engine/src/autonomy.rs", "frontend/package-lock.json", "frontend/portal/package.json", "frontend/packages/ui/package.json"):
+            self.assertTrue((ROOT / path).is_file(), path)
+            self.assertEqual([policy.risk_floor(r, [path]) for r in ("Low", "Standard", "Restricted")], ["High", "High", "Restricted"], path)
+        self.assertEqual(policy.risk_floor("Low", ["backend/crates/edge/**"]), "High", "a folder around them")
+        self.assertEqual(policy.risk_floor("Low", [f"{A}/src/x.rs", "frontend/portal/**"]), "Low")
 
     def test_every_outside_model_has_a_hard_stop_and_writes_public_work_only(self):
         models = Registry(ROOT).models
@@ -206,6 +217,7 @@ class Swarm(Service):
     def test_a_run_may_hand_over_its_own_ticket_and_no_other(self):
         self.active()
         self.many(2)
+        self.reviews = False  # the seal would find it first
         self.due(run=730)
         folder = pathlib.Path(self.work(730))
         mine = continuous.cycles(self.state())["run-730"]["unit"]
@@ -221,6 +233,108 @@ class Swarm(Service):
         self.assertEqual({u["id"]: u["state"] for u in st.all("select id, state from units")}, {mine: "Blocked", other: "Ready"})
         self.assertEqual(self.github.opened, 0)
 
+    def test_a_review_by_the_job_that_ran_the_code_is_refused(self):
+        from engctl.store import Store
+        for n, forge in enumerate(("update units set review='{\"reviews\": []}'", "update units set state='Validation'", "update registry set reviewed_oid=expected_oid")):
+            with self.subTest(forge):
+                self.active()
+                self.enroll(toy(f"u{n}", [part("one", [f"{FOLDERS[n]}/**"])]))
+                self.reviews = False
+                self.due(run=760 + n)
+                folder = pathlib.Path(self.work(760 + n))
+                forged = Store(":memory:", self.clock)
+                forged.load((folder / "state.json").read_text())
+                forged.db.execute(forge + (f" where unit_id='u{n}'" if "registry" in forge else f" where id='u{n}'"))
+                (folder / "state.json").write_text(forged.export())
+                for job in ("review", "publish"):
+                    with self.assertRaisesRegex(Denied, "claims a review of it"):
+                        self.call("cycle", job, "--folder", str(folder), run=760 + n)
+        self.assertEqual(self.github.opened, 0)
+
+    def test_only_the_record_the_review_job_sealed_is_published(self):
+        self.active()
+        self.many(1)
+        self.due(run=770)
+        folder = self.work(770)
+        self.seals[folder] = "0" * 64
+        with self.assertRaisesRegex(Denied, "not the record the review job sealed"):
+            self.call("cycle", "publish", "--folder", folder, run=770)
+        self.assertEqual(self.github.opened, 0)
+
+    def test_the_writer_and_the_reviewer_work_on_different_machines_and_work_outlives_a_lost_review(self):
+        self.active()
+        self.many(1)
+        self.reviews = False
+        self.due(run=771)
+        folder = self.work(771)
+        roles = lambda: [c["part_id"] for c in self.worker.calls]
+        self.assertEqual(roles(), ["one"])
+        self.call("cycle", "publish", "--folder", folder, run=771)
+        self.assertEqual((self.state().one("select state from units")["state"], self.github.opened), ("Review", 0))
+        self.reviews = True
+        self.assertTrue(self.due(run=772)["work"])
+        self.call("cycle", "publish", "--folder", self.work(772), run=772)
+        self.assertEqual((roles(), self.github.opened), (["one", "reviewer"], 1))
+
+    def test_work_put_on_hold_while_it_ran_is_saved_and_not_published(self):
+        self.active()
+        self.many(1)
+        self.due(run=773)
+        folder = self.work(773)
+        with mock.patch.object(continuous, "on_hold_now", lambda *a: True):
+            self.call("cycle", "publish", "--folder", folder, run=773)
+        head = self.state().one("select head_oid from units")["head_oid"]
+        self.assertIn(head, [oid for ref, oid in self.remote_refs().items() if ref.startswith("refs/algorik/wip/")])
+        self.assertEqual(self.github.opened, 0)
+
+    def test_a_run_that_never_came_back_is_charged_and_its_second_try_is_another_run(self):
+        self.active()
+        self.many(1)
+        self.due(run=774)
+        self.clock.advance(continuous.LEASE_SECONDS + 1)
+        self.assertTrue(self.due(run=775)["work"], "its ticket is free again")
+        self.assertEqual([r["id"] for r in self.state().all("select id from ledger")], ["unreadable:run-774"])
+        with mock.patch.dict(os.environ, {"GITHUB_RUN_ID": "9", "GITHUB_RUN_ATTEMPT": "2"}):
+            self.assertEqual(cli._owner(), "run-9-2")
+
+    def test_a_list_of_tickets_that_cannot_be_read_stops_nothing_else(self):
+        self.active()
+        self.many(1)
+        self.edit(lambda st: (st.db.execute("pragma foreign_keys=off"), st.set_control("backlog", json.dumps({"at": self.clock.now(), "by": OWNER}), OWNER),
+                              st.db.execute("update objectives set id='backlog'"), st.db.execute("update units set objective_id='backlog'")))
+        self.github.open_issues = mock.Mock(side_effect=EngError("HTTP 403"))
+        self.assertTrue(self.due(run=776)["work"])
+        self.assertTrue(self.github.open_issues.called)
+
+    def test_nothing_new_starts_on_a_broken_integration_branch_but_its_repair(self):
+        self.enroll(toy("u1"), toy("u2", [part("one", [f"{B}/**"])]), toy("repair-x", [part("one", [f"{A}/**"])]))
+        store = self.state()
+        self.assertEqual(len(continuous.ready(store, self.policy)[0]), 3, "premise")
+        store.set_control("trunk", "broken at x", "t")
+        self.assertEqual(continuous.ready(store, self.policy)[0], ["repair-x"])
+        continuous.take_ticket(store, "run-1", "u1")
+        self.assertEqual(continuous.ready(store, self.policy)[0], ["repair-x"], "it does not wait for the files of what waits for it")
+
+    def test_a_ticket_sent_back_still_holds_the_files_of_its_open_pull_request(self):
+        self.enroll(toy("u1"), toy("u2", [part("one", [f"{A}/src/**"])]))
+        store = self.state()
+        self.assertEqual(scheduler.occupied(store, []), {})
+        store.db.execute("update units set pr=100 where id='u1'")
+        self.assertEqual(list(scheduler.occupied(store, [])), ["u1"])
+
+    def test_an_account_reading_only_falls_within_its_window(self):
+        store, other = self.state(), self.state()
+        now = self.clock.now()
+        say = lambda st, value, resets: capacity.record(st, "account:week", value, "stream", "account", resets_at=resets)
+        say(store, 20.0, now + 1000)
+        self.clock.advance(5)
+        for value, resets, kept in ((90.0, now + 1000, 20.0), (5.0, now + 99 * 86_400, 20.0), (10.0, now + 1000, 10.0)):
+            with self.subTest(value=value):
+                say(other, value, resets)
+                with store.tx() as db:
+                    handoff._readings(db, store, other)
+                self.assertEqual(store.one("select value from telemetry where name='account:week'")["value"], kept)
+
     def test_a_label_from_before_the_start_is_released_and_a_later_one_holds(self):
         self.active()
         self.many(2)
@@ -231,6 +345,7 @@ class Swarm(Service):
         self.github.open_issues = lambda: []
         self.labelled = {10: began - 5, 11: began + 5}
         self.assertEqual(self.due(run=740)["ready"], ["u0"])
+        self.assertEqual(self.github.unlabelled, [10], "gone, so that it can be put on again")
         self.labelled = {10: None, 11: None}
         self.assertEqual(self.due(run=741)["ready"], [], "a label whose date cannot be read holds")
 
@@ -434,5 +549,129 @@ class Landing(Lab):
         for seen, asked in (({}, 0), ({"oid": "a" * 40}, 1), ({"oid": "a" * 40, "busy": True}, 0), ({"result": "failure", "tries": 1}, 1), ({"result": "failure", "tries": 2}, 0), ({"result": None, "oid": None, "tries": 0}, 1)):
             with self.subTest(seen):
                 self.github.trunk_is, self.github.dispatched = seen, []
+                self.store.set_control("trunk_green", "unset", "t")
                 self.engine().check_trunk()
                 self.assertEqual(self.github.dispatched, [("algorik-integration.yml", "main")] * asked)
+
+    def refuse(self, **state):
+        self.green()
+        self.github.merge = mock.Mock(side_effect=EngError("HTTP 405"))
+        self.github.pulls[100].update(state)
+        self.engine().follow_up()
+        return self.unit("u1")["state"], self.store.one("select count(*) c from failures")["c"]
+
+    def test_a_merge_github_refuses_for_a_moment_is_no_failure(self):
+        self.assertEqual(self.refuse(), ("Validation", 0))
+
+    def test_a_merge_that_conflicts_goes_back(self):
+        self.assertEqual(self.refuse(mergeable_state="dirty"), ("Ready", 1))
+
+    def test_a_pull_request_pointed_elsewhere_is_not_merged(self):
+        for field, value in (("base_ref", "release"), ("head_repo_id", 1), ("head_ref", "ai/other")):
+            with self.subTest(field):
+                self.green()
+                before = self.store.export()
+                old = self.github.pulls[100][field]
+                with mock.patch.object(self.github, "_refresh", lambda p: {**p, field: value}):
+                    self.engine().follow_up()
+                self.assertEqual((self.github.merges, self.unit("u1")["state"]), ([], "Blocked"))
+                self.github.pulls[100][field] = old
+                self.store.load(before)
+
+    def merged(self) -> str:
+        self.green()
+        self.engine().follow_up()
+        self.assertEqual(self.unit("u1")["state"], "Done")
+        return self.unit_tip()
+
+    def unit_tip(self) -> str:
+        return self.git.remote_oid("origin", "refs/heads/main")
+
+    def test_only_a_few_merges_go_ahead_of_the_full_run(self):
+        first = self.unit_tip()
+        self.merged()
+        self.github.trunk_is = {"oid": first}
+        for most, waits in ((1, True), (2, False)):
+            with self.subTest(most):
+                self.policy.data["publish"]["merges_ahead"] = most
+                self.assertEqual("not proven yet" in (self.engine()._trunk_waits("u9") or ""), waits)
+
+    def test_what_the_merges_broke_gets_one_repair_that_may_land_on_it(self):
+        tip = self.merged()
+        self.store.set_control("trunk_green", self.git.out("rev-parse", f"{tip}~1"), "t")
+        self.github.trunk_is = {"result": "failure", "tries": 2}
+        for _ in range(2):
+            self.engine().check_trunk()
+        repair = self.store.all("select * from units where id like 'repair-%'")
+        self.assertEqual([(u["id"], u["risk"], u["priority"]) for u in repair], [(f"repair-{tip[:12]}", "High", 0)])
+        parts = scheduler.unit_parts(self.store, repair[0]["id"])
+        self.assertEqual([p["paths"] for p in parts], [p["paths"] for p in scheduler.unit_parts(self.store, "u1")])
+        self.assertIn("algorik-verify", parts[0]["objective"])
+        self.assertTrue(self.store.control("trunk").startswith("broken"))
+        self.assertIsNone(self.engine()._trunk_waits(repair[0]["id"]))
+        self.assertIn("waits until it is green", self.engine()._trunk_waits("u2"))
+
+
+class Edges(Lab):
+    def test_a_check_counts_only_from_our_own_workflows(self):
+        from engctl.github import GitHub
+        row = lambda app, result: {"name": "algorik-verify", "head_sha": "a", "status": "completed", "conclusion": result, "app": {"slug": app}, "started_at": "1", "completed_at": "1", "id": 1}
+        gh = GitHub.__new__(GitHub)
+        gh.repo = "o/r"
+        gh.call = lambda path, *a, **k: {"total_count": 2, "check_runs": [row("someone", "success")]} if "check-runs" in path else []
+        self.assertEqual(gh.checks("a"), {})
+        gh.call = lambda path, *a, **k: {"total_count": 2, "check_runs": [row("github-actions", "success")]} if "check-runs" in path else []
+        self.assertEqual(gh.checks("a"), {"algorik-verify": "success"})
+
+    def test_git_is_given_no_model_key(self):
+        from engctl.git import MODEL_KEYS, Git
+        (self.dir / "c").mkdir()
+        git = Git(self.dir / "c")
+        git.run("init", "-q")
+        git.run("config", "alias.leak", "!env")
+        with mock.patch.dict(os.environ, {k: f"value-{k}" for k in MODEL_KEYS}):
+            self.assertNotIn("value-", git.out("leak"))
+        secrets = set(re.findall(r"secrets\.(\w+)", (ROOT / ".github/workflows/algorik-control.yml").read_text())) - {"ALGORIK_PROJECT_TOKEN"}
+        self.assertLessEqual(secrets, set(MODEL_KEYS))
+
+    def test_words_from_candidate_code_name_nobody_and_link_nowhere(self):
+        from engctl.cycle import plain
+        said = plain("@owner see https://evil.example and [x](y), a@b")
+        for bad in ("@owner", "://", "](", "a@b"):
+            self.assertNotIn(bad, said)
+
+    def test_a_tool_that_ran_no_test_is_no_red_test(self):
+        bin_ = self.dir / "fake"
+        bin_.mkdir()
+        (self.dir / "tree/frontend/node_modules").mkdir(parents=True)
+        (self.dir / "tree/frontend/portal").mkdir(parents=True)
+        for text, blocked in (("browserType.launch: Executable does not exist", True), ("  1 failed", False)):
+            with self.subTest(text):
+                (bin_ / "npx").write_text(f"#!/bin/sh\n[ \"$2\" = install ] && exit 0\necho '{text}'\nexit 1\n")
+                (bin_ / "npx").chmod(0o755)
+                with mock.patch.dict(os.environ, {"PATH": f"{bin_}:{os.environ['PATH']}"}), mock.patch.object(verify, "isolation", lambda: []):
+                    run = lambda: verify.prove(self.dir / "logs")(self.dir / "tree", "npx playwright test x.spec.ts")
+                    if blocked:
+                        self.assertRaisesRegex(Blocked, "without running its tests", run)
+                    else:
+                        self.assertFalse(run()["ok"])
+
+    def test_a_lockfile_both_sides_changed_is_made_again_and_not_written_again(self):
+        lock = "backend/Cargo.lock"
+        write(self.git.path, lock, "old\n")
+        self.git.run("add", lock)
+        self.git.run("commit", "-qm", "lock")
+        self.git.run("push", "-q", "origin", "HEAD:main")
+        self.start(self.objective(toy("u1", [part("one", [f"{A}/**", lock])])))
+        self.worker.on("one", lambda p, r, c: (write(r, f"{A}/x.txt", "x"), write(r, lock, "mine\n")))
+        engine = self.engine(publishing=False, stage="work")
+        engine.run()
+        self.assertEqual(self.unit("u1")["state"], "Review", "premise")
+        calls = len(self.worker.calls)
+        write(self.git.path, lock, "theirs\n")
+        self.git.run("commit", "-qam", "other")
+        self.git.run("push", "-q", "origin", "HEAD:main")
+        seen = []
+        made = lambda tree: (seen.append((tree / lock).read_text()), (tree / lock).write_text("both\n"))
+        self.engine(publishing=False, stage="work", relock=made).run()
+        self.assertEqual((seen, self.git.out("show", f"{self.unit('u1')['head_oid']}:{lock}"), len(self.worker.calls)), (["theirs\n"], "both", calls))

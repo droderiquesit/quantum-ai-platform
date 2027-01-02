@@ -59,6 +59,7 @@ class FakeGitHub:
         self.merges: list[int] = []
         self.closed: dict[int, str] = {}
         self.trunk_is: dict = {}
+        self.unlabelled: list[int] = []
         self.opened = 0
         self.down = False
         self.lose_open_answer = False
@@ -113,7 +114,19 @@ class FakeGitHub:
         return {"merged": True, "sha": self.squash(number)}
 
     def trunk(self, workflow, branch):
-        return {"busy": False, "oid": self.git.remote_oid(self.remote, f"refs/heads/{branch}"), "result": "success", "tries": 1, **self.trunk_is}
+        return {"busy": False, "oid": self.git.remote_oid(self.remote, f"refs/heads/{branch}"), "result": "success", "tries": 1, "run": 7, **self.trunk_is}
+
+    def open_pulls(self):
+        if self.down:
+            from engctl.core import EngError
+            raise EngError("HTTP 502")
+        return {n: self._refresh(p) for n, p in self.pulls.items() if p["state"] == "open"}
+
+    def failed_jobs(self, run):
+        return ["algorik-verify"]
+
+    def unlabel(self, number, label):
+        self.unlabelled.append(number)
 
     def close_issue(self, number, comment):
         self.closed[number] = comment

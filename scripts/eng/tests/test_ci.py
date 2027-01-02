@@ -207,9 +207,22 @@ class Workflows(unittest.TestCase):
         """Without it the secret reads as empty: `start` said the credential
         was missing to an owner who had just stored it."""
         readers = [(f, n, j) for f, wf in self.files.items() for n, j in wf["jobs"].items() if "{{ secrets." in json.dumps(j)]
-        self.assertEqual({n for _, n, _ in readers}, {"command", "due", "project", "work"})
+        self.assertEqual({n for _, n, _ in readers}, {"command", "due", "project", "work", "review"})
         for file, name, job in readers:
             self.assertEqual(job.get("environment"), "algorik-engine", f"{file}/{name}")
+
+    def test_a_candidates_code_shares_a_machine_with_no_reviewer_and_replaces_no_program_that_gets_a_key(self):
+        jobs = self.files["algorik-control.yml"]["jobs"]
+        runs = {name: "\n".join(s.get("run", "") for s in jobs[name]["steps"]) for name in ("work", "review")}
+        for name, text in runs.items():
+            line = next(x for x in text.splitlines() if "./eng cycle" in x)
+            self.assertTrue(line.startswith(f'PATH="/usr/lib/algorik/bin:/usr/bin:/bin:$PATH" ./eng cycle {name} '), line)
+            self.assertIn("worker-cli/install.sh", text)
+        self.assertNotIn("ci-tools.sh", runs["review"], "it runs no checks, so it needs no tools for them")
+        publish = jobs["publish"]
+        self.assertEqual([s["env"] for s in publish["steps"] if "./eng cycle publish" in s.get("run", "")], [{"ALGORIK_SEAL": "${{ needs.review.outputs.seal }}"}])
+        self.assertIn("needs.due.outputs.work == 'true'", publish["if"])
+        self.assertNotIn("result", publish["if"], "a cycle that died is settled too")
 
     def test_every_script_a_job_runs_is_executable_and_a_change_to_it_selects_that_job(self):
         """validate-attestations.sh was added to a job without its execute bit,
