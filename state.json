@@ -23,6 +23,24 @@
 "journal": [
 {
 "action": "open pull request",
+"at": 1798908866.085554,
+"idem": "1:FIXTURE-PICKUP-01:pull:ai/feat/2-write-one-file-in-backend-crates-libs-fi-b1c6188f",
+"payload": "{\"branch\":\"ai/feat/2-write-one-file-in-backend-crates-libs-fi-b1c6188f\"}",
+"result": "{\"number\":2}",
+"status": "done",
+"target": "ai/feat/2-write-one-file-in-backend-crates-libs-fi-b1c6188f"
+},
+{
+"action": "push",
+"at": 1798908866.077551,
+"idem": "1:FIXTURE-PICKUP-01:push:d388be3e169a6842ba141334f0281c369d022e91",
+"payload": "{\"oid\":\"d388be3e169a6842ba141334f0281c369d022e91\"}",
+"result": "{\"oid\":\"d388be3e169a6842ba141334f0281c369d022e91\"}",
+"status": "done",
+"target": "refs/heads/ai/feat/2-write-one-file-in-backend-crates-libs-fi-b1c6188f"
+},
+{
+"action": "open pull request",
 "at": 1798908821.06157,
 "idem": "1:FIXTURE-RECOVER-01:pull:ai/feat/FIXTURE-RECOVER-01-recover-f1e12e25",
 "payload": "{\"branch\":\"ai/feat/FIXTURE-RECOVER-01-recover-f1e12e25\"}",
@@ -41,6 +59,15 @@
 }
 ],
 "leases": [
+{
+"active": 0,
+"expires_at": 1798908875.4967847,
+"generation": 1,
+"heartbeat": 1798908865.4967847,
+"host": "runnervmtxfie-53327857960-1-due",
+"owner": "c-084e6d7c7a",
+"unit_id": "FIXTURE-PICKUP-01"
+},
 {
 "active": 0,
 "expires_at": 1798908830.457466,
@@ -91,6 +118,44 @@
 "usd_micro": null
 },
 {
+"at": 1798908865.7473934,
+"cache_create": 0,
+"cache_read": 0,
+"cycle": "c-084e6d7c7a",
+"id": "rsv-426a4c1915f8:unmeasured:unknown",
+"input": 6000000,
+"measured": 0,
+"model": "unknown",
+"objective_id": "o-48c755f620",
+"output": 0,
+"parent": null,
+"provider": "claude",
+"reservation_id": "rsv-426a4c1915f8",
+"seconds": 0.20135188102722168,
+"session": "f-2243-1798908865568666222",
+"unit_id": "FIXTURE-PICKUP-01",
+"usd_micro": null
+},
+{
+"at": 1798908866.0161905,
+"cache_create": 0,
+"cache_read": 0,
+"cycle": "c-084e6d7c7a",
+"id": "rsv-962b9ca9c280:unmeasured:unknown",
+"input": 3000000,
+"measured": 0,
+"model": "unknown",
+"objective_id": "o-48c755f620",
+"output": 0,
+"parent": null,
+"provider": "claude",
+"reservation_id": "rsv-962b9ca9c280",
+"seconds": 0.20101380348205566,
+"session": "f-2281-1798908865837877570",
+"unit_id": "FIXTURE-PICKUP-01",
+"usd_micro": null
+},
+{
 "at": 1798908820.4580765,
 "cache_create": 0,
 "cache_read": 0,
@@ -132,11 +197,11 @@
 "meta": [
 {
 "key": "evidence",
-"value": "{\"digest\":\"e25be285cbfb4fcc\",\"steps\":{\"idle\":{\"actor\":\"github-actions[bot]\",\"at\":\"2027-01-02T16:53:59Z\",\"event\":\"workflow_dispatch\",\"exposed\":\"FIXTURE-PICKUP-01\",\"own\":true,\"refused\":\"stranger may not submit an objective\",\"run\":\"53327816149\",\"workers_started\":0},\"interrupted\":{\"actor\":\"droderiquesit\",\"assignment\":\"f1e12e25/one/g1\",\"at\":\"2027-01-02T16:53:08Z\",\"checkpoint\":\"fb6ebdae5d56fe1f74657e300a787c110a614a91\",\"event\":\"workflow_run\",\"generation\":1,\"instruction\":\"346be23348af5de7\",\"run\":\"53327716671\",\"unit\":\"FIXTURE-RECOVER-01\"},\"recovered\":{\"actor\":\"github-actions[bot]\",\"at\":\"2027-01-02T16:53:36Z\",\"event\":\"workflow_dispatch\",\"finished_times\":1,\"own\":true,\"run\":\"53327769381\",\"unit\":\"FIXTURE-RECOVER-01\",\"workers_started\":2}}}"
+"value": "{\"digest\":\"e25be285cbfb4fcc\",\"steps\":{\"idle\":{\"actor\":\"github-actions[bot]\",\"at\":\"2027-01-02T16:53:59Z\",\"event\":\"workflow_dispatch\",\"exposed\":\"FIXTURE-PICKUP-01\",\"own\":true,\"refused\":\"stranger may not submit an objective\",\"run\":\"53327816149\",\"workers_started\":0},\"interrupted\":{\"actor\":\"droderiquesit\",\"assignment\":\"f1e12e25/one/g1\",\"at\":\"2027-01-02T16:53:08Z\",\"checkpoint\":\"fb6ebdae5d56fe1f74657e300a787c110a614a91\",\"event\":\"workflow_run\",\"generation\":1,\"instruction\":\"346be23348af5de7\",\"run\":\"53327716671\",\"unit\":\"FIXTURE-RECOVER-01\"},\"picked_up\":{\"actor\":\"github-actions[bot]\",\"at\":\"2027-01-02T16:54:20Z\",\"event\":\"workflow_dispatch\",\"exposed_by_run\":\"53327816149\",\"own\":true,\"run\":\"53327857960\",\"unit\":\"FIXTURE-PICKUP-01\"},\"recovered\":{\"actor\":\"github-actions[bot]\",\"at\":\"2027-01-02T16:53:36Z\",\"event\":\"workflow_dispatch\",\"finished_times\":1,\"own\":true,\"run\":\"53327769381\",\"unit\":\"FIXTURE-RECOVER-01\",\"workers_started\":2}}}"
 },
 {
 "key": "pulls",
-"value": "{\"1\":{\"base_ref\":\"main\",\"base_repo_id\":1,\"head_oid\":\"979d4bd518a0ade23cf7a7aabd42297e9a6918a7\",\"head_ref\":\"ai/feat/FIXTURE-RECOVER-01-recover-f1e12e25\",\"head_repo_id\":1,\"merge_commit\":\"f9a961f9acf5a75695ce6d74f4acf47c582006c7\",\"merged\":true,\"number\":1,\"state\":\"closed\"}}"
+"value": "{\"1\":{\"base_ref\":\"main\",\"base_repo_id\":1,\"head_oid\":\"979d4bd518a0ade23cf7a7aabd42297e9a6918a7\",\"head_ref\":\"ai/feat/FIXTURE-RECOVER-01-recover-f1e12e25\",\"head_repo_id\":1,\"merge_commit\":\"f9a961f9acf5a75695ce6d74f4acf47c582006c7\",\"merged\":true,\"number\":1,\"state\":\"closed\"},\"2\":{\"base_ref\":\"main\",\"base_repo_id\":1,\"head_oid\":\"d388be3e169a6842ba141334f0281c369d022e91\",\"head_ref\":\"ai/feat/2-write-one-file-in-backend-crates-libs-fi-b1c6188f\",\"head_repo_id\":1,\"merge_commit\":\"8eff8aa1a819fc93a596e5d15515e586cf2c4ebb\",\"merged\":true,\"number\":2,\"state\":\"closed\"}}"
 }
 ],
 "objectives": [
@@ -153,7 +218,7 @@
 "scope": "delivery",
 "sensitivity": "private",
 "source": "issue:2",
-"status": "active",
+"status": "complete",
 "title": "fixture",
 "token_ceiling": 30000000
 },
@@ -177,19 +242,19 @@
 ],
 "parts": [
 {
-"base_oid": null,
+"base_oid": "f9a961f9acf5a75695ce6d74f4acf47c582006c7",
 "depends": "[]",
 "evidence": null,
 "function": "implementer-backend",
-"generation": 0,
+"generation": 1,
 "id": "backend",
 "minutes": 10.0,
 "objective": "Write one file in `backend/crates/libs/fixture/b/`",
 "paths": "[\"backend/Cargo.lock\",\"backend/Cargo.toml\",\"backend/crates/libs/fixture/Cargo.toml\",\"backend/crates/libs/fixture/b/**\",\"backend/crates/libs/fixture/src/lib.rs\",\"backend/crates/libs/fixture/src/main.rs\",\"backend/crates/libs/fixture/tests/**\"]",
 "resources": "[\"cargo-manifests\"]",
-"result_oid": null,
-"session": null,
-"state": "pending",
+"result_oid": "d388be3e169a6842ba141334f0281c369d022e91",
+"session": "f-2243-1798908865568666222",
+"state": "integrated",
 "unit_id": "FIXTURE-PICKUP-01"
 },
 {
@@ -226,6 +291,25 @@
 }
 ],
 "registry": [
+{
+"base_oid": "f9a961f9acf5a75695ce6d74f4acf47c582006c7",
+"created_at": 1798908865.51762,
+"expected_oid": "d388be3e169a6842ba141334f0281c369d022e91",
+"generation": 1,
+"hold": null,
+"host": "runnervmtxfie-53327857960-1-due",
+"pr": 2,
+"recovery": "refs/pull/2/head@d388be3e169a6842ba141334f0281c369d022e91",
+"ref": "refs/heads/ai/feat/2-write-one-file-in-backend-crates-libs-fi-b1c6188f",
+"repository_id": 1,
+"retired_at": null,
+"reviewed_oid": "d388be3e169a6842ba141334f0281c369d022e91",
+"run_id": "b1c6188f",
+"state": "active",
+"target": "refs/heads/main",
+"unit_id": "FIXTURE-PICKUP-01",
+"worktree": "/tmp/algorik-verify-6jymu0fo/queue/worktrees/b1c6188f"
+},
 {
 "base_oid": "ea702047fb76a48b45cc2f54c68f118e699c56b7",
 "created_at": 1798908796.0426023,
@@ -269,6 +353,30 @@
 "status": "settled",
 "tokens": 6000000,
 "unit_id": "FIXTURE-RECOVER-01",
+"usd_micro": 0
+},
+{
+"at": 1798908865.539435,
+"cycle": "c-084e6d7c7a",
+"generation": 1,
+"id": "rsv-426a4c1915f8",
+"objective_id": "o-48c755f620",
+"purpose": "work",
+"status": "settled",
+"tokens": 6000000,
+"unit_id": "FIXTURE-PICKUP-01",
+"usd_micro": 0
+},
+{
+"at": 1798908865.8093584,
+"cycle": "c-084e6d7c7a",
+"generation": 1,
+"id": "rsv-962b9ca9c280",
+"objective_id": "o-48c755f620",
+"purpose": "verification",
+"status": "settled",
+"tokens": 3000000,
+"unit_id": "FIXTURE-PICKUP-01",
 "usd_micro": 0
 },
 {
@@ -418,40 +526,80 @@
 "idem": "FIXTURE-PICKUP-01:3:Specification>Ready",
 "src": "Specification",
 "unit_id": "FIXTURE-PICKUP-01"
+},
+{
+"actor": "scheduler",
+"at": 1798908865.4968805,
+"dst": "In Progress",
+"evidence": "{\"lease_generation\":1,\"owner\":\"c-084e6d7c7a\"}",
+"id": 13,
+"idem": "FIXTURE-PICKUP-01:4:Ready>In Progress",
+"src": "Ready",
+"unit_id": "FIXTURE-PICKUP-01"
+},
+{
+"actor": "integrator",
+"at": 1798908865.8087225,
+"dst": "Review",
+"evidence": "{\"candidate\":\"d388be3e169a6842ba141334f0281c369d022e91\",\"changed_paths\":[\"backend/crates/libs/fixture/b/backend.txt\"],\"tests\":\"fixture\"}",
+"id": 14,
+"idem": "FIXTURE-PICKUP-01:5:In Progress>Review",
+"src": "In Progress",
+"unit_id": "FIXTURE-PICKUP-01"
+},
+{
+"actor": "verifier",
+"at": 1798908866.0533743,
+"dst": "Validation",
+"evidence": "{\"candidate\":\"d388be3e169a6842ba141334f0281c369d022e91\",\"review\":[{\"acceptance\":[\"AC-002\",\"AC-003\"],\"candidate\":\"d388be3e169a6842ba141334f0281c369d022e91\",\"findings\":0,\"function\":\"reviewer\",\"model\":\"unknown\",\"session\":\"f-2281-1798908865837877570\"}]}",
+"id": 15,
+"idem": "FIXTURE-PICKUP-01:6:Review>Validation",
+"src": "Review",
+"unit_id": "FIXTURE-PICKUP-01"
+},
+{
+"actor": "integrator",
+"at": 1798908866.161271,
+"dst": "Done",
+"evidence": "{\"acceptance\":[\"AC-002\",\"AC-003\"],\"merge\":{\"commit\":\"8eff8aa1a819fc93a596e5d15515e586cf2c4ebb\",\"head\":\"d388be3e169a6842ba141334f0281c369d022e91\",\"merged\":true,\"pr\":2}}",
+"id": 16,
+"idem": "FIXTURE-PICKUP-01:7:Validation>Done",
+"src": "Validation",
+"unit_id": "FIXTURE-PICKUP-01"
 }
 ],
 "units": [
 {
 "acceptance": "[\"AC-002\",\"AC-003\"]",
-"accepted": "[]",
-"attempts": 0,
-"base_oid": null,
+"accepted": "[\"AC-002\",\"AC-003\"]",
+"attempts": 1,
+"base_oid": "f9a961f9acf5a75695ce6d74f4acf47c582006c7",
 "blocker": null,
-"branch": null,
-"checkpoint_at": 1798908843.0615044,
-"checks": null,
+"branch": "ai/feat/2-write-one-file-in-backend-crates-libs-fi-b1c6188f",
+"checkpoint_at": 1798908866.161271,
+"checks": "{\"evidence\":\"fixture\",\"failures\":[],\"oid\":\"d388be3e169a6842ba141334f0281c369d022e91\",\"ok\":true,\"skipped\":[]}",
 "created_at": 1798908843.0611732,
 "depends": "[\"FIXTURE-RECOVER-01\"]",
 "escalations": 0,
-"head_oid": null,
+"head_oid": "d388be3e169a6842ba141334f0281c369d022e91",
 "id": "FIXTURE-PICKUP-01",
 "issue": 2,
 "kind": "feat",
-"merge": null,
-"next_action": "elaborate",
+"merge": "{\"commit\":\"8eff8aa1a819fc93a596e5d15515e586cf2c4ebb\",\"head\":\"d388be3e169a6842ba141334f0281c369d022e91\",\"merged\":true,\"pr\":2}",
+"next_action": "none",
 "objective_id": "o-48c755f620",
-"pr": null,
+"pr": 2,
 "priority": 2,
-"review": null,
+"review": "{\"reviews\":[{\"acceptance\":[\"AC-002\",\"AC-003\"],\"candidate\":\"d388be3e169a6842ba141334f0281c369d022e91\",\"findings\":0,\"function\":\"reviewer\",\"model\":\"unknown\",\"session\":\"f-2281-1798908865837877570\"}]}",
 "risk": "Low",
 "run_id": "b1c6188f",
 "slug": "write-one-file-in-backend-crates-libs-fi",
 "spec_revision": "specs/001-fixture#T002@09ee9aba68a43bb9",
-"state": "Ready",
+"state": "Done",
 "title": "Write one file in `backend/crates/libs/fixture/b/`",
-"version": 4,
+"version": 8,
 "wake_at": null,
-"worktree": null
+"worktree": "/tmp/algorik-verify-6jymu0fo/queue/worktrees/b1c6188f"
 },
 {
 "acceptance": "[\"AC-001\"]",
