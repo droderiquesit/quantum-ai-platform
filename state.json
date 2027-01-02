@@ -241,17 +241,17 @@
 },
 {
 "actor": "scheduler",
-"at": 1798899279.0399597,
+"at": 1798906201.4991214,
 "key": "continuous",
-"value": "active",
-"version": 5
+"value": "setup",
+"version": 6
 },
 {
 "actor": "scheduler",
-"at": 1798899279.0399103,
+"at": 1798906201.49909,
 "key": "installation",
-"value": "{\"after\":{\"attempts\":4,\"automation\":\"running\",\"cleanup\":\"owned-merged-only\",\"leases\":4,\"ledger\":36,\"objectives\":2,\"units\":760},\"baseline\":{\"attempts\":4,\"automation\":\"running\",\"cleanup\":\"owned-merged-only\",\"leases\":4,\"ledger\":36,\"objectives\":2,\"units\":760},\"completed_at\":\"2027-01-02T14:14:39Z\",\"completed_by\":\"scheduler\",\"digest\":\"6fb33d1e443f7360\",\"revision\":\"e1f4b87817d13f8bff477be5011895b325272d16\",\"started_at\":\"2027-01-02T13:47:00Z\",\"started_by\":\"droderiquesit\"}",
-"version": 5
+"value": "{\"after\":{\"attempts\":4,\"automation\":\"running\",\"cleanup\":\"owned-merged-only\",\"leases\":4,\"ledger\":36,\"objectives\":2,\"units\":760},\"again\":true,\"baseline\":{\"attempts\":5,\"automation\":\"running\",\"cleanup\":\"owned-merged-only\",\"leases\":6,\"ledger\":42,\"objectives\":2,\"units\":760},\"completed_at\":\"2027-01-02T14:14:39Z\",\"completed_by\":\"scheduler\",\"digest\":\"413fa150d01364b7\",\"revision\":\"8beeb7a9e6626a8533aa672d0896c047ff3c0c8e\",\"started_at\":\"2027-01-02T16:10:01Z\",\"started_by\":\"droderiquesit\"}",
+"version": 6
 },
 {
 "actor": "qualification",
