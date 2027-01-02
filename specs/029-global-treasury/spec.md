@@ -8,7 +8,7 @@
 
 **Status**: Draft
 
-**Input**: "One strategy for money and assets around the world: every currency, region and kind of asset, any new exchange, tracking, timing, finance platforms and loans. Money flows through wallets, centralized and decentralized exchanges and multi-asset banks, many times a day. One service knows each strategy, decides to the second how much goes where and which place gives, learns, grows by the owner's risk setting, and keeps cost and tax low." Governing source: `docs/blueprint-v4.md`, chapters 67 to 71, component `EC-27`, and §27.13.
+**Input**: "One strategy for money and assets around the world: every currency, region and kind of asset, any new exchange, tracking, timing, finance platforms and loans. Money flows through wallets, centralized and decentralized exchanges and multi-asset banks, many times a day. One service knows each strategy, decides to the second how much goes where and which place gives, learns, grows by the owner's risk setting, and keeps cost and tax low." Governing source: `docs/blueprint-v4.md`, chapters 67 to 72, component `EC-27`, and §27.13.
 
 ## Purpose, actors and scope
 
@@ -36,7 +36,7 @@ Answers come from the governing source, not from the owner.
 - Q: May the desk change currencies by itself? → A: No. A person confirms each change (§27.10). FR-007.
 - Q: May money go from one exchange straight to another? → A: Only between registered places of the same owner, inside a signed flow mandate (§68.4). Coins change the chain only through their own issuer (§68.6). Shares between brokers are a person's act (§67.4). FR-005, FR-006.
 - Q: May the desk take a loan? → A: It finds, compares and prepares. A person signs (§27.10, §67.8). `OD-BORROW` asks only about draws on a signed line. FR-022.
-- Q: Which providers are chosen? → A: None. Names in §67.2 show kinds. FR-011.
+- Q: Which providers are chosen? → A: A first choice and a spare for each job (§72.2). No account is open; the owner opens each one. FR-011, FR-074.
 - Q: May it serve other people's money? → A: No. That is a licensed business (§67.10). FR-025.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -414,6 +414,22 @@ We build the decision, the permission and the books, and connect to others for h
 5. **AC-127** **Given** a key that could pay out and also add an address, or a paying key where the provider's own limits are unproven, **When** a connection is registered, **Then** it is refused
 6. **AC-128** **Given** a job with one provider only, or a real provider without the owner's opening, **When** money would depend on it, **Then** the page warns, and no route to the real provider exists
 
+---
+
+### User Story 20 - Use named banks and services (Priority: P2)
+
+Each job has a first choice and a spare, and betting money is the owner's own.
+
+**Why this priority**: a plan without names cannot be priced, and a wrong name can break the law.
+
+**Independent Test**: fill the sheets of the named services and try to open one with a question left.
+
+**Acceptance Scenarios**:
+
+1. **AC-129** **Given** the named services of §72.2, **When** their sheets are filled, **Then** each has a source, a date, a price, its open questions and its spare; an unknown price counts as an open question, and the number of jobs equals the table
+2. **AC-130** **Given** a service with an open question, a sheet older than one day at the opening, or older than 90 days on the list, **When** its opening is asked for, **Then** it is refused and the question is shown
+3. **AC-131** **Given** company money and a betting site whose terms allow one individual only, **When** a movement there is proposed, directly or through a payout that no person signed, **Then** it is refused, and the owner's own purse has its own books
+
 ### Edge Cases
 
 - Fees of a chain are paid in its own coin and that coin runs out: the move waits, and the store is filled first.
@@ -560,8 +576,14 @@ Plug and connections
 - **FR-072**: Each arrival MUST be matched or set aside. (§71.9; AC-125)
 - **FR-073**: No key MUST both pay out and add addresses, and no real provider MUST be reachable before the owner opens it. (§71.4, §71.8; AC-127, AC-128)
 
+Named services
+
+- **FR-074**: Each job in use MUST have a named first choice and a spare with dated sheets, and an open question MUST block the opening. (`DEC-87`, §72.2, §72.7; AC-129, AC-130)
+- **FR-075**: Company money MUST NOT reach an account that belongs to a person. (§72.3; AC-131)
+
 ### Key Entities
 
+- **Service sheet**: name, job, first or spare, price, source, date, open questions.
 - **Connection**: provider, job, abilities, state, spare, rights of its key.
 - **Arrival**: place, sum, coin, movement it belongs to.
 - **Live picture**: places, sums, trips, risks, reservations, age of each fact.

@@ -2,7 +2,7 @@
 
 The order of the work, and why. Live status is on the [board](https://github.com/users/droderiquesit/projects/1) and in the issues, not here. Nothing starts from this page: the engine stays paused until the owner starts it.
 
-**Size**: 758 tasks in 29 features. 40 are restricted and need the owner's review before merging.
+**Size**: 760 tasks in 29 features. 41 are restricted and need the owner's review before merging.
 
 ## The longest chain
 
@@ -25,7 +25,7 @@ The order of the work, and why. Live status is on the [board](https://github.com
 15. [`ALG-TREASURY-CAPDAY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1183)
 16. [`ALG-TREASURY-WHYPAGE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1184)
 
-Work that most other tasks wait for: `ALG-AUTH-TYPES-01` (418), `ALG-AUTH-LIMITS-01` (328), `ALG-AUTH-POLICY-01` (250), `ALG-LEDGER-BOOKS-01` (232), `ALG-AUTH-HALT-01` (229), `ALG-LEDGER-BUCKETS-01` (217), `ALG-AUTH-WARRANT-01` (216), `ALG-AUTH-SERVICE-01` (194).
+Work that most other tasks wait for: `ALG-AUTH-TYPES-01` (420), `ALG-AUTH-LIMITS-01` (330), `ALG-AUTH-POLICY-01` (250), `ALG-LEDGER-BOOKS-01` (234), `ALG-AUTH-HALT-01` (229), `ALG-LEDGER-BUCKETS-01` (219), `ALG-AUTH-WARRANT-01` (216), `ALG-AUTH-SERVICE-01` (194).
 
 ## How Part X joins
 
@@ -45,14 +45,14 @@ It needs [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platf
 | | First | Companion |
 |---|---|---|
 | Work | [`ALG-AUTH-TYPES-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/405) | [`ALG-MEMORY-HISTORY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/449) |
-| Why | 418 tasks wait for it | It repairs a proven fault, `F-EV-08`, and shares no file with the first |
+| Why | 420 tasks wait for it | It repairs a proven fault, `F-EV-08`, and shares no file with the first |
 | Package | `specs/001-authority-and-halt`, T001 | `specs/005-institutional-memory`, T001 |
 | Proves | AC-003, AC-016, AC-018 | AC-001 to AC-005 |
 | Files | `backend/crates/libs/qip-warrant/` (new), `backend/Cargo.toml` and lockfile | `backend/crates/services/qip-world-model/src/features.rs` and its tests |
 | Must not change | The three layers that refuse live trading; `qip-compliance` approvals; the signing key classes | Point-in-time reads; the hash-chained log |
 | Role | `backend-engineer`; review by `security-engineer` | `data-ai-engineer`; review by `code-reviewer` |
 | Skills | `implement-slice`, `test-change`, `security-review` | `implement-slice`, `test-change` |
-| Model class | Strongest available, high effort: a mistake here is copied by 418 tasks | Standard, high effort |
+| Model class | Strongest available, high effort: a mistake here is copied by 420 tasks | Standard, high effort |
 | Blocked by | Nothing | Nothing |
 | Proof | `cargo test -p qip-warrant`; published canonical-form vectors, every altered field, forged signature, expired and not-yet-valid warrant; no value names a live financial effect | `cargo test -p qip-world-model`; the three questions before and after each correction, the same answer a year later, a question older than the window |
 | Must fail when | leave one field out of the digest | keep only the latest version for an instant |
@@ -77,7 +77,7 @@ A step can start when every task it needs is merged. Tasks in one step do not ne
 | 6 | **AUTH** STORE; **EFFECT** SERVICE, RECON, REPLAY; **LEDGER** TIMING, AUDIT, ACTIONS, DRILL, DRILL; **EVIDENCE** COMPLETE, REBUILT, DRILL, DRILL, FORMS; **MEMORY** ERASED; **INQUIRY** GATEWAY; **BELIEF** CORRECT; **LAB** SIMULATE; **ALLOC** SUNSET, SHARES, FUNNEL, LOWMONEY; **ACQUIRE** ROOM; **OPERATE** GROUP; **VENTURE** BRAIN, FORMS, EXAMPLES; **EVOLVE** CLASSIFY, CAPS, ITEMS, BUILD, KEPT, SOAK; **ASSURE** JUDGE, KEYLIFE, SEEDED; **COMMAND** BRAKE; **PLATFORM** CLASSES, CRYPTOLIST, TENFOLD, ROUTINE, FLOW; **TOURNEY** WORTH, GROUPRECORD; **EXECUTE** JOURNEY, KEPT, SETTLE; **PLANS** TWO, COURSES; **MARKETS** FIVEEDGES, BRAIN, CRYPTO, CRYPTO, CRYPTO, CLASS, CLASS, FORMS; **SHELL** OBJECTS; **LEARN** LESSONS; **EXPAND** MANDATE; **TREASURY** MOVES, CHAINS |
 | 7 | **AUTH** ROLES, FORMS; **EFFECT** MESSAGE, NOTICE, BUY, ABSENCE, EXAMPLES; **LEDGER** BRAIN, FORMS; **INQUIRY** ONEDOOR, RUN, ANSWERS; **BELIEF** DRILL, FORMS; **LAB** CHALLENGE, ECONOMY, DRIVERS, CHURN, QUEUES, COSTMODEL, PATHS, BRAIN; **ALLOC** BOARD; **ACQUIRE** STRESS, BRIEF, CLAIMS; **OPERATE** IMPROVE, KEEP, COVENANTS; **EVOLVE** MODELS, IMPROVER, MEASURES, STATES, UNKNOWNS, KINDS, BRAIN; **ASSURE** ATTEST, SCORES, SEEDED, SEEDED, SEEDED, SEEDED; **COMMAND** ASK, SUMMARY; **PLATFORM** TRACE, ROUTINE, ROUTINE, FLOW; **TOURNEY** FORMS, EXAMPLES; **EXECUTE** DRILL, DRILL, FORMS; **PLANS** COMPARE; **MARKETS** CRYPTO, CRYPTO, CRYPTO; **SHELL** MONEY, APPLIST; **MOBILE** STOP; **LEARN** EXAMPLES; **EXPAND** HOLD, ROUNDS, EARNED, FORBIDDEN; **TREASURY** AVOID, PLACES, VIEWS, MANDATE, POOLS, LOTS, ASK, PICTURE, PLUG |
 | 8 | **EFFECT** DEPLOY; **INQUIRY** METHOD, DRILL, DRILL, FORMS; **LAB** OBJECTORS, FORMS; **INVEST** WALL; **ALLOC** EARMARK; **ACQUIRE** DRILL, FORMS, EXAMPLES; **OPERATE** FOURTEEN, CLOSING, BRAIN, BRAIN, DRILL, FORMS; **EVOLVE** TRAIN, DAILYQ, ELEVEN, COMMANDS, BRAIN; **ASSURE** TWOSIGNS, BRAIN, SEEDED, FORMS; **COMMAND** NOTICES, SPLIT; **PLATFORM** SILENCE, BREAKGLASS, TWONAMES, REFUSALS, BRAIN, ROUTINE, ROUTINE; **QUANTUM** METHODS; **PLANS** SURPRISE, FORMS; **MARKETS** CRYPTO, CLASS; **SHELL** SUITES, PANEL, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP; **LEARN** CONTRACTS; **EXPAND** APART; **TREASURY** FINDER, TYPES, FOREIGN, LADDER, WORTH, COINS, RULES, TAXES, INVENTED, ARRIVALS, CONNECT |
-| 9 | **EFFECT** FORMS; **INVEST** FORMS; **ALLOC** FORMS; **EVOLVE** RETURN, LABELS, REPEAT, RENT, TOGETHER, PREDICT; **ASSURE** TENRISKS, SEEDED; **COMMAND** LABEL, LADDER, HOURWORTH, BRAIN, DRILL; **PLATFORM** UPKEEP, ONEDOWN, SPLIT, SAMPLES, BURN, ROUTINE, PROMISE, PROMISE, PROMISE, PROMISE, DRILL, DRILL; **QUANTUM** SEVEN, BRAIN, FORMS; **SHELL** PICTURES, VOICE, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, EXAMPLES; **MOBILE** LOST, ROOMS, FIRSTHOUR; **LEARN** FAMILIES, TEAMS; **EXPAND** PAGE; **TREASURY** ASSETS, SIGNS, FORMS, NETWORK, REMAINS, BANKED |
+| 9 | **EFFECT** FORMS; **INVEST** FORMS; **ALLOC** FORMS; **EVOLVE** RETURN, LABELS, REPEAT, RENT, TOGETHER, PREDICT; **ASSURE** TENRISKS, SEEDED; **COMMAND** LABEL, LADDER, HOURWORTH, BRAIN, DRILL; **PLATFORM** UPKEEP, ONEDOWN, SPLIT, SAMPLES, BURN, ROUTINE, PROMISE, PROMISE, PROMISE, PROMISE, DRILL, DRILL; **QUANTUM** SEVEN, BRAIN, FORMS; **SHELL** PICTURES, VOICE, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, APP, EXAMPLES; **MOBILE** LOST, ROOMS, FIRSTHOUR; **LEARN** FAMILIES, TEAMS; **EXPAND** PAGE; **TREASURY** ASSETS, SIGNS, FORMS, NETWORK, REMAINS, BANKED, SHEETS, OWNPURSE |
 | 10 | **EVOLVE** DRIFT, DRILL, FORMS, EXAMPLES; **COMMAND** FORMS; **PLATFORM** FORMS; **SHELL** APP, FORMS; **MOBILE** NOTICES, INVESTOR, DOORS; **LEARN** MONTH; **EXPAND** FORMS; **TREASURY** MORNING, DANGERS, ENGINE, EVERY |
 | 11 | **SHELL** APP; **MOBILE** NATIVE; **LEARN** FORMS; **TREASURY** YEAR, BREAKS, SIZE |
 | 12 | **MOBILE** FORMS; **TREASURY** PAGE, FLOWDAY, GIVER, RARE |

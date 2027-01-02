@@ -2,7 +2,7 @@
 
 Written 2027-01-01 for the blueprint with Part X. Generated from the specifications, the audit records and a hand-written list of capabilities. Regenerate it instead of editing the tables.
 
-**In short.** 158 capabilities were compared. Version 4 had lost 55 of them and reduced 49. 34 were covered, and 20 were new in version 4. Every one now has a place in the blueprint, a specification, a task and acceptance criteria. A place in the design is not working software: **none of the 122 components is complete in the code.**
+**In short.** 159 capabilities were compared. Version 4 had lost 55 of them and reduced 49. 34 were covered, and 21 were new in version 4. Every one now has a place in the blueprint, a specification, a task and acceptance criteria. A place in the design is not working software: **none of the 122 components is complete in the code.**
 
 | Question | File |
 |---|---|
@@ -278,6 +278,7 @@ Sources: ADR 0769 and 0768, blueprints v10.1, v12, v13, v14 and the draft v15, v
 | `CAP-156` | One Capital Manager for every kind of asset and market | owner 2 January 2027 | New in version 4 | New | §69.15, §67.6 | [`ALG-TREASURY-EVERY-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1189) |
 | `CAP-157` | The service strategy of the Capital Manager: nine parts, one always-on home, six building steps | owner 2 January 2027 | New in version 4 | New | §70.1, §70.8 | [`ALG-TREASURY-PICTURE-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1190) [`ALG-TREASURY-SOLVER-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1191) [`ALG-TREASURY-LEADER-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1192) [`ALG-TREASURY-PATTERNS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1193) [`ALG-TREASURY-REGRET-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1194) |
 | `CAP-158` | How money moves, what we build and connect to: eight ways, one plug, seventeen kinds of connection | owner 2 January 2027 | New in version 4 | New | §71.2, §71.4 | [`ALG-TREASURY-PLUG-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1195) [`ALG-TREASURY-INVENTED-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1196) [`ALG-TREASURY-ARRIVALS-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1197) [`ALG-TREASURY-CONNECT-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1198) [`ALG-TREASURY-MOVEPROOF-01`](https://github.com/droderiquesit/quantum-ai-platform/issues/1199) |
+| `CAP-159` | The named banks and services, a first choice and a spare for each job, with price and open questions | owner 2 January 2027 | New in version 4 | New | §72.1, §72.2 | `ALG-TREASURY-SHEETS-01` `ALG-TREASURY-OWNPURSE-01` |
 
 491 tasks and 16 components are not named above. They support several capabilities at once, for example record formats and stores. Each is tied to a feature in [`traceability.yaml`](traceability.yaml).
 

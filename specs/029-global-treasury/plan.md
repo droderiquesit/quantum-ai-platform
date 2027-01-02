@@ -92,6 +92,8 @@ backend/crates/services/qip-capital/src/risk_setting.rs           # new
 backend/crates/services/qip-capital/src/grow_steps.rs             # new, over compounding.rs
 backend/crates/services/qip-capital/src/manager_lessons.rs        # new
 backend/crates/services/qip-capital/src/asset_profiles.rs         # new
+backend/crates/services/qip-capital-fabric/src/service_sheets.rs  # new
+backend/crates/services/qip-capital-fabric/src/own_purse.rs       # new
 backend/crates/services/qip-capital-fabric/src/money_plug.rs      # new
 backend/crates/services/qip-capital-fabric/src/invented_providers.rs # new, simulation only
 backend/crates/services/qip-capital-fabric/src/arrivals.rs        # new

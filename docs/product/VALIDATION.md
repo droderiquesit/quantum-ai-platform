@@ -77,9 +77,9 @@ The corrections of round 2 were checked by the author and by the structure scrip
 | Security | Designed | An outside security review |
 | Reliability | Designed | No recovery drill has run |
 | Cost | Limits designed | Prices of regions, data and venues |
-| Requirements | 674, each with a criterion and a task | Draft constitution (`OD-CONSTITUTION`) |
+| Requirements | 676, each with a criterion and a task | Draft constitution (`OD-CONSTITUTION`) |
 | Specifications | 29 packages, structure checked | Checklists wait for a reviewer |
-| Engineering backlog | 758 tasks, no cycle | All on hold |
+| Engineering backlog | 760 tasks, no cycle | All on hold |
 
 ## Is the product ready for continuous development?
 
@@ -88,7 +88,7 @@ The corrections of round 2 were checked by the author and by the structure scrip
 | Condition | State |
 |---|---|
 | A first task that nothing blocks | Yes: [`ALG-AUTH-TYPES-01`](DELIVERY-PLAN.md#the-first-two-tasks), with `ALG-MEMORY-HISTORY-01` |
-| Every task has files, criteria, a proof and a way to fail | Yes, 758 of 758 |
+| Every task has files, criteria, a proof and a way to fail | Yes, 760 of 760 |
 | Every task has an issue on hold | See the links in the [delivery plan](DELIVERY-PLAN.md) |
 | The engine | Installed and paused. It starts only by the owner's command |
 | Automatic merging, deployment, real money | Off. Nothing here changes that |

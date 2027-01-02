@@ -280,6 +280,7 @@ Each chapter and appendix links to its own anchor, and the cross-references thro
 - [69. The Capital Manager](#c69): 69.1 One manager, and who asks it · 69.2 The call for money · 69.3 The clock · 69.4 How much · 69.5 From where · 69.6 Spread out and bring back · 69.7 The owner's risk setting · 69.8 Cost and tax · 69.9 Learning · 69.10 Everything in one book · 69.11 `WE-52` Asia, London, Vienna · 69.12 Short chances and chains · 69.13 The banked share · 69.14 `WE-53` Three chances in one evening · 69.15 Every asset, every market, every country · 69.16 When something breaks · 69.17 What the owner decides · 69.18 Acceptance
 - [70. How the Capital Manager does it](#c70): 70.1 Nine parts · 70.2 Where it lives · 70.3 One decision, from event to answer · 70.4 Which method answers which question · 70.5 How it knows the whole world · 70.6 How it gets smarter · 70.7 How we see that it works · 70.8 In which order it is built · 70.9 Failure and acceptance
 - [71. How money is moved: what we build and what we connect to](#c71): 71.1 The whole way · 71.2 Eight ways to move · 71.3 What we build · 71.4 What we connect to · 71.5 The common plug · 71.6 The same nine and a half thousand dollars · 71.7 Who pays for what · 71.8 In which order we connect · 71.9 Failure and acceptance
+- [72. The banks and services we use](#c72): 72.1 The first six · 72.2 Every job, first choice and spare · 72.3 Betting money is the owner's own · 72.4 How we reach the world with few accounts · 72.5 What it costs to begin · 72.6 In which order the owner opens them · 72.7 When a name must be replaced
 
 **Part XI — Catalogs and registers**
 
@@ -14818,7 +14819,7 @@ FanDuel's fantasy terms forbid robots, scripts and other automated means, more t
 
 **Anywhere in the world.** The owner wants every state, country and operator considered. So the system keeps a **map of places**: for each state or country and each operator it records whether a licence exists, who may play, whether software may trade, the limits, the tax, the currency and how money gets in and out. Each place is *open*, *paper only* or *closed*, with a date and a source. Research and paper bets may cover all of them from the start, with prices from allowed sources. Real money opens place by place, and only where all of this is true: all five keys of [Section 58.3](#c58) are given for that place, `OD-LIVE` and `OD-ACTIVITIES` are answered, the operator is licensed there, the law there lets this person or company take part, and the person is really there if the rules ask for it. Many rules look at where the player *is* **[A]**, so a permit in one place never opens another. A location is never hidden.
 
-**What a bet card says.** Event, side, site, the worst price still worth taking, the amount, the reason in one sentence, and the minute it ends. After it ends, or when the price is worse, the card says *no bet*. The person enters what was really placed, and the wallet counts it.
+**What a bet card says.** Event, side, site, the worst price still worth taking, the amount, the reason in one sentence, and the minute it ends. After it ends, or when the price is worse, the card says *no bet*. The person enters what was really placed. It is counted in the owner's own purse, apart from the company ([Section 72.3](#c72)).
 
 **Where an advantage can come from.** The platform already gathers weather, news, schedules, injuries and prices. Each source gets its own test:
 
@@ -14836,7 +14837,7 @@ Information that is secret, stolen, or known only to players, teams or officials
 
 **What one good bet is worth (synthetic).** At odds of −110, $100 wins $90.91, so a bettor must be right 52.4% of the time only to break even. With a true chance of 56%, each bet earns 0.56 × 90.91 − 0.44 × 100 = **$6.91** on average. In 100 such bets, winnings are $5,091 and losses $4,400, which leaves $691. From 2026, US federal tax law lets only 90% of losses count **[S: REF-164]**. So $5,091 − $3,960 = $1,131 is taxed; at 30% that is $339, and **$352** remains. This assumes that the losses may be deducted at all. A person in the United States who does not itemize may deduct none **[U]**: then $1,527 of tax is due on $5,091, and the $691 becomes a loss of **$836**. How event contracts are taxed is not settled **[U]**. Tax is part of every price, and an adviser confirms the treatment first.
 
-**Limits.** One bet is at most 1% of the betting money, and at most a quarter of what the growth formula allows **[P]**. Betting money is a small *place* in the global wallet ([Section 27.13](#c27)) with its own largest loss. Betting companies often limit people who win **[S: REF-165]**, so this income is planned as small and short-lived. Exchanges, where people trade with each other, come first.
+**Limits.** One bet is at most 1% of the betting money, and at most a quarter of what the growth formula allows **[P]**. Betting money at prediction markets is a small *place* in the global wallet ([Section 27.13](#c27)) with its own largest loss. At sportsbooks it is the owner's own purse, with the same limits and separate books. Betting companies often limit people who win **[S: REF-165]**, so this income is planned as small and short-lived. Exchanges, where people trade with each other, come first.
 
 ## 60.5 Hedging
 
@@ -16826,7 +16827,7 @@ Each place has one job. A place that does two jobs hides risk.
 | A payment connector, for example Modern Treasury, which offers bank transfers, instant payments, wires, cards and stablecoins through one interface **[V: REF-172]** | One program connection instead of one for each bank | When three or more banks are used by program **[P]** |
 | A treasury suite, for example Kyriba or Trovata | Many banks, debt and hedges for a group with many companies. One comparison names contracts from $50,000 a year **[S: REF-173]** | Only when the hours it saves are worth more than it costs |
 
-No provider is chosen here. A name shows a kind, and what its own pages say.
+A name here shows a kind, and what its own pages say. The chosen names are in [Chapter 72](#c72); none is contracted.
 
 ## 67.3 Every currency and every region
 
@@ -17168,7 +17169,7 @@ flowchart TB
   HUB <--> BRK[Brokers that take<br/>digital dollars]
   HUB <--> PM[Prediction markets]
   CEX <-->|registered, same owner| DEX
-  MB <--> EDGE[The edge: tax, wages, bills,<br/>betting sites, ordinary banks]
+  MB <--> EDGE[The edge: tax, wages, bills,<br/>ordinary banks]
 ```
 
 *Diagram DG-56, the fluid network.*
@@ -17180,11 +17181,11 @@ flowchart TB
 | **Centralized exchanges** | Deep trading, and change between coins and dollars | Coinbase, Kraken and others | Can fail or freeze. Only what today's trades need |
 | **Decentralized exchanges** | Trade from our own wallet, without handing money over | Large pools on approved chains | Errors in the program, price moved by our own order, doubtful counterparties |
 | **Keeping off the exchange** | Trade at an exchange while the coins stay with the keeper | Copper's ClearLoop **[S: REF-182]**; Fireblocks Off Exchange, with more than 30 exchanges **[V: REF-183]** | For institutions. Contract, minimum and settlement times must be asked **[U]** |
-| **Brokers that take digital dollars** | Stocks and funds without a wire | Interactive Brokers announced funding at any hour in January 2026; the coins are turned into dollars on arrival **[S: REF-184]** | One direction is sure; the way out must be checked |
+| **Brokers that take digital dollars** | Stocks and funds without a wire | Interactive Brokers announced funding at any hour in January 2026; the coins are turned into dollars on arrival **[S: REF-184]** | Since July 2026 the way out exists too **[S: REF-198]**; whether a company account may use it must be asked |
 | **Tokenized bills** | Waiting money earns | Funds of government bills as tokens | Buyers must often be approved; selling may have hours **[A]** |
-| **The edge** | Tax, wages, landlords, betting sites | An ordinary bank, used through the multi-asset bank where that works | Needed as long as others accept nothing else |
+| **The edge** | Tax, wages, landlords | An ordinary bank, used through the multi-asset bank where that works | Needed as long as others accept nothing else |
 
-**What cannot be avoided.** Some money still ends in an ordinary account: taxes, wages, most suppliers, and betting sites. The design keeps that part small and supplies it from the hub. It does not promise a world without banks.
+**What cannot be avoided.** Some money still ends in an ordinary account: taxes, wages and most suppliers. Betting sites are supplied by the owner from own money, never by the company ([Section 72.3](#c72)). The design keeps that part small and supplies it from the hub. It does not promise a world without banks.
 
 ## 68.2 Three speeds
 
@@ -17573,7 +17574,7 @@ Some chances last two minutes. Money often needs longer to travel: a chain takes
 
 | Tool | How it works |
 |---|---|
-| **Ready purse** | A small sum waits at each place where chances appear quickly: prediction markets, betting sites, an exchange per region, a trading wallet. Its size comes from past chances, the opening hours and the games of the day, but never above three times what one idea may lose; all purses together stay under 10% of working money **[P]**. A purse is part of the region's envelope ([Section 53.5](#c53)): its loss budget is taken out of the day's budget **beforehand**, and it shrinks as the envelope ages. So many purses used at the same second cannot pass the day's limit |
+| **Ready purse** | A small sum waits at each place where chances appear quickly: prediction markets, an exchange per region, a trading wallet. Its size comes from past chances, the opening hours and the games of the day, but never above three times what one idea may lose; all purses together stay under 10% of working money **[P]**. A purse is part of the region's envelope ([Section 53.5](#c53)): its loss budget is taken out of the day's budget **beforehand**, and it shrinks as the envelope ages. So many purses used at the same second cannot pass the day's limit |
 | **Pay here, earn there** | A sale in India and a bet elsewhere need no trip between them. The purse pays at once; the sale refills the company later. The books show both with one chain number |
 | **Time check** | Time left − deciding − the slowest usual arrival − placing the order. If that is not more than zero, only the purse may pay. Otherwise the chance is let go |
 | **Ready answer** | For expected moments the size and the limit price are computed before. When the signal comes, only the last check remains |
@@ -17899,7 +17900,7 @@ Steps 1 to 5 use invented or paper money only. The kinds of assets join in the o
 5. Each transfer has one number, one permission and one end: arrived and matched, returned, or looked into.
 6. Everything is first built and tested against invented providers on our own computers.
 
-Nothing here is connected. No provider is chosen, no account or key exists, and nothing was bought.
+Nothing here is connected: no account or key exists, and nothing was bought. Which banks and services are meant is in [Chapter 72](#c72).
 
 **Contents.** [71.1 The whole way](#c71) · [71.2 Eight ways to move](#c71) · [71.3 What we build](#c71) · [71.4 What we connect to](#c71) · [71.5 The common plug](#c71) · [71.6 The same nine and a half thousand dollars](#c71) · [71.7 Who pays for what](#c71) · [71.8 In which order we connect](#c71) · [71.9 Failure and acceptance](#c71)
 
@@ -17987,7 +17988,7 @@ A reservation ends in one of three ways: the permission is refused, the warrant 
 
 ## 71.4 What we connect to
 
-"Shortest list" is the set that is enough to start with. Names are examples from their own pages, **not a choice**.
+"Shortest list" is the set that is enough to start with. The names are examples of the kind; the chosen ones are in [Chapter 72](#c72).
 
 | # | Kind of connection | What it does for us | Examples | How we speak to it | Shortest list |
 |---:|---|---|---|---|---|
@@ -18002,18 +18003,18 @@ A reservation ends in one of three ways: the permission is refused, the warrant 
 | 9 | **Brokers** | Shares, funds, bonds, options, futures, currencies | Interactive Brokers **[S: REF-171, REF-197]**, Alpaca, whose page is written for partner firms **[V: REF-196]**; for our own account **[U]** | Program interface, FIX, daily statements | One |
 | 10 | **Prediction markets** | Event contracts | Kalshi **[V: REF-157]** | Program interface; money by bank or coins | Later, after counsel |
 | 11 | **Betting sites** | Sports bets | DraftKings, FanDuel | No connection for us: a person taps | Later, after counsel |
-| 12 | **Collectible markets** | Buy and sell NFTs | None chosen **[U]** | Program interface and chain | Later |
-| 13 | **Ordinary bank** | Tax, wages, bills | The owner's own | Statement files first; payments later | One |
+| 12 | **Collectible markets** | Buy and sell NFTs | OpenSea **[V: REF-213]** | Program interface and chain | Later |
+| 13 | **Ordinary bank** | Tax, wages, bills | The company's own | Statement files first; payments later | One |
 | 14 | **Payment connector** | One plug for several banks | Modern Treasury **[V: REF-172]** | Program interface | Only from the third bank |
-| 15 | **Independent prices** | Check each swap and each rate | Two sources the engine does not control **[U]** | Stream | Two |
-| 16 | **Address checking** | Refuses addresses of sanctioned persons | A licensed checking service **[U]** | Program interface | One |
+| 15 | **Independent prices** | Check each swap and each rate | Two sources the engine does not control; names in [72.2](#c72) | Stream | Two |
+| 16 | **Address checking** | Refuses addresses of sanctioned persons | Official list, then a checking service; names in [72.2](#c72) | Program interface | One |
 | 17 | **Tax and accounting** | Forms, lots, yearly files | Chosen with the adviser **[U]** | File export | One |
 
 **The shortest list covers nine jobs with eleven connections:** one wallet platform, one chain, two chain readers, one coin exchange, one broker, one ordinary bank, two price sources, one address check, and the tax file. That is enough to prove the whole circle with the smallest sums.
 
 **Three things the documents taught us.**
 
-- Coinbase Prime blocks unknown destinations by default and asks people to approve both new addresses and, until the setting is changed, each withdrawal **[V: REF-193]**. So "by itself" is a setting the owner must knowingly change there, not something our program can assume.
+- Coinbase Prime blocks unknown destinations by default and asks people to approve both new addresses and, until the setting is changed, each withdrawal **[V: REF-193]**. So "by itself" is a setting the owner must knowingly change there, not something our program can assume. Coinbase Advanced, which [Chapter 72](#c72) names, is another product: nothing shows yet that it has the same protection, so it must be tested there.
 - At Kraken, an address saved by a program counts as verified at once, and the right to add addresses is separate from the right to withdraw **[V: REF-194]**. **Our key never gets the right to add addresses.** If someone stole a key with both, all money there could leave in a minute.
 - At Interactive Brokers a search summary says that withdrawals by program need standing bank instructions, and that a wired deposit may leave after five business days to the bank it came from, but only after 44 to another one **[S: REF-197]**. The page itself could not be opened. Until it is asked, money sent there counts as **slow to leave**.
 
@@ -18095,6 +18096,140 @@ Steps 2 to 6 wait for the owner. Steps 4 to 6 also wait for `OD-WALLET`, `OD-LIV
 | A provider fails for good | The spare takes its jobs; the money there counts as lost until it is back |
 
 **Accepted when** one test drives all eight ways through invented providers; each of the eleven failures leaves the books right to the cent and no transfer doubled; exchanging one provider for another changes only its plug and its sheet; no key that can pay out can also add an address or exists where the provider's own limits are unproven; and a search finds no route from any program to a real provider until the owner has opened it.
+
+
+<a id="c72"></a>
+
+# 72. The banks and services we use
+
+**Purpose.** [Chapter 71](#c71) lists kinds of connections. The owner asked for the real names. This chapter gives a first choice and a spare for each job, with the reason, the known price and what must still be asked.
+
+**How to read it.** These names are now the plan. They are not contracts: no account is open, nobody was contacted and nothing was paid. Only the owner opens an account. The facts were read on 2 January 2027 and change; each is read again at most one day before an account is opened, and every 90 days while it is on the list. The list assumes an owner who is taxed in the United States and a company there; if that is wrong, the list changes.
+
+**Contents.** [72.1 The first six](#c72) · [72.2 Every job, first choice and spare](#c72) · [72.3 Betting money is the owner's own](#c72) · [72.4 How we reach the world with few accounts](#c72) · [72.5 What it costs to begin](#c72) · [72.6 In which order the owner opens them](#c72) · [72.7 When a name must be replaced](#c72)
+
+## 72.1 The first six
+
+With these six the whole circle works: earn, hold, move, trade, and come home. The very first circle needs only numbers 1, 2, 3 and 5. Coinbase is the spare, and Kalshi waits for counsel; both are named here because they decide how the company is set up.
+
+| # | Service | Its job for us | Why this one | Must be asked first |
+|---:|---|---|---|---|
+| 1 | **Mercury** | Home account of the company: income, tax, wages, bills | Its help pages say that eligible businesses may send money to outside crypto exchanges; it holds ordinary money only **[S: REF-199]**. It has a program interface for payments **[V: REF-199]** | Does it accept our exact business? It refuses exchanges and money services **[S: REF-199]**. Counsel must first confirm that moving only our own money does not make us one |
+| 2 | **Interactive Brokers** | Shares, funds, bonds, options, futures and currencies of the world in one account | About 170 markets **[S: REF-171]**. Since July 2026 digital dollars are reported to go in **and out**, day and night, but not at its British and Irish companies **[S: REF-184, REF-198]** | May a company account use digital dollars? Which chains? What does the partner charge? |
+| 3 | **Kraken** | First coin exchange | No fee for the account **[V: REF-208]**; own sub-accounts with separate keys, and moves between them are instant and free **[S: REF-208]**; separate rights for each key **[V: REF-194]** | Papers for a company; is there a fixed daily sum for payouts? |
+| 4 | **Coinbase** (Business, with the Advanced interface) | Second coin exchange and second way between coins and dollars | Program interface for trading **[V: REF-209]**; business account with automatic payouts **[S: REF-209]** | Price of changing coins into dollars; state of the company |
+| 5 | **DFNS** | Our own wallet: key in several parts, rules before each signature | Rules checked inside the signing **[V: REF-185]**; starts at $800 a year **[V: REF-201]** | Are address lists part of the small plan? |
+| 6 | **Kalshi** | Prediction market, sports included | Accepts companies **[S: REF-203]**; program interface and practice place **[V: REF-157]** | The owner's state; counsel's answer |
+
+**One rule at Kalshi matters now:** a member may have a personal account *or* a company account, not both **[S: REF-203]**. The owner must decide before signing up.
+
+## 72.2 Every job, first choice and spare
+
+| Job | First | Spare | Not chosen, and why |
+|---|---|---|---|
+| Home bank | Mercury | **Erebor**, described as a national bank built around digital dollars **[S: REF-181]**; who may join and what it costs is not clear **[S: REF-211]** | — |
+| Bank with dollars and coins | **Erebor**, if it accepts us | **Anchorage Digital**, later; made for institutions **[S: REF-211]** | — |
+| Own wallet | DFNS | **Turnkey**: $99 a month and $0.05 a signature **[V: REF-200]**, **not a spare yet**: our rule asks for a split key ([Section 68.5](#c68)), so it must first pass that test together with a second signature on the chain **[A]** | **Fireblocks**: $999 a month for at most six months, then from $36,000 a year **[S: REF-202]**. Right later, too dear now |
+| Chains | **Base**, then **Ethereum** | **Solana** | More than three: each one is another way to fail |
+| Digital dollars | **USDC** | **PYUSD**; Interactive Brokers pays out both **[S: REF-198]** | RLUSD: paid out too, but two coins are enough. USDT: not named among the coins that broker pays out **[S: REF-198]** |
+| Digital euro | **EURC** | — | — |
+| Coin exchange | Kraken | Coinbase | Coinbase Prime: one review names $500,000 as its smallest balance **[S: REF-209]** |
+| Broker | Interactive Brokers | **Alpaca**, also for practice trading **[V: REF-158]** | — |
+| Waiting money | **Short government bills inside Interactive Brokers** **[A]** | **BENJI** of Franklin Templeton, from $20 for private persons by one source **[S: REF-207]**; for a company unknown **[U]** | OUSG, BUIDL: only for *qualified purchasers*, a legal word for the very wealthy **[V: REF-206, S: REF-207]**. USYC: not for US persons **[S: REF-207]** |
+| From coins to dollars at the source | Kraken or Coinbase | — | Circle Mint: not for private persons, meant for large distributors **[V: REF-195]** |
+| Trading from our own wallet | **Uniswap** | **CoW Swap**, which hides orders until they are done **[A]** | Any pool without a sheet |
+| Coins kept outside the exchange | **Fireblocks Off Exchange** | **Copper ClearLoop** | Both later, for large sums |
+| Prediction market | Kalshi | **Polymarket US**: program interface for trading **[V: REF-212]**; reports of a lawsuit in New York and a dispute in Michigan **[S: REF-212]** | The world version of Polymarket: not for persons in the United States **[A]** |
+| Sports betting | **DraftKings** | **FanDuel** | See [72.3](#c72) |
+| NFTs and collectibles | **OpenSea**: buy, sell and offer by program **[V: REF-213]** | **Magic Eden** **[A]** | — |
+| Bills in foreign currencies | **Wise** | **Airwallex** | Revolut: sources disagree on its rules. None of the three for crypto or betting |
+| Reading the chains | **Alchemy**, free to a limit | **QuickNode**, from $49 a month **[S: REF-210]** | — |
+| Independent prices | **Chainlink** and **Pyth** **[A]** | The other exchange; the European Central Bank's daily rates | — |
+| Address check | The **official US sanctions list (OFAC)**, free **[A]** | **Chainalysis** or **TRM Labs**; free tools of 2022 may no longer exist **[S: REF-214]** | — |
+| Coin tax records | **CoinTracker** | **Koinly** **[A]** | Chosen at last by the tax adviser |
+| Many banks at once | None yet | **Modern Treasury**, from the third bank | — |
+
+## 72.3 Betting money is the owner's own
+
+FanDuel's terms say that an account may be owned and used by one individual only, and they forbid robots and other automatic means without written permission **[V: REF-204]**. The page that was read covers its fantasy contests; the sports-betting terms must be read too. Several state versions of DraftKings' terms forbid betting for another person **[S: REF-205]**.
+
+So, until counsel says otherwise:
+
+- **The company does not bet at DraftKings or FanDuel.** The owner does, with own money, in an own account.
+- That money is a **separate purse with separate books**. It is never mixed with the company's money, and the Capital Manager may not send company money there.
+- The program finds the bet and its size. The owner reads the card and taps.
+- Money gets from the company to the owner only as a **payout to the owner**: signed by a person, booked and taxed like any other. A payout that is planned to feed a bet is shown as that.
+- Winnings are the owner's income. Losses may count only against winnings and under conditions **[A]**, so a year with equal wins and losses can still cost tax.
+- **Sports by program goes through Kalshi**, where the company itself may be a member. Whether the state allows it is open **[U]**.
+- The price that a bet card uses follows the rules of [Section 60.4](#c60).
+
+**Three questions for counsel and the tax adviser:** may company software find bets for the owner's own account, and must the owner pay for that? How are wins and losses taxed for this owner? Are sports contracts at Kalshi open to a company in this state?
+
+## 72.4 How we reach the world with few accounts
+
+A city in our examples is a **market**, not always an account. One account at Interactive Brokers reaches London, Tokyo, Frankfurt and many more. One account at Kraken trades at all hours. So much of the money does not travel at all.
+
+| Market | Way | Open question |
+|---|---|---|
+| New York, Chicago | Interactive Brokers | — |
+| London, Frankfurt, Vienna, Zurich | Interactive Brokers, account in the United States | Its British and Irish companies do not offer digital dollars both ways **[S: REF-198]**; so the US company is the right one |
+| Tokyo, Hong Kong, Singapore, Sydney | Interactive Brokers | Data fees for each market |
+| Currencies, day and night on working days | Interactive Brokers | — |
+| Coins, everywhere, always | Kraken, Coinbase, own wallet | Which coins are open in the owner's state |
+| **Indian coin exchange** | **No proven way.** Such exchanges check Indian tax papers, and none was found that says it accepts US persons **[U]** | The example of [Section 69.14](#c69) works in India only for somebody who may have an account there. For this owner the coin is sold at Kraken or Coinbase |
+| Japanese coin exchange | Not proven **[U]** | Older reports say US persons are turned away |
+
+**The example of [Section 71.6](#c71) with names:** $9,500 in USDC leaves Kraken over Base and arrives at Interactive Brokers, which turns it into dollars and buys in London. Whether the broker takes USDC on Base must be asked; Ethereum is the other way.
+
+**A picture at $200,000 of working money [P]:**
+
+| Place | Sum | Share |
+|---|---:|---:|
+| Own wallet (DFNS) | $45,000 | 22.5% |
+| Interactive Brokers | $45,000 | 22.5% |
+| Kraken | $40,000 | 20% |
+| Coinbase | $30,000 | 15% |
+| Mercury | $30,000 | 15% |
+| Kalshi | $10,000 | 5% |
+| **Together** | **$200,000** | **100%** |
+
+No place other than the home bank may strand more than a quarter (`RR-R11`), and no exchange passes the 25% of [Section 68.4](#c68). Nobody starts here: the first circle uses the smallest sums.
+
+## 72.5 What it costs to begin
+
+| Service | A month | Known from |
+|---|---:|---|
+| DFNS, smallest plan: one user, 100 signatures a month | $66.67 | $800 for a year, or $200 each quarter, paid in advance **[V: REF-201]** |
+| QuickNode, smallest plan | $49.00 | **[S: REF-210]** |
+| Alchemy, free plan | $0.00 | **[S: REF-210]** |
+| Kraken, account | $0.00 | **[V: REF-208]** |
+| **Fixed cost of the connections** | **$115.67** | |
+
+On top come trading fees, chain fees, market data, the home of the Capital Manager ([Section 70.2](#c70)), and the lawyer and tax adviser, who will cost more than all of this. What Mercury, Interactive Brokers, Coinbase and Kalshi ask for an account was not confirmed **[U]**.
+
+The small DFNS plan is for the first circle only. It allows **one user**, so two people cannot both confirm, and the delay and second device of [Section 36.6](#c36) must stand in for the second person. Without them even the first circle does not start. Also, 100 signatures a month are used up quickly, because one transfer can need more than one. Before the flow mandate the next plan is needed: $8,000 a year, three users, 1,000 signatures a month **[V: REF-201]**. Even that is about 33 a day, while the mandate allows 200. So either most moves stay inside a venue, or a larger plan must earn its price.
+
+## 72.6 In which order the owner opens them
+
+| # | What | Why in this order |
+|---:|---|---|
+| 1 | Lawyer and tax adviser read chapters 67 to 72 | Their answer may change the list |
+| 2 | Company, if there is none yet, and **Mercury** | Everything else asks for a company and its bank |
+| 3 | **Interactive Brokers** | Longest check; reaches most markets |
+| 4 | **Kraken** | First coins; only reading at first |
+| 5 | **DFNS** and **Alchemy**, **QuickNode** | Own wallet and the two readers |
+| 6 | **Kalshi** | After the answer for the state |
+| 7 | **Coinbase**, **Erebor** | The spares |
+| 8 | DraftKings, FanDuel in the owner's own name | If counsel agrees |
+| 9 | OpenSea, Uniswap and the rest | When their strategies have proved themselves on paper |
+
+For each one the owner gets a card on the phone: the link to the official page, the papers needed, the questions of this chapter, and which key to create with which rights. Passwords and keys are never typed into a chat.
+
+## 72.7 When a name must be replaced
+
+A service leaves the list when its terms forbid our use, when it fails for a day without a reason, when a cheaper one does the same after two comparisons, when its health is "down" for a day ([Section 71.5](#c71)), or when counsel says no. The spare takes over, and a new spare is sought. Because all are behind one plug, this changes one plug and one sheet ([Section 71.5](#c71)).
+
+**Accepted when** each job of [Section 72.2](#c72) that is in use has a dated sheet for its first choice and its spare, or says that the spare is missing; an open question or an unknown price blocks the opening and is shown; the test for [Section 72.3](#c72) proves that company money cannot be sent to a personal betting account; and a sheet older than one day at the opening, or older than 90 days on the list, is refused **[P]**.
 
 
 # Part XI — Catalogs and registers
@@ -20248,6 +20383,7 @@ Where a chapter states its own condition for reopening, the register repeats it.
 | `DEC-84` | A banked share leaves the system's reach | Reinvest everything; a label only | What was won once should not be lost later | The owner wants all profit to work | [69.13](#c69) |
 | `DEC-85` | The Capital Manager gets its own always-on home with one active copy | A module that sleeps in the core; one decision maker per region | A sleeping service cannot watch by the second, and two deciders promise one dollar twice | Simple rules, run by the hour, leave as much | [70.2](#c70) |
 | `DEC-86` | Build decision, permission and books; connect to others for holding, sending and trading; one common plug between them | Rent a whole treasury suite; build wallet and key splitting ourselves | Rented books cannot be trusted with everything, and a home-made key system is the most dangerous program of all | A provider offers the whole circle with our limits enforced and our books untouched | [71.3](#c71), [71.4](#c71) |
+| `DEC-87` | Name a first choice and a spare for each job; betting sites only with the owner's own money | Leave all names open; one provider for everything | A plan without names cannot be priced or asked about; one house for everything fails at once | Terms, price or law change, or counsel says no | [72.2](#c72), [72.3](#c72) |
 
 
 <a id="aF"></a>
@@ -20695,6 +20831,23 @@ The register holds 136 sources. Numbers absent from the sequence are not assigne
 | `REF-195` | [Circle Mint, mint and redeem](https://developers.circle.com/circle-mint/quickstarts/mint-and-redeem.md) | Read 2 Jan 2027 | Program interface and practice place; an administrator approves each new address | [V] The provider's own page |
 | `REF-196` | [Alpaca, funding accounts](https://docs.alpaca.markets/us/v1.1/docs/funding-accounts) | Read 2 Jan 2027 | Deposits and withdrawals by program, practice place; written for partner firms | [V] The provider's own page |
 | `REF-197` | [Interactive Brokers, cash transfer by program](https://www.interactivebrokers.com/docs/web-api/account-management/funds-and-banking/cash-transfer/cash-transfer) | Seen 2 Jan 2027 | Withdrawal with standing bank instructions; waiting times for wired deposits | [S] Search summary; the page refused to open |
+| `REF-198` | [Interactive Brokers adds stablecoin withdrawals](https://thefintechtimes.com/interactive-brokers-adds-tokens-and-stablecoin-withdrawals/); [the broker's own release](https://www.interactivebrokers.com/en/general/about/mediaRelations/7-15-26.php) | 24 Jul 2026; read 2 Jan 2027 | Pays out as USDC, PYUSD or RLUSD at any hour; both ways not at its British and Irish companies | [S] News report; the broker's page refused to open |
+| `REF-199` | [Mercury, who may open an account](https://support.mercury.com/hc/en-us/articles/28770467511060-Eligibility); [program interface](https://docs.mercury.com/reference) | Seen 2 Jan 2027 | Eligible businesses may send to outside crypto exchanges; ordinary money only; no exchanges or money services | [S] First page as search summary; [V] second page |
+| `REF-200` | [Turnkey prices](https://www.turnkey.com/pricing); [rules](https://docs.turnkey.com/concepts/policies/overview) | Read 2 Jan 2027 | $99 a month and $0.05 a signature; rules can check the address | [V] The provider's own page |
+| `REF-201` | [DFNS prices](https://www.dfns.co/pricing) | Read 2 Jan 2027 | $800 a year: one user, 100 signatures a month; $8,000 a year: three users, 1,000 | [V] The provider's own page |
+| `REF-202` | [Fireblocks prices, a comparison](https://carabaas.com/compare/fireblocks-pricing) | Seen 2 Jan 2027 | $999 a month for up to six months, then from $36,000 a year | [S] Search summary |
+| `REF-203` | [Kalshi, signing up as an entity](https://help.kalshi.com/en/articles/13823784-signing-up-as-an-entity) | Seen 2 Jan 2027 | Companies may join; personal or company account, not both | [S] Search summary of the official page |
+| `REF-204` | [FanDuel, terms of use](https://fanduel.com/terms) | Updated 2 Dec 2026; read 2 Jan 2027 | One individual per account; no automatic means without written permission | [V] Official page, read in part; fantasy contests |
+| `REF-205` | [DraftKings, terms for Michigan](https://sportsbook.draftkings.com/legal/mi-terms-of-use); [for Vermont](https://sportsbook.draftkings.com/legal/vt-terms-of-use) | Seen 2 Jan 2027 | No betting on behalf of another person | [S] Search summary; the page refused to open |
+| `REF-206` | [Ondo, OUSG](https://docs.ondo.finance/qualified-access-products/ousg/overview); [who may buy](https://docs.ondo.finance/qualified-access-products/eligibility.md) | Read 2 Jan 2027 | Accredited investor and qualified purchaser; from $5,000 at once | [V] The provider's own page |
+| `REF-207` | [Tokenized Treasury funds by who can buy them](https://deploy.finance/blog/best-tokenized-treasury-funds); [who can actually invest](https://www.web3aiblog.com/blog/how-to-buy-tokenized-treasuries-2026) | Seen 2 Jan 2027 | BENJI open to private persons from $20; BUIDL for qualified purchasers; USYC not for US persons | [S] Search summary; sources differ |
+| `REF-208` | [Kraken, overview of fees](https://support.kraken.com/articles/360030303832-overview-of-fees-on-kraken); [sub-accounts](https://docs.kraken.com/exchange/guides/general/subaccounts) | Updated 11 Dec 2026; read 2 Jan 2027 | No fee for the account; transfers between sub-accounts instant and free | [V] First page; [S] second page |
+| `REF-209` | [Coinbase Advanced interface](https://docs.cdp.coinbase.com/coinbase-app/advanced-trade-apis/overview); [Coinbase Business](https://www.coinbase.com/business/payments); [Prime, a review](https://us.fitgap.com/products/coinbase-prime) | Read 2 Jan 2027 | Trading by program; business account with payouts; $500,000 named for Prime by a review | [V] First page; [S] the others |
+| `REF-210` | [Node providers compared by price](https://www.costbench.com/compare/alchemy-vs-quicknode/) | Seen 2 Jan 2027 | Alchemy has a free plan; QuickNode from $49 a month | [S] Search summary |
+| `REF-211` | [Erebor, by a competitor](https://www.airwallex.com/en-us/blog/erebor-bank); [by an analyst](https://sacra.com/c/erebor); [Anchorage, a review](https://bitbullnews.com/review/anchorage-digital-review-2026-occ-crypto-bank-qualified-custody/) | Seen 2 Jan 2027 | Erebor open since February 2026; sources disagree on who may join. Anchorage for institutions | [S] Search summary; the bank's page did not answer |
+| `REF-212` | [Polymarket US, interface](https://docs.polymarket.us/api-reference/introduction.md); [a review](https://cryptoslate.com/prediction-markets/polymarket-us-review/) | Read 2 Jan 2027 | Orders by program; reports of state disputes | [V] First page; [S] second page |
+| `REF-213` | [OpenSea, keys](https://docs.opensea.io/docs/api-keys); [buy and sell](https://docs.opensea.io/docs/buy-sell-nfts) | Read 2 Jan 2027 | Free key for seven days, full key on request; orders by program | [V] First page; [S] second page |
+| `REF-214` | [TRM Labs, free screening in 2022](https://www.businesswire.com/news/home/20220324005727/en/TRMs-Free-Sanctions-Screening-Tool-Goes-Live); [Chainalysis](https://www.chainalysis.com/free-cryptocurrency-sanctions-screening-tools/) | Seen 2 Jan 2027 | Free tools announced in 2022; the page now offers the paid product | [S] Search summary; [V] second page |
 
 **Not opened, and stated from general knowledge.** The following are standard results used in calculations; no source was opened for them and a reader should check a textbook before relying on the exact form: the Young–Daly checkpoint interval, the Kelly criterion, the rule of three, normal-approximation sample sizes and the design effect for clustered samples, McNemar's test and the paired comparison of proportions, binomial tail probabilities, Bayesian updating of odds, the expected maximum of normal draws, quantiles of Student's t distribution, expected shortfall under a Student t distribution, the Herfindahl–Hirschman index and the effective number of equally sized customers, the population stability index, Cohen's kappa, the steady state of a Markov chain, the Erlang C queueing formula, the square-root model of market impact, the gain needed to recover from a drawdown, the Takahashi–Alexander model of fund cash flows, the public market equivalent, multiwindow burn-rate alerting, the effective number of independent bets, the ring all-reduce communication volume, split conformal prediction intervals, the rule of about six floating-point operations per parameter per training token, standard bond amortization, state-vector memory of 2ⁿ amplitudes, and the general principles of US partnership, securities and bankruptcy law referred to in Part VI.
 
@@ -21000,7 +21153,8 @@ The owner's second directive is traced here by its own section numbers. Sections
 | `DIR-125` | Owner, 2 January 2027: move fast between chances that last minutes, from a coin sale to a bet to a collectible and back, and bank 20% of what is earned instead of investing it again | [69.12](#c69), [69.13](#c69); [65.3](#c65) | `EC-27`, `EC-02`, `EC-22`, `EC-03` | `CTL-112` | `WE-53` | Met in design; no purse or vault exists |
 | `DIR-126` | Owner, 2 January 2027: this way of working is global: every market, every exchange and every type of asset, from stocks, forex and options to NFTs, crypto and anything else | [69.15](#c69); [67.4](#c67), [67.6](#c67) | `EC-27`, `EC-22` | `CTL-110` | Section 69.15 | Met in design; no account opened |
 | `DIR-127` | Owner, 2 January 2027: the examples show how the Capital Manager must perform; the blueprint must hold the strategy of the service and how it will accomplish this | [Chapter 70](#c70) | `EC-27`, `CG-05`, `AS-02`, `EL-11` | `CTL-110`, `CTL-111` | `WE-52`, `WE-53` | Met in design; nothing provisioned |
-| `DIR-128` | Owner, 2 January 2027: include how money is moved and transferred, which services are needed, what we build and what we connect to | [Chapter 71](#c71) | `EC-27`, `EF-08`, `EF-07`, `AU-02` | `CTL-110` | `WE-52` | Met in design; no provider chosen, nothing connected |
+| `DIR-128` | Owner, 2 January 2027: include how money is moved and transferred, which services are needed, what we build and what we connect to | [Chapter 71](#c71) | `EC-27`, `EF-08`, `EF-07`, `AU-02` | `CTL-110` | `WE-52` | Met in design; names in [Chapter 72](#c72), nothing connected |
+| `DIR-129` | Owner, 2 January 2027: add the actual banks and services to use | [Chapter 72](#c72) | `EC-27`, `EF-08`, `AU-10` | `CTL-110` | `WE-52` | Named in design; no account opened |
 
 ## I.15 Architecture views
 

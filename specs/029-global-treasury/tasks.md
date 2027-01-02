@@ -610,14 +610,36 @@ None.
   - Proof: `cargo test -p qip-acceptance --test money_moves`; the $9,500 from Vienna to London, one provider exchanged, a stop in the middle, a search for routes to the outside
   - Break: skip the check at the second end
 
-## Phase 22: Polish & Cross-Cutting Concerns
+## Phase 22: User Story 20 - Use named banks and services (Priority: P2)
+
+**Goal**: each job has a named service and a spare.
+
+**Independent Test**: fill the sheets of the named services and try to open one with a question left.
+
+- [ ] T062 [P] [US20] Write dated sheets for the named banks and services with price, source and open questions, in `backend/crates/services/qip-capital-fabric/src/service_sheets.rs` (new)
+  - Key: ALG-TREASURY-SHEETS-01
+  - Covers: AC-129, AC-130
+  - Fields: data-model.md `Service sheet.questions`, `Service sheet.read_on`
+  - Needs: T060
+  - Risk: High
+  - Proof: `cargo test -p qip-capital-fabric service_sheets`; the count of jobs equals section 72.2, a missing price, a sheet of two days at the opening, an old sheet, an open question, a first choice without a spare; nothing is asked of any provider
+  - Break: open a service with a question left
+- [ ] T063 [P] [US20] Keep the owner's betting money apart from company money, in `backend/crates/services/qip-capital-fabric/src/own_purse.rs` (new)
+  - Key: ALG-TREASURY-OWNPURSE-01
+  - Covers: AC-131
+  - Needs: T060, T012
+  - Risk: Restricted
+  - Proof: `cargo test -p qip-capital-fabric own_purse`; company money to a personal account, the way back, company money that reaches the purse through a travel account or an unsigned payout, separate books and tax; a card only, never an order
+  - Break: let the Capital Manager fill the purse from the company
+
+## Phase 23: Polish & Cross-Cutting Concerns
 
 None. Each task documents its own behavior.
 
 ## Dependencies & Execution Order
 
 - T023 needs T012. T024 and T025 come before T026. T031 is written by another builder than T023. T027 closes the flow.
-- Build order of the Capital Manager, which crosses the stories: T052, T051, T035 and T040; then T036, T042 and T043; then T037, T053, T038 and T047; then T039, T048, T049 and T050; then T041, T044 and T056; then T055, T054, T045 and T046. Beside it T057 and T060, then T058 and T059, then T061 once T037 is done. Each story is accepted when its last task is done.
+- Build order of the Capital Manager, which crosses the stories: T052, T051, T035 and T040; then T036, T042 and T043; then T037, T053, T038 and T047; then T039, T048, T049 and T050; then T041, T044 and T056; then T055, T054, T045 and T046. Beside it T057 and T060, then T058 and T059, then T061 once T037 is done, and T062 and T063 after T060. Each story is accepted when its last task is done.
 - T001 and T002 first, then T003 and T004, then T005.
 - T012 can start beside them; T007 needs it. T015 is free, T016 and T017 need the loan register.
 - T010 needs T005. T019 joins roads, views and calls. T020 closes, T022 follows.
