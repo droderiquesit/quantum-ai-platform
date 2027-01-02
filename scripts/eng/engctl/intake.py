@@ -198,6 +198,9 @@ def resume(store: Store, policy: Policy, actor: Actor, objective_id: str | None,
         if objective_id and not db.execute("update objectives set status='active' where id=? and status in ('paused','active','submitted')", (objective_id,)).rowcount:
             raise Invalid(f"no unfinished objective {objective_id}")
         store.set_control("automation", "running", actor.login)
+        # A person has looked at these. Counted on, the next single one would
+        # pause everything again.
+        store.set_control("refused_cycles", "[]", actor.login)
     return {"automation": "running", "objective": objective_id}
 
 

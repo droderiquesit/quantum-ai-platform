@@ -651,7 +651,7 @@ def _due(args, s: Session) -> int:
     elif s.store.control("continuous") == "setup":
         with tempfile.TemporaryDirectory(prefix="algorik-verify-", ignore_cleanup_errors=True) as box:
             fresh = bool(continuous.unconfirmed(fixture.read_evidence(s.git, REMOTE), s.git, s.github, s.policy, final=True))
-            result = fixture.step(s.git, REMOTE, pathlib.Path(box) / "queue", who, fresh)
+            result = fixture.step(s.git, REMOTE, pathlib.Path(box) / "queue", who, fresh, bool(continuous.record(s.store).get("again")))
         text = f"setup guard is up; fixture queue: {json.dumps(result)}"
         # The last step is confirmed only once its own run has ended, so the
         # wake after it retires the guard. Nobody asked for that one, and 760
@@ -782,7 +782,7 @@ def _plan_cycle(s: Session) -> tuple[str, list[str]]:
 def _missing(s: Session) -> list[str]:
     """What the installation still has to show, by GitHub's own record."""
     evidence = fixture.read_evidence(s.git, REMOTE)
-    return continuous.missing_evidence(evidence, continuous.digest(ROOT)) or continuous.unconfirmed(evidence, s.git, s.github, s.policy)
+    return continuous.missing_evidence(evidence, continuous.digest(ROOT), bool(continuous.record(s.store).get("again"))) or continuous.unconfirmed(evidence, s.git, s.github, s.policy)
 
 
 def _commit(s: Session, why: str, change):

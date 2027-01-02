@@ -218,12 +218,17 @@ def read_evidence(git: Git, remote: str) -> dict:
     return next((json.loads(r["value"]) for r in rows if r["key"] == "evidence"), {})
 
 
-def step(git: Git, remote: str, folder: pathlib.Path, who: dict, fresh: bool = False) -> dict:
+def step(git: Git, remote: str, folder: pathlib.Path, who: dict, fresh: bool = False, renewed: bool = False) -> dict:
     """Take the next step of the proof and save it. `again` asks for a wake of
     our own; the last step must not, because it proves that none is needed.
-    `fresh` starts over, when GitHub refuted a step."""
+    `fresh` starts over, when GitHub refuted a step. `renewed`: the service was
+    installed and only its controller changed. That it wakes on the schedule is
+    shown by then, so its own wake may take the last step; each merged change
+    once waited up to two hours for the schedule with the whole backlog idle."""
     if not who["run"]:
         raise Denied("the proof is GitHub's runs; to rehearse it here run the tests in scripts/eng/tests/test_continuous.py")
+    if renewed and who["event"] == "workflow_dispatch" and who["actor"] == continuous.BOT:
+        who = {**who, "own": True}
     digest, ref = continuous.digest(ROOT), StateRef(git, remote, REF)
     text = ref.read()
     repo = ref.read_more("repo.b64") if text else None
@@ -235,7 +240,7 @@ def step(git: Git, remote: str, folder: pathlib.Path, who: dict, fresh: bool = F
     done = queue.notes().get("steps", {})
     if who["run"] in [s["run"] for s in done.values()]:
         return {"step": None, "done": False, "again": False, "why": "this run took its step already; the next one is another run's"}
-    for name, act, again in (("interrupted", _interrupt, True), ("recovered", _recover, True), ("idle", _idle, False), ("picked_up", _pick_up, False)):
+    for name, act, again in (("interrupted", _interrupt, True), ("recovered", _recover, True), ("idle", _idle, renewed), ("picked_up", _pick_up, False)):
         if name in done:
             continue
         facts = act(queue, who, done)
@@ -319,7 +324,7 @@ def _idle(q: Queue, who: dict, done: dict) -> dict:
 
 
 def _pick_up(q: Queue, who: dict, done: dict) -> dict | None:
-    if who["event"] not in ("schedule", "workflow_run"):
+    if who["event"] not in ("schedule", "workflow_run") and not who.get("own"):
         return None
     q.finish()
     q.expect(f"FIXTURE-PICKUP-01 is {q.state('FIXTURE-PICKUP-01')}", q.state("FIXTURE-PICKUP-01") == "Done")

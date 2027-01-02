@@ -112,6 +112,10 @@ text changes later the work stops and says so. A ticket on hold is refused.
 3. When `continuous-status` shows nothing left to prove, `continuous-install`
    again retires the guard. A pause that was there is still there.
 
+After a merged change to an installed engine the same queue runs again, and
+there the engine's own wake may take the last step, if GitHub names the engine
+and no person as the one who asked.
+
 The second install asks GitHub about each of those runs; a record made anywhere
 else does not count. Running it once more changes nothing. If a merged change
 edits the controller, the guard goes up by itself, the proof runs again, and the
